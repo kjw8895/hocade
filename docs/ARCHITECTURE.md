@@ -570,6 +570,7 @@ apps/web/
 | ADR-08 | 게스트 = 무상태 서명 토큰 | Better Auth anonymous | DB 쓰기·개인정보 최소화 |
 | ADR-09 | 회원 = Better Auth + D1 (M8) | Clerk, Auth0, 직접 구현 | 자체 호스팅, D1 연동, 비용 0 |
 | ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
+| ADR-11 | 브랜치 develop → beta → prod, 머지 = 배포 승인 | main 하나 + GitHub Environment 승인 | private 저장소에서 승인 기능 제약, 머지 단계가 곧 승인이라 단순 |
 
 ---
 
