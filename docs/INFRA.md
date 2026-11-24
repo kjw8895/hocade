@@ -89,15 +89,25 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  PR["PR 생성"] --> CI["GitHub Actions\nlint · typecheck · test"]
+  PR["PR → develop"] --> CI["GitHub Actions\nlint · typecheck · test"]
   CI --> Prev["preview 배포"]
-  Main["main 머지"] --> Build["pnpm -r build\nnext build (export)"]
-  Build --> Mig["D1 마이그레이션\n(staging)"]
+  Beta["develop → beta 머지"] --> Build["pnpm -r build\nnext build (export)"]
+  Build --> Mig["D1 마이그레이션\n(staging, M8부터)"]
   Mig --> Stg["staging 배포"]
   Stg --> Smoke["E2E 스모크\n(4인 접속)"]
-  Smoke --> Approve["수동 승인"]
-  Approve --> Prod["production 배포\n+ D1 마이그레이션"]
+  Smoke --> Approve["beta → prod 머지\n(= 수동 승인)"]
+  Approve --> Prod["production 배포\n+ D1 마이그레이션(M8부터)"]
 ```
+
+| 브랜치 | 들어오는 방법 | 실행되는 것 |
+|---|---|---|
+| `develop` | 작업 브랜치 → PR 머지 | CI만 (배포 없음) |
+| `beta` | `develop` → `beta` PR 머지 | CI + **staging 자동 배포** |
+| `prod` | `beta` → `prod` PR 머지 | CI + **production 배포** |
+
+- production 수동 승인은 `prod` PR 머지로 대신한다 (GitHub Environment 승인자 기능을 쓰지 않음, ARCHITECTURE ADR-11)
+- wrangler 환경 이름은 브랜치와 별개로 `staging`·`production`을 쓴다 (`beta` 브랜치 → `staging` 환경)
+- `beta`·`prod`는 PR로만 머지하도록 브랜치 보호를 건다
 
 | 단계 | 도구 |
 |---|---|
