@@ -41,7 +41,16 @@
 - 그 밖의 미정 사항(Q9 랭킹 대상 게임)에 걸리는 작업
 - 새 의존성(라이브러리) 추가 중 문서에 없는 것
 - Cloudflare 계정·도메인·결제·비밀값(`wrangler secret`)·외부 서비스 가입처럼 계정이나 비용이 걸린 일은 **사용자가 직접 한다.** 필요한 시점에 무엇을 해야 하는지 알려준다
-- production 배포, git push
+- 원격(preview·staging·production) 배포와 D1·KV 쓰기는 실행하지 않고 명령만 제시한다 → [cloudflare-safety.md](.claude/rules/cloudflare-safety.md)
+- git push
+
+## 규칙 파일 (`.claude/rules/`)
+
+| 파일 | 언제 |
+|---|---|
+| [review-checklist.md](.claude/rules/review-checklist.md) | 로직을 짜거나 고칠 때: 수정 절차, 게임 규칙·방 진행·프로토콜 체크리스트 |
+| [spec-conventions.md](.claude/rules/spec-conventions.md) | SPEC에 작업을 추가하거나 끝난 작업을 처리할 때 |
+| [cloudflare-safety.md](.claude/rules/cloudflare-safety.md) | `wrangler`로 원격 리소스를 건드리거나 배포할 때 |
 
 ## 기술 스택
 
