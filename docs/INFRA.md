@@ -1,0 +1,203 @@
+# Hocade 인프라
+
+> 작성일: 2026-11-24 · 상태: 초안
+> 코드 구조는 [ARCHITECTURE.md](./ARCHITECTURE.md), 비용·광고 조사 근거는 [RESEARCH.md](./RESEARCH.md).
+
+---
+
+## 1. 구성 요약
+
+**전부 Cloudflare 한 곳**에서 운영한다. 서버 관리(OS, 스케일링, 로드밸런서)는 없다.
+
+| 구성 요소 | 용도 | 비고 |
+|---|---|---|
+| **Workers (Static Assets)** | Next.js 정적 결과물(HTML/JS/이미지) 배포 | 정적 파일 요청은 무료·무제한 |
+| **Worker (`apps/server`)** | API 라우터, 인증, WebSocket 진입점 | 같은 Worker가 정적 자산과 API 모두 담당 |
+| **Durable Object `RoomHub`** | 짧은 방 코드(K7QM) ↔ GameRoom ID 매핑, 코드 발급 | 코드 첫 글자 기준 샤딩 가능 |
+| **Durable Object `GameRoom`** | 방 1개 = 인스턴스 1개. 상태·틱·WebSocket | WebSocket Hibernation 사용 |
+| **D1** | 회원, 소셜 계정, 세션, 전적, 최고 기록, 꾸미기, 고정 방, 랭킹 | Better Auth + Drizzle. **회원 단계(M8)에 도입**, 비회원 웹 출시에는 미사용 |
+| **KV** | 원격 설정, 기능 플래그, 최소 클라이언트 빌드 | 읽기 위주, 전역 캐시 |
+| **Turnstile** | 방 생성·가입 봇 방지 | 무료 |
+| **Cron Triggers** | 오래된 게스트 전적 삭제, 집계 | 하루 1회 |
+| **Workers Analytics Engine** | 게임별 지표 (판수, 완주율, 지역) | 사용량 기반 |
+| **Workers Logs + Sentry** | 로그, 오류 추적 | |
+
+```mermaid
+flowchart TB
+  U["사용자 (웹 / 앱)"]
+  subgraph Edge["Cloudflare 엣지 (가장 가까운 데이터센터)"]
+    SA["Static Assets\nHTML·JS·이미지"]
+    W["Worker 라우터"]
+    T["Turnstile"]
+  end
+  subgraph Stateful["상태 저장"]
+    H["RoomHub DO"]
+    R1["GameRoom DO\n(방 A, 서울 근처)"]
+    R2["GameRoom DO\n(방 B, 프랑크푸르트 근처)"]
+    D1[("D1")]
+    KV[("KV")]
+  end
+  U -- "GET /, /ko/games/push" --> SA
+  U -- "POST /api/*" --> W
+  U -- "WS /ws/K7QM" --> W
+  W --> T
+  W --> H
+  W --> R1
+  W --> R2
+  W --> D1
+  W --> KV
+  R1 -. "경기 종료 시 결과" .-> W
+```
+
+- GameRoom은 **처음 요청한 사용자 근처**에 생성되고 그 자리에 고정된다. 같은 사무실 사람들이 한 방에 모이므로 대부분 지연이 낮다.
+- 국가가 다른 사람끼리 한 방이면 먼 쪽은 지연이 커진다. B형 게임은 보간·예측으로 완화.
+
+---
+
+## 2. 요청 라우팅
+
+| 경로 | 처리 | 캐시 |
+|---|---|---|
+| `/`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets | 엣지 캐시, 해시 파일은 1년 |
+| `/[A-Z0-9]{4}` (방 짧은 주소) | Worker → `room/index.html` 셸 반환 | 캐시 안 함 |
+| `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
+| `GET /api/rooms/:code` | RoomHub 조회 (존재·인원·게임 정보) | — |
+| `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 | — |
+| `POST /api/guest` | 게스트 토큰 발급 | — |
+| `/api/auth/*` | Better Auth (요청마다 인스턴스 생성) | — |
+| `GET /api/config` | KV 원격 설정 | 60초 |
+| `GET /ws/:code` | RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달 | — |
+| `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets | |
+
+---
+
+## 3. 환경
+
+| 환경 | 도메인 (예시) | 리소스 | 용도 |
+|---|---|---|---|
+| local | `localhost:8787` | `wrangler dev` (DO·D1·KV 로컬 시뮬레이션) + `next dev` | 개발 |
+| preview | PR별 `*.workers.dev` | 스테이징 리소스 공유 | PR 확인 |
+| staging | `staging.<도메인>` | 별도 D1·KV·DO 네임스페이스 | 출시 전 검증, 봇 부하 테스트 |
+| production | `<도메인>` | 운영 리소스 | 실서비스 |
+
+- `wrangler.jsonc`의 `env.staging`, `env.production`으로 분리
+- 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
+
+---
+
+## 4. 빌드·배포 (CI/CD)
+
+```mermaid
+flowchart LR
+  PR["PR 생성"] --> CI["GitHub Actions\nlint · typecheck · test"]
+  CI --> Prev["preview 배포"]
+  Main["main 머지"] --> Build["pnpm -r build\nnext build (export)"]
+  Build --> Mig["D1 마이그레이션\n(staging)"]
+  Mig --> Stg["staging 배포"]
+  Stg --> Smoke["E2E 스모크\n(4인 접속)"]
+  Smoke --> Approve["수동 승인"]
+  Approve --> Prod["production 배포\n+ D1 마이그레이션"]
+```
+
+| 단계 | 도구 |
+|---|---|
+| 패키지·태스크 | pnpm workspace (`pnpm -r build`) |
+| 정적 빌드 | `next build` (`output: 'export'`) → `apps/web/out` |
+| 서버 배포 | `wrangler deploy` (정적 자산 디렉터리를 같은 Worker에 연결) |
+| DB 마이그레이션 | Drizzle Kit으로 SQL 생성 → `wrangler d1 migrations apply` |
+| 테스트 | Vitest (코어·게임 계약), Playwright (E2E) |
+
+### 배포 시 주의
+
+- **DO 코드를 배포하면 진행 중인 WebSocket 연결이 끊긴다.** → 사용 피크(국내 점심 11:30~13:30, 저녁 술자리 시간) 피해서 배포. 클라이언트는 자동 재접속 + 서버는 DO Storage에서 방 상태 복구
+- 프로토콜을 깨는 변경은 `PROTOCOL_VERSION` 증가 + 이전 버전 일정 기간 동시 지원
+- DO 클래스 이름 변경·삭제는 마이그레이션(`migrations` 태그) 필요
+
+---
+
+## 5. 비용 모델
+
+단가는 [RESEARCH.md §5](./RESEARCH.md) 기준.
+
+| 항목 | 무료 플랜 | 유료 플랜 ($5/월) |
+|---|---|---|
+| Worker 요청 | 10만/일 | 1,000만/월 포함 |
+| DO 요청 | 10만/일 | 100만/월 포함, 이후 $0.15/100만 |
+| DO 실행 시간 | 13,000 GB-s/일 | 40만 GB-s/월 포함, 이후 $12.50/100만 GB-s |
+| D1 | 5GB, 읽기 500만/일 | 읽기 250억/월 포함 |
+| KV | 읽기 10만/일 | 읽기 1,000만/월 포함 |
+| 정적 자산 | 무료 | 무료 |
+
+비용을 줄이는 설계 (구현 시 지켜야 할 것):
+
+1. **WebSocket Hibernation** 사용 — 로비·결과 화면처럼 메시지가 없는 동안은 실행 시간 과금 없음
+2. **틱 타이머는 `playing` 페이즈에서만** — 로비에서 `setInterval` 금지 (DO가 잠들지 못함)
+3. **입력은 변화 시에만 전송** — 수신 메시지는 20:1로 요청 과금
+4. 방이 비면 유예 후 정리 → DO 종료
+5. A형 게임은 틱 없이 시드 + 답 제출만
+
+예상치 (RESEARCH 계산): DAU 1만 ≈ 월 $37, DAU 10만 ≈ 월 $375.
+
+### 사용량 경보
+
+- Cloudflare 결제 알림: 월 $50 / $200 / $500 단계 알림
+- 일일 지표 대시보드: DO 요청 수, GB-s, 동시 방 수
+- 비정상 급증 시 KV 플래그로 방 생성 일시 차단 (킬 스위치)
+
+---
+
+## 6. 보안·남용 방지
+
+| 위협 | 대응 |
+|---|---|
+| 방 생성 봇 | Turnstile + IP당 분당 생성 제한 (Rate Limiting 바인딩) |
+| 방 코드 추측 | 코드 31자 × 4자리(≈92만) + 실패 횟수 제한. 비공개 방은 6자리 옵션 |
+| 위조 접속 | HMAC 서명 티켓, 60초 만료, 방 ID 바인딩 |
+| 메시지 폭주 | 연결당 초당 메시지 수 제한, 메시지 크기 상한 (예: 2KB) |
+| 점수 조작 | 서버 권위 판정. 클라이언트 점수는 표시용 |
+| 부적절한 닉네임 | 금칙어 필터 (언어별), 방장 강퇴 |
+| 비밀값 유출 | `wrangler secret`, GitHub Actions OIDC/암호화 시크릿 |
+| 개인정보 | 게스트는 DB 미저장, 회원 탈퇴 시 즉시 삭제, 로그에 IP 원문 장기 보관 안 함 |
+
+---
+
+## 7. 관측성·운영
+
+| 항목 | 도구 | 보는 것 |
+|---|---|---|
+| 서버 로그 | Workers Logs | 오류, 방 생성·종료, 연결 끊김 사유 |
+| 오류 추적 | Sentry (웹 + Worker) | 클라이언트 크래시, 게임 씬 예외 |
+| 제품 지표 | Analytics Engine | 게임별 판수·완주율·평균 인원·이탈 라운드, 국가별 |
+| 웹 성능 | Cloudflare Web Analytics | LCP, 방 입장까지 걸린 시간 |
+| 가용성 | 외부 헬스체크 (`/api/health`) | 5분 간격 |
+| 관리자 | 내부 페이지 (Cloudflare Access 보호) | 진행 중 방 수, 기능 플래그 변경 |
+
+---
+
+## 8. 모바일 앱 (Capacitor, M9)
+
+| 항목 | 방식 |
+|---|---|
+| 빌드 | `apps/web/out`을 Capacitor `webDir`로 사용 → iOS/Android 프로젝트 생성 |
+| API 주소 | 앱은 로컬 파일에서 실행되므로 API·WS는 절대 주소(`https://<도메인>`) 사용, CORS 허용 |
+| 업데이트 | 스토어 심사 대기 → 서버의 `minBuild`로 강제 업데이트 안내 |
+| 광고 | AdMob (Capacitor 플러그인), 라운드 사이 전면 광고 |
+| 로그인 | Apple 로그인 필수, 딥링크로 OAuth 복귀 |
+| 초대 링크 | Universal Links / App Links → 앱 설치 시 앱으로, 아니면 웹으로 |
+| CI | Fastlane 또는 EAS 대신 GitHub Actions macOS 러너 (검토) |
+
+---
+
+## 9. 외부 서비스
+
+| 서비스 | 용도 | 단계 |
+|---|---|---|
+| Cloudflare | 전 인프라, 도메인 DNS | M0 |
+| GitHub + Actions | 코드, CI/CD | M0 |
+| Sentry | 오류 추적 | M7 |
+| Google AdSense + H5 Games Ads | 웹 광고, 라운드 사이 `adBreak()` | M6 |
+| Kakao AdFit | 국내 보조 광고 | M6 |
+| CMP (Google 인증 CMP) | EEA·영국 동의 | M6 |
+| Google / Apple / Kakao OAuth | 회원 로그인 | M8 (웹 출시 이후) |
+| Google Search Console, 네이버 서치어드바이저 | SEO | M6 |
+| AdMob, App Store Connect, Google Play Console | 앱 | M9 |

@@ -1,0 +1,27 @@
+node_modules/
+.pnpm-store/
+
+# build output
+apps/web/out/
+apps/web/.next/
+apps/web/next-env.d.ts
+apps/server/dist/
+*.tsbuildinfo
+
+# cloudflare
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# test output
+test-results/
+playwright-report/
+coverage/
+
+# editor / os
+.idea/
+.vscode/
+.DS_Store
+
+.env
+.env.*

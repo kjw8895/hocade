@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+catalog:
+  typescript: 6.0.3
+  vitest: ^4.1.12
+
+# wrangler가 쓰는 바이너리 패키지만 설치 스크립트 허용
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+**/out/
+**/.next/
+**/dist/
+**/.wrangler/
+**/next-env.d.ts
+**/worker-configuration.d.ts
+.idea/
+
+# 문서는 손으로 관리 (표 정렬 재작성 방지)
+*.md

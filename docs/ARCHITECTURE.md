@@ -1,0 +1,582 @@
+# Hocade 아키텍처
+
+> 작성일: 2026-11-24 · 수정: 2026-11-24 (단순화: 헥사고날·FSD·패키지 분할 제거)
+> 조사 근거는 [RESEARCH.md](./RESEARCH.md), 배포·클라우드 구성은 [INFRA.md](./INFRA.md), 작업 단위는 [../SPEC.md](../SPEC.md).
+
+---
+
+## 1. 설계 목표
+
+**단순한 멀티플레이 보드게임 모음 웹**이다. 큰 팀·복잡한 도메인용 구조는 쓰지 않고, 아래 목표에 꼭 필요한 것만 둔다.
+
+| # | 목표 | 방법 |
+|---|---|---|
+| G1 | **게임을 계속 추가**할 수 있다 | 게임 하나 = 폴더 하나. 정해진 계약(manifest·rules·scene)만 구현하고 목록에 한 줄 추가. 방 로직은 수정하지 않음 |
+| G2 | 게임마다 **인원 제한·난이도**가 다르다 | 게임 manifest에 `players.min/max`, `difficulties` 선언. 방 로직이 이를 읽어 게임 선택을 제한 |
+| G3 | **회원/비회원** 모두 플레이 | 플레이어 신원은 `guest \| member` 하나의 타입. 1단계는 비회원만 |
+| G4 | 서버·브라우저가 **같은 게임 규칙 코드** 사용 | 게임 규칙은 순수 함수. 서버는 판정, 브라우저는 내 캐릭터 예측에 사용 |
+| G5 | 개발량 최소 | 패키지 2개, 인터페이스는 게임 계약에만. 인프라는 Cloudflare로 고정 |
+| G6 | 웹·앱 같은 코드 | Next.js 정적 내보내기 + Capacitor |
+
+---
+
+## 2. 채택한 구조
+
+| 영역 | 채택 | 이유 |
+|---|---|---|
+| 레포 | **pnpm 모노레포** (앱 2개 + 패키지 2개) | 서버·웹이 게임 규칙과 메시지 타입을 공유해야 함. 그 이상 쪼개지 않음 |
+| 게임 | **게임 계약 + 순수 함수 규칙** (boardgame.io 설계 아이디어 차용) | 게임 추가가 쉽고, 같은 규칙을 서버·브라우저에서 실행. 테스트 쉬움 |
+| 서버 | **GameRoom DO + `room/` 모듈** (로비·경기·A형 라운드·B형 라운드 파일 분리) + 계산 로직은 순수 함수 | 방 하나 = DO 하나라는 모델이 이미 단순함. 인터페이스 계층 없이 파일만 역할별로 나누고, A형·B형 분기는 한 곳에 모음 |
+| 웹 | **일반적인 Next.js 구조** (`app/`, `components/`, `lib/`) | 화면은 홈·게임 소개·방·프로필 정도라 별도 레이어 규칙 불필요 |
+
+### 채택하지 않은 것
+
+| 후보 | 이유 |
+|---|---|
+| 헥사고날 (Ports & Adapters) | 구현이 하나뿐인 인터페이스·어댑터가 늘어 개발량 증가. Cloudflare 외 플랫폼으로 옮길 계획 없음 |
+| 순수 함수 방 코어 + Effect 패턴 | 방 로직 테스트는 `@cloudflare/vitest-plugin`으로 DO를 로컬에서 직접 테스트하면 충분 |
+| Feature-Sliced Design | 6단계 레이어 규칙이 화면 수에 비해 과함 |
+| 패키지 세분화 (core, protocol, netcode, input 등), Turborepo | package.json·빌드 설정 관리 부담. 패키지 몇 개는 pnpm workspace만으로 충분 |
+
+boardgame.io는 턴제 엔진이라 그대로 쓰지 않고, "게임 = 순수 함수 묶음 + 시드 난수" 아이디어만 실시간용으로 확장한다.
+
+**나중에 다른 플랫폼으로 옮겨야 한다면**: 게임 규칙과 점수 함수는 순수 함수라 그대로 쓰고, `room/GameRoom.ts`(DO 연결 부분)와 D1 호출 부분만 다시 작성한다.
+
+---
+
+## 3. 시스템 구성
+
+```mermaid
+flowchart LR
+  subgraph Client["브라우저 (웹·앱 같은 코드)"]
+    Web["apps/web\nNext.js 정적"]
+    Scene["게임 씬 (Phaser)\npackages/games/*/scene"]
+  end
+  subgraph CF["Cloudflare"]
+    Worker["apps/server Worker\n라우터 · 게스트 토큰 · 티켓"]
+    Hub["RoomHub DO\n코드 → 방 ID"]
+    Room["GameRoom DO\n방 로직 · 틱 · 전송"]
+    D1[("D1\n회원 단계부터")]
+    KV[("KV\n원격 설정")]
+  end
+  Rules["packages/games/*/rules\n게임 규칙 (순수 함수)"]
+
+  Web -- HTTPS --> Worker
+  Web -- WebSocket --> Worker
+  Worker --> Hub
+  Worker --> Room
+  Worker --> D1
+  Worker --> KV
+  Room -- 판정 --> Rules
+  Scene -- 예측 --> Rules
+```
+
+---
+
+## 4. 레포 구조와 규칙
+
+```
+hocade/
+├ apps/
+│  ├ web/                    Next.js (output: 'export')
+│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, room/ 방
+│  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
+│  │  └ lib/                 ws 클라이언트, netcode(보간·예측·시간 동기화), input, i18n, 광고
+│  ├ server/                 Cloudflare Worker
+│  │  ├ index.ts             라우터, 게스트 토큰, 접속 티켓
+│  │  ├ RoomHub.ts           방 코드 발급·조회
+│  │  └ room/
+│  │     ├ GameRoom.ts       DO 클래스: 연결, 메시지 분배, 저장·복구
+│  │     ├ context.ts        RoomContext 타입 (방 상태 + 전송·예약 함수)
+│  │     ├ lobby.ts          입장·퇴장·준비·강퇴·방장 위임·재접속·이모지
+│  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
+│  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
+│  │     └ realtimeRound.ts  B형: 틱 루프, 입력, 스냅샷, 조 나누기
+│  └ mobile/                 Capacitor (M9)
+└ packages/
+   ├ shared/                 서버·웹 공용
+   │  ├ protocol.ts          메시지 zod 스키마 + PROTOCOL_VERSION
+   │  ├ rng.ts               시드 난수
+   │  ├ game.ts              게임 계약 타입 (GameManifest, ParallelRules, RealtimeRules, GameScene)
+   │  ├ scoring.ts           라운드 점수·최종 순위 계산
+   │  ├ selection.ts         게임 선택, 인원 필터, 조 나누기
+   │  └ testing.ts           게임 계약 테스트 하네스
+   └ games/
+      ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene)
+      ├ gugudan/             manifest.ts, rules.ts, scene.ts, i18n.ts, assets/
+      ├ push/
+      └ ...
+```
+
+### 규칙 (린트로 강제하는 것은 1개)
+
+1. **`packages/shared`와 `packages/games/*/rules.ts`·`manifest.ts`는 Phaser·React·Cloudflare·DOM을 import 금지.** 서버와 브라우저 양쪽에서 실행돼야 하기 때문 (ESLint `no-restricted-imports`)
+
+나머지는 관례로 지킨다.
+
+- 게임 폴더끼리 서로 import하지 않는다
+- 서버 번들에 Phaser가 섞이지 않도록 `games/index.ts`에서 scene은 동적 import로만 연결한다
+- `packages/shared`·`packages/games`는 빌드 산출물 없이 **TS 소스를 직접 참조**한다(`exports: "./index.ts"`). 번들링은 웹(Next `transpilePackages`)과 서버(wrangler)가 각자 하고, 패키지의 `build`는 타입 검사(`tsc`)만 한다
+
+---
+
+## 5. 게임 계약 (가장 중요)
+
+게임 하나는 폴더 하나이고, 아래 파일을 가진다.
+
+| 파일 | 내용 | 누가 쓰나 |
+|---|---|---|
+| `manifest.ts` | 메타데이터 (순수 데이터) | 서버·웹·SEO 페이지 |
+| `rules.ts` | 규칙 (순수 함수) | 서버(판정), 브라우저(예측) |
+| `scene.ts` | Phaser 씬 | 웹 (동적 import로 코드 분할) |
+| `i18n.ts` | 게임 이름·설명·안내 문구 (ko, en, ja) | 웹 |
+
+### 5.1 매니페스트
+
+```ts
+// packages/shared/game.ts
+export type GameKind = "parallel" | "realtime";        // A형 | B형
+
+export interface GameManifest<D extends string = string> {
+  id: string;                     // "push"
+  version: number;                // 규칙이 바뀌면 증가 (클라이언트 호환 판단)
+  kind: GameKind;
+  players: { min: number; max: number };
+  overflow: "heats" | "exclude";  // 방 인원 > max 일 때: 조 나누기 | 후보에서 제외
+  difficulties: readonly D[];     // ["easy", "normal", "hard"]
+  defaultDifficulty: D;
+  durationSec: number;            // 제한시간
+  scoring: {
+    metric: "points" | "time" | "survival";
+    order: "desc" | "asc";
+    tieBreak: "earliest" | "shared";
+  };
+  input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
+  platforms: { keyboard: boolean; touch: boolean };
+  tickRate?: number;              // realtime 전용, 기본 20
+  tags: readonly string[];        // "math", "reflex", "versus" ...
+  status: "stable" | "beta" | "hidden";
+}
+```
+
+### 5.2 규칙 — A형 (parallel)
+
+```ts
+export interface ParallelRules<Cfg, Puzzle, Answer> {
+  config(difficulty: string): Cfg;
+  generate(rng: Rng, cfg: Cfg, index: number): Puzzle;   // 같은 시드 → 같은 문제
+  check(puzzle: Puzzle, answer: Answer): boolean;
+  score(results: AnswerResult[], cfg: Cfg): number;      // 정답 수·오답 감점·시간
+}
+```
+
+### 5.3 규칙 — B형 (realtime)
+
+```ts
+export interface RealtimeRules<Cfg, State, Input> {
+  config(difficulty: string): Cfg;
+  init(players: PlayerSlot[], rng: Rng, cfg: Cfg): State;
+  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State; // 결정적
+  isOver(state: State, elapsedMs: number): boolean;
+  ranking(state: State): RankEntry[];
+  encode(state: State): object;                          // 스냅샷 직렬화
+  decode(data: unknown): State;
+  predict?(state: State, me: PlayerId, input: Input, dtMs: number): State; // 내 캐릭터 예측
+}
+```
+
+### 5.4 씬
+
+```ts
+export interface GameScene {
+  create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
+  preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
+}
+// GameSceneContext: { net, input, i18n, me, players, difficulty, events }
+```
+
+`GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
+
+### 5.5 게임 목록
+
+```ts
+// packages/games/index.ts
+export const games = { gugudan, push /* ... */ };              // manifest + rules (서버·웹)
+export const scenes = {
+  gugudan: () => import("./gugudan/scene"),
+  push: () => import("./push/scene"),
+};                                                              // 웹 전용, 게임별 코드 분할
+```
+
+### 5.6 게임 추가 절차 (방 로직 수정 없음)
+
+1. `packages/games/<id>/` 폴더 생성 (기존 게임 복사)
+2. `manifest`, `rules`, `scene`, `i18n` 구현
+3. `packages/shared/testing.ts`의 계약 테스트 통과 (결정성, 인원 범위, 직렬화 왕복)
+4. `packages/games/index.ts`에 한 줄 추가
+5. 원격 설정(KV)에서 `status: beta`로 공개 → 지표 확인 후 `stable`
+
+---
+
+## 6. 서버 (Worker + Durable Objects)
+
+### 6.1 역할 나누기
+
+| 파일 | 하는 일 |
+|---|---|
+| `index.ts` | HTTP 라우팅, 게스트 토큰 발급, 접속 티켓 발급, WebSocket을 GameRoom으로 전달 |
+| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료 |
+| `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
+| `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
+| `room/lobby.ts` | 입장·퇴장·준비·강퇴·설정, 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
+| `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
+| `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료, 조 나누기 |
+| `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송, 조 나누기 |
+| `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 조 나누기) |
+
+- `GameRoom`·`RoomHub`은 M0에서 최종 이름 그대로 빈 클래스로 등록했다 (SQLite 백엔드 DO, `wrangler.jsonc` `migrations` 태그 `v1`). 클래스 이름을 바꾸거나 지우려면 새 마이그레이션 태그가 필요하다
+- `Env` 타입은 직접 쓰지 않고 `wrangler types`로 생성한다 (`worker-configuration.d.ts`, `pnpm typecheck` 때 갱신)
+
+```ts
+// room/context.ts — 모든 모듈이 받는 공통 객체
+export interface RoomContext {
+  state: RoomState;                             // 참가자, 페이즈, 라운드, 점수
+  send(to: PlayerId, msg: ServerMsg): void;
+  broadcast(msg: ServerMsg, except?: PlayerId): void;
+  schedule(at: number, fn: () => void): void;   // DO alarm
+  save(): Promise<void>;
+}
+```
+
+```ts
+// room/match.ts — 라운드 형태별 실행기
+export interface RoundRunner {
+  start(ctx: RoomContext, game: GameModule, seed: number): void;
+  onMessage(ctx: RoomContext, player: Player, msg: ClientMsg): void; // answer / input
+  onDisconnect(ctx: RoomContext, player: Player): void;
+  end(ctx: RoomContext): RankEntry[];
+}
+const runners: Record<GameKind, RoundRunner> = { parallel: parallelRound, realtime: realtimeRound };
+// A형/B형 분기는 이 한 줄뿐. 팀전·턴제가 생기면 runner 파일 추가
+
+function startRound(ctx: RoomContext) {
+  const game = pickGame(ctx.state, games);      // shared/selection.ts
+  runners[game.manifest.kind].start(ctx, game, newSeed());
+}
+function endRound(ctx: RoomContext) {
+  const ranking = runners[currentKind(ctx)].end(ctx);
+  const scores = roundScores(ranking);          // shared/scoring.ts
+  // ...
+}
+```
+
+```ts
+// room/GameRoom.ts — 얇은 분배기
+export class GameRoom extends DurableObject {
+  async webSocketMessage(ws, raw) {
+    const msg = parseClientMsg(raw);            // zod 검증
+    const player = this.playerOf(ws);
+    if (isLobbyMsg(msg)) return lobby.handle(this.ctx, player, msg);
+    if (isMatchMsg(msg)) return match.handle(this.ctx, player, msg); // 라운드 메시지는 현재 runner로 전달
+  }
+}
+```
+
+테스트:
+
+- `scoring`, `selection`, 게임 `rules` → Vitest 단위 테스트 (빠름)
+- `lobby`, `match`, `parallelRound`, `realtimeRound` → 가짜 `RoomContext`(전송 내역을 배열에 기록)로 단위 테스트
+- `GameRoom` 전체 → `@cloudflare/vitest-plugin`으로 로컬 DO를 띄워 시나리오 테스트 (입장 → 시작 → 라운드 → 결과)
+
+### 6.2 방 상태 머신
+
+```mermaid
+stateDiagram-v2
+  [*] --> Lobby
+  Lobby --> Countdown: 방장 시작 (인원 ≥ 최소)
+  Countdown --> Playing: endsAt 도달
+  Playing --> RoundResult: 제한시간 or isOver
+  RoundResult --> Countdown: 남은 라운드 있음
+  RoundResult --> Final: 마지막 라운드
+  Final --> Lobby: 다시하기
+  Lobby --> [*]: 모두 퇴장 + 유예 만료
+```
+
+- 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (DO alarm 또는 setTimeout). 클라이언트는 표시만
+- 라운드 시작 시 게임 선택 함수가 실행됨 (아래 6.3)
+
+### 6.3 인원·난이도 규칙
+
+**방 최대 인원은 12명.** 게임별 `players.max`가 12보다 작으면 아래 규칙으로 처리한다.
+
+| 상황 | 처리 |
+|---|---|
+| 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
+| 방 인원 > 게임 `max`, `overflow: heats` | 조(heat)로 나눠 동시에 진행, 조 내 순위를 전체 순위로 환산 |
+| 방 인원 > 게임 `max`, `overflow: exclude` | 후보에서 제외 |
+| 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체 |
+| 게임 선택 방식 | 방장이 직접 고르기 / 무작위 (중복 없이) |
+
+### 6.4 점수 규칙
+
+- 라운드 순위 산정: 매니페스트 `scoring`에 따라 게임 규칙의 `score()`/`ranking()` 결과 정렬
+- 라운드 점수: **N명 기준 1등 N-1점 … 꼴등 0점**, 동점은 같은 점수
+- 최종 순위 동점 처리: 1위 횟수 → 마지막 라운드 순위 순으로 비교
+- 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
+
+### 6.5 연결·이탈
+
+| 상황 | 처리 |
+|---|---|
+| 일시 끊김 | 30초 유예. 같은 `playerId`로 재접속하면 자리 복구 |
+| 방장 이탈 | 유예 만료 시 가장 먼저 들어온 참가자에게 방장 위임 |
+| 게임 중 이탈 | 해당 라운드는 꼴등 처리, 다음 라운드부터 제외 |
+| 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 "경기가 끝나면 입장" 대기 화면을 보고, 방이 로비로 돌아오면 자동 입장. 관전 모드는 필요해지면 추후 개발 |
+| 강퇴 | 방장 권한. 같은 방 재입장 차단 |
+| 정원 초과 | 12명이 차면 입장 거부 ("방이 가득 찼어요") |
+
+---
+
+## 7. 실시간 처리 (B형)
+
+| 항목 | 결정 |
+|---|---|
+| 권위 | 서버 권위. 클라이언트는 입력만 보냄 |
+| 서버 틱 | 기본 20Hz (`manifest.tickRate`로 게임별 조정). `playing` 페이즈에서만 동작 |
+| 입력 메시지 | 변화가 있을 때만 `{seq, input}` 전송. 서버는 틱마다 최신 입력 사용 |
+| 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요) |
+| 내 캐릭터 | `predict()`로 즉시 반영, 서버 스냅샷과 차이가 나면 부드럽게 보정 |
+| 상대 캐릭터 | 약 100ms 과거 시점으로 스냅샷 두 개 사이 보간 |
+| 시간 동기화 | 접속 시 + 주기적으로 ping/pong → 서버 시각 오프셋 계산 (`apps/web/lib/netcode`) |
+| 큰 방 | B형은 `players.max` 단위 조로 분할 (예: 12명 방 + max 8 게임 → 6명씩 2개 조) |
+
+A형은 라운드 시작 시 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다.
+
+---
+
+## 8. 프로토콜
+
+```ts
+// packages/shared/protocol.ts
+export const PROTOCOL_VERSION = 1;
+
+type ClientMsg =
+  | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
+  | { t: "ready" } | { t: "start"; settings: RoomSettings }
+  | { t: "answer"; round: number; q: number; a: unknown }
+  | { t: "input"; seq: number; i: unknown }
+  | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
+  | { t: "react"; e: EmojiId };                      // 정해진 이모지 목록만, 자유 텍스트 없음
+
+type ServerMsg =
+  | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
+  | { t: "state"; patch: Partial<RoomView> }
+  | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number }
+  | { t: "snap"; tick: number; s: unknown } | { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
+  | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
+  | { t: "reaction"; from: PlayerId; e: EmojiId }
+  | { t: "waiting"; reason: "matchInProgress" | "roomFull" };  // 경기 중·정원 초과 시 대기 안내
+```
+
+- 모든 수신 메시지는 zod 스키마로 검증 후 처리
+- **버전 확인**: `hello.v`가 서버 최소 버전보다 낮으면 `upgradeRequired`. 앱스토어 버전은 웹보다 늦게 갱신되므로 필요
+- 게임 규칙이 바뀌면 `manifest.version` 증가. 클라이언트 번들에 없는 게임 버전이면 해당 게임을 후보에서 제외
+
+---
+
+## 9. 신원·인증 (회원/비회원)
+
+### 9.1 모델
+
+```ts
+type PlayerIdentity =
+  | { kind: "guest"; guestId: string; nickname: string }
+  | { kind: "member"; userId: string; nickname: string; avatar?: string };
+```
+
+GameRoom은 이 타입만 안다. 회원 여부에 따라 달라지는 것은 **기록 저장 여부와 부가 기능**뿐이고, 게임 규칙은 동일하다.
+
+### 9.2 방식
+
+| 대상 | 방식 | 저장 |
+|---|---|---|
+| 비회원 | 첫 방문 시 Worker가 **서명된 게스트 토큰**(무작위 `guestId`, HMAC) 발급. DB 쓰기 없음 | 브라우저 쿠키/localStorage |
+| 회원 | **Better Auth** + Drizzle + D1. 소셜 로그인 (Google, Apple, 국내용 Kakao) | D1 |
+| 게스트 → 회원 전환 | 가입 시 기존 `guestId`를 회원에 연결해 최근 전적 이관 | D1 |
+
+- 게스트를 DB에 만들지 않는 이유: 방문자 대부분이 비회원이라 쓰기 비용·개인정보 보관을 최소화
+- 대안: Better Auth의 anonymous 플러그인(익명 사용자를 DB에 생성하고 `onLinkAccount`로 연결). 게스트 기능이 늘면 전환 검토
+
+### 9.3 WebSocket 접속 티켓
+
+```
+1. 클라이언트 → Worker  POST /api/rooms/:code/ticket  (게스트 토큰 또는 회원 세션)
+2. Worker → 짧은 수명(60초) 서명 티켓 { playerId, kind, nickname, roomId, exp }
+3. 클라이언트 → WS /ws/:code  hello{ticket}
+4. GameRoom DO → 티켓 서명·만료 검증 함수 → 입장
+```
+
+DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에서 DB 의존 제거).
+
+### 9.4 출시 단계
+
+1단계 웹 출시는 **비회원만** 지원한다 (게스트 토큰, D1 없음). 회원 기능은 웹 출시 이후 추가한다 (SPEC M8). 플레이어 타입이 처음부터 `guest | member` 두 종류라, 회원 추가 시 바뀌는 것은 로그인·티켓 발급·D1 저장뿐이다.
+
+### 9.5 회원 혜택 (확정)
+
+| 혜택 | 내용 | 저장 |
+|---|---|---|
+| 전적·최고 기록 | 지난 경기 결과, 게임별 최고 기록, 함께 한 사람과의 상대 전적 | `match*`, `game_best` |
+| 꾸미기 | 고정 닉네임·아바타·스티커. 방 안 캐릭터에 반영 (보상형 광고 보상과 연결 가능) | `user_cosmetic` |
+| 고정 방 링크 | 회원 소유의 영구 방 주소 + 즐겨 쓰는 방 설정 | `team_room` |
+| 랭킹 | 게임별 전체·국가 상위 기록. 대상 게임은 미정(SPEC Q9, 기본안: A형만 일일 시드로 비교) | `leaderboard_entry` |
+
+랭킹 기록은 서버가 채점한 결과만 인정하고, 서버 시각 기준으로 사람이 낼 수 없는 기록은 제외한다.
+
+### 9.6 정책 준수
+
+- iOS에서 서드파티 소셜 로그인을 제공하면 **Sign in with Apple**도 제공
+- **앱 안에서 계정 삭제** 기능 필수 (App Store 정책)
+- **만 14세 이상만 가입** (가입 시 연령 확인). 법정대리인 동의 절차는 두지 않는다. 비회원 플레이는 연령 제한 없음
+
+---
+
+## 10. 데이터 모델 (D1)
+
+```mermaid
+erDiagram
+  user ||--o{ account : "소셜 계정"
+  user ||--o{ session : has
+  user ||--o{ match_player : plays
+  match ||--o{ match_player : includes
+  match ||--o{ match_round : has
+  user ||--o{ game_best : records
+  user ||--o| user_cosmetic : wears
+  user ||--o{ team_room : owns
+  user ||--o{ leaderboard_entry : ranks
+
+  user { text id PK
+         text nickname
+         text avatar
+         int created_at }
+  match { text id PK
+          text room_code
+          int rounds
+          int started_at
+          int ended_at }
+  match_player { text match_id FK
+                 text player_ref "user id 또는 guest id"
+                 int final_rank
+                 int score }
+  match_round { text match_id FK
+                int round_no
+                text game_id
+                int game_version
+                text difficulty
+                text ranking_json }
+  game_best { text user_id FK
+              text game_id
+              text difficulty
+              real best_value }
+  user_cosmetic { text user_id FK
+                  text avatar_id
+                  text sticker_ids_json }
+  team_room { text id PK
+              text user_id FK
+              text code "영구 방 코드"
+              text settings_json }
+  leaderboard_entry { text user_id FK
+                      text game_id
+                      text difficulty
+                      text period "daily 또는 all"
+                      text country
+                      real value
+                      int achieved_at }
+```
+
+- `user`, `account`, `session`은 Better Auth 스키마
+- 방 진행 중 상태는 D1이 아니라 **DO 메모리 + DO Storage**
+- D1은 회원 단계(SPEC M8)에서 도입한다. 1단계 비회원 웹 출시에는 D1을 쓰지 않는다
+- 게스트 전적은 D1 도입 이후부터 30일 보관 후 삭제 (회원 전환 시 이관)
+
+---
+
+## 11. 프론트엔드 (apps/web)
+
+### 11.1 폴더 구조
+
+```
+apps/web/
+├ app/
+│  ├ [lang]/page.tsx              홈 (방 만들기, 코드 입력)
+│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성)
+│  ├ [lang]/(policy)/...          개인정보처리방침, 약관
+│  └ room/page.tsx                방 (로비·게임·결과, 클라이언트 전용, noindex)
+├ components/
+│  ├ room/                        Lobby, Scoreboard, RoundResult, FinalResult, Reactions
+│  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
+│  ├ AdSlot.tsx
+│  └ ui/                          버튼, 모달 등 공용
+└ lib/
+   ├ ws.ts                        PartySocket 래퍼, 자동 재접속
+   ├ netcode/                     스냅샷 버퍼, 보간, 예측·보정, 시간 동기화
+   ├ input/                       키보드·터치 → 표준 액션
+   ├ room-store.ts                방 상태 (Zustand)
+   └ i18n/
+```
+
+- 짧은 방 주소 `/K7QM`은 Worker가 `room/index.html` 셸로 응답
+
+### 11.2 React ↔ Phaser 경계
+
+| 담당 | React | Phaser |
+|---|---|---|
+| 화면 | 로비, 설정, 결과, 메뉴, 광고 | 플레이 중 게임 화면만 |
+| 상태 | 방 상태(Zustand): 페이즈, 참가자, 점수 | 프레임마다 바뀌는 좌표·애니메이션 |
+| 연결 | `GameCanvas`가 Phaser 인스턴스 생성·파괴 | `GameSceneContext.events`로 점수 변화 등 통지 |
+
+규칙: **프레임마다 바뀌는 값은 React state에 넣지 않는다.**
+
+### 11.3 입력
+
+`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+
+---
+
+## 12. 공통 관심사
+
+| 항목 | 방식 |
+|---|---|
+| 원격 설정·기능 플래그 | KV: 게임 공개 상태, 지역별 노출, 최소 클라이언트 빌드, 광고 빈도 |
+| 다국어 | 웹: next-intl (ko, en, ja) / 게임 문구: 각 게임 `i18n.ts` |
+| 관측성 | Workers Logs, Sentry(웹·Worker), 게임별 지표(완주율, 평균 점수, 이탈 라운드) |
+| 남용 방지 | 방 생성 Turnstile, IP·게스트 단위 요청 제한, 닉네임 필터, 메시지 크기 제한 |
+| 테스트 | 게임 계약 테스트(결정성·직렬화), 점수·선택 함수 단위 테스트, 방 모듈 단위 테스트(가짜 RoomContext), GameRoom 시나리오 테스트(vitest-plugin), Playwright 4인 접속 E2E, 봇 부하 테스트 |
+| 접근성 | 색만으로 구분하지 않기, 키 재설정, 효과음 끄기 |
+
+---
+
+## 13. 아키텍처 결정 기록 (ADR 요약)
+
+| ID | 결정 | 대안 | 이유 |
+|---|---|---|---|
+| ADR-01 | pnpm 모노레포, 앱 2개 + 패키지 2개 | 패키지 세분화 + Turborepo, 폴리레포 | 공유 코드는 필요하지만 패키지 관리 부담은 최소화 |
+| ADR-02 | 게임 = 폴더 하나 + 계약 | 방 로직 안 switch 분기 | 게임 추가 시 방 로직 수정 없음 |
+| ADR-03 | 방 로직은 `room/` 모듈로 분리(로비·경기·라운드 형태별), DO 클래스는 분배만. 계산은 순수 함수 | 헥사고날, 순수 함수 코어 + Effect, GameRoom 한 파일 | A형·B형 분기를 한 곳으로 모으고, 새 게임 형태는 runner 파일 추가로 처리. 인터페이스·어댑터 계층 없이 파일 분리만이라 개발량 증가 적음 |
+| ADR-04 | 게임 규칙 결정적 순수 함수 | 클래스·가변 상태 | 서버·브라우저 공유, 리플레이, 테스트 |
+| ADR-05 | Durable Objects | Colyseus, Socket.IO | 방 모델 일치, 무운영, 글로벌 근접 배치 |
+| ADR-06 | Next.js 정적 내보내기 | SSR (OpenNext/vinext) | SSR 불필요, Capacitor 호환 |
+| ADR-07 | Phaser 4 | PixiJS 8 | 게임 프레임워크 기능 내장 |
+| ADR-08 | 게스트 = 무상태 서명 토큰 | Better Auth anonymous | DB 쓰기·개인정보 최소화 |
+| ADR-09 | 회원 = Better Auth + D1 (M8) | Clerk, Auth0, 직접 구현 | 자체 호스팅, D1 연동, 비용 0 |
+| ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
+
+---
+
+## 14. 참고 자료
+
+- [boardgame.io](https://raw.githubusercontent.com/boardgameio/boardgame.io/main/README.md) — 순수 함수 게임 정의 아이디어
+- [DO WebSocket 가이드](https://developers.cloudflare.com/durable-objects/best-practices/websockets)
+- [Workers Vitest 통합 (vitest-plugin)](https://developers.cloudflare.com/workers/testing/vitest-integration/)
+- [Better Auth anonymous 플러그인](https://better-auth.com/docs/plugins/anonymous)
+- [Architecture is an escalation path](https://codeartify.substack.com/p/architecture-as-an-escalation-path) — 필요할 때만 구조를 키운다는 관점
