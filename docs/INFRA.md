@@ -59,7 +59,7 @@ flowchart TB
 | 경로 | 처리 | 캐시 |
 |---|---|---|
 | `/`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets | 엣지 캐시, 해시 파일은 1년 |
-| `/[A-Z0-9]{4}` (방 짧은 주소) | Worker → `room/index.html` 셸 반환 | 캐시 안 함 |
+| `/` + 코드 문자 31자 중 4자리 (방 짧은 주소, 예: `/K7QM`) | Worker → `room/index.html` 셸 반환 | 캐시 안 함 |
 | `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
 | `GET /api/rooms/:code` | RoomHub 조회 (존재·인원·게임 정보) | — |
 | `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 | — |
@@ -152,7 +152,7 @@ flowchart LR
 
 | 위협 | 대응 |
 |---|---|
-| 방 생성 봇 | Turnstile + IP당 분당 생성 제한 (Rate Limiting 바인딩) |
+| 방 생성 봇 | Turnstile + IP당 분당 10회 생성 제한 (Rate Limiting 바인딩, SPEC Q28) |
 | 방 코드 추측 | 코드 31자 × 4자리(≈92만) + 실패 횟수 제한. 비공개 방은 6자리 옵션 |
 | 위조 접속 | HMAC 서명 티켓, 60초 만료, 방 ID 바인딩 |
 | 메시지 폭주 | 연결당 초당 메시지 수 제한, 메시지 크기 상한 (예: 2KB) |

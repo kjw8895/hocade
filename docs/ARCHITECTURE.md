@@ -344,7 +344,7 @@ stateDiagram-v2
 | 방장 이탈 | 유예 만료 시 가장 먼저 들어온 참가자에게 방장 위임 |
 | 게임 중 이탈 | 해당 라운드는 꼴등 처리, 다음 라운드부터 제외 |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 "경기가 끝나면 입장" 대기 화면을 보고, 방이 로비로 돌아오면 자동 입장. 관전 모드는 필요해지면 추후 개발 |
-| 강퇴 | 방장 권한. 같은 방 재입장 차단 |
+| 강퇴 | 방장 권한. 같은 방 재입장 차단 (guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |
 | 정원 초과 | 정원(기본 12명)이 차면 입장 거부 ("방이 가득 찼어요") |
 
 ---
@@ -393,7 +393,7 @@ type ServerMsg =
   | { t: "snap"; tick: number; s: unknown } | { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }
-  | { t: "waiting"; reason: "matchInProgress" | "roomFull" };  // 경기 중·정원 초과 시 대기 안내
+  | { t: "waiting"; reason: "matchInProgress" };  // 경기 중 대기 안내. 정원 초과는 error{code:"roomFull"} 후 연결 종료 (SPEC Q32)
 ```
 
 - 모든 수신 메시지는 zod 스키마로 검증 후 처리
