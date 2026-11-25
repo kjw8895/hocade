@@ -77,10 +77,10 @@ flowchart TB
 |---|---|---|---|
 | local | `localhost:8787` | `wrangler dev` (DO·D1·KV 로컬 시뮬레이션) + `next dev` | 개발 |
 | preview | PR별 `*.workers.dev` | 스테이징 리소스 공유 | PR 확인 |
-| staging | `staging.<도메인>` | 별도 D1·KV·DO 네임스페이스 | 출시 전 검증, 봇 부하 테스트 |
-| production | `<도메인>` | 운영 리소스 | 실서비스 |
+| staging | `hocade-staging.hocade.workers.dev` (도메인 연결 후 `staging.<도메인>`) | 별도 D1·KV·DO 네임스페이스 | `develop` 머지 시 자동 배포. 출시 전 검증, 봇 부하 테스트 |
+| production | `<도메인>` | 운영 리소스 | 실서비스 (M0-11에서 구성) |
 
-- `wrangler.jsonc`의 `env.staging`, `env.production`으로 분리
+- `wrangler.jsonc`에는 현재 `env.staging`만 있다 (`env.production`은 M0-11). 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
 
 ---
@@ -91,13 +91,15 @@ flowchart TB
 flowchart LR
   PR["PR 생성"] --> CI["GitHub Actions\nlint · typecheck · test"]
   CI --> Prev["preview 배포"]
-  Main["main 머지"] --> Build["pnpm -r build\nnext build (export)"]
-  Build --> Mig["D1 마이그레이션\n(staging)"]
-  Mig --> Stg["staging 배포"]
-  Stg --> Smoke["E2E 스모크\n(4인 접속)"]
-  Smoke --> Approve["수동 승인"]
-  Approve --> Prod["production 배포\n+ D1 마이그레이션"]
+  Main["develop 머지\n(CI 통과)"] --> Build["pnpm -r build\nnext build (export)"]
+  Build --> Stg["staging 배포\nwrangler deploy --env staging"]
+  Stg --> Health["헬스체크\n/api/health"]
+  Health --> Approve["수동 승인 (M0-11)"]
+  Approve --> Prod["production 배포 (M0-11)"]
 ```
+
+- 워크플로: `.github/workflows/deploy.yml`. `develop` push 커밋의 CI가 성공하면 `workflow_run`으로 실행된다
+- D1 마이그레이션(M8)과 staging E2E 스모크는 해당 작업에서 이 흐름에 추가한다
 
 | 단계 | 도구 |
 |---|---|
