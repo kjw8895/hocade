@@ -28,11 +28,17 @@
 
   // 요청 제한 (Rate Limiting 바인딩, 키는 IP). namespace_id는 계정 안에서 환경별로 다르게 둔다
   // ROOM_CREATE_LIMITER: 방 생성 IP당 분당 10회 (SPEC Q28)
+  // ROOM_LOOKUP_LIMITER: 방 정보 조회·티켓 발급 IP당 분당 60회, 성공·실패 모두 셈 (SPEC Q34)
   "ratelimits": [
     {
       "name": "ROOM_CREATE_LIMITER",
       "namespace_id": "1001",
       "simple": { "limit": 10, "period": 60 },
+    },
+    {
+      "name": "ROOM_LOOKUP_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 60, "period": 60 },
     },
   ],
 
@@ -54,6 +60,11 @@
           "name": "ROOM_CREATE_LIMITER",
           "namespace_id": "2001",
           "simple": { "limit": 10, "period": 60 },
+        },
+        {
+          "name": "ROOM_LOOKUP_LIMITER",
+          "namespace_id": "2002",
+          "simple": { "limit": 60, "period": 60 },
         },
       ],
     },

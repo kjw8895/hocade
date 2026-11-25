@@ -130,11 +130,23 @@ async function handleRoomLookup(request: Request, env: Env, input: string): Prom
       { status: 405, headers: { Allow: "GET" } },
     );
   }
+  if (!(await allowLookup(request, env))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
   const room = await resolveRoom(env, input);
   if (!room) {
     return Response.json({ error: "room_not_found" }, { status: 404 });
   }
   return Response.json({ code: room.code }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * 방 코드 추측 방지: 방 정보 조회·티켓 발급을 IP당 분당 60회로 제한 (SPEC Q34).
+ * 성공·실패를 모두 센다. 실패만 세면 제한을 넘은 IP도 맞힌 코드에는 200을 받아 추측을 막지 못한다
+ */
+async function allowLookup(request: Request, env: Env): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  return (await env.ROOM_LOOKUP_LIMITER.limit({ key: ip })).success;
 }
 
 /** GameRoom ID. 없거나 만료된 코드·형식이 틀린 코드면 null */
@@ -161,6 +173,9 @@ async function handleTicket(request: Request, env: Env, input: string): Promise<
   }
   if (!env.AUTH_SECRET) {
     return Response.json({ error: "misconfigured" }, { status: 500 });
+  }
+  if (!(await allowLookup(request, env))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
   }
   const text = await request.text();
   if (text.length > MAX_BODY) {
