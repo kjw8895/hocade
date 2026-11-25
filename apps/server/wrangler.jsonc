@@ -21,4 +21,18 @@
   },
   // DO 클래스 이름 변경·삭제 시 새 태그 추가 (INFRA §4)
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "RoomHub"] }],
+
+  // 원격 환경. 루트 설정(이름 hocade)은 로컬 개발·테스트용이므로 --env 없이 배포하지 않는다
+  "env": {
+    // Worker 이름 hocade-staging → https://hocade-staging.hocade.workers.dev
+    "staging": {
+      // DO 바인딩은 환경에 상속되지 않아 다시 적는다
+      "durable_objects": {
+        "bindings": [
+          { "name": "GAME_ROOM", "class_name": "GameRoom" },
+          { "name": "ROOM_HUB", "class_name": "RoomHub" },
+        ],
+      },
+    },
+  },
 }
