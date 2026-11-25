@@ -15,8 +15,21 @@ export const PlayerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** 게임 id ("poke-out") 또는 "random" */
 const GameIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/);
 const DifficultySchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
-/** 이모지 반응 id. 목록은 M2-13 착수 전 확인 후 enum으로 좁힌다 (SPEC Q30) */
-export const EmojiIdSchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
+/** 이모지 반응 8종 (SPEC Q30). 화면에 그릴 글자는 웹 lib/reactions.ts */
+export const EMOJI_IDS = [
+  "like",
+  "laugh",
+  "scream",
+  "cry",
+  "think",
+  "clap",
+  "poop",
+  "clown",
+] as const;
+export const EmojiIdSchema = z.enum(EMOJI_IDS);
+export type EmojiId = z.infer<typeof EmojiIdSchema>;
+/** 반응은 연결당 windowMs 안에 count번까지. 넘는 것은 무시한다 (SPEC Q30) */
+export const REACTION_LIMIT = { count: 3, windowMs: 1000 } as const;
 const RoundNoSchema = z.number().int().min(1).max(MAX_ROUNDS); // 1부터
 
 /** 방 코드 문자: 숫자·영대문자 36자에서 헷갈리는 0·O·1·I·L을 뺀 31자 */

@@ -1,7 +1,8 @@
 // 방 상태 (ARCHITECTURE §11.1). 서버 메시지를 받아 RoomView를 유지한다. 서버가 권위이므로 화면은 이 값을 그린다.
 // 예외는 방장이 보내고 아직 반영되지 않은 설정(pendingSettings) 하나다
-import type { ErrorCode, RoomSettings, RoomView, ServerMsg } from "@hocade/shared";
+import type { EmojiId, ErrorCode, RoomSettings, RoomView, ServerMsg } from "@hocade/shared";
 import { create } from "zustand";
+import { REACTION_MAX_SHOWN, REACTION_SHOW_MS } from "./reactions";
 import type { CloseReason, ConnectionStatus } from "./ws";
 
 /** welcome은 전체 상태, state는 바뀐 필드만 덮어쓴다. welcome 전의 patch는 버린다 */
@@ -20,6 +21,13 @@ export function sameSettings(a: RoomSettings, b: RoomSettings): boolean {
   );
 }
 
+/** 화면에 떠 있는 반응. key는 같은 사람이 같은 이모지를 연달아 보내도 구분하려고 붙인다 */
+export interface ShownReaction {
+  key: number;
+  from: string;
+  e: EmojiId;
+}
+
 interface RoomStore {
   status: ConnectionStatus;
   /** status가 closed일 때 이유 */
@@ -34,6 +42,8 @@ interface RoomStore {
    * 앞의 변경이 되돌아가지 않는다. 보낸 설정과 같은 patch가 오거나 badSettings를 받으면 지운다
    */
   pendingSettings: RoomSettings | null;
+  /** 받은 반응. REACTION_SHOW_MS 뒤 사라진다 */
+  reactions: ShownReaction[];
   receive(msg: ServerMsg): void;
   proposeSettings(settings: RoomSettings): void;
   setStatus(status: ConnectionStatus, reason?: CloseReason): void;
@@ -48,7 +58,10 @@ const initial = {
   view: null,
   rejected: null,
   pendingSettings: null,
+  reactions: [] as ShownReaction[],
 };
+
+let reactionKey = 0;
 
 function settlePending(pending: RoomSettings | null, msg: ServerMsg): RoomSettings | null {
   if (!pending) return null;
@@ -61,7 +74,16 @@ function settlePending(pending: RoomSettings | null, msg: ServerMsg): RoomSettin
 
 export const useRoomStore = create<RoomStore>((set) => ({
   ...initial,
-  receive: (msg) =>
+  receive: (msg) => {
+    if (msg.t === "reaction") {
+      const shown = { key: ++reactionKey, from: msg.from, e: msg.e };
+      set((s) => ({ reactions: [...s.reactions, shown].slice(-REACTION_MAX_SHOWN) }));
+      setTimeout(
+        () => set((s) => ({ reactions: s.reactions.filter((r) => r.key !== shown.key) })),
+        REACTION_SHOW_MS,
+      );
+      return;
+    }
     set((s) => ({
       view: applyServerMsg(s.view, msg),
       me: msg.t === "welcome" ? msg.you : s.me,
@@ -70,7 +92,8 @@ export const useRoomStore = create<RoomStore>((set) => ({
           ? msg.code
           : s.rejected,
       pendingSettings: settlePending(s.pendingSettings, msg),
-    })),
+    }));
+  },
   proposeSettings: (settings) => set({ pendingSettings: settings, rejected: null }),
   setStatus: (status, reason) => set({ status, reason: reason ?? null }),
   clearRejected: () => set({ rejected: null }),

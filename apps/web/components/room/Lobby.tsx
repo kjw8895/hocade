@@ -15,6 +15,7 @@ import {
 } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
+import { ReactionBar } from "./Reactions";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
@@ -28,6 +29,9 @@ export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => b
       <Share code={view.code} />
       <Players view={view} me={me} isHost={isHost} send={send} />
       <Settings view={view} isHost={isHost} send={send} />
+      <div className="sticky bottom-0 -mx-6 mt-auto bg-slate-50/90 px-6 py-3 backdrop-blur">
+        <ReactionBar send={send} />
+      </div>
     </main>
   );
 }

@@ -92,6 +92,7 @@ describe("parseClientMsg — 거부", () => {
     ["kick: target 빈 문자열", { t: "kick", target: "" }],
     ["kick: target에 공백", { t: "kick", target: "g abc" }],
     ["react: 자유 텍스트", { t: "react", e: "안녕하세요 여러분" }],
+    ["react: 목록 밖 이모지", { t: "react", e: "fire" }],
   ])("%s", (_name, msg) => {
     expect(parseClientMsg(raw(msg))).toBeNull();
   });

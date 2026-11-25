@@ -34,6 +34,7 @@ export class GameRoom extends DurableObject<Env> {
   private state: RoomState = lobby.initialState();
   private readonly scheduler: Scheduler;
   private readonly room: RoomContext;
+  private readonly reactions = new lobby.ReactionLimiter();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -84,6 +85,9 @@ export class GameRoom extends DurableObject<Env> {
       case "answer":
       case "input":
         return match.handle(this.room, player, msg);
+      case "react":
+        if (this.reactions.allow(ws, Date.now())) lobby.react(this.room, player, msg.e);
+        return;
       default:
         return lobby.handle(this.room, player, msg);
     }

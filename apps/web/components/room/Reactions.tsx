@@ -1,0 +1,67 @@
+"use client";
+
+import { EMOJI_IDS, PLAYER_COLORS } from "@hocade/shared";
+import { REACTION_EMOJI } from "../../lib/reactions";
+import { useRoomStore } from "../../lib/room-store";
+import type { AppMsg } from "../../lib/ws";
+
+// 이모지 반응 (SPEC Q8·Q30). 정해진 8종만 보내고, 받은 반응은 화면 위쪽에 잠깐 띄운다.
+// 위쪽에 두는 것은 게임 중 아래쪽 터치 조작 영역과 겹치지 않게 하려는 것 (게임 화면 확인은 M3-11)
+
+/** 받은 반응 표시. 모든 페이즈에서 RoomSession이 그린다. 누르는 것을 막지 않게 pointer-events-none */
+export function ReactionOverlay() {
+  const reactions = useRoomStore((s) => s.reactions);
+  const players = useRoomStore((s) => s.view?.players);
+  if (reactions.length === 0) return null;
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 top-12 z-20 flex flex-wrap justify-center gap-2 px-4"
+      aria-live="polite"
+      data-reactions
+    >
+      {reactions.map((r) => {
+        const player = players?.find((p) => p.id === r.from);
+        const emoji = REACTION_EMOJI[r.e];
+        return (
+          <div
+            key={r.key}
+            className="flex items-center gap-1 rounded-full bg-white/90 py-1 pl-2 pr-3 shadow"
+            data-reaction={r.e}
+            data-from={player?.nickname ?? ""}
+          >
+            <span className="text-2xl" role="img" aria-label={emoji.name}>
+              {emoji.glyph}
+            </span>
+            {player && (
+              <span
+                className="text-xs font-bold"
+                style={{ color: PLAYER_COLORS[player.index]?.fill }}
+              >
+                {player.nickname}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 반응 보내기 버튼 8개. 횟수 제한은 서버가 한다 (넘는 것은 무시) */
+export function ReactionBar({ send }: { send: (msg: AppMsg) => boolean }) {
+  return (
+    <div className="flex justify-between gap-1" role="group" aria-label="반응 보내기">
+      {EMOJI_IDS.map((e) => (
+        <button
+          key={e}
+          type="button"
+          className="flex size-10 items-center justify-center rounded-full bg-white text-2xl shadow-sm active:scale-90"
+          aria-label={REACTION_EMOJI[e].name}
+          onClick={() => send({ t: "react", e })}
+        >
+          {REACTION_EMOJI[e].glyph}
+        </button>
+      ))}
+    </div>
+  );
+}

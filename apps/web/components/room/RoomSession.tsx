@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { useRoomStore } from "../../lib/room-store";
 import { connectRoom, type AppMsg, type CloseReason, type RoomConnection } from "../../lib/ws";
 import { Lobby } from "./Lobby";
+import { ReactionOverlay } from "./Reactions";
 
 /** 방 연결을 열고 상태에 맞는 화면을 그린다. 경기 화면(카운트다운~결과)은 M3에서 붙는다 */
 export function RoomSession({
@@ -82,6 +83,7 @@ export function RoomSession({
           연결이 끊겨 다시 연결하는 중…
         </div>
       )}
+      <ReactionOverlay />
       <Lobby view={view} send={send} />
     </>
   );

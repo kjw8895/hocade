@@ -1,0 +1,100 @@
+// M2-13: 이모지 반응 (정해진 목록만, 연결당 초당 3회, 로비·경기 중 모두)
+import { runInDurableObject } from "cloudflare:test";
+import { REACTION_LIMIT } from "@hocade/shared";
+import { describe, expect, it } from "vitest";
+import type { RoomState } from "../room/context";
+import type { GameRoom } from "../room/GameRoom";
+import { ReactionLimiter } from "../room/lobby";
+import { guest, join, newRoom, roomStub, type Client } from "./ws";
+
+const ALICE = guest("g_alice", "앨리스");
+const BOB = guest("g_bob", "밥");
+
+async function roomWithAliceAndBob() {
+  const room = await newRoom();
+  const alice = await join(room.code, room.roomId, ALICE);
+  await alice.next();
+  const bob = await join(room.code, room.roomId, BOB);
+  await bob.next();
+  await alice.next();
+  return { ...room, alice, bob };
+}
+
+const reactions = (c: Client) =>
+  c.received.filter((m) => (m as { t: string }).t === "reaction") as unknown[];
+
+/** 같은 연결의 ping에 pong이 오면 그 앞에 보낸 메시지는 모두 처리됐다 */
+async function flush(c: Client, n: number) {
+  c.send({ t: "ping", c: n });
+  await waitPong(c, n);
+}
+async function waitPong(c: Client, n: number) {
+  for (;;) {
+    const m = await c.next();
+    if (m.t === "pong" && m.c === n) return;
+  }
+}
+
+describe("이모지 반응", () => {
+  it("로비: 보낸 사람 포함 모두에게 보낸 사람·이모지를 알린다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "react", e: "clap" });
+    expect(await bob.next()).toEqual({ t: "reaction", from: "g_alice", e: "clap" });
+    expect(await alice.next()).toEqual({ t: "reaction", from: "g_alice", e: "clap" });
+  });
+
+  it("경기 중에도 받는다", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    await runInDurableObject(roomStub(roomId), (instance: GameRoom) => {
+      (instance as unknown as { state: RoomState }).state.phase = "playing";
+    });
+    bob.send({ t: "react", e: "poop" });
+    expect(await alice.next()).toEqual({ t: "reaction", from: "g_bob", e: "poop" });
+  });
+
+  it("목록 밖 이모지·자유 텍스트는 badMessage로 거부하고 아무에게도 알리지 않는다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "react", e: "fire" });
+    alice.send({ t: "react", e: "안녕하세요" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badMessage" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badMessage" });
+    await flush(alice, 1);
+    await flush(bob, 2);
+    expect(reactions(alice)).toEqual([]);
+    expect(reactions(bob)).toEqual([]);
+  });
+
+  it(`한 연결이 1초 안에 ${REACTION_LIMIT.count}번을 넘게 보내면 넘는 것은 무시하고, 다른 사람 몫은 따로 센다`, async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    for (let i = 0; i < 5; i++) alice.send({ t: "react", e: "laugh" });
+    bob.send({ t: "react", e: "cry" });
+    await flush(alice, 1);
+    await flush(bob, 2);
+    const fromAlice = reactions(bob).filter((m) => (m as { from: string }).from === "g_alice");
+    const fromBob = reactions(alice).filter((m) => (m as { from: string }).from === "g_bob");
+    expect(fromAlice).toHaveLength(REACTION_LIMIT.count);
+    expect(fromBob).toEqual([{ t: "reaction", from: "g_bob", e: "cry" }]);
+  });
+});
+
+describe("ReactionLimiter", () => {
+  it("연결마다 최근 1초 안에 3번까지, 1초가 지난 것부터 다시 허용", () => {
+    const limiter = new ReactionLimiter();
+    const a = {};
+    const b = {};
+    expect([0, 100, 200, 300].map((t) => limiter.allow(a, t))).toEqual([true, true, true, false]);
+    expect(limiter.allow(b, 300)).toBe(true); // 다른 연결
+    expect(limiter.allow(a, 999)).toBe(false);
+    expect(limiter.allow(a, 1000)).toBe(true); // 0에 보낸 것이 창 밖으로
+    expect(limiter.allow(a, 1050)).toBe(false); // 100·200·1000이 창 안
+    expect(limiter.allow(a, 1200)).toBe(true); // 100·200이 빠짐
+  });
+
+  it("거절된 시도는 세지 않는다", () => {
+    const limiter = new ReactionLimiter();
+    const a = {};
+    [0, 1, 2].forEach((t) => limiter.allow(a, t));
+    for (let t = 3; t < 1000; t += 100) limiter.allow(a, t);
+    expect(limiter.allow(a, 1002)).toBe(true);
+  });
+});

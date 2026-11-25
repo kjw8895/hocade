@@ -1,5 +1,6 @@
 import type { RoomView } from "@hocade/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { REACTION_MAX_SHOWN, REACTION_SHOW_MS } from "./reactions";
 import { applyServerMsg, useRoomStore } from "./room-store";
 
 const VIEW: RoomView = {
@@ -83,5 +84,36 @@ describe("useRoomStore", () => {
       pendingSettings: null,
       rejected: "badSettings",
     });
+  });
+
+  it("반응은 쌓았다가 REACTION_SHOW_MS 뒤 지우고, 최대 REACTION_MAX_SHOWN개까지만 둔다", () => {
+    vi.useFakeTimers();
+    try {
+      const store = useRoomStore.getState();
+      store.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: 0 });
+      store.receive({ t: "reaction", from: "g_b", e: "clap" });
+      store.receive({ t: "reaction", from: "g_b", e: "clap" });
+      const shown = useRoomStore.getState().reactions;
+      expect(shown.map((r) => [r.from, r.e])).toEqual([
+        ["g_b", "clap"],
+        ["g_b", "clap"],
+      ]);
+      expect(shown[0]!.key).not.toBe(shown[1]!.key);
+      expect(useRoomStore.getState().view).toBe(VIEW); // 방 상태는 그대로
+
+      vi.advanceTimersByTime(REACTION_SHOW_MS - 1);
+      expect(useRoomStore.getState().reactions).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(useRoomStore.getState().reactions).toEqual([]);
+
+      for (let i = 0; i < REACTION_MAX_SHOWN + 3; i++) {
+        store.receive({ t: "reaction", from: `g_${i}`, e: "like" });
+      }
+      const froms = useRoomStore.getState().reactions.map((r) => r.from);
+      expect(froms).toHaveLength(REACTION_MAX_SHOWN);
+      expect(froms[0]).toBe("g_3"); // 오래된 3개가 빠졌다
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

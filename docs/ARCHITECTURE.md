@@ -245,7 +245,7 @@ export const scenes = {
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
 | `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
-| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
+| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
 | `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료 |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송 |
@@ -415,7 +415,7 @@ type ClientMsg =
   | { t: "answer"; round: number; q: number; a: unknown }
   | { t: "input"; seq: number; i: unknown }
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
-  | { t: "react"; e: EmojiId };                      // 정해진 이모지 목록만, 자유 텍스트 없음
+  | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음
 
 type RoomSettings = {
   capacity: number;                       // 2~12
@@ -573,7 +573,7 @@ apps/web/
 ├ components/
 │  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset)
-│  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내), Lobby, Scoreboard, RoundResult, FinalResult, Reactions
+│  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내), Lobby, Scoreboard, RoundResult, FinalResult, Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
@@ -586,6 +586,7 @@ apps/web/
    ├ localLoop.ts                 혼자 플레이: 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
+   ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수
    └ i18n/
 ```
 

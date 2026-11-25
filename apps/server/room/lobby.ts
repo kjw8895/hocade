@@ -1,15 +1,19 @@
-// 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 (ARCHITECTURE §6.1, §6.5).
-// 이모지는 M2-13, 경기 중 입장·이탈은 M3-8
-import { MAX_PLAYERS, type ClientMsg, type RoomSettings, type RoomView } from "@hocade/shared";
+// 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 반응 (ARCHITECTURE §6.1, §6.5).
+// 경기 중 입장·이탈은 M3-8
+import {
+  MAX_PLAYERS,
+  REACTION_LIMIT,
+  type ClientMsg,
+  type EmojiId,
+  type RoomSettings,
+  type RoomView,
+} from "@hocade/shared";
 import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext, RoomState } from "./context";
 
-/** 로비 모듈이 받는 메시지 */
-export type LobbyMsg = Extract<
-  ClientMsg,
-  { t: "settings" | "start" | "kick" | "rematch" | "react" }
->;
+/** 로비 모듈이 받는 메시지. 반응(react)은 페이즈와 상관없이 받으므로 따로 처리한다 ({@link react}) */
+export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "start" | "kick" | "rematch" }>;
 
 /** 무작위 게임 라운드 (SPEC Q14) */
 export const RANDOM_GAME = "random";
@@ -174,7 +178,7 @@ export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): P
     case "kick":
       return kick(ctx, player, msg.target);
     default:
-      return; // start·rematch는 M3-1, react는 M2-13
+      return; // start·rematch는 M3-1
   }
 }
 
@@ -211,3 +215,28 @@ function freeIndex(state: RoomState): number {
 
 /** 로비가 거는 예약의 처리 함수 (kind → 함수) */
 export const events: Record<string, EventHandler> = { [GRACE_EVENT]: graceExpired };
+
+/**
+ * 이모지 반응: 자리가 있는 참가자의 반응을 보낸 사람 포함 모두에게 알린다. 로비·경기 중 모두 받는다 (SPEC Q8·Q30).
+ * 저장하지 않는다. 횟수 제한은 연결 단위라 GameRoom이 {@link ReactionLimiter}로 먼저 거른다
+ */
+export function react(ctx: RoomContext, player: Player, e: EmojiId): void {
+  if (!ctx.state.players.some((p) => p.id === player.playerId)) return;
+  ctx.broadcast({ t: "reaction", from: player.playerId, e });
+}
+
+/**
+ * 연결(WebSocket)마다 최근 windowMs 안에 받은 반응 시각을 들고 count번을 넘으면 거절한다 (SPEC Q30).
+ * 메모리에만 둔다. DO가 잠들거나 다시 시작하면 비워지는데, 잠드는 건 메시지가 없을 때라 제한에 영향이 없다
+ */
+export class ReactionLimiter {
+  private readonly sent = new WeakMap<object, number[]>();
+
+  allow(conn: object, now: number): boolean {
+    const recent = (this.sent.get(conn) ?? []).filter((t) => now - t < REACTION_LIMIT.windowMs);
+    const ok = recent.length < REACTION_LIMIT.count;
+    if (ok) recent.push(now);
+    this.sent.set(conn, recent);
+    return ok;
+  }
+}
