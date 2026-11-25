@@ -88,7 +88,7 @@ hocade/
 │  │  └ room/
 │  │     ├ GameRoom.ts       DO 클래스: 연결, 메시지 분배, 저장·복구
 │  │     ├ context.ts        RoomContext 타입 (방 상태 + 전송·예약 함수)
-│  │     ├ lobby.ts          입장·퇴장·준비·강퇴·방장 위임·재접속·이모지
+│  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지
 │  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
 │  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
 │  │     └ realtimeRound.ts  B형: 틱 루프, 입력, 스냅샷, 조 나누기
@@ -228,7 +228,7 @@ export const scenes = {
 | `RoomHub.ts` | 짧은 방 코드 발급·조회·만료 |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
-| `room/lobby.ts` | 입장·퇴장·준비·강퇴·설정, 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
+| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
 | `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료, 조 나누기 |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송, 조 나누기 |
@@ -293,7 +293,7 @@ export class GameRoom extends DurableObject {
 ```mermaid
 stateDiagram-v2
   [*] --> Lobby
-  Lobby --> Countdown: 방장 시작 (인원 ≥ 최소)
+  Lobby --> Countdown: 방장 시작 (라운드별 게임이 현재 인원으로 진행 가능)
   Countdown --> Playing: endsAt 도달
   Playing --> RoundResult: 제한시간 or isOver
   RoundResult --> Countdown: 남은 라운드 있음
@@ -307,15 +307,18 @@ stateDiagram-v2
 
 ### 6.3 인원·난이도 규칙
 
-**방 최대 인원은 12명.** 게임별 `players.max`가 12보다 작으면 아래 규칙으로 처리한다.
+**방 최대 인원은 12명.** 방장이 정원을 2~12명으로 정할 수 있다(기본 12, 현재 인원보다 작게는 불가). 게임 후보는 정원이 아니라 **시작·라운드 시점의 실제 인원**으로 거르고, 게임별 `players.max`보다 많으면 아래 규칙으로 처리한다.
 
 | 상황 | 처리 |
 |---|---|
 | 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
 | 방 인원 > 게임 `max`, `overflow: heats` | 조(heat)로 나눠 동시에 진행, 조 내 순위를 전체 순위로 환산 |
 | 방 인원 > 게임 `max`, `overflow: exclude` | 후보에서 제외 |
-| 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체 |
-| 게임 선택 방식 | 방장이 직접 고르기 / 무작위 (중복 없이) |
+| 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체. 난이도가 하나뿐인 게임은 설정을 무시 |
+| 라운드 수 | 1~5, 기본 3 |
+| 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 무작위는 이번 경기에서 안 나온 게임 중에서 뽑고, 소진되면 다시 섞음 |
+| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있으면 시작 불가. 1명이면 `players.min = 1`인 게임만 |
+| 경기 중 인원 감소 | 지정 게임의 최소 인원보다 적어졌을 때 처리는 미정 (SPEC Q19) |
 
 ### 6.4 점수 규칙
 
@@ -323,6 +326,8 @@ stateDiagram-v2
 - 라운드 점수: **N명 기준 1등 N-1점 … 꼴등 0점**, 동점은 같은 점수
 - 최종 순위 동점 처리: 1위 횟수 → 마지막 라운드 순위 순으로 비교
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
+- **1인 경기**: 순위 점수(N-1…0)를 쓰지 않고 게임이 낸 점수·기록을 그대로 결과로 보여준다
+- 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다
 
 ### 6.5 연결·이탈
 
@@ -333,7 +338,7 @@ stateDiagram-v2
 | 게임 중 이탈 | 해당 라운드는 꼴등 처리, 다음 라운드부터 제외 |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 "경기가 끝나면 입장" 대기 화면을 보고, 방이 로비로 돌아오면 자동 입장. 관전 모드는 필요해지면 추후 개발 |
 | 강퇴 | 방장 권한. 같은 방 재입장 차단 |
-| 정원 초과 | 12명이 차면 입장 거부 ("방이 가득 찼어요") |
+| 정원 초과 | 정원(기본 12명)이 차면 입장 거부 ("방이 가득 찼어요") |
 
 ---
 
@@ -362,11 +367,17 @@ export const PROTOCOL_VERSION = 1;
 
 type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
-  | { t: "ready" } | { t: "start"; settings: RoomSettings }
+  | { t: "settings"; settings: RoomSettings } | { t: "start" }   // 설정은 로비에서 방장이 바꿀 때마다 전송
   | { t: "answer"; round: number; q: number; a: unknown }
   | { t: "input"; seq: number; i: unknown }
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
   | { t: "react"; e: EmojiId };                      // 정해진 이모지 목록만, 자유 텍스트 없음
+
+type RoomSettings = {
+  capacity: number;                       // 2~12
+  rounds: (string | "random")[];          // 길이 1~5, 게임 id 또는 "random"
+  difficulty: string;
+};
 
 type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
