@@ -2,6 +2,7 @@
 // 경기 중 입장·이탈은 M3-8
 import {
   MAX_PLAYERS,
+  RANDOM_GAME,
   REACTION_LIMIT,
   type ClientMsg,
   type EmojiId,
@@ -17,9 +18,6 @@ import type { EventHandler, Player, RoomContext, RoomState } from "./context";
  * 경기 시작·다시하기(start·rematch)는 match 모듈이 받는다
  */
 export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "kick" }>;
-
-/** 무작위 게임 라운드 (SPEC Q14) */
-export const RANDOM_GAME = "random";
 
 /** 새 방 설정: 정원 12(Q12), 3라운드 모두 무작위(Q13·Q37), 난이도 normal(Q37) */
 export const DEFAULT_SETTINGS: RoomSettings = {

@@ -1,8 +1,12 @@
 // 로비 설정 화면용 계산. 서버(room/lobby.ts)가 최종 검사하고, 화면은 고를 수 있는 값만 보여 준다 (SPEC Q12·Q13·Q37)
 import { games, texts } from "@hocade/games";
-import { MAX_PLAYERS, MAX_ROUNDS, MIN_CAPACITY, type RoomSettings } from "@hocade/shared";
-
-export const RANDOM_GAME = "random";
+import {
+  MAX_PLAYERS,
+  MAX_ROUNDS,
+  MIN_CAPACITY,
+  RANDOM_GAME,
+  type RoomSettings,
+} from "@hocade/shared";
 
 /** 라운드 게임 선택지: 무작위 + 등록된 게임 */
 export const GAME_OPTIONS: { id: string; name: string }[] = [

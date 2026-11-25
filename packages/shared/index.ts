@@ -4,5 +4,6 @@ export * from "./nickname";
 export { createRng } from "./rng";
 export type { Rng } from "./rng";
 export type * from "./game";
+export * from "./selection";
 export { PLAYER_COLORS, STICKER } from "./palette";
 export type { PlayerColor } from "./palette";

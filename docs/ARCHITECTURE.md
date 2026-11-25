@@ -289,9 +289,10 @@ export interface RoundRunner {
 const runners: Record<GameKind, RoundRunner> = { parallel: parallelRound, realtime: realtimeRound };
 // A형/B형 분기는 이 한 줄뿐. 팀전·턴제가 생기면 runner 파일 추가
 
-function startRound(ctx: RoomContext) {
-  const game = pickGame(ctx.state, games);      // shared/selection.ts
-  runners[game.manifest.kind].start(ctx, game, newSeed());
+function nextRound(ctx: RoomContext, after: number, played: string[]) {
+  // 지금 인원으로 할 수 있는 게임이 있는 첫 라운드의 카운트다운으로, 없으면 최종 결과로 (SPEC Q19)
+  const id = pickRoundGame(slot, playerCount, played, games, rng); // shared/selection.ts, null이면 건너뜀
+  // ... playing에 들어갈 때 runners[game.manifest.kind].start(ctx, game, seed)
 }
 function endRound(ctx: RoomContext) {
   const ranking = runners[currentKind(ctx)].end(ctx);
@@ -370,9 +371,9 @@ stateDiagram-v2
 | 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: 여의봉은 인원에 따라 무대 크기 조절) |
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체. 난이도가 하나뿐인 게임은 설정을 무시 |
 | 라운드 수 | 1~5, 기본 3. 새 방은 3라운드 모두 무작위, 난이도 normal (SPEC Q37) |
-| 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 무작위는 이번 경기에서 안 나온 게임 중에서 뽑고, 소진되면 다시 섞음 |
-| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있으면 시작 불가. 1명이면 `players.min = 1`인 게임만 |
-| 경기 중 인원 감소 | 지정 게임의 최소 인원보다 적어졌을 때 처리는 미정 (SPEC Q19) |
+| 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 게임은 라운드 시작(카운트다운 진입) 때 그때 인원으로 정한다. 무작위는 인원에 맞는 후보 중 이번 경기에서 가장 덜 나온 게임에서 뽑는다 (지정 라운드로 나온 게임도 센다). 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (`pickRoundGame`) |
+| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 인원에 맞는 게임이 없으면 시작 불가 (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임만 |
+| 경기 중 인원 감소 | 다음 라운드의 지정 게임을 지금 인원으로 못 하면 그 라운드만 인원에 맞는 게임으로 무작위 대체, 맞는 게임이 없으면 그 라운드를 건너뛴다. 남은 라운드가 없으면 최종 결과 (SPEC Q19). 인원은 자리 수(유예 중 포함)이고, 경기 중 이탈자 제외는 M3-8 |
 
 ### 6.4 점수 규칙
 

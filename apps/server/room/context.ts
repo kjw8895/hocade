@@ -40,6 +40,8 @@ export const RoomStateSchema = z.object({
       /** 이번 라운드 게임 id와 시드 (카운트다운 시작 때 정해진다) */
       gameId: z.string(),
       seed: z.number().int(),
+      /** 이번 경기에서 앞 라운드들과 이번 라운드가 한 게임 id. 무작위가 겹치지 않게 고른다 (SPEC Q14) */
+      played: z.array(z.string()).default([]),
     })
     .nullable()
     .default(null),

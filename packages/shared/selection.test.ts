@@ -1,0 +1,131 @@
+// M3-2: 라운드별 게임 결정(지정/무작위, Q14), 인원 min/max 필터, 시작 가능 여부(Q15·Q17), 경기 중 인원 감소(Q19)
+import { describe, expect, it } from "vitest";
+import type { GameModule } from "./game";
+import { createRng } from "./rng";
+import {
+  RANDOM_GAME,
+  blockedRounds,
+  fitsPlayers,
+  pickRoundGame,
+  type GameRegistry,
+} from "./selection";
+
+/** 인원 범위만 다른 가짜 게임 (선택에는 manifest.players만 쓰인다) */
+function fake(id: string, min: number, max: number): GameModule {
+  return { manifest: { id, players: { min, max } }, rules: {} } as unknown as GameModule;
+}
+
+const GAMES: GameRegistry = {
+  solo: fake("solo", 1, 12), // 1인 가능
+  trio: fake("trio", 3, 12), // 3명부터
+  duel: fake("duel", 2, 2), // 정확히 2명
+};
+const R = RANDOM_GAME;
+
+describe("fitsPlayers", () => {
+  it.each([
+    ["trio", 2, false],
+    ["trio", 3, true], // min 정확히
+    ["trio", 12, true], // max 정확히
+    ["trio", 13, false], // max 초과
+    ["duel", 1, false],
+    ["duel", 2, true],
+    ["duel", 3, false],
+    ["solo", 1, true],
+  ])("%s, %i명 → %s", (id, n, ok) => {
+    expect(fitsPlayers(GAMES[id]!, n)).toBe(ok);
+  });
+});
+
+describe("blockedRounds (시작 가능 여부, Q15·Q17)", () => {
+  it("지정 게임이 인원과 맞지 않는 라운드 번호(0부터)를 돌려준다", () => {
+    expect(blockedRounds(["trio", R, "duel"], 2, GAMES)).toEqual([0]);
+    expect(blockedRounds(["trio", R, "duel"], 3, GAMES)).toEqual([2]);
+    expect(blockedRounds(["trio", "duel"], 13, GAMES)).toEqual([0, 1]);
+  });
+
+  it("모든 라운드가 맞으면 빈 배열 (시작 가능)", () => {
+    expect(blockedRounds([R, R, R], 2, GAMES)).toEqual([]);
+    expect(blockedRounds(["duel", "solo"], 2, GAMES)).toEqual([]);
+  });
+
+  it("1명이면 min 1인 게임만: 지정 2인 게임은 막히고 무작위는 1인 게임이 있어 통과", () => {
+    expect(blockedRounds(["duel", R, "solo"], 1, GAMES)).toEqual([0]);
+  });
+
+  it("1인 후보 게임이 하나도 없으면 무작위 라운드도 시작 불가 (Q17)", () => {
+    const noSolo: GameRegistry = { trio: GAMES.trio!, duel: GAMES.duel! };
+    expect(blockedRounds([R, R], 1, noSolo)).toEqual([0, 1]);
+  });
+
+  it("등록되지 않은 게임 id(배포로 빠진 게임)는 시작 불가", () => {
+    expect(blockedRounds(["gone", R], 2, GAMES)).toEqual([0]);
+  });
+});
+
+describe("pickRoundGame", () => {
+  const rng = () => createRng(42);
+
+  it("지정 게임은 인원이 맞으면 그대로", () => {
+    expect(pickRoundGame("duel", 2, ["duel"], GAMES, rng())).toBe("duel");
+  });
+
+  it("2명이면 무작위에서 min 3 게임을 빼고 고른다", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      expect(["solo", "duel"]).toContain(pickRoundGame(R, 2, [], GAMES, createRng(seed)));
+    }
+  });
+
+  it("1명이면 1인 게임만", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      expect(pickRoundGame(R, 1, [], GAMES, createRng(seed))).toBe("solo");
+    }
+  });
+
+  it("무작위는 이번 경기에서 안 나온 게임 중에서, 지정 라운드로 나온 게임도 센다 (Q14)", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      expect(pickRoundGame(R, 3, ["trio"], GAMES, createRng(seed))).toBe("solo");
+    }
+  });
+
+  it("후보를 다 쓰면 다시 섞는다: 가장 덜 나온 게임들 중에서 고른다", () => {
+    // 3명 후보는 solo·trio. 둘 다 한 번씩 나왔으면 다시 둘 다 후보
+    const picks = new Set<string | null>();
+    for (let seed = 0; seed < 50; seed++) {
+      picks.add(pickRoundGame(R, 3, ["solo", "trio"], GAMES, createRng(seed)));
+    }
+    expect(picks).toEqual(new Set(["solo", "trio"]));
+    // 다시 섞인 뒤 solo가 한 번 더 나왔으면 trio만
+    expect(pickRoundGame(R, 3, ["solo", "trio", "solo"], GAMES, rng())).toBe("trio");
+  });
+
+  it("다섯 라운드를 무작위로 이어 뽑으면 후보가 모두 한 번씩 나오기 전에는 겹치지 않는다", () => {
+    const four: GameRegistry = { ...GAMES, quad: fake("quad", 1, 12) }; // 3명 후보: solo·trio·quad
+    const r = rng();
+    const played: string[] = [];
+    for (let i = 0; i < 5; i++) played.push(pickRoundGame(R, 3, played, four, r)!);
+    expect(new Set(played.slice(0, 3))).toEqual(new Set(["solo", "trio", "quad"]));
+    expect(played[3]).not.toBe(played[4]);
+  });
+
+  it("같은 시드·같은 입력이면 같은 게임 (결정적)", () => {
+    const a = pickRoundGame(R, 2, [], GAMES, createRng(7));
+    const b = pickRoundGame(R, 2, [], GAMES, createRng(7));
+    expect(a).toBe(b);
+  });
+
+  it("경기 중 이탈로 지정 게임 인원이 안 맞으면 맞는 게임으로 무작위 대체 (Q19)", () => {
+    // trio를 지정했는데 2명이 됨 → solo·duel 중 하나, 이미 나온 duel은 피한다
+    expect(pickRoundGame("trio", 2, ["duel"], GAMES, rng())).toBe("solo");
+  });
+
+  it("등록되지 않은 지정 게임도 무작위로 대체", () => {
+    expect(pickRoundGame("gone", 1, [], GAMES, rng())).toBe("solo");
+  });
+
+  it("인원이 맞는 게임이 없으면 null: 그 라운드는 건너뛴다 (Q19)", () => {
+    const noSolo: GameRegistry = { trio: GAMES.trio!, duel: GAMES.duel! };
+    expect(pickRoundGame("trio", 1, [], noSolo, rng())).toBeNull();
+    expect(pickRoundGame(R, 1, [], noSolo, rng())).toBeNull();
+  });
+});

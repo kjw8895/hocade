@@ -199,6 +199,35 @@ describe("방장 권한·페이즈 검사", () => {
   });
 });
 
+describe("게임 선택·시작 검사 (M3-2)", () => {
+  it("라운드마다 한 게임을 match.played에 쌓아 저장한다 (무작위가 겹치지 않게, Q14)", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out", "random"]);
+    alice.send({ t: "start" });
+    await playRound(roomId, [alice, bob], 1);
+    await elapse(roomId);
+    await playRound(roomId, [alice, bob], 2); // 후보가 poke-out 하나뿐이라 다 쓰면 다시 섞여 또 나온다
+    const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.storage.get<{ match: { played: string[] } }>("state"),
+    );
+    expect(saved?.match.played).toEqual(["poke-out", "poke-out"]);
+  });
+
+  it("지정 게임으로 시작할 수 없는 설정이면 badSettings, 경기는 시작되지 않는다 (Q15)", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    // 배포로 게임이 빠졌는데 설정에 남아 있는 방 (등록된 게임은 모두 1~12명이라 인원으로는 만들 수 없다)
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      (room as unknown as { state: { settings: { rounds: string[] } } }).state.settings.rounds = [
+        "gone",
+      ];
+    });
+    alice.send({ t: "start" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badSettings" });
+    bob.send({ t: "ping", c: 1 });
+    expect(await bob.next()).toMatchObject({ t: "pong" }); // 경기 메시지 없음
+    expect(await events(roomId)).toEqual([]);
+  });
+});
+
 describe("예약", () => {
   it("늦거나 두 번 온 마감 알람(지난 페이즈·라운드)은 아무 일도 하지 않는다", async () => {
     const { roomId, alice, bob } = await roomWithAliceAndBob();
