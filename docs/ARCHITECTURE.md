@@ -96,7 +96,8 @@ hocade/
 │  └ mobile/                 Capacitor (M9)
 └ packages/
    ├ shared/                 서버·웹 공용
-   │  ├ protocol.ts          메시지 zod 스키마 + PROTOCOL_VERSION
+   │  ├ protocol.ts          메시지 zod 스키마 + PROTOCOL_VERSION, 방 코드 형식
+   │  ├ nickname.ts          닉네임 규칙·금칙어 검사·무작위 닉네임 (웹 입력과 서버 입장이 같이 씀)
    │  ├ rng.ts               시드 난수
    │  ├ game.ts              게임 계약 타입 (GameManifest, ParallelRules, RealtimeRules, GameScene)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산
