@@ -1,0 +1,47 @@
+// 로비 설정 화면용 계산. 서버(room/lobby.ts)가 최종 검사하고, 화면은 고를 수 있는 값만 보여 준다 (SPEC Q12·Q13·Q37)
+import { games, texts } from "@hocade/games";
+import { MAX_PLAYERS, MAX_ROUNDS, MIN_CAPACITY, type RoomSettings } from "@hocade/shared";
+
+export const RANDOM_GAME = "random";
+
+/** 라운드 게임 선택지: 무작위 + 등록된 게임 */
+export const GAME_OPTIONS: { id: string; name: string }[] = [
+  { id: RANDOM_GAME, name: "무작위" },
+  ...Object.keys(games).map((id) => ({ id, name: texts[id as keyof typeof texts].ko.name })),
+];
+
+const DIFFICULTY_NAMES: Record<string, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
+
+/** 난이도 선택지: 등록된 게임들이 가진 값 (대체 규칙·"난이도 고정" 표시는 M5-1) */
+export const DIFFICULTY_OPTIONS: { id: string; name: string }[] = [
+  ...new Set(Object.values(games).flatMap((g) => g.manifest.difficulties)),
+].map((id) => ({ id, name: DIFFICULTY_NAMES[id] ?? id }));
+
+/** 정원 선택지 2~12. 현재 인원보다 작은 값은 고를 수 없다 (SPEC Q12) */
+export function capacityOptions(playerCount: number): { value: number; disabled: boolean }[] {
+  return Array.from({ length: MAX_PLAYERS - MIN_CAPACITY + 1 }, (_, i) => {
+    const value = MIN_CAPACITY + i;
+    return { value, disabled: value < playerCount };
+  });
+}
+
+export const ROUND_COUNTS = Array.from({ length: MAX_ROUNDS }, (_, i) => i + 1);
+
+/** 라운드 수를 바꾼다. 늘어난 라운드는 무작위, 줄면 뒤에서 자른다 */
+export function withRoundCount(settings: RoomSettings, count: number): RoomSettings {
+  const rounds = settings.rounds.slice(0, count);
+  while (rounds.length < count) rounds.push(RANDOM_GAME);
+  return { ...settings, rounds };
+}
+
+export function withRoundGame(settings: RoomSettings, round: number, gameId: string): RoomSettings {
+  return { ...settings, rounds: settings.rounds.map((g, i) => (i === round ? gameId : g)) };
+}
+
+export function gameName(id: string): string {
+  return GAME_OPTIONS.find((g) => g.id === id)?.name ?? id;
+}
+
+export function difficultyName(id: string): string {
+  return DIFFICULTY_NAMES[id] ?? id;
+}

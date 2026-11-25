@@ -107,7 +107,7 @@ hocade/
    │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
    │  └ testing.ts           게임 계약 테스트 하네스
    └ games/
-      ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene)
+      ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
       ├ gugudan/             manifest.ts, rules.ts, scene.ts, i18n.ts, assets/
       ├ poke-out/
       └ ...
@@ -571,7 +571,9 @@ apps/web/
 │  ├ room/page.tsx                방 (로비·게임·결과, 클라이언트 전용, noindex)
 │  └ dev/*/page.dev.tsx           개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
 ├ components/
-│  ├ room/                        Lobby, Scoreboard, RoundResult, FinalResult, Reactions
+│  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
+│  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset)
+│  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내), Lobby, Scoreboard, RoundResult, FinalResult, Reactions
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
@@ -582,10 +584,12 @@ apps/web/
    ├ input/                       키보드·터치 → 표준 액션
    ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이: 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
-   ├ room-store.ts                방 상태 (Zustand)
+   ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
+   ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
    └ i18n/
 ```
 
+- 방 입장 흐름: 방 확인(`GET /api/rooms/:code`) → 닉네임(저장된 값 또는 무작위가 채워짐, 매번 보여 줌, SPEC Q42) → `lib/ws` 연결 → welcome을 받으면 로비. 홈에서 방으로는 전체 이동(`location.assign`)한다 (정적 페이지에 없는 주소라 Worker가 셸을 준다)
 - 짧은 방 주소 `/K7QM`은 Worker가 `room.html` 셸로 응답한다. 정적 자산 설정이 `not_found_handling: "none"`이라 정적 파일에 없는 주소만 Worker로 오고, 방 코드가 아니면 Worker가 `404.html`을 돌려준다
 
 ### 11.2 React ↔ Phaser 경계
