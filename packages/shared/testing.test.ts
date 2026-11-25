@@ -1,0 +1,222 @@
+// M1-3: 하네스가 정상 게임은 통과시키고, 계약을 어긴 게임은 잡아내는지 확인한다
+import { describe, expect, it } from "vitest";
+import type { GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
+import { checkManifest, checkParallelContract, checkRealtimeContract } from "./testing";
+
+// ── 더미 B형: 1차원 위치를 움직이고, 0 미만으로 가면 탈락 ──────────────
+
+interface DotState {
+  t: number;
+  dots: { id: string; x: number; out: boolean; outAt: number }[];
+}
+interface DotCfg {
+  speed: number;
+}
+
+const realtimeManifest: GameManifest = {
+  id: "dummy-dot",
+  version: 1,
+  kind: "realtime",
+  players: { min: 1, max: 12 },
+  difficulties: ["easy", "hard"],
+  defaultDifficulty: "easy",
+  durationSec: 5,
+  scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
+  input: { actions: ["move"] },
+  platforms: { keyboard: true, touch: true },
+  tickRate: 20,
+  tags: [],
+  status: "hidden",
+};
+
+const goodRealtime: RealtimeRules<DotCfg, DotState, StandardInput> = {
+  config: (d) => ({ speed: d === "hard" ? 2 : 1 }),
+  init: (players, rng) => ({
+    t: 0,
+    dots: players.map((p) => ({ id: p.id, x: rng.int(5, 10), out: false, outAt: 0 })),
+  }),
+  step(state, inputs, dtMs, rng) {
+    const t = state.t + dtMs;
+    return {
+      t,
+      dots: state.dots.map((d) => {
+        if (d.out) return d;
+        const x = d.x + (inputs[d.id]?.move?.x ?? 0) * 0.5 + (rng.next() - 0.5);
+        return x < 0 ? { ...d, x, out: true, outAt: t } : { ...d, x };
+      }),
+    };
+  },
+  isOver: (s, elapsed) => elapsed >= 5000 || s.dots.every((d) => d.out),
+  ranking(s) {
+    const value = (d: DotState["dots"][number]) => (d.out ? d.outAt : s.t + 1);
+    return s.dots.map((d) => ({
+      playerId: d.id,
+      value: value(d),
+      rank: 1 + s.dots.filter((o) => value(o) > value(d)).length,
+    }));
+  },
+  encode: (s) => ({ t: s.t, dots: s.dots.map((d) => ({ ...d })) }),
+  decode: (data) => JSON.parse(JSON.stringify(data)) as DotState,
+};
+
+// ── 더미 A형: 덧셈 문제 ───────────────────────────────────
+
+const parallelManifest: GameManifest = {
+  ...realtimeManifest,
+  id: "dummy-add",
+  kind: "parallel",
+  tickRate: undefined,
+  scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
+  input: { actions: ["number"] },
+};
+
+const goodParallel: ParallelRules<{ max: number }, { a: number; b: number }, number> = {
+  config: (d) => ({ max: d === "hard" ? 99 : 9 }),
+  generate: (rng, cfg) => ({ a: rng.int(0, cfg.max), b: rng.int(0, cfg.max) }),
+  check: (p, answer) => p.a + p.b === answer,
+  score: (results) => results.filter((r) => r.correct).length,
+};
+
+describe("checkRealtimeContract", () => {
+  it("정상 게임은 통과", () => {
+    expect(checkRealtimeContract(realtimeManifest, goodRealtime)).toEqual([]);
+  });
+
+  it("Math.random 사용을 잡는다", () => {
+    const rules = { ...goodRealtime, init: () => ({ t: Math.random(), dots: [] }) };
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.map((i) => i.check)).toContain("forbidden-api");
+    expect(issues[0]?.message).toContain("Math.random");
+  });
+
+  it("Date.now 사용을 잡는다", () => {
+    const rules = {
+      ...goodRealtime,
+      step: (s: DotState) => ({ ...s, t: Date.now() }),
+    };
+    expect(checkRealtimeContract(realtimeManifest, rules)[0]?.check).toBe("forbidden-api");
+  });
+
+  it("외부 상태에 의존하는 비결정성을 잡는다", () => {
+    let calls = 0;
+    const rules = {
+      ...goodRealtime,
+      step: (
+        s: DotState,
+        ...rest: Parameters<typeof goodRealtime.step> extends [unknown, ...infer R] ? R : never
+      ) => {
+        calls++;
+        return { ...goodRealtime.step(s, ...rest), t: calls };
+      },
+    };
+    expect(checkRealtimeContract(realtimeManifest, rules)[0]?.check).toBe("determinism");
+  });
+
+  it("decode가 필드를 잃으면 roundtrip 실패", () => {
+    const rules = {
+      ...goodRealtime,
+      decode: (data: unknown) => ({ ...(data as DotState), t: 0 }),
+    };
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues.every((i) => i.check === "roundtrip")).toBe(true);
+  });
+
+  it("특정 난이도의 config 오류를 잡는다", () => {
+    const rules = {
+      ...goodRealtime,
+      config: (d: string) => {
+        if (d === "hard") throw new Error("hard 미구현");
+        return { speed: 1 };
+      },
+    };
+    expect(checkRealtimeContract(realtimeManifest, rules)).toEqual([
+      { check: "config", message: 'config("hard"): hard 미구현' },
+    ]);
+  });
+
+  it("ranking에서 참가자가 빠지면 잡는다", () => {
+    const rules = { ...goodRealtime, ranking: (s: DotState) => goodRealtime.ranking(s).slice(1) };
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.map((i) => i.check)).toEqual(["ranking", "ranking", "ranking", "ranking"]);
+  });
+
+  it("최대 인원(12명)으로 init하다 터지면 잡는다", () => {
+    const rules = {
+      ...goodRealtime,
+      init: (...args: Parameters<typeof goodRealtime.init>) => {
+        if (args[0].length > 8) throw new Error("8명 초과 미지원");
+        return goodRealtime.init(...args);
+      },
+    };
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.map((i) => i.message)).toEqual([
+      "난이도 easy, 12명: 8명 초과 미지원",
+      "난이도 hard, 12명: 8명 초과 미지원",
+    ]);
+  });
+
+  it("kind가 다르면 거부", () => {
+    expect(checkRealtimeContract(parallelManifest, goodRealtime)[0]?.check).toBe("manifest");
+  });
+
+  it("검사 후 Math.random·Date.now가 원래대로 복구된다", () => {
+    checkRealtimeContract(realtimeManifest, {
+      ...goodRealtime,
+      init: () => ({ t: Math.random(), dots: [] }),
+    });
+    expect(typeof Math.random()).toBe("number");
+    expect(typeof Date.now()).toBe("number");
+  });
+});
+
+describe("checkParallelContract", () => {
+  const solve = (p: { a: number; b: number }) => p.a + p.b;
+
+  it("정상 게임은 통과 (정답 확인 포함)", () => {
+    expect(checkParallelContract(parallelManifest, goodParallel, { solve })).toEqual([]);
+  });
+
+  it("generate의 Math.random 사용을 잡는다", () => {
+    const rules = { ...goodParallel, generate: () => ({ a: Math.random(), b: 0 }) };
+    expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("forbidden-api");
+  });
+
+  it("check가 정답을 오답 처리하면 잡는다", () => {
+    const rules = { ...goodParallel, check: () => false };
+    const issues = checkParallelContract(parallelManifest, rules, { solve });
+    expect(issues.map((i) => i.check)).toEqual(["generate", "generate"]);
+  });
+
+  it("score([])가 수가 아니면 잡는다", () => {
+    const rules = { ...goodParallel, score: () => Number.NaN };
+    expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("score");
+  });
+});
+
+describe("checkManifest", () => {
+  it("정상 매니페스트는 통과", () => {
+    expect(checkManifest(realtimeManifest)).toEqual([]);
+  });
+
+  it("인원 범위·기본 난이도·제한시간 오류를 모두 잡는다", () => {
+    const issues = checkManifest({
+      ...realtimeManifest,
+      players: { min: 0, max: 13 },
+      defaultDifficulty: "normal",
+      durationSec: 0,
+    });
+    expect(issues.map((i) => i.message)).toEqual([
+      "players.min(0) < 1",
+      "players.max(13) > 방 최대 인원 12",
+      "defaultDifficulty(normal)가 difficulties에 없음",
+      "durationSec(0) ≤ 0",
+    ]);
+  });
+
+  it("parallel 게임의 tickRate는 거부", () => {
+    expect(checkManifest({ ...parallelManifest, tickRate: 20 })).toEqual([
+      { check: "manifest", message: "tickRate는 realtime 전용" },
+    ]);
+  });
+});

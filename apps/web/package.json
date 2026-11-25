@@ -7,12 +7,14 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "next typegen && tsc",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hocade/games": "workspace:*",
     "@hocade/shared": "workspace:*",
     "next": "16.4.6",
+    "phaser": "catalog:",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19.3.0",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
