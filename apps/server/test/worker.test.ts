@@ -1,9 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import * as entry from "../index";
 import type { GameRoom } from "../index";
 
 describe("worker", () => {
+  it("진입 파일은 default 핸들러와 DO 클래스만 export한다 (다른 값이 있으면 workerd가 시작하지 못함)", () => {
+    expect(Object.keys(entry).sort()).toEqual(["GameRoom", "RoomHub", "default"]);
+  });
+
   it("GET /api/health → 200 { ok: true }", async () => {
     const res = await exports.default.fetch("https://hocade.test/api/health");
     expect(res.status).toBe(200);

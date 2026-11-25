@@ -32,6 +32,9 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: ./.github/actions/setup
       - run: pnpm build
+        env:
+          # Turnstile 사이트 키(공개값). GitHub 환경 staging의 변수. 웹 빌드에 박힌다 (apps/web/lib/turnstile.ts)
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       - run: pnpm --filter @hocade/server exec wrangler deploy --env staging
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -71,7 +71,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M2-2 | 게스트 토큰 발급 `POST /api/guest` (HMAC, 무작위 guestId) + 웹 저장 | M0-6 | 새로고침 후에도 같은 guestId 유지 |
 | [~] M2-3 | 닉네임 입력·무작위 닉네임 생성·금칙어 필터 (ko, en, ja) | M2-2 | 금칙어 입력 시 거부, 3개 언어 기본 목록 — **거부 동작·검사 방식은 확인, 기본 목록은 사용자 제공(M2-15) 후 [x]** |
 | [x] M2-4 | `RoomHub` DO: 코드 발급(혼동 문자 제외 31자), 조회, 만료 | M0-6 | 1만 개 발급 시 중복 없음, 만료된 코드 조회 시 404 |
-| [ ] M2-5 | 방 생성 API + Turnstile + 요청 제한 | M2-4 | Turnstile 실패 시 거부, 분당 제한 초과 시 429 |
+| [x] M2-5 | 방 생성 API + Turnstile + 요청 제한 | M2-4 | Turnstile 실패 시 거부, 분당 제한 초과 시 429 |
 | [x] M2-6 | 접속 티켓 `POST /api/rooms/:code/ticket` + 티켓 서명 검증 (게스트) | M2-2, M2-4 | 만료·위조 티켓 거부 테스트 |
 | [ ] M2-7 | `room/GameRoom.ts`, `room/context.ts`: WebSocket Hibernation, `hello` 티켓 검증, 메시지 분배, **`RoundRunner` 인터페이스 정의** (`realtimeRound.ts`는 빈 구현, M4-1에서 채움) | M2-1, M2-6 | 티켓 없는 접속 거부 테스트 (vitest-plugin) |
 | [ ] M2-8 | `room/lobby.ts`: join/leave/kick/settings, **방 최대 12명 + 정원 설정(Q12)**, DO Storage 저장·복구 | M2-7 | 시나리오 테스트 (입장·강퇴, 정원 초과 입장 거부, 정원을 현재 인원보다 작게 설정 시 거부), DO 재시작 후 로비 상태 복구 |

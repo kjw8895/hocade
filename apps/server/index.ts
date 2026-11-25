@@ -1,6 +1,8 @@
+// Worker 진입 파일: 핸들러(default)와 DO 클래스만 export한다. 다른 값을 export하면 workerd가 시작하지 못한다
 import { checkNickname, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
 import { ROOM_HUB_NAME } from "./RoomHub";
+import { verifyTurnstile } from "./turnstile";
 import { issueGuestToken, issueTicket, newGuestId, verifyGuestToken } from "./token";
 
 export { GameRoom } from "./room/GameRoom";
@@ -15,6 +17,9 @@ export default {
     }
     if (url.pathname === "/api/guest") {
       return handleGuest(request, env);
+    }
+    if (url.pathname === "/api/rooms") {
+      return handleCreateRoom(request, env);
     }
     const roomMatch = /^\/api\/rooms\/([^/]+)(\/ticket)?$/.exec(url.pathname);
     if (roomMatch) {
@@ -35,6 +40,42 @@ const TicketRequestSchema = z.object({
   guestToken: z.string().max(1024),
   nickname: z.string().max(256),
 });
+
+const CreateRoomRequestSchema = z.object({ turnstileToken: z.string().min(1).max(2048) });
+
+/**
+ * POST /api/rooms { turnstileToken } → 201 { code }
+ * IP당 분당 10회 제한(Q28) → Turnstile 확인 → RoomHub 코드 발급 순서. 제한을 먼저 봐서 초과 요청은 Turnstile을 부르지 않는다
+ */
+async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "method_not_allowed" },
+      { status: 405, headers: { Allow: "POST" } },
+    );
+  }
+  if (!env.TURNSTILE_SECRET_KEY) {
+    return Response.json({ error: "misconfigured" }, { status: 500 });
+  }
+  const ip = request.headers.get("CF-Connecting-IP");
+  const { success } = await env.ROOM_CREATE_LIMITER.limit({ key: ip ?? "unknown" });
+  if (!success) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
+  const text = await request.text();
+  if (text.length > MAX_BODY) {
+    return Response.json({ error: "too_large" }, { status: 413 });
+  }
+  const body = CreateRoomRequestSchema.safeParse(parseJson(text)).data;
+  if (!body) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  if (!(await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstileToken, ip))) {
+    return Response.json({ error: "turnstile_failed" }, { status: 403 });
+  }
+  const { code } = await env.ROOM_HUB.getByName(ROOM_HUB_NAME).create();
+  return Response.json({ code }, { status: 201, headers: { "Cache-Control": "no-store" } });
+}
 
 function parseJson(text: string): unknown {
   try {

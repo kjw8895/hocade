@@ -85,6 +85,7 @@ hocade/
 │  ├ server/                 Cloudflare Worker
 │  │  ├ index.ts             라우터, 게스트 토큰, 접속 티켓
 │  │  ├ token.ts             HMAC 서명 토큰 (게스트 토큰, 접속 티켓)
+│  │  ├ turnstile.ts         Turnstile 서버 검증 (방 생성)
 │  │  ├ RoomHub.ts           방 코드 발급·조회
 │  │  └ room/
 │  │     ├ GameRoom.ts       DO 클래스: 연결, 메시지 분배, 저장·복구
@@ -117,6 +118,7 @@ hocade/
 나머지는 관례로 지킨다.
 
 - 게임 폴더끼리 서로 import하지 않는다
+- Worker 진입 파일 `apps/server/index.ts`는 default 핸들러와 DO 클래스만 export한다. 상수·함수를 export하면 workerd가 시작하지 못한다 (`test/worker.test.ts`가 확인). 테스트할 함수는 별도 파일에 둔다
 - 서버 번들에 Phaser가 섞이지 않도록 `games/index.ts`에서 scene은 동적 import로만 연결한다
 - `packages/shared`·`packages/games`는 빌드 산출물 없이 **TS 소스를 직접 참조**한다(`exports: "./index.ts"`). 번들링은 웹(Next `transpilePackages`)과 서버(wrangler)가 각자 하고, 패키지의 `build`는 타입 검사(`tsc`)만 한다
 
