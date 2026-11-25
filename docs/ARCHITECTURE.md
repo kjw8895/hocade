@@ -260,6 +260,8 @@ export interface RoomContext {
   readonly state: RoomState;                    // 참가자, 페이즈, 라운드, 점수
   send(to: PlayerId, msg: ServerMsg): void;     // hello를 마친 연결에만
   broadcast(msg: ServerMsg, except?: PlayerId): void;
+  reject(to: PlayerId, code: ErrorCode): void;  // error 후 연결 종료 (정원 초과, 강퇴)
+  activateCode(): Promise<void>;                // 첫 입장 때 RoomHub 코드 만료 해제 (SPEC Q27)
   schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
   cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
@@ -318,6 +320,9 @@ hello 처리 (M2-7):
 - 티켓은 서명·만료·방 ID(이 DO의 ID)를 확인한다. 틀리면 `error{badTicket}` 후 닫는다
 - 티켓 확인(crypto) 동안은 `blockConcurrencyWhile`로 다른 이벤트를 막아, hello 바로 뒤에 보낸 메시지도 확인된 연결로 처리된다
 - 확인된 뒤 형식이 틀린 메시지는 `error{badMessage}`만 보내고 연결은 유지한다
+- 같은 참가자의 이전 연결이 남아 있으면 `error{replaced}`를 보내고 닫은 뒤 새 연결이 자리를 차지한다 (SPEC Q38). 닫기 전에 연결의 신원을 떼어, 그 close가 끊김 처리로 이어지지 않게 한다
+
+저장·복구 (M2-8): 방 상태(`RoomState`: 코드, 페이즈, 방장, 자리, 설정)는 바뀔 때마다 Storage 한 키에 저장한다. DO가 다시 시작하면 zod로 검사해 읽고, 자리의 `connected`를 지금 남은 연결에 맞춘다 (Hibernation에서 깨어나면 연결이 남아 있고, 배포로 다시 시작하면 모두 끊겨 있다).
 
 테스트:
 
@@ -351,7 +356,7 @@ stateDiagram-v2
 | 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
 | 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: 여의봉은 인원에 따라 무대 크기 조절) |
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체. 난이도가 하나뿐인 게임은 설정을 무시 |
-| 라운드 수 | 1~5, 기본 3 |
+| 라운드 수 | 1~5, 기본 3. 새 방은 3라운드 모두 무작위, 난이도 normal (SPEC Q37) |
 | 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 무작위는 이번 경기에서 안 나온 게임 중에서 뽑고, 소진되면 다시 섞음 |
 | 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있으면 시작 불가. 1명이면 `players.min = 1`인 게임만 |
 | 경기 중 인원 감소 | 지정 게임의 최소 인원보다 적어졌을 때 처리는 미정 (SPEC Q19) |
@@ -374,7 +379,8 @@ stateDiagram-v2
 | 게임 중 이탈 | 해당 라운드는 꼴등 처리, 다음 라운드부터 제외 |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 "경기가 끝나면 입장" 대기 화면을 보고, 방이 로비로 돌아오면 자동 입장. 관전 모드는 필요해지면 추후 개발 |
 | 강퇴 | 방장 권한. 같은 방 재입장 차단 (guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |
-| 정원 초과 | 정원(기본 12명)이 차면 입장 거부 ("방이 가득 찼어요") |
+| 정원 초과 | 정원(기본 12명)이 차면 입장 거부 ("방이 가득 찼어요"). 끊긴 자리도 정원에 센다 |
+| 중복 접속 | 같은 참가자가 다른 창에서 들어오면 새 연결이 자리를 차지하고, 이전 연결은 `error{replaced}` 후 종료. 클라이언트는 replaced를 받으면 자동 재접속하지 않는다 (SPEC Q38) |
 
 ---
 

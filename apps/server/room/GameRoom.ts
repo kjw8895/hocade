@@ -1,7 +1,14 @@
-import { normalizeRoomCode, parseClientMsg, type ServerMsg } from "@hocade/shared";
+import { normalizeRoomCode, parseClientMsg, type ErrorCode, type ServerMsg } from "@hocade/shared";
 import { DurableObject } from "cloudflare:workers";
+import { ROOM_HUB_NAME } from "../RoomHub";
 import { verifyTicket } from "../token";
-import type { EventHandler, Player, RoomContext, RoomState } from "./context";
+import {
+  RoomStateSchema,
+  type EventHandler,
+  type Player,
+  type RoomContext,
+  type RoomState,
+} from "./context";
 import { reject, rejectionFor, sendMsg } from "./handshake";
 import * as lobby from "./lobby";
 import * as match from "./match";
@@ -20,7 +27,7 @@ const eventHandlers: Record<string, EventHandler> = { ...lobby.events, ...match.
  * 방 규칙은 lobby·match 모듈에 있다
  */
 export class GameRoom extends DurableObject<Env> {
-  private state: RoomState = { code: null };
+  private state: RoomState = lobby.initialState();
   private readonly scheduler: Scheduler;
   private readonly room: RoomContext;
 
@@ -28,9 +35,24 @@ export class GameRoom extends DurableObject<Env> {
     super(ctx, env);
     this.scheduler = new Scheduler(ctx.storage);
     this.room = this.createContext();
-    void ctx.blockConcurrencyWhile(async () => {
-      this.state = (await ctx.storage.get<RoomState>(STATE_KEY)) ?? { code: null };
-    });
+    void ctx.blockConcurrencyWhile(() => this.restore());
+  }
+
+  /**
+   * Storage에서 방 상태를 읽는다. Hibernation에서 깨어나면 연결이 그대로 남아 있고,
+   * 배포 등으로 다시 시작하면 연결이 모두 끊겨 있으므로 connected를 지금 남은 연결에 맞춘다
+   */
+  private async restore(): Promise<void> {
+    const stored = await this.ctx.storage.get(STATE_KEY);
+    if (stored === undefined) return;
+    const parsed = RoomStateSchema.safeParse(stored);
+    if (!parsed.success) {
+      console.error("room state unreadable, starting fresh");
+      return;
+    }
+    this.state = parsed.data;
+    const live = new Set(this.players().map(({ player }) => player.playerId));
+    for (const p of this.state.players) p.connected = live.has(p.id);
   }
 
   /** Worker가 /ws/:code 업그레이드 요청을 넘긴다 (코드가 이 방으로 조회된 뒤) */
@@ -97,7 +119,11 @@ export class GameRoom extends DurableObject<Env> {
     const player = await this.ctx.blockConcurrencyWhile(async () => {
       if (!secret) return null;
       const identity = await verifyTicket(secret, msg.ticket, this.ctx.id.toString(), Date.now());
-      if (identity) ws.serializeAttachment({ player: identity } satisfies Attachment);
+      if (identity) {
+        // 같은 참가자의 이전 연결(다른 창, 끊긴 줄 모르는 연결)은 닫고 새 연결이 자리를 차지한다 (SPEC Q38)
+        this.rejectPlayer(identity.playerId, "replaced");
+        ws.serializeAttachment({ player: identity } satisfies Attachment);
+      }
       return identity;
     });
     if (!player) return reject(ws, "badTicket");
@@ -117,6 +143,11 @@ export class GameRoom extends DurableObject<Env> {
         for (const { ws, player } of this.players())
           if (player.playerId !== except) sendMsg(ws, msg);
       },
+      reject: (to, code) => this.rejectPlayer(to, code),
+      activateCode: async () => {
+        if (this.state.code)
+          await this.env.ROOM_HUB.getByName(ROOM_HUB_NAME).activate(this.state.code);
+      },
       schedule: (at, event) => this.scheduler.add(at, event),
       cancel: (kind, key) => this.scheduler.cancel(kind, key),
       save: () => this.save(),
@@ -129,6 +160,18 @@ export class GameRoom extends DurableObject<Env> {
       const player = playerOf(ws);
       return player ? [{ ws, player }] : [];
     });
+  }
+
+  /**
+   * playerId의 연결에 error를 보내고 닫는다. 닫기 전에 신원을 떼어 두어, 뒤따르는 close 이벤트가
+   * 로비의 끊김 처리(자리의 connected 끄기)로 이어지지 않게 한다
+   */
+  private rejectPlayer(playerId: string, code: ErrorCode): void {
+    for (const { ws, player } of this.players()) {
+      if (player.playerId !== playerId) continue;
+      ws.serializeAttachment(null satisfies Attachment);
+      reject(ws, code);
+    }
   }
 
   private async save(): Promise<void> {

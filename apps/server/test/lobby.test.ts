@@ -1,0 +1,230 @@
+// M2-8: 로비 시나리오 (입장·강퇴, 정원 초과 거부, 정원을 현재 인원보다 작게 설정 시 거부, DO 재시작 후 복구)
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import type { RoomHub } from "../RoomHub";
+import { ROOM_HUB_NAME } from "../RoomHub";
+import type { GameRoom } from "../room/GameRoom";
+import { DEFAULT_SETTINGS } from "../room/lobby";
+import { guest, join, newRoom, roomStub, type Client } from "./ws";
+
+const ALICE = guest("g_alice", "앨리스");
+const BOB = guest("g_bob", "밥");
+const CAROL = guest("g_carol", "캐럴");
+
+const seat = (id: string, nickname: string, index: number, connected = true) => ({
+  id,
+  nickname,
+  index,
+  connected,
+});
+
+/** 방을 만들고 앨리스(방장)·밥을 들여보낸다. 각자 welcome까지 읽고, 앨리스는 밥 입장 patch까지 읽는다 */
+async function roomWithAliceAndBob() {
+  const room = await newRoom();
+  const alice = await join(room.code, room.roomId, ALICE);
+  await alice.next();
+  const bob = await join(room.code, room.roomId, BOB);
+  await bob.next();
+  await alice.next();
+  return { ...room, alice, bob };
+}
+
+const settings = (patch: Partial<typeof DEFAULT_SETTINGS>) => ({
+  t: "settings",
+  settings: { ...DEFAULT_SETTINGS, ...patch },
+});
+
+describe("입장", () => {
+  it("첫 입장: 방장이 되고 기본 설정을 받으며, RoomHub 코드 만료가 풀린다", async () => {
+    const { code, roomId } = await newRoom();
+    const alice = await join(code, roomId, ALICE);
+    const welcome = await alice.next();
+    expect(welcome).toMatchObject({
+      t: "welcome",
+      you: "g_alice",
+      state: {
+        code,
+        phase: "lobby",
+        hostId: "g_alice",
+        players: [seat("g_alice", "앨리스", 0)],
+        settings: { capacity: 12, rounds: ["random", "random", "random"], difficulty: "normal" },
+      },
+    });
+    expect(Math.abs((welcome.serverTime as number) - Date.now())).toBeLessThan(5000);
+    const expiresAt = await runInDurableObject(
+      env.ROOM_HUB.getByName(ROOM_HUB_NAME),
+      (_hub: RoomHub, state) =>
+        state.storage.sql.exec("SELECT expires_at FROM rooms WHERE code = ?", code).one()
+          .expires_at,
+    );
+    expect(expiresAt).toBeNull();
+  });
+
+  it("두 번째 입장: 새 참가자는 전체 목록, 기존 참가자는 목록 patch를 받는다", async () => {
+    const { code, roomId } = await newRoom();
+    const alice = await join(code, roomId, ALICE);
+    await alice.next();
+    const bob = await join(code, roomId, BOB);
+    const both = [seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1)];
+    expect(await bob.next()).toMatchObject({
+      t: "welcome",
+      you: "g_bob",
+      state: { hostId: "g_alice", players: both },
+    });
+    expect(await alice.next()).toEqual({ t: "state", patch: { players: both } });
+  });
+
+  it("정원이 차면 다음 입장은 roomFull 후 연결 종료, 기존 참가자에게는 알리지 않는다 (Q32)", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send(settings({ capacity: 2 }));
+    await alice.next();
+    await bob.next();
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toEqual({ t: "error", code: "roomFull" });
+    expect(await carol.closed()).toEqual({ code: 1008, reason: "roomFull" });
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" });
+  });
+
+  it("12명까지 들어오고 13번째는 거부된다 (자리 번호 0~11)", async () => {
+    const { code, roomId } = await newRoom();
+    const clients: Client[] = [];
+    for (let i = 0; i < 12; i++) {
+      const c = await join(code, roomId, guest(`g_p${i}`));
+      expect(await c.message(0)).toMatchObject({ t: "welcome", you: `g_p${i}` });
+      clients.push(c);
+    }
+    const last = (await clients[11]!.message(0)) as { state: { players: { index: number }[] } };
+    expect(last.state.players.map((p) => p.index)).toEqual([...Array(12).keys()]);
+    const extra = await join(code, roomId, guest("g_extra"));
+    expect(await extra.next()).toEqual({ t: "error", code: "roomFull" });
+  });
+});
+
+describe("설정", () => {
+  it("방장이 바꾼 설정은 모두에게 patch로 간다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    const next = { capacity: 4, rounds: ["poke-out", "random"], difficulty: "normal" };
+    alice.send({ t: "settings", settings: next });
+    expect(await alice.next()).toEqual({ t: "state", patch: { settings: next } });
+    expect(await bob.next()).toEqual({ t: "state", patch: { settings: next } });
+  });
+
+  it("정원을 현재 인원보다 작게 하면 badSettings, 설정은 그대로", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    const carol = await join(code, roomId, CAROL);
+    await carol.next();
+    await alice.next();
+    await bob.next();
+    alice.send(settings({ capacity: 2 }));
+    expect(await alice.next()).toEqual({ t: "error", code: "badSettings" });
+    alice.send(settings({ capacity: 3 }));
+    expect(await alice.next()).toMatchObject({ t: "state", patch: { settings: { capacity: 3 } } });
+    expect(await carol.next()).toMatchObject({ t: "state", patch: { settings: { capacity: 3 } } });
+  });
+
+  it.each([
+    ["등록되지 않은 게임", { rounds: ["no-such-game"] }],
+    ["없는 난이도", { difficulty: "hard" }],
+  ])("%s → badSettings", async (_name, patch) => {
+    const { alice } = await roomWithAliceAndBob();
+    alice.send(settings(patch));
+    expect(await alice.next()).toEqual({ t: "error", code: "badSettings" });
+  });
+
+  it("방장이 아니면 설정·강퇴는 notHost", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    bob.send(settings({ capacity: 3 }));
+    expect(await bob.next()).toEqual({ t: "error", code: "notHost" });
+    bob.send({ t: "kick", target: "g_alice" });
+    expect(await bob.next()).toEqual({ t: "error", code: "notHost" });
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" });
+  });
+});
+
+describe("강퇴", () => {
+  it("방장이 강퇴하면 대상은 kicked 후 연결 종료, 남은 사람은 목록 patch, 빈 자리 번호는 다시 쓴다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "kick", target: "g_bob" });
+    expect(await bob.next()).toEqual({ t: "error", code: "kicked" });
+    expect(await bob.closed()).toEqual({ code: 1008, reason: "kicked" });
+    expect(await alice.next()).toEqual({
+      t: "state",
+      patch: { players: [seat("g_alice", "앨리스", 0)] },
+    });
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toMatchObject({
+      state: { players: [seat("g_alice", "앨리스", 0), seat("g_carol", "캐럴", 1)] },
+    });
+  });
+
+  it("자기 자신이나 방에 없는 사람은 강퇴하지 않는다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "kick", target: "g_alice" });
+    alice.send({ t: "kick", target: "g_nobody" });
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" });
+    bob.send({ t: "ping", c: 2 });
+    expect(await bob.next()).toMatchObject({ t: "pong", c: 2 });
+  });
+});
+
+describe("끊김·재접속·중복 접속", () => {
+  it("연결이 끊기면 자리는 남고 connected만 꺼지며, 다시 들어오면 같은 자리로 돌아온다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    bob.close();
+    expect(await alice.next()).toEqual({
+      t: "state",
+      patch: { players: [seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1, false)] },
+    });
+    const again = await join(code, roomId, guest("g_bob", "새밥"));
+    expect(await again.next()).toMatchObject({
+      t: "welcome",
+      state: { players: [seat("g_alice", "앨리스", 0), seat("g_bob", "새밥", 1)] },
+    });
+  });
+
+  it("같은 참가자가 다른 창에서 들어오면 이전 연결은 replaced 후 종료되고, 자리는 연결된 상태로 남는다 (Q38)", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    const second = await join(code, roomId, BOB);
+    expect(await bob.next()).toEqual({ t: "error", code: "replaced" });
+    expect(await bob.closed()).toEqual({ code: 1008, reason: "replaced" });
+    expect(await second.next()).toMatchObject({ t: "welcome", you: "g_bob" });
+    const both = [seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1)];
+    expect(await alice.next()).toEqual({ t: "state", patch: { players: both } });
+    // 이전 연결이 닫혀도 끊김 처리가 되지 않는다
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toMatchObject({
+      state: { players: [...both, seat("g_carol", "캐럴", 2)] },
+    });
+  });
+});
+
+describe("저장·복구", () => {
+  it("DO가 다시 시작해도 방장·자리·설정이 남고, 연결이 없는 자리는 connected false로 복구된다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send(settings({ capacity: 5 }));
+    await alice.next();
+    await bob.next();
+
+    const stub = roomStub(roomId);
+    await runInDurableObject(stub, (_room: GameRoom, state) => state.abort("restart")).catch(
+      () => {},
+    );
+    await alice.closed();
+    await bob.closed();
+
+    const back = await join(code, roomId, ALICE);
+    expect(await back.next()).toMatchObject({
+      t: "welcome",
+      state: {
+        code,
+        hostId: "g_alice",
+        players: [seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1, false)],
+        settings: { capacity: 5 },
+      },
+    });
+  });
+});

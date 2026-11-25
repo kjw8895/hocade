@@ -105,6 +105,7 @@ export const ErrorCodeSchema = z.enum([
   "badSettings", // 설정 값이 현재 방에 맞지 않음 (정원 < 현재 인원 등)
   "roomFull", // 정원 초과. 보낸 뒤 연결 종료 (SPEC Q32)
   "kicked", // 강퇴됨. 보낸 뒤 연결 종료
+  "replaced", // 같은 참가자가 다른 창에서 접속해 자리를 넘김. 보낸 뒤 연결 종료, 자동 재접속하지 않는다 (SPEC Q38)
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 

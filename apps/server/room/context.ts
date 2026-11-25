@@ -1,15 +1,35 @@
 // 모든 방 모듈(lobby·match·runner)이 받는 공통 객체 (ARCHITECTURE §6.1). 실제 구현은 GameRoom이 만든다
-import type { PlayerId, ServerMsg } from "@hocade/shared";
+import {
+  RoomPhaseSchema,
+  RoomPlayerSchema,
+  RoomSettingsSchema,
+  type ErrorCode,
+  type PlayerId,
+  type ServerMsg,
+} from "@hocade/shared";
+import { z } from "zod";
 import type { TicketIdentity } from "../token";
 
 /** hello 티켓으로 확인된 참가자 신원 */
 export type Player = TicketIdentity;
 
-/** 방 상태. save()로 DO Storage에 저장하고, DO가 다시 시작하면 복구한다. 로비(M2-8)·경기(M3-1)가 필드를 더한다 */
-export interface RoomState {
+/**
+ * 방 상태. 바꿀 때마다 save()로 DO Storage에 저장하고, DO가 다시 시작하면 이 스키마로 검사해 복구한다.
+ * 필드를 바꾸면 이전 모양도 읽히게 한다 (배포 전 방이 남아 있다)
+ */
+export const RoomStateSchema = z.object({
   /** 짧은 방 코드. 첫 접속 때 정해진다 */
-  code: string | null;
-}
+  code: z.string().nullable(),
+  phase: RoomPhaseSchema,
+  /** 첫 입장 전에는 null */
+  hostId: z.string().nullable(),
+  /** 입장 순서. connected는 지금 연결이 있는지 (끊긴 자리는 M2-9 재접속 유예) */
+  players: z.array(RoomPlayerSchema),
+  settings: RoomSettingsSchema,
+  /** 첫 입장 때 RoomHub 코드 만료를 풀었는지 (SPEC Q27) */
+  activated: z.boolean(),
+});
+export type RoomState = z.infer<typeof RoomStateSchema>;
 
 /**
  * 예약 (ARCHITECTURE §6.1, ADR-12). 함수가 아니라 데이터로 Storage에 저장해 Hibernation·배포 뒤에도 남고,
@@ -33,6 +53,10 @@ export interface RoomContext {
   /** hello를 마친 연결에만 보낸다 */
   send(to: PlayerId, msg: ServerMsg): void;
   broadcast(msg: ServerMsg, except?: PlayerId): void;
+  /** to의 연결에 error를 보내고 닫는다 (정원 초과, 강퇴) */
+  reject(to: PlayerId, code: ErrorCode): void;
+  /** 첫 입장 때 RoomHub에 알려 코드의 10분 만료를 푼다 (SPEC Q27) */
+  activateCode(): Promise<void>;
   /** at(서버 절대 시각, ms)에 event를 처리한다. DO alarm 하나를 가장 이른 예약에 맞춘다 */
   schedule(at: number, event: RoomEvent): Promise<void>;
   /** key를 주면 그 예약만, 없으면 kind의 예약을 모두 지운다 */

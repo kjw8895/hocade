@@ -2,62 +2,12 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { ROOM_HUB_NAME } from "../RoomHub";
-import { TICKET_TTL_MS, issueTicket } from "../token";
 import type { GameRoom } from "../room/GameRoom";
+import { TICKET_TTL_MS } from "../token";
+import { connect, guest, hello, newRoom, ticketFor as ticketForPlayer } from "./ws";
 
-const SECRET = "test-only-auth-secret";
-const IDENTITY = { playerId: "g_alice", kind: "guest", nickname: "앨리스" } as const;
-const CLIENT = { platform: "web", build: "test" } as const;
-
-/** WebSocket 접속. 받은 메시지와 닫힘을 기록한다 */
-async function connect(code: string) {
-  const res = await exports.default.fetch(`https://hocade.test/ws/${code}`, {
-    headers: { Upgrade: "websocket" },
-  });
-  expect(res.status).toBe(101);
-  const ws = res.webSocket!;
-  const received: unknown[] = [];
-  const waiters: (() => void)[] = [];
-  let closed: { code: number; reason: string } | null = null;
-  const notify = () => waiters.splice(0).forEach((w) => w());
-  ws.accept();
-  ws.addEventListener("message", (e) => {
-    received.push(JSON.parse(e.data as string));
-    notify();
-  });
-  ws.addEventListener("close", (e) => {
-    closed = { code: e.code, reason: e.reason };
-    notify();
-  });
-  const waitFor = async <T>(check: () => T | null | undefined): Promise<T> => {
-    for (;;) {
-      const value = check();
-      if (value) return value;
-      await new Promise<void>((resolve) => {
-        waiters.push(resolve);
-        setTimeout(resolve, 50);
-      });
-    }
-  };
-  return {
-    ws,
-    received,
-    send: (msg: unknown) => ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)),
-    /** n번째(0부터) 메시지가 올 때까지 */
-    message: (n: number) => waitFor(() => received[n]),
-    closed: () => waitFor(() => closed),
-  };
-}
-
-async function newRoom() {
-  return env.ROOM_HUB.getByName(ROOM_HUB_NAME).create();
-}
-
-const ticketFor = async (roomId: string, now = Date.now()) =>
-  (await issueTicket(SECRET, IDENTITY, roomId, now)).ticket;
-
-const hello = (ticket: string) => ({ t: "hello", v: 1, ticket, client: CLIENT });
+const ticketFor = (roomId: string, now = Date.now()) =>
+  ticketForPlayer(roomId, guest("g_alice"), now);
 
 describe("/ws/:code 접속 거부 (티켓 없음·틀림)", () => {
   it("Upgrade 헤더가 없으면 426", async () => {
@@ -120,12 +70,13 @@ describe("/ws/:code 접속 거부 (티켓 없음·틀림)", () => {
 });
 
 describe("/ws/:code 접속 허용 (유효한 티켓)", () => {
-  it("hello 바로 뒤에 보낸 ping도 확인된 연결로 처리되어 pong을 받는다", async () => {
+  it("hello 바로 뒤에 보낸 ping도 확인된 연결로 처리된다 (welcome 다음 pong)", async () => {
     const { code, roomId } = await newRoom();
     const c = await connect(code.toLowerCase());
     c.send(hello(await ticketFor(roomId)));
     c.send({ t: "ping", c: 7 });
-    const pong = (await c.message(0)) as { t: string; c: number; s: number };
+    expect(await c.message(0)).toMatchObject({ t: "welcome", you: "g_alice" });
+    const pong = (await c.message(1)) as { t: string; c: number; s: number };
     expect(pong.t).toBe("pong");
     expect(pong.c).toBe(7);
     expect(Math.abs(pong.s - Date.now())).toBeLessThan(5000);
@@ -136,21 +87,20 @@ describe("/ws/:code 접속 허용 (유효한 티켓)", () => {
     const c = await connect(code);
     c.send(hello(await ticketFor(roomId)));
     c.send("{bad");
-    expect(await c.message(0)).toEqual({ t: "error", code: "badMessage" });
+    expect(await c.message(1)).toEqual({ t: "error", code: "badMessage" });
     c.send({ t: "ping", c: 1 });
-    expect(await c.message(1)).toMatchObject({ t: "pong", c: 1 });
+    expect(await c.message(2)).toMatchObject({ t: "pong", c: 1 });
   });
 
   it("첫 접속 때 방 코드를 Storage에 저장한다", async () => {
     const { code, roomId } = await newRoom();
     const c = await connect(code.toLowerCase());
     c.send(hello(await ticketFor(roomId)));
-    c.send({ t: "ping", c: 1 });
     await c.message(0);
     const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromString(roomId));
     const saved = await runInDurableObject(stub, (_room: GameRoom, state) =>
       state.storage.get("state"),
     );
-    expect(saved).toEqual({ code });
+    expect(saved).toMatchObject({ code });
   });
 });
