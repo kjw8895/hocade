@@ -1,7 +1,7 @@
 # Hocade 아키텍처
 
 > 작성일: 2026-11-24 · 수정: 2026-11-24 (단순화: 헥사고날·FSD·패키지 분할 제거)
-> 조사 근거는 [RESEARCH.md](./RESEARCH.md), 배포·클라우드 구성은 [INFRA.md](./INFRA.md), 작업 단위는 [../SPEC.md](../SPEC.md), 게임별 규칙은 [GAMES.md](./GAMES.md).
+> 조사 근거는 [RESEARCH.md](./RESEARCH.md), 배포·클라우드 구성은 [INFRA.md](./INFRA.md), 작업 단위는 [../SPEC.md](../SPEC.md), 게임별 규칙은 [GAMES.md](./GAMES.md), 아트 규칙은 [ART.md](./ART.md).
 
 ---
 
