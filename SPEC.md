@@ -53,7 +53,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 
 | ID | 작업 | 선행 | 완료 조건 |
 |---|---|---|---|
-| [ ] M1-1 | `packages/shared/rng.ts`: 시드 난수(`Rng`, 예: mulberry32/sfc32) | M0-3 | 같은 시드 → 같은 수열 테스트 통과 |
+| [x] M1-1 | `packages/shared/rng.ts`: 시드 난수(`Rng`, 예: mulberry32/sfc32) | M0-3 | 같은 시드 → 같은 수열 테스트 통과 |
 | [ ] M1-2 | `packages/shared/game.ts`: `GameManifest`, `ParallelRules`, `RealtimeRules`, `GameScene` 타입 | M0-3 | ARCHITECTURE §5 인터페이스 그대로 export |
 | [ ] M1-3 | `packages/shared/testing.ts`: 게임 계약 테스트 하네스 (결정성, 인원 범위, `encode/decode` 왕복, 난이도 전체 실행) | M1-1, M1-2 | 더미 게임으로 하네스 통과·실패 모두 확인 |
 | [ ] M1-4 | `apps/web/lib/input`: 키보드 → 표준 액션 (`move`, `action1`, `action2`, `number`) | M0-3 | 단위 테스트 + 데모 페이지에서 키 입력이 액션으로 표시 |
