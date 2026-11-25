@@ -91,7 +91,7 @@ hocade/
 │  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지
 │  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
 │  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
-│  │     └ realtimeRound.ts  B형: 틱 루프, 입력, 스냅샷, 조 나누기
+│  │     └ realtimeRound.ts  B형: 틱 루프, 입력, 스냅샷
 │  └ mobile/                 Capacitor (M9)
 └ packages/
    ├ shared/                 서버·웹 공용
@@ -99,7 +99,7 @@ hocade/
    │  ├ rng.ts               시드 난수
    │  ├ game.ts              게임 계약 타입 (GameManifest, ParallelRules, RealtimeRules, GameScene)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산
-   │  ├ selection.ts         게임 선택, 인원 필터, 조 나누기
+   │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
    │  └ testing.ts           게임 계약 테스트 하네스
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene)
@@ -142,7 +142,7 @@ export interface GameManifest<D extends string = string> {
   version: number;                // 규칙이 바뀌면 증가 (클라이언트 호환 판단)
   kind: GameKind;
   players: { min: number; max: number };
-  overflow: "heats" | "exclude";  // 방 인원 > max 일 때: 조 나누기 | 후보에서 제외
+  // 방 인원 > players.max 이면 후보에서 제외 (조 나누기 없음, SPEC Q20)
   difficulties: readonly D[];     // ["easy", "normal", "hard"]
   defaultDifficulty: D;
   durationSec: number;            // 제한시간
@@ -230,9 +230,9 @@ export const scenes = {
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
 | `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
-| `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료, 조 나누기 |
-| `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송, 조 나누기 |
-| `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 조 나누기) |
+| `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료 |
+| `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송 |
+| `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 시작 가능 여부) |
 
 - `GameRoom`·`RoomHub`은 M0에서 최종 이름 그대로 빈 클래스로 등록했다 (SQLite 백엔드 DO, `wrangler.jsonc` `migrations` 태그 `v1`). 클래스 이름을 바꾸거나 지우려면 새 마이그레이션 태그가 필요하다
 - `Env` 타입은 직접 쓰지 않고 `wrangler types`로 생성한다 (`worker-configuration.d.ts`, `pnpm typecheck` 때 갱신)
@@ -307,13 +307,12 @@ stateDiagram-v2
 
 ### 6.3 인원·난이도 규칙
 
-**방 최대 인원은 12명.** 방장이 정원을 2~12명으로 정할 수 있다(기본 12, 현재 인원보다 작게는 불가). 게임 후보는 정원이 아니라 **시작·라운드 시점의 실제 인원**으로 거르고, 게임별 `players.max`보다 많으면 아래 규칙으로 처리한다.
+**방 최대 인원은 12명.** 방장이 정원을 2~12명으로 정할 수 있다(기본 12, 현재 인원보다 작게는 불가). 게임 후보는 정원이 아니라 **시작·라운드 시점의 실제 인원**으로 거르고, 게임별 `players.min`·`max` 밖이면 아래 규칙으로 처리한다. **조(heat) 나누기는 하지 않는다** (SPEC Q20).
 
 | 상황 | 처리 |
 |---|---|
 | 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
-| 방 인원 > 게임 `max`, `overflow: heats` | 조(heat)로 나눠 동시에 진행, 조 내 순위를 전체 순위로 환산 |
-| 방 인원 > 게임 `max`, `overflow: exclude` | 후보에서 제외 |
+| 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: `push`는 인원에 따라 무대 크기 조절) |
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체. 난이도가 하나뿐인 게임은 설정을 무시 |
 | 라운드 수 | 1~5, 기본 3 |
 | 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 무작위는 이번 경기에서 안 나온 게임 중에서 뽑고, 소진되면 다시 섞음 |
@@ -353,7 +352,7 @@ stateDiagram-v2
 | 내 캐릭터 | `predict()`로 즉시 반영, 서버 스냅샷과 차이가 나면 부드럽게 보정 |
 | 상대 캐릭터 | 약 100ms 과거 시점으로 스냅샷 두 개 사이 보간 |
 | 시간 동기화 | 접속 시 + 주기적으로 ping/pong → 서버 시각 오프셋 계산 (`apps/web/lib/netcode`) |
-| 큰 방 | B형은 `players.max` 단위 조로 분할 (예: 12명 방 + max 8 게임 → 6명씩 2개 조) |
+| 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 
 A형은 라운드 시작 시 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다.
 
@@ -581,6 +580,7 @@ apps/web/
 | ADR-08 | 게스트 = 무상태 서명 토큰 | Better Auth anonymous | DB 쓰기·개인정보 최소화 |
 | ADR-09 | 회원 = Better Auth + D1 (M8) | Clerk, Auth0, 직접 구현 | 자체 호스팅, D1 연동, 비용 0 |
 | ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
+| ADR-11 | 조(heat) 나누기 없음. 큰 방은 게임이 12명까지 직접 지원하거나 후보에서 제외 | 인원 초과 시 조 분할 진행 | 조별 동시 진행·순위 환산이 복잡하고, 파티 게임은 한 판에 모두 모이는 게 자연스러움 |
 
 ---
 
