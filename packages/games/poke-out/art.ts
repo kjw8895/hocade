@@ -3,6 +3,7 @@
 // 결과 파일은 assets/에 커밋하고, art.test.ts가 이 함수의 출력과 같은지 확인한다.
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
 import { PLAYER_COLORS, STICKER } from "@hocade/shared";
+import { DEFAULT_CONFIG } from "./rules";
 
 /** 1 무대 단위 = 120px (캐릭터 판정 반지름 0.4 → 48px). 화면 배율은 씬이 정한다 */
 export const PX_PER_UNIT = 120;
@@ -348,8 +349,8 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
     h: 40,
     svg: star(18, 22, 14) + star(48, 16, 12) + star(78, 22, 14),
   });
-  // 여의봉: 길이 2 단위 = 240px. 씬이 늘어나는 정도에 맞춰 가로로 자른다
-  const staffW = 2 * PX_PER_UNIT;
+  // 여의봉: 규칙의 길이(staffLength 단위)만큼. 씬이 늘어나는 정도에 맞춰 가로로 줄여 그린다
+  const staffW = DEFAULT_CONFIG.staffLength * PX_PER_UNIT;
   frames.push({
     name: "staff",
     x: 3 * CELL_W,

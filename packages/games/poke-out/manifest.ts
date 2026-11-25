@@ -3,7 +3,8 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "poke-out",
-  version: 1,
+  // 규칙(수치 포함)이 바뀌면 올린다. 2: 이동 6/초·여의봉 3.0
+  version: 2,
   kind: "realtime",
   // 혼자면 허수아비 3개와 연습 (GAMES.md)
   players: { min: 1, max: 12 },

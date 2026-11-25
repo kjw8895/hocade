@@ -28,8 +28,9 @@ test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙�
   await page.screenshot({ path: info.outputPath("1-start.png") });
 
   // 중앙 쪽(아래)으로 내려간 뒤 오른쪽으로 걸어가 오른쪽 허수아비(dummy-0, x=3.6)를 마주본다
-  await hold(page, "ArrowDown", 1150);
-  await hold(page, "ArrowRight", 500);
+  // 이동 6단위/초: 아래로 약 3.4, 오른쪽으로 약 1.5
+  await hold(page, "ArrowDown", 570);
+  await hold(page, "ArrowRight", 250);
   const before = (await body(page, "p0"))!;
   expect(before.y).toBeGreaterThan(-1);
   expect(before.x).toBeGreaterThan(1);
@@ -50,4 +51,24 @@ test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙�
   await page.getByRole("button", { name: "다시 하기" }).click();
   await expect(page.getByTestId("result")).toHaveCount(0);
   await expect.poll(async () => (await body(page, "p0"))?.y).toBe(-3.6);
+});
+
+test("여의봉 게임: 대각선으로 찔러도 맞는다", async ({ page }, info) => {
+  await page.goto("/dev/poke-out");
+  await expect.poll(async () => (await state(page))?.t ?? 0).toBeGreaterThan(0);
+  // (0,-3.6)에서 오른쪽 아래 대각선으로 약 2.5 이동 → (1.8,-1.8) 근처, 오른쪽 허수아비(3.6,0)를 대각선으로 마주봄
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowDown");
+  await page.waitForTimeout(425);
+  await page.keyboard.up("ArrowDown");
+  await page.keyboard.up("ArrowRight");
+  const me = (await body(page, "p0"))!;
+  expect(me.x).toBeGreaterThan(1.2);
+  expect(me.y).toBeGreaterThan(-2.4);
+
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: info.outputPath("diagonal.png") });
+  await expect.poll(async () => (await body(page, "dummy-0"))?.stunMs ?? 0).toBeGreaterThan(0);
+  await expect.poll(async () => (await body(page, "dummy-0"))?.y ?? 0).toBeGreaterThan(0);
 });
