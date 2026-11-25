@@ -1,7 +1,7 @@
 # Hocade 아키텍처
 
 > 작성일: 2026-11-24 · 수정: 2026-11-24 (단순화: 헥사고날·FSD·패키지 분할 제거)
-> 조사 근거는 [RESEARCH.md](./RESEARCH.md), 배포·클라우드 구성은 [INFRA.md](./INFRA.md), 작업 단위는 [../SPEC.md](../SPEC.md).
+> 조사 근거는 [RESEARCH.md](./RESEARCH.md), 배포·클라우드 구성은 [INFRA.md](./INFRA.md), 작업 단위는 [../SPEC.md](../SPEC.md), 게임별 규칙은 [GAMES.md](./GAMES.md).
 
 ---
 
@@ -104,7 +104,7 @@ hocade/
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene)
       ├ gugudan/             manifest.ts, rules.ts, scene.ts, i18n.ts, assets/
-      ├ push/
+      ├ poke-out/
       └ ...
 ```
 
@@ -138,7 +138,7 @@ hocade/
 export type GameKind = "parallel" | "realtime";        // A형 | B형
 
 export interface GameManifest<D extends string = string> {
-  id: string;                     // "push"
+  id: string;                     // "poke-out"
   version: number;                // 규칙이 바뀌면 증가 (클라이언트 호환 판단)
   kind: GameKind;
   players: { min: number; max: number };
@@ -209,10 +209,10 @@ export interface GameScene {
 
 ```ts
 // packages/games/index.ts
-export const games = { gugudan, push /* ... */ };              // manifest + rules (서버·웹)
+export const games = { gugudan, "poke-out": pokeOut /* ... */ };              // manifest + rules (서버·웹)
 export const scenes = {
   gugudan: () => import("./gugudan/scene"),
-  push: () => import("./push/scene"),
+  "poke-out": () => import("./poke-out/scene"),
 };                                                              // 웹 전용, 게임별 코드 분할
 ```
 
@@ -320,7 +320,7 @@ stateDiagram-v2
 | 상황 | 처리 |
 |---|---|
 | 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
-| 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: `push`는 인원에 따라 무대 크기 조절) |
+| 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: 여의봉은 인원에 따라 무대 크기 조절) |
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 가장 가까운 값으로 대체. 난이도가 하나뿐인 게임은 설정을 무시 |
 | 라운드 수 | 1~5, 기본 3 |
 | 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 무작위는 이번 경기에서 안 나온 게임 중에서 뽑고, 소진되면 다시 섞음 |

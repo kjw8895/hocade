@@ -37,7 +37,7 @@ flowchart TB
     D1[("D1")]
     KV[("KV")]
   end
-  U -- "GET /, /ko/games/push" --> SA
+  U -- "GET /, /ko/games/poke-out" --> SA
   U -- "POST /api/*" --> W
   U -- "WS /ws/K7QM" --> W
   W --> T

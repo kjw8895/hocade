@@ -10,6 +10,7 @@
 | [SPEC.md](SPEC.md) | 작업 단위 목록 (M0~M9), 완료 조건, 결정 사항, 미정 사항 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 코드 구조, 게임 계약, 방 로직, 프로토콜 |
 | [docs/INFRA.md](docs/INFRA.md) | Cloudflare 구성, 라우팅, 배포, 비용 |
+| [docs/GAMES.md](docs/GAMES.md) | 게임별 규칙 상세 |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | 조사 배경 (벤치마킹, 법·정책, 광고, 비용) |
 
 작업 전에 SPEC.md와 해당 작업에 관련된 ARCHITECTURE 절을 읽는다.
