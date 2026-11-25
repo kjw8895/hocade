@@ -1,4 +1,4 @@
-// 2D 스티커 아트 공용 팔레트 (docs/ART.md). PlayerSlot.index(0~11)로 캐릭터 색을 고른다.
+// 2D 아트 공용 팔레트 (docs/ART.md). PlayerSlot.index(0~11)로 캐릭터 색을 고른다.
 // 순서는 인원이 적을 때 서로 잘 구분되도록 색상환에서 멀리 떨어진 색부터 둔다.
 
 export interface PlayerColor {
@@ -24,11 +24,11 @@ export const PLAYER_COLORS: readonly PlayerColor[] = [
   { name: "gray", fill: "#9aa5b1", shade: "#6b7682" },
 ];
 
-/** 스티커 공통 규칙 */
+/** 캐릭터 외 공통 색 */
 export const STICKER = {
-  /** 바깥 흰 테두리 (스티커 느낌) */
+  /** 흰 테두리. 캐릭터는 테두리 없음(SPEC Q26)이라 지금은 비교용 */
   rim: "#ffffff",
-  /** 가장 바깥 어두운 외곽선 */
+  /** 어두운 외곽선: 여의봉·스턴 별 같은 소품에 쓴다 */
   outline: "#1f2433",
   /** 바닥 그림자 */
   shadow: "rgba(31, 36, 51, 0.25)",

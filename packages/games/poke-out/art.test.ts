@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { PLAYER_COLORS } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { buildAtlas } from "./art";
+import { buildAtlas, FIGURE_H, FIGURE_W, figureExtent, POSES } from "./art";
 
 const dir = new URL("./assets/", import.meta.url);
 const { svg, json } = buildAtlas();
@@ -29,14 +29,28 @@ describe("poke-out 아틀라스", () => {
     expect(readFileSync(new URL("atlas.json", dir), "utf8")).toBe(json);
   });
 
-  it("캐릭터 12색 + 허수아비·그림자·스턴·여의봉 프레임", () => {
+  it("캐릭터 12색 × 포즈 5종 + 허수아비 2종·그림자·스턴 별·여의봉", () => {
     expect(Object.keys(atlas.frames)).toEqual([
-      ...PLAYER_COLORS.map((_, i) => `body-${i}`),
-      "dummy",
+      ...PLAYER_COLORS.flatMap((_, c) => POSES.map((pose) => `p${c}-${pose}`)),
+      "dummy-idle",
+      "dummy-stun",
       "shadow",
-      "stun",
+      "stars",
       "staff",
     ]);
+  });
+
+  it("캐릭터·허수아비 그림이 외곽선까지 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
+    for (const kind of [...POSES, "dummy-idle", "dummy-stun"] as const) {
+      const e = figureExtent(kind);
+      expect({
+        kind,
+        inside: e.minX >= 0 && e.minY >= 0 && e.maxX <= FIGURE_W && e.maxY <= FIGURE_H,
+      }).toEqual({
+        kind,
+        inside: true,
+      });
+    }
   });
 
   it("모든 프레임이 시트 안에 있고 서로 겹치지 않는다", () => {
