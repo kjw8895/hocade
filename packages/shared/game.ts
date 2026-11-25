@@ -1,0 +1,135 @@
+// 게임 계약 (ARCHITECTURE §5). 서버·웹 양쪽에서 쓰므로 Phaser는 타입으로만 참조한다.
+import type Phaser from "phaser";
+import type { Rng } from "./rng";
+
+// ── 공통 ────────────────────────────────────────────────
+
+export type PlayerId = string;
+
+/** A형(parallel): 같은 문제를 각자 푼다 · B형(realtime): 한 무대에서 실시간으로 겨룬다 */
+export type GameKind = "parallel" | "realtime";
+
+/** 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다 */
+export type InputAction = "move" | "action1" | "action2" | "number";
+
+/** lib/input이 키보드·터치를 바꿔 만드는 표준 입력 */
+export interface StandardInput {
+  /** 이동 방향, 각 축 -1 ~ 1 */
+  move?: { x: number; y: number };
+  action1?: boolean;
+  action2?: boolean;
+  number?: number;
+}
+
+/** 경기에 참가하는 자리. index(0~11)는 색상·시작 위치에 쓴다 */
+export interface PlayerSlot {
+  id: PlayerId;
+  index: number;
+}
+
+/** 한 틱의 입력 모음. 이번 틱에 입력이 없는 사람은 키가 없다 */
+export type InputFrame<I> = Readonly<Record<PlayerId, I>>;
+
+/** 라운드 순위 한 줄. rank는 1부터, 동점이면 같은 rank. value는 manifest.scoring.metric 값 */
+export interface RankEntry {
+  playerId: PlayerId;
+  rank: number;
+  value: number;
+}
+
+/** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
+export interface AnswerResult {
+  q: number;
+  correct: boolean;
+  atMs: number;
+}
+
+// ── 5.1 매니페스트 ─────────────────────────────────────
+
+export interface GameManifest<D extends string = string> {
+  id: string;
+  /** 규칙이 바뀌면 증가 (클라이언트 호환 판단) */
+  version: number;
+  kind: GameKind;
+  /** 방 인원이 이 범위를 벗어나면 후보에서 제외 (조 나누기 없음, SPEC Q20). max ≤ 12 */
+  players: { min: number; max: number };
+  /** 난이도가 하나뿐이면 방 설정을 무시한다 (SPEC Q3) */
+  difficulties: readonly D[];
+  defaultDifficulty: D;
+  /** 제한시간 */
+  durationSec: number;
+  scoring: {
+    metric: "points" | "time" | "survival";
+    order: "desc" | "asc";
+    tieBreak: "earliest" | "shared";
+  };
+  input: { actions: readonly InputAction[] };
+  platforms: { keyboard: boolean; touch: boolean };
+  /** realtime 전용, 기본 20 */
+  tickRate?: number;
+  tags: readonly string[];
+  status: "stable" | "beta" | "hidden";
+}
+
+// ── 5.2 규칙 — A형 ─────────────────────────────────────
+
+export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown> {
+  config(difficulty: string): Cfg;
+  /** 같은 시드 → 같은 문제 */
+  generate(rng: Rng, cfg: Cfg, index: number): Puzzle;
+  check(puzzle: Puzzle, answer: Answer): boolean;
+  /** 정답 수·오답 감점·시간 */
+  score(results: readonly AnswerResult[], cfg: Cfg): number;
+}
+
+// ── 5.3 규칙 — B형 ─────────────────────────────────────
+
+export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> {
+  config(difficulty: string): Cfg;
+  init(players: readonly PlayerSlot[], rng: Rng, cfg: Cfg): State;
+  /** 결정적: 같은 상태·입력·dtMs·rng 상태 → 같은 결과 */
+  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State;
+  isOver(state: State, elapsedMs: number): boolean;
+  ranking(state: State): RankEntry[];
+  /** 스냅샷 직렬화 */
+  encode(state: State): object;
+  decode(data: unknown): State;
+  /** 내 캐릭터 예측 */
+  predict?(state: State, me: PlayerId, input: Input, dtMs: number): State;
+}
+
+/** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
+export type GameModule =
+  | { manifest: GameManifest & { kind: "parallel" }; rules: ParallelRules }
+  | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules };
+
+// ── 5.4 씬 ─────────────────────────────────────────────
+
+export interface AssetManifest {
+  atlases?: readonly { key: string; textureUrl: string; atlasUrl: string }[];
+  images?: readonly { key: string; url: string }[];
+  sounds?: readonly { key: string; urls: readonly string[] }[];
+}
+
+export interface GameSceneContext {
+  me: PlayerId;
+  players: readonly (PlayerSlot & { nickname: string })[];
+  difficulty: string;
+  /** 현재 표준 입력 읽기 */
+  input: { read(): StandardInput };
+  /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */
+  net: {
+    send(input: unknown): void;
+    /** 구독 해제 함수를 돌려준다 */
+    onSnapshot(cb: (snapshot: unknown) => void): () => void;
+  };
+  /** 씬 → React 알림 (점수 변화, 결과) */
+  events: { emit(type: string, payload?: unknown): void };
+  /** 게임 i18n 문구 */
+  t(key: string): string;
+}
+
+export interface GameScene {
+  create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
+  preloadAssets?: AssetManifest;
+}

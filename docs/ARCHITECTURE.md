@@ -192,10 +192,18 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { net, input, i18n, me, players, difficulty, events }
+// GameSceneContext: { me, players, difficulty, input, net, events, t }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
+
+보조 타입은 `packages/shared/game.ts`에 있다. 모르고 쓰면 틀리기 쉬운 약속만 적는다.
+
+- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값
+- `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
+- `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
+- `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
+- `GameModule`은 `manifest.kind`로 `rules`가 A형·B형 중 무엇인지 정해진다
 
 ### 5.5 게임 목록
 

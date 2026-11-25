@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "phaser": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
