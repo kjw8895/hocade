@@ -1,6 +1,12 @@
 // M2-1: 프로토콜 스키마가 올바른 메시지는 통과시키고, 잘못된 메시지는 거부하는지 확인한다
 import { describe, expect, it } from "vitest";
-import { PROTOCOL_VERSION, parseClientMsg, parseServerMsg } from "./protocol";
+import {
+  PROTOCOL_VERSION,
+  ROOM_CODE_ALPHABET,
+  normalizeRoomCode,
+  parseClientMsg,
+  parseServerMsg,
+} from "./protocol";
 
 const raw = (v: unknown) => JSON.stringify(v);
 
@@ -142,4 +148,27 @@ describe("parseServerMsg", () => {
   ])("%s 거부", (_name, msg) => {
     expect(parseServerMsg(raw(msg))).toBeNull();
   });
+});
+
+describe("방 코드", () => {
+  it("문자는 31자이고 헷갈리는 0·O·1·I·L이 없다", () => {
+    expect(ROOM_CODE_ALPHABET).toHaveLength(31);
+    expect(new Set(ROOM_CODE_ALPHABET).size).toBe(31);
+    for (const c of "0O1IL") expect(ROOM_CODE_ALPHABET).not.toContain(c);
+  });
+
+  it.each([
+    ["K7QM", "K7QM"],
+    ["k7qm", "K7QM"],
+    ["  k7qm ", "K7QM"],
+  ])("%j → %j", (input, code) => {
+    expect(normalizeRoomCode(input)).toBe(code);
+  });
+
+  it.each(["", "K7Q", "K7QMM", "K0QM", "KOQM", "K1QM", "KIQM", "KLQM", "K7-M", "한글코드"])(
+    "%j 는 거부한다",
+    (input) => {
+      expect(normalizeRoomCode(input)).toBeNull();
+    },
+  );
 });

@@ -1,3 +1,5 @@
+import { normalizeRoomCode } from "@hocade/shared";
+import { ROOM_HUB_NAME } from "./RoomHub";
 import { issueGuestToken, newGuestId, verifyGuestToken } from "./token";
 
 export { GameRoom } from "./room/GameRoom";
@@ -12,6 +14,10 @@ export default {
     }
     if (url.pathname === "/api/guest") {
       return handleGuest(request, env);
+    }
+    const roomMatch = /^\/api\/rooms\/([^/]+)$/.exec(url.pathname);
+    if (roomMatch) {
+      return handleRoomLookup(request, env, roomMatch[1]!);
     }
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
       return Response.json({ error: "not_found" }, { status: 404 });
@@ -55,4 +61,20 @@ function readToken(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** GET /api/rooms/:code → 200 { code } | 404. 소문자 입력도 받는다. 인원·게임 정보는 M2-8 이후 */
+async function handleRoomLookup(request: Request, env: Env, input: string): Promise<Response> {
+  if (request.method !== "GET") {
+    return Response.json(
+      { error: "method_not_allowed" },
+      { status: 405, headers: { Allow: "GET" } },
+    );
+  }
+  const code = normalizeRoomCode(input);
+  const roomId = code && (await env.ROOM_HUB.getByName(ROOM_HUB_NAME).resolve(code));
+  if (!code || !roomId) {
+    return Response.json({ error: "room_not_found" }, { status: 404 });
+  }
+  return Response.json({ code }, { headers: { "Cache-Control": "no-store" } });
 }

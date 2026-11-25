@@ -19,6 +19,19 @@ const DifficultySchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
 export const EmojiIdSchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
 const RoundNoSchema = z.number().int().min(1).max(MAX_ROUNDS); // 1부터
 
+/** 방 코드 문자: 숫자·영대문자 36자에서 헷갈리는 0·O·1·I·L을 뺀 31자 */
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const ROOM_CODE_LENGTH = 4;
+export const RoomCodeSchema = z
+  .string()
+  .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`));
+
+/** 사용자가 입력한 코드를 대문자로 바꿔 검사한다. 형식이 틀리면 null */
+export function normalizeRoomCode(input: string): string | null {
+  const code = input.trim().toUpperCase();
+  return RoomCodeSchema.safeParse(code).success ? code : null;
+}
+
 export const RoomSettingsSchema = z.object({
   /** 정원 2~12 (SPEC Q12). 현재 인원보다 작은지는 lobby가 검사한다 */
   capacity: z.number().int().min(MIN_CAPACITY).max(MAX_PLAYERS),
@@ -77,7 +90,7 @@ export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;
 
 /** 클라이언트가 보는 방 상태. players는 입장 순서 */
 export const RoomViewSchema = z.object({
-  code: z.string().min(1).max(16),
+  code: RoomCodeSchema,
   phase: RoomPhaseSchema,
   hostId: PlayerIdSchema,
   players: z.array(RoomPlayerSchema).max(MAX_PLAYERS),

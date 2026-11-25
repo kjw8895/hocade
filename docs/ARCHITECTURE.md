@@ -235,7 +235,7 @@ export const scenes = {
 |---|---|
 | `index.ts` | HTTP 라우팅, 게스트 토큰 발급, 접속 티켓 발급, WebSocket을 GameRoom으로 전달 |
 | `token.ts` | HMAC 서명·검증. 게스트 토큰(30일, 방문 시 갱신)과 접속 티켓이 키 하나(`AUTH_SECRET`)를 쓰고, 서명 내용에 용도를 넣어 서로 바꿔 쓸 수 없다 |
-| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료 |
+| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27) |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
