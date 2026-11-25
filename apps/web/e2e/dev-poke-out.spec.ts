@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 // M1-9: 서버 없이 혼자 여의봉 게임. 움직여서 허수아비를 밀어내고, 내가 떨어지면 결과 표시
+// 시작 배치(4명분: 나 + 허수아비 3): 나 (0,-3.6) 아래를 봄, dummy-0 (3.6,0), dummy-1 (0,3.6), dummy-2 (-3.6,0)
 interface Body {
   id: string;
   x: number;
@@ -8,37 +9,62 @@ interface Body {
   stunMs: number;
   outAt: number | null;
 }
+type State = { t: number; bodies: Body[] };
+
 const state = (page: Page) =>
-  page.evaluate(() => window.__hocade?.pokeOut?.() as { t: number; bodies: Body[] } | undefined);
+  page.evaluate(() => window.__hocade?.pokeOut?.() as State | undefined);
 const body = async (page: Page, id: string) => (await state(page))?.bodies.find((b) => b.id === id);
 
-async function hold(page: Page, key: string, ms: number) {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
+/**
+ * 키를 누르고, 내 캐릭터가 조건을 만족하면 페이지 안에서 바로 뗀다.
+ * 시간으로 누르면 CI처럼 느린 환경에서 덜 움직여 실패하므로 위치로 판단한다.
+ * cond는 `me`(내 Body)를 쓰는 식 문자열 (예: "me.y >= 0.2")
+ */
+async function holdUntil(page: Page, keys: string[], cond: string) {
+  for (const k of keys) await page.keyboard.down(k);
+  await page.evaluate(
+    ({ keys, cond }) =>
+      new Promise<void>((resolve, reject) => {
+        const test = new Function("me", `return ${cond};`) as (me: Body) => boolean;
+        const started = performance.now();
+        const check = () => {
+          const s = window.__hocade?.pokeOut?.() as State | undefined;
+          const me = s?.bodies.find((b) => b.id === "p0");
+          if (me && test(me)) {
+            for (const code of keys) window.dispatchEvent(new KeyboardEvent("keyup", { code }));
+            resolve();
+          } else if (performance.now() - started > 10_000) {
+            reject(new Error(`조건 미충족: ${cond} (${JSON.stringify(me)})`));
+          } else requestAnimationFrame(check);
+        };
+        check();
+      }),
+    { keys, cond },
+  );
+  for (const k of keys) await page.keyboard.up(k);
 }
 
-test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙사 → 결과", async ({ page }, info) => {
+async function ready(page: Page) {
   await page.goto("/dev/poke-out");
   await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
   await expect.poll(async () => (await state(page))?.t ?? 0).toBeGreaterThan(0);
+}
 
-  const start = (await body(page, "p0"))!;
-  expect(start).toMatchObject({ x: 0, y: -3.6 }); // 맨 위에서 시작
+test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙사 → 결과", async ({ page }, info) => {
+  await ready(page);
+  expect(await body(page, "p0")).toMatchObject({ x: 0, y: -3.6 }); // 맨 위에서 시작
   await page.screenshot({ path: info.outputPath("1-start.png") });
 
-  // 중앙 쪽(아래)으로 내려간 뒤 오른쪽으로 걸어가 오른쪽 허수아비(dummy-0, x=3.6)를 마주본다
-  // 이동 6단위/초: 아래로 약 3.4, 오른쪽으로 약 1.5
-  await hold(page, "ArrowDown", 570);
-  await hold(page, "ArrowRight", 250);
-  const before = (await body(page, "p0"))!;
-  expect(before.y).toBeGreaterThan(-1);
-  expect(before.x).toBeGreaterThan(1);
+  // 아래로 걸어가 아래쪽 허수아비(dummy-1, y=3.6)를 사거리(몸 0.4 + 여의봉 3.0 + 상대 0.4) 안에 둔다
+  await holdUntil(page, ["ArrowDown"], "me.y >= 0.2");
+  const me = (await body(page, "p0"))!;
+  expect(me.x).toBe(0);
+  expect(3.6 - me.y).toBeLessThan(3.8);
 
   await page.keyboard.press("Space");
   await page.waitForTimeout(120);
   await page.screenshot({ path: info.outputPath("2-poke.png") });
-  await expect.poll(async () => (await body(page, "dummy-0"))?.x ?? 0).toBeGreaterThan(3.6);
+  await expect.poll(async () => (await body(page, "dummy-1"))?.y ?? 0).toBeGreaterThan(3.6);
 
   // 위로 계속 걸어 무대 밖으로
   await page.keyboard.down("ArrowUp");
@@ -54,17 +80,12 @@ test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙�
 });
 
 test("여의봉 게임: 대각선으로 찔러도 맞는다", async ({ page }, info) => {
-  await page.goto("/dev/poke-out");
-  await expect.poll(async () => (await state(page))?.t ?? 0).toBeGreaterThan(0);
-  // (0,-3.6)에서 오른쪽 아래 대각선으로 약 2.5 이동 → (1.8,-1.8) 근처, 오른쪽 허수아비(3.6,0)를 대각선으로 마주봄
-  await page.keyboard.down("ArrowRight");
-  await page.keyboard.down("ArrowDown");
-  await page.waitForTimeout(425);
-  await page.keyboard.up("ArrowDown");
-  await page.keyboard.up("ArrowRight");
+  await ready(page);
+  // (0,-3.6)에서 오른쪽 아래 대각선으로 가면 그 직선이 오른쪽 허수아비(3.6,0)를 지난다.
+  // x ≥ 1이면 거리 (3.6-x)×√2 ≤ 3.8 로 사거리 안
+  await holdUntil(page, ["ArrowRight", "ArrowDown"], "me.x >= 1");
   const me = (await body(page, "p0"))!;
-  expect(me.x).toBeGreaterThan(1.2);
-  expect(me.y).toBeGreaterThan(-2.4);
+  expect(me.y - me.x).toBeCloseTo(-3.6);
 
   await page.keyboard.press("Space");
   await page.waitForTimeout(120);
