@@ -529,16 +529,19 @@ apps/web/
 │  ├ [lang]/page.tsx              홈 (방 만들기, 코드 입력)
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성)
 │  ├ [lang]/(policy)/...          개인정보처리방침, 약관
-│  └ room/page.tsx                방 (로비·게임·결과, 클라이언트 전용, noindex)
+│  ├ room/page.tsx                방 (로비·게임·결과, 클라이언트 전용, noindex)
+│  └ dev/*/page.dev.tsx           개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
 ├ components/
 │  ├ room/                        Lobby, Scoreboard, RoundResult, FinalResult, Reactions
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
+│  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
 │  └ ui/                          버튼, 모달 등 공용
 └ lib/
    ├ ws.ts                        PartySocket 래퍼, 자동 재접속
    ├ netcode/                     스냅샷 버퍼, 보간, 예측·보정, 시간 동기화
    ├ input/                       키보드·터치 → 표준 액션
+   ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이: 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ room-store.ts                방 상태 (Zustand)
    └ i18n/

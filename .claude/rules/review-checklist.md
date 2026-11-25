@@ -159,8 +159,10 @@ grep -rnE "지금은|아직|보류|예정|추후|미반영|임시|TODO|FIXME" {�
 - [ ] 새 분기마다 테스트 1건 이상 (특히 인원 경계, 빈 입력, 이탈, 동점)
 - [ ] 경계값을 일부러 고른다 (인원 min·max, 시간 경계)
 - [ ] `toBeDefined`·`toHaveLength`만 쓰는 약한 단언 대신 **값 단언**
-- [ ] 새 게임은 `packages/shared/testing.ts` 계약 테스트를 통과한다
+- [ ] 새 게임은 계약 테스트를 통과한다: `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열
 - [ ] 방 흐름을 바꿨으면 room 모듈 테스트와 DO 시나리오 테스트를 함께 고친다
+- [ ] E2E는 **시간이 아니라 상태 도달로** 판단한다 (예: 키를 N ms 누르기 대신 목표 위치에 도달하면 떼기). CI는 로컬보다 느려서 시간 기준 테스트가 실패하고, 그러면 staging 배포가 건너뛰어진다
+- [ ] 타이밍에 민감한 E2E를 바꿨으면 부하를 걸어 반복 실행해 본다: `CI=1 pnpm --filter @hocade/web exec playwright test --repeat-each 5 --workers 6 --retries 0`
 
 ## 5. 보고
 
