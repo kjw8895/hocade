@@ -30,9 +30,30 @@ export default {
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
       return Response.json({ error: "not_found" }, { status: 404 });
     }
-    return env.ASSETS.fetch(request);
+    // 정적 파일에 없는 주소만 여기로 온다. 짧은 방 주소면 방 셸, 아니면 404 페이지 (INFRA §2)
+    const shortCode = /^\/([A-Za-z0-9]+)$/.exec(url.pathname)?.[1];
+    if (shortCode && normalizeRoomCode(shortCode)) {
+      return serveRoomShell(request, env);
+    }
+    const asset = await env.ASSETS.fetch(request);
+    return asset.status === 404 ? serveNotFound(request, env) : asset;
   },
 } satisfies ExportedHandler<Env>;
+
+/** Next.js가 만든 404 페이지(out/404.html)를 404 상태로 돌려준다 */
+async function serveNotFound(request: Request, env: Env): Promise<Response> {
+  const page = await env.ASSETS.fetch(new Request(new URL("/404", request.url)));
+  return new Response(page.body, { status: 404, headers: page.headers });
+}
+
+/** 방 셸(out/room.html)을 짧은 주소 그대로 돌려준다. 방 링크는 캐시·검색 노출하지 않는다 */
+async function serveRoomShell(request: Request, env: Env): Promise<Response> {
+  const shell = await env.ASSETS.fetch(new Request(new URL("/room", request.url), request));
+  const res = new Response(shell.body, shell);
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("X-Robots-Tag", "noindex");
+  return res;
+}
 
 const MAX_BODY = 4096;
 

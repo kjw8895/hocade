@@ -59,7 +59,8 @@ flowchart TB
 | 경로 | 처리 | 캐시 |
 |---|---|---|
 | `/`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets | 엣지 캐시, 해시 파일은 1년 |
-| `/` + 코드 문자 31자 중 4자리 (방 짧은 주소, 예: `/K7QM`) | Worker → `room/index.html` 셸 반환 | 캐시 안 함 |
+| `/` + 코드 문자 31자 중 4자리 (방 짧은 주소, 예: `/K7QM`, 소문자 허용) | Worker → `room.html` 셸 반환 (`X-Robots-Tag: noindex`) | 캐시 안 함 |
+| 그 밖에 정적 파일에 없는 주소 | Worker → `404.html`을 404로 반환 | — |
 | `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
 | `GET /api/rooms/:code` | RoomHub 조회 (존재·인원·게임 정보) | — |
 | `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 | — |

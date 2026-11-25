@@ -6,10 +6,11 @@
   "observability": { "enabled": true },
 
   // Next.js 정적 내보내기 결과물. /api/*, /ws/* 는 Worker가 먼저 처리한다 (INFRA §2)
+  // 정적 파일에 없는 주소는 Worker로 온다(not_found_handling none). Worker가 짧은 방 주소(/K7QM)면 방 셸, 아니면 404 페이지를 준다
   "assets": {
     "directory": "../web/out",
     "binding": "ASSETS",
-    "not_found_handling": "404-page",
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*", "/ws/*"],
   },
 

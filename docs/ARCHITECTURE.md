@@ -552,7 +552,7 @@ apps/web/
    └ i18n/
 ```
 
-- 짧은 방 주소 `/K7QM`은 Worker가 `room/index.html` 셸로 응답
+- 짧은 방 주소 `/K7QM`은 Worker가 `room.html` 셸로 응답한다. 정적 자산 설정이 `not_found_handling: "none"`이라 정적 파일에 없는 주소만 Worker로 오고, 방 코드가 아니면 Worker가 `404.html`을 돌려준다
 
 ### 11.2 React ↔ Phaser 경계
 
