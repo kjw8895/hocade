@@ -22,6 +22,10 @@
   // DO 클래스 이름 변경·삭제 시 새 태그 추가 (INFRA §4)
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "RoomHub"] }],
 
+  // 비밀값 이름 (값은 로컬 .dev.vars, 원격은 wrangler secret). 타입 생성이 .dev.vars 대신 이 목록을 쓴다
+  // AUTH_SECRET: 게스트 토큰·접속 티켓 HMAC 키
+  "secrets": { "required": ["AUTH_SECRET"] },
+
   // 원격 환경. 루트 설정(이름 hocade)은 로컬 개발·테스트용이므로 --env 없이 배포하지 않는다
   "env": {
     // Worker 이름 hocade-staging → https://hocade-staging.hocade.workers.dev
@@ -33,6 +37,8 @@
           { "name": "ROOM_HUB", "class_name": "RoomHub" },
         ],
       },
+      // secrets도 환경에 상속되지 않는다
+      "secrets": { "required": ["AUTH_SECRET"] },
     },
   },
 }

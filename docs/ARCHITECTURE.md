@@ -84,6 +84,7 @@ hocade/
 │  │  └ lib/                 ws 클라이언트, netcode(보간·예측·시간 동기화), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
 │  │  ├ index.ts             라우터, 게스트 토큰, 접속 티켓
+│  │  ├ token.ts             HMAC 서명 토큰 (게스트 토큰, 접속 티켓)
 │  │  ├ RoomHub.ts           방 코드 발급·조회
 │  │  └ room/
 │  │     ├ GameRoom.ts       DO 클래스: 연결, 메시지 분배, 저장·복구
@@ -233,6 +234,7 @@ export const scenes = {
 | 파일 | 하는 일 |
 |---|---|
 | `index.ts` | HTTP 라우팅, 게스트 토큰 발급, 접속 티켓 발급, WebSocket을 GameRoom으로 전달 |
+| `token.ts` | HMAC 서명·검증. 게스트 토큰(30일, 방문 시 갱신)과 접속 티켓이 키 하나(`AUTH_SECRET`)를 쓰고, 서명 내용에 용도를 넣어 서로 바꿔 쓸 수 없다 |
 | `RoomHub.ts` | 짧은 방 코드 발급·조회·만료 |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |

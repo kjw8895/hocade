@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@hocade/games": "workspace:*",
-    "@hocade/shared": "workspace:*"
+    "@hocade/shared": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.9.2",

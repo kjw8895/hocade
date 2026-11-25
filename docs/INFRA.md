@@ -82,6 +82,7 @@ flowchart TB
 
 - `wrangler.jsonc`에는 현재 `env.staging`만 있다 (`env.production`은 M0-11). 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
+- 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging` **둘 다** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다
 
 ---
 
