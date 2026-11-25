@@ -601,18 +601,22 @@ apps/web/
 ├ components/
 │  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset)
-│  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내), Lobby, Scoreboard, RoundResult, FinalResult, Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
+│  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
+│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
+│  │                              Results(Scoreboard·RoundResult·FinalResult), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
-│  └ ui/                          버튼, 모달 등 공용
+│  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
    ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초), 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
    ├ netcode/                     스냅샷 버퍼, 보간, 예측·보정, 시간 동기화
    ├ input/                       키보드·터치 → 표준 액션
    ├ events.ts                    React ↔ Phaser 이벤트 버스
-   ├ localLoop.ts                 혼자 플레이: 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
-   ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
+   ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
+   ├ localParallelLoop.ts         혼자 플레이(A형): 같은 시드로 문제를 만들고 서버와 같은 규칙으로 채점 (dev 데모용)
+   ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
+   ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
    ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수
    └ i18n/
@@ -633,10 +637,11 @@ apps/web/
 
 ### 11.3 입력
 
-`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number, digits, submit, back }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number, keys }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
 
 - `move`·`action1`·`action2`는 **상태**(지금 눌려 있는가)다. 읽기 사이에 눌렀다 뗀 버튼도 한 번은 눌린 것으로 읽힌다
-- `number` 액션은 넷을 함께 낸다: `number`(지금 눌려 있는 숫자 키 중 마지막 것, 상태)와 `digits`·`submit`·`back`(**에지**: 지난 읽기 이후 새로 눌린 숫자·Enter·Backspace). 여러 자리 입력은 `digits`를 쓴다 — 눌린 키를 Set이 아니라 **순서를 지키는 큐**로 모으므로 `77`처럼 같은 숫자를 연달아 눌러도 유실되지 않는다
+- `number` 액션은 둘을 함께 낸다: `number`(지금 눌려 있는 숫자 키 중 마지막 것, 상태)와 `keys`(**에지**: 지난 읽기 이후 누른 숫자·제출·지우기를 **누른 순서 그대로** 담은 목록). 눌린 키를 Set이 아니라 순서를 지키는 큐로 모으므로 `77`처럼 같은 숫자를 연달아 눌러도 유실되지 않는다
+- `keys`가 종류별 플래그가 아니라 **목록**인 이유: 한 번 읽는 사이에 `7 제출 8 제출`이 들어올 수 있다. 플래그로 두면 `78`에 제출 한 번으로 뭉개진다 (프레임이 길어지는 느린 기기에서 실제로 일어난다)
 - `number` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드는 게임 씬이 직접 그린다** (예: 구구단)
 
 ---

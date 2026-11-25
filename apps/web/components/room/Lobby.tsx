@@ -1,6 +1,7 @@
 "use client";
 
-import { PLAYER_COLORS, type RoomSettings, type RoomView } from "@hocade/shared";
+import { games } from "@hocade/games";
+import { blockedRounds, PLAYER_COLORS, type RoomSettings, type RoomView } from "@hocade/shared";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import {
@@ -15,22 +16,25 @@ import {
 } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
+import { Button } from "../ui/Button";
 import { ReactionBar } from "./Reactions";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
-// 반영 전까지 먼저 보여 준다. 시작 버튼은 경기 화면(M3-6)과 함께 둔다 (서버 start 처리는 M3-1)
+// 반영 전까지 먼저 보여 준다. 시작 버튼은 방장에게만 보이고, 지금 인원으로 할 수 없는 라운드가 있으면
+// blockedRounds로 표시하고 누르지 못하게 한다 (SPEC Q15) — 서버도 같은 함수로 막는다
 
 export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
   const me = useRoomStore((s) => s.me);
   const isHost = me === view.hostId;
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6" data-room-status="lobby">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0" data-room-status="lobby">
       <Share code={view.code} />
       <Players view={view} me={me} isHost={isHost} send={send} />
       <Settings view={view} isHost={isHost} send={send} />
-      <div className="sticky bottom-0 -mx-6 mt-auto bg-slate-50/90 px-6 py-3 backdrop-blur">
+      <div className="bg-ground/95 sticky bottom-0 -mx-6 mt-auto flex flex-col gap-3 px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         <ReactionBar send={send} />
+        {isHost && <StartButton view={view} send={send} />}
       </div>
     </main>
   );
@@ -61,7 +65,7 @@ function Share({ code }: { code: string }) {
 
   return (
     <section className="flex flex-col items-center gap-3 text-center">
-      <p className="text-sm text-slate-600">방 코드</p>
+      <p className="text-chalk-dim text-sm">방 코드</p>
       <h1 className="text-5xl font-bold tracking-widest" data-room-code={code}>
         {code}
       </h1>
@@ -71,7 +75,7 @@ function Share({ code }: { code: string }) {
       )}
       <div className="flex w-full gap-2">
         <input
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-lg border-2 px-3 py-2 text-sm"
           readOnly
           value={link}
           aria-label="방 링크"
@@ -79,7 +83,7 @@ function Share({ code }: { code: string }) {
         />
         <button
           type="button"
-          className="rounded-lg bg-slate-200 px-4 text-sm font-bold"
+          className="bg-ground-up border-ink text-chalk rounded-lg border-2 px-4 text-sm font-bold"
           onClick={copy}
         >
           {copied ? "복사됨" : "링크 복사"}
@@ -109,25 +113,25 @@ function Players({
         {view.players.map((p) => (
           <li
             key={p.id}
-            className="flex items-center gap-3 rounded-lg bg-white px-3 py-2 shadow-sm"
+            className="bg-ground-up flex items-center gap-3 rounded-2xl px-3 py-2"
             data-player={p.nickname}
             data-connected={p.connected}
           >
             <span
-              className="size-4 shrink-0 rounded-full"
+              className="border-ink size-4 shrink-0 rounded-full border-2"
               style={{ background: PLAYER_COLORS[p.index]?.fill }}
               aria-hidden
             />
-            <span className={p.connected ? "" : "text-slate-400"}>{p.nickname}</span>
+            <span className={p.connected ? "" : "text-chalk-faint"}>{p.nickname}</span>
             {p.id === view.hostId && (
-              <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800">방장</span>
+              <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">방장</span>
             )}
-            {p.id === me && <span className="text-xs text-slate-500">(나)</span>}
-            {!p.connected && <span className="text-xs text-slate-400">연결 끊김</span>}
+            {p.id === me && <span className="text-chalk-dim text-xs">(나)</span>}
+            {!p.connected && <span className="text-chalk-faint text-xs">연결 끊김</span>}
             {isHost && p.id !== me && (
               <button
                 type="button"
-                className="ml-auto text-sm text-red-600"
+                className="text-coral ml-auto text-sm"
                 onClick={() => send({ t: "kick", target: p.id })}
               >
                 내보내기
@@ -173,13 +177,15 @@ function Settings({
           {settings.rounds.length}라운드: {settings.rounds.map(gameName).join(", ")}
         </p>
         <p>난이도 {difficultyName(settings.difficulty)}</p>
-        <p className="mt-2 text-slate-500">방장이 시작하기를 기다리는 중…</p>
+        <p className="text-chalk-dim mt-2">방장이 시작하기를 기다리는 중…</p>
       </section>
     );
   }
 
+  // 지금 인원으로 할 수 없는 라운드를 선택칸에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
+  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, games));
   const field = "flex items-center justify-between gap-3";
-  const select = "rounded-lg border border-slate-300 bg-white px-2 py-1";
+  const select = "rounded-lg border-2 border-ink bg-ground-up text-chalk px-2 py-1";
   return (
     <section className="flex flex-col gap-3 text-sm" data-settings="host">
       <h2 className="font-bold">설정</h2>
@@ -212,10 +218,10 @@ function Settings({
         </select>
       </label>
       {settings.rounds.map((gameId, i) => (
-        <label key={i} className={field}>
+        <label key={i} className={field} data-blocked={blocked.has(i) || undefined}>
           {i + 1}라운드 게임
           <select
-            className={select}
+            className={blocked.has(i) ? `${select} border-coral text-coral` : select}
             value={gameId}
             onChange={(e) => change((s) => withRoundGame(s, i, e.target.value))}
           >
@@ -242,12 +248,43 @@ function Settings({
         </select>
       </label>
       {rejected && (
-        <p className="text-red-600" role="alert">
+        <p className="text-coral" role="alert">
           {rejected === "notHost"
             ? "방장만 바꿀 수 있어요."
             : "지금 인원으로는 쓸 수 없는 설정이에요."}
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * 시작 버튼 (SPEC Q15). 지금 인원으로 할 수 없는 라운드가 하나라도 있으면 누를 수 없다.
+ * 서버도 start에 같은 검사를 하므로(badSettings) 이 버튼은 미리 알려 주는 역할이다.
+ * 인원은 자리 수로 센다 — 유예 중(연결 끊김)인 사람도 아직 자리를 갖고 있다 (ARCHITECTURE §6.3)
+ */
+function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
+  const pending = useRoomStore((s) => s.pendingSettings);
+  const settings = pending ?? view.settings;
+  const blocked = blockedRounds(settings.rounds, view.players.length, games);
+
+  return (
+    <div className="flex flex-col gap-2">
+      {blocked.length > 0 && (
+        <p className="text-coral text-sm" role="alert" data-testid="blocked-rounds">
+          {blocked.map((i) => `${i + 1}라운드`).join(", ")}는 지금 인원({view.players.length}명)으로
+          할 수 없어요. 게임을 바꾸거나 친구를 더 부르세요.
+        </p>
+      )}
+      <Button
+        tone="primary"
+        block
+        disabled={blocked.length > 0}
+        data-testid="start"
+        onClick={() => send({ t: "start" })}
+      >
+        시작하기
+      </Button>
+    </div>
   );
 }

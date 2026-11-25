@@ -10,9 +10,7 @@ describe("keysToInput", () => {
       move: { x: 0, y: 0 },
       action1: false,
       action2: false,
-      digits: [],
-      submit: false,
-      back: false,
+      keys: [],
     });
   });
 
@@ -44,34 +42,39 @@ describe("keysToInput", () => {
     expect(keysToInput(["KeyA"], ["number"]).number).toBeUndefined();
   });
 
-  it("digits는 새로 눌린 숫자를 누른 순서대로, 같은 숫자 연속도 각각", () => {
-    expect(keysToInput([], ["number"], DEFAULT_BINDINGS, ["Digit7", "Digit7"]).digits).toEqual([
-      7, 7,
+  const keysOf = (downs: string[]) =>
+    keysToInput([], ["number"], DEFAULT_BINDINGS, downs).keys;
+
+  it("keys는 새로 눌린 숫자를 누른 순서대로, 같은 숫자 연속도 각각", () => {
+    expect(keysOf(["Digit7", "Digit7"])).toEqual([
+      { t: "digit", d: 7 },
+      { t: "digit", d: 7 },
     ]);
-    expect(
-      keysToInput([], ["number"], DEFAULT_BINDINGS, ["Numpad2", "Digit2", "Numpad5"]).digits,
-    ).toEqual([2, 2, 5]);
-    expect(keysToInput([], ["number"], DEFAULT_BINDINGS, ["KeyA", "Space"]).digits).toEqual([]);
+    expect(keysOf(["Numpad2", "Digit2", "Numpad5"])).toEqual([
+      { t: "digit", d: 2 },
+      { t: "digit", d: 2 },
+      { t: "digit", d: 5 },
+    ]);
+    expect(keysOf(["KeyA", "Space"])).toEqual([]);
   });
 
-  it("submit·back은 에지 (Enter·Backspace)", () => {
-    const of = (downs: string[]) => keysToInput([], ["number"], DEFAULT_BINDINGS, downs);
-    expect(of(["Enter"]).submit).toBe(true);
-    expect(of(["NumpadEnter"]).submit).toBe(true);
-    expect(of(["Backspace"]).back).toBe(true);
-    expect(of(["Delete"]).back).toBe(true);
-    expect(of(["Digit1"]).submit).toBe(false);
-    expect(of(["Digit1"]).back).toBe(false);
-    // 한 번 읽는 사이에 둘 다 눌렀으면 둘 다 참
-    expect(of(["Digit1", "Backspace", "Digit2", "Enter"])).toEqual({
-      number: undefined,
-      digits: [1, 2],
-      submit: true,
-      back: true,
-    });
+  it("제출·지우기도 같은 목록에 순서대로 들어간다 (Enter·Backspace)", () => {
+    expect(keysOf(["Enter"])).toEqual([{ t: "submit" }]);
+    expect(keysOf(["NumpadEnter"])).toEqual([{ t: "submit" }]);
+    expect(keysOf(["Backspace"])).toEqual([{ t: "back" }]);
+    expect(keysOf(["Delete"])).toEqual([{ t: "back" }]);
   });
 
-  it("number를 선언하지 않으면 digits·submit·back을 채우지 않는다", () => {
+  it("한 번 읽는 사이에 두 번 제출해도 뭉개지지 않는다", () => {
+    expect(keysOf(["Digit7", "Enter", "Digit8", "Enter"])).toEqual([
+      { t: "digit", d: 7 },
+      { t: "submit" },
+      { t: "digit", d: 8 },
+      { t: "submit" },
+    ]);
+  });
+
+  it("number를 선언하지 않으면 keys를 채우지 않는다", () => {
     const input = keysToInput(["Space"], ["action1"], DEFAULT_BINDINGS, ["Digit7", "Enter"]);
     expect(input).toEqual({ action1: true });
   });
@@ -118,18 +121,21 @@ describe("createKeyboardInput", () => {
     target.down("Digit7");
     target.up("Digit7");
 
-    expect(input.read().digits).toEqual([7, 7]);
+    expect(input.read().keys).toEqual([
+      { t: "digit", d: 7 },
+      { t: "digit", d: 7 },
+    ]);
     input.dispose();
   });
 
-  it("읽고 나면 digits·submit·back이 비워진다", () => {
+  it("읽고 나면 keys가 비워진다", () => {
     const target = fakeTarget();
     const input = createKeyboardInput(["number"], DEFAULT_BINDINGS, target as unknown as Window);
 
     target.down("Digit4");
     target.down("Enter");
-    expect(input.read()).toMatchObject({ digits: [4], submit: true, back: false });
-    expect(input.read()).toMatchObject({ digits: [], submit: false, back: false });
+    expect(input.read().keys).toEqual([{ t: "digit", d: 4 }, { t: "submit" }]);
+    expect(input.read().keys).toEqual([]);
     input.dispose();
   });
 

@@ -34,12 +34,12 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
 
   return (
     <form className="flex w-full flex-col gap-3" onSubmit={submit}>
-      <label className="text-sm text-slate-600" htmlFor="nickname">
+      <label className="text-chalk-dim text-sm" htmlFor="nickname">
         닉네임
       </label>
       <input
         id="nickname"
-        className="rounded-xl border border-slate-300 px-4 py-3 text-center text-xl"
+        className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-4 py-3 text-center text-xl"
         autoComplete="off"
         value={value}
         onChange={(e) => {
@@ -48,11 +48,11 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
         }}
       />
       {error && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-coral" role="alert">
           {REASONS[error]}
         </p>
       )}
-      <button type="submit" className="rounded-xl bg-slate-900 py-4 text-lg font-bold text-white">
+      <button type="submit" className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none">
         입장
       </button>
     </form>

@@ -1,0 +1,89 @@
+"use client";
+
+import type { RoomView } from "@hocade/shared";
+import { gameName } from "../../lib/lobby";
+import { useRoomStore } from "../../lib/room-store";
+import { useRemainingMs } from "../../lib/useRemaining";
+import type { AppMsg } from "../../lib/ws";
+import { GameStage } from "./GameStage";
+import { FinalResult, RoundResult } from "./Results";
+
+// 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
+// 카운트다운 5초 → 플레이 → 라운드 결과 6초 → (다음 라운드 | 최종 결과 30초) — SPEC Q43
+
+export function MatchScreen({
+  view,
+  send,
+  serverNow,
+}: {
+  view: RoomView;
+  send: (msg: AppMsg) => boolean;
+  serverNow: () => number;
+}) {
+  const me = useRoomStore((s) => s.me);
+  const round = useRoomStore((s) => s.round);
+
+  return (
+    <main
+      className="mx-auto flex h-dvh max-w-md flex-col gap-4 overflow-hidden p-5"
+      data-room-status="match"
+      data-phase={view.phase}
+      data-round={round?.round ?? ""}
+      data-seed={round?.seed ?? ""}
+    >
+      <header className="text-chalk-dim flex items-center gap-2 text-sm">
+        <span className="text-chalk font-bold tracking-widest">{view.code}</span>
+        {round && (
+          <span>
+            · {round.round}R / {view.settings.rounds.length}R
+          </span>
+        )}
+      </header>
+
+      {view.phase === "countdown" && <Countdown view={view} serverNow={serverNow} />}
+      {view.phase === "playing" &&
+        (round && me ? (
+          <GameStage view={view} round={round} me={me} send={send} serverNow={serverNow} />
+        ) : (
+          // 경기 중 재접속이면 round를 못 받은 상태일 수 있다. 다시 보내 주는 것은 M3-12
+          <Waiting>다음 라운드를 기다리는 중…</Waiting>
+        ))}
+      {view.phase === "roundResult" && <RoundResult view={view} me={me} />}
+      {view.phase === "final" && <FinalResult view={view} me={me} send={send} />}
+    </main>
+  );
+}
+
+/** 카운트다운: 남은 초와 이번 게임 이름. 조작법·목표 설명은 M3-10에서 채운다 */
+function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
+  const round = useRoomStore((s) => s.round);
+  const ms = useRemainingMs(view.endsAt, serverNow);
+  const seconds = Math.max(1, Math.ceil(ms / 1000));
+
+  return (
+    <section
+      className="flex flex-1 flex-col items-center justify-center gap-3 text-center"
+      data-testid="countdown"
+    >
+      <p
+        className="text-gold text-8xl leading-none font-bold tabular-nums"
+        style={{ WebkitTextStroke: "4px var(--color-ink)", paintOrder: "stroke fill" }}
+        data-seconds={seconds}
+      >
+        {seconds}
+      </p>
+      <h2 className="text-2xl font-bold">{round ? gameName(round.gameId) : ""}</h2>
+      <p className="text-chalk-dim text-sm">
+        {view.players.length === 1 ? "혼자 플레이" : `${view.players.length}명`}
+      </p>
+    </section>
+  );
+}
+
+function Waiting({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="text-chalk-dim flex flex-1 items-center justify-center text-center">
+      {children}
+    </div>
+  );
+}

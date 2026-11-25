@@ -118,3 +118,108 @@ describe("useRoomStore", () => {
     }
   });
 });
+
+// M3-6: round·result·history. 서버는 데이터(round·result)를 먼저, 페이즈 patch를 나중에 보낸다 (ARCHITECTURE §6.2)
+describe("경기 상태 보관", () => {
+  const store = () => useRoomStore.getState();
+  const welcome = () =>
+    store().receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: 0 });
+  const roundMsg = (round: number, gameId = "gugudan") =>
+    ({
+      t: "round" as const,
+      round,
+      gameId,
+      gameVersion: 1,
+      seed: 7 + round,
+      difficulty: "normal",
+      endsAt: 5000 + round,
+    });
+  const rank = (playerId: string, r: number, value: number) => ({ playerId, rank: r, value });
+  const phase = (p: RoomView["phase"], endsAt: number | null = 1) =>
+    store().receive({ t: "state", patch: { phase: p, endsAt } });
+
+  beforeEach(() => {
+    useRoomStore.getState().reset();
+    welcome();
+  });
+
+  it("welcome 직후에는 라운드도 결과도 없다", () => {
+    expect(store().round).toBeNull();
+    expect(store().result).toBeNull();
+    expect(store().history).toEqual([]);
+  });
+
+  it("round 메시지를 그대로 보관한다", () => {
+    store().receive(roundMsg(1));
+    expect(store().round).toEqual({
+      round: 1,
+      gameId: "gugudan",
+      gameVersion: 1,
+      seed: 8,
+      difficulty: "normal",
+      endsAt: 5001,
+    });
+  });
+
+  it("라운드가 끝나면 그 기록을 history에 쌓는다", () => {
+    store().receive(roundMsg(1));
+    phase("countdown");
+    phase("playing");
+    store().receive({ t: "result", ranking: [rank("g_a", 1, 5)], scores: { g_a: 0 } });
+    phase("roundResult");
+
+    expect(store().result).toEqual({ ranking: [rank("g_a", 1, 5)], scores: { g_a: 0 } });
+    expect(store().history).toEqual([
+      { round: 1, gameId: "gugudan", ranking: [rank("g_a", 1, 5)] },
+    ]);
+  });
+
+  it("라운드마다 history가 순서대로 쌓인다", () => {
+    for (const r of [1, 2]) {
+      store().receive(roundMsg(r, r === 1 ? "gugudan" : "poke-out"));
+      phase("countdown");
+      phase("playing");
+      store().receive({ t: "result", ranking: [rank("g_a", 1, r * 10)], scores: { g_a: 0 } });
+      phase("roundResult");
+    }
+    expect(store().history.map((h) => [h.round, h.gameId])).toEqual([
+      [1, "gugudan"],
+      [2, "poke-out"],
+    ]);
+  });
+
+  it("최종 결과는 history를 늘리지 않고 result만 바꾼다", () => {
+    store().receive(roundMsg(1));
+    phase("playing");
+    store().receive({ t: "result", ranking: [rank("g_a", 1, 5)], scores: { g_a: 0 } });
+    phase("roundResult");
+    store().receive({ t: "result", ranking: [rank("g_a", 1, 0)], scores: { g_a: 0 } });
+    phase("final");
+
+    expect(store().history).toHaveLength(1);
+    expect(store().result!.ranking).toEqual([rank("g_a", 1, 0)]);
+  });
+
+  it("로비로 돌아오면 라운드·결과·기록을 모두 버린다", () => {
+    store().receive(roundMsg(1));
+    phase("playing");
+    store().receive({ t: "result", ranking: [rank("g_a", 1, 5)], scores: { g_a: 0 } });
+    phase("roundResult");
+    phase("lobby", null);
+
+    expect(store().round).toBeNull();
+    expect(store().result).toBeNull();
+    expect(store().history).toEqual([]);
+  });
+
+  it("재접속(welcome)하면 경기 상태를 비운다 (서버가 다시 보내 준다)", () => {
+    store().receive(roundMsg(1));
+    phase("playing");
+    store().receive({ t: "result", ranking: [rank("g_a", 1, 5)], scores: { g_a: 0 } });
+    phase("roundResult");
+    welcome();
+
+    expect(store().round).toBeNull();
+    expect(store().history).toEqual([]);
+  });
+});

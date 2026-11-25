@@ -39,7 +39,7 @@ const PAD_TOP = H - 40 - (KEY_H * 4 + KEY_GAP * 3);
 /** 숫자패드 한 칸의 디자인 좌표 중심 */
 function keyCenter(key: string): { x: number; y: number } {
   const place =
-    key === "clear"
+    key === "back"
       ? { r: 3, c: 0 }
       : key === "submit"
         ? { r: 3, c: 2 }
@@ -100,17 +100,16 @@ test("구구단 혼자 플레이: 키보드로 풀기, 오답도 다음 문제�
   // 정답 +1, 오답 -1
   expect((await state(page))!.score).toBe(0);
 
-  // 백스페이스로 지우면 제출되지 않는다
-  await page.keyboard.type("12");
+  // 백스페이스는 한 자만 지운다: 정답 뒤에 한 자를 덧붙였다 지우면 다시 정답이 된다
+  const a2 = String(p2!.a * p2!.b);
+  await page.keyboard.type(`${a2}9`);
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(200);
-  expect((await state(page))!.q).toBe(2);
+  await expect.poll(async () => (await state(page))?.q).toBe(3);
+  expect((await state(page))!.results[2]).toMatchObject({ q: 2, correct: true });
 
-  // 2번 정답
-  await page.keyboard.type(String(p2!.a * p2!.b));
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await state(page))?.score).toBe(1);
+  // 정답 +1, 오답 -1, 정답 +1
+  expect((await state(page))!.score).toBe(1);
   await page.screenshot({ path: info.outputPath("2-after-answers.png") });
 });
 

@@ -18,15 +18,17 @@ export interface StandardInput {
   move?: { x: number; y: number };
   action1?: boolean;
   action2?: boolean;
-  /** 지금 눌려 있는 숫자 키 중 마지막 것(상태). 여러 자리 입력에는 digits를 쓴다 */
+  /** 지금 눌려 있는 숫자 키 중 마지막 것(상태). 여러 자리 입력에는 keys를 쓴다 */
   number?: number;
-  /** 지난 read() 이후 새로 눌린 숫자를 누른 순서대로(에지). 같은 숫자를 연달아 눌러도 각각 들어온다 */
-  digits?: number[];
-  /** 지난 read() 이후 제출(Enter)을 눌렀다 (에지) */
-  submit?: boolean;
-  /** 지난 read() 이후 지우기(Backspace)를 눌렀다 (에지) */
-  back?: boolean;
+  /**
+   * 지난 read() 이후 누른 숫자·제출·지우기를 **누른 순서 그대로** (에지).
+   * 한 번 읽는 사이에 "7 제출 8 제출"이 들어올 수 있으므로 종류별 플래그로는 표현할 수 없다
+   */
+  keys?: readonly NumberKey[];
 }
+
+/** number 액션의 에지 입력 한 건 */
+export type NumberKey = { t: "digit"; d: number } | { t: "submit" } | { t: "back" };
 
 /** 경기에 참가하는 자리. index(0~11)는 색상·시작 위치에 쓴다 */
 export interface PlayerSlot {

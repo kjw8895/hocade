@@ -1,1 +1,42 @@
 @import "tailwindcss";
+
+/*
+ * 화면 색 (docs/ART.md, SPEC Q50). 값은 packages/shared/palette.ts에서 가져온다:
+ * gold = palette yellow, coral = palette red. 로고가 바뀌어도 흔들리지 않게 팔레트를 근거로 둔다.
+ *
+ * 앱 흐름(홈·로비·경기)은 바탕 하나로 통일한다. 게임 캔버스가 어두우므로(#2f3647),
+ * 중간에 밝음↔어두움이 뒤집히지 않게 전체를 어둡게 간다.
+ */
+@theme {
+  /* 외곽선·그림자. 로고의 두꺼운 먹색 테두리 */
+  --color-ink: #1b1e2a;
+  /* 바탕과 들린 면 */
+  --color-ground: #262a3a;
+  --color-ground-up: #343a52;
+  --color-ground-deep: #1e2130;
+  /* 글자 */
+  --color-chalk: #ffffff;
+  --color-chalk-dim: #a8aec4;
+  --color-chalk-faint: #7a82a0;
+  /* 주 동작·강조 (palette yellow) */
+  --color-gold: #ffc93c;
+  --color-gold-deep: #c7921b;
+  /* 막힘·경고 (palette red) */
+  --color-coral: #ff5a5f;
+  --color-coral-deep: #c23b40;
+}
+
+/* 로고의 부푼 3D = 단단한 오프셋 그림자. 누르면 그림자만큼 내려앉는다 */
+@utility puffy {
+  border: 3px solid var(--color-ink);
+  box-shadow: 0 4px 0 var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

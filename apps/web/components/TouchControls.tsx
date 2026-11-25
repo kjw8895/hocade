@@ -30,7 +30,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
       {layout.joystick ? (
         <div
           data-testid="touch-joystick"
-          className="pointer-events-auto relative flex h-32 w-32 touch-none items-center justify-center rounded-full bg-slate-900/15"
+          className="pointer-events-auto relative flex h-32 w-32 touch-none items-center justify-center rounded-full bg-chalk/10"
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             origin.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, id: e.pointerId };
@@ -55,7 +55,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             setKnob(0, 0);
           }}
         >
-          <div ref={knob} className="h-14 w-14 rounded-full bg-slate-900/50" />
+          <div ref={knob} className="h-14 w-14 rounded-full bg-chalk/35" />
         </div>
       ) : (
         <div />
@@ -67,7 +67,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             type="button"
             data-testid={`touch-${action}`}
             aria-label={action}
-            className="pointer-events-auto h-20 w-20 touch-none rounded-full bg-slate-900/40 text-sm font-bold text-white active:bg-slate-900/70"
+            className="pointer-events-auto h-20 w-20 touch-none rounded-full bg-chalk/25 text-sm font-bold text-chalk active:bg-chalk/45"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               state[action] = true;

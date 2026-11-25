@@ -1,6 +1,6 @@
 // 키보드 → 표준 입력 (ARCHITECTURE §11.3). 매핑은 순수 함수(keysToInput)로 두고,
 // DOM 이벤트 처리(createKeyboardInput)는 눌린 키 목록만 관리한다.
-import type { InputAction, StandardInput } from "@hocade/shared";
+import type { InputAction, NumberKey, StandardInput } from "@hocade/shared";
 
 /** KeyboardEvent.code 기준 키 배치. 키 재설정(M7-8)은 이 값을 바꿔 넘긴다 */
 export interface KeyBindings {
@@ -38,8 +38,9 @@ const MAX_DOWNS = 32;
  *
  * number 액션은 두 가지를 함께 낸다.
  * - `number`: 지금 눌려 있는 숫자 키 중 가장 나중에 누른 것 (상태)
- * - `digits`·`submit`·`back`: downs(지난 읽기 이후 새로 눌린 키를 누른 순서대로)에서 뽑은 에지.
- *   pressed는 Set이라 같은 키를 연달아 누르면 합쳐지므로, "77" 같은 입력은 downs로만 복원된다
+ * - `keys`: downs(지난 읽기 이후 새로 눌린 키를 누른 순서대로)에서 뽑은 에지 목록.
+ *   pressed는 Set이라 같은 키를 연달아 누르면 합쳐지므로 "77"은 downs로만 복원된다.
+ *   순서를 지켜야 한 번 읽는 사이에 들어온 "7 제출 8 제출"이 뭉개지지 않는다
  */
 export function keysToInput(
   pressed: Iterable<string>,
@@ -66,18 +67,14 @@ export function keysToInput(
         break;
       }
     }
-    const digits: number[] = [];
-    let submit = false;
-    let back = false;
+    const edges: NumberKey[] = [];
     for (const code of downs) {
       const m = DIGIT.exec(code);
-      if (m) digits.push(Number(m[1]));
-      else if (bindings.submit.includes(code)) submit = true;
-      else if (bindings.back.includes(code)) back = true;
+      if (m) edges.push({ t: "digit", d: Number(m[1]) });
+      else if (bindings.submit.includes(code)) edges.push({ t: "submit" });
+      else if (bindings.back.includes(code)) edges.push({ t: "back" });
     }
-    input.digits = digits;
-    input.submit = submit;
-    input.back = back;
+    input.keys = edges;
   }
   return input;
 }

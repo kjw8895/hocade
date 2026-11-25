@@ -1,0 +1,156 @@
+"use client";
+
+import { games, scenes } from "@hocade/games";
+import type { GameScene, GameSceneContext, RoomView } from "@hocade/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createKeyboardInput } from "../../lib/input/keyboard";
+import { mergeInputs } from "../../lib/input/merge";
+import { createTouchState, touchToInput } from "../../lib/input/touch";
+import type { RoundInfo } from "../../lib/room-store";
+import { useRemainingMs } from "../../lib/useRemaining";
+import type { AppMsg } from "../../lib/ws";
+import { GameCanvas } from "../GameCanvas";
+import { TouchControls } from "../TouchControls";
+
+// 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
+// 세로 720×1280 기준 한 벌로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다
+
+const W = 720;
+const H = 1280;
+
+export function GameStage({
+  view,
+  round,
+  me,
+  send,
+  serverNow,
+}: {
+  view: RoomView;
+  round: RoundInfo;
+  me: string;
+  send: (msg: AppMsg) => boolean;
+  serverNow: () => number;
+}) {
+  const game = games[round.gameId as keyof typeof games];
+  const [scene, setScene] = useState<GameScene | null>(null);
+  const [ctx, setCtx] = useState<GameSceneContext | null>(null);
+  const touch = useMemo(createTouchState, []);
+  // 라운드 중에 바뀌어도 씬을 다시 만들지 않아야 하는 것들
+  const latest = useRef({ send, players: view.players });
+  latest.current = { send, players: view.players };
+
+  useEffect(() => {
+    let alive = true;
+    const load = scenes[round.gameId as keyof typeof scenes];
+    if (!load) return;
+    void load().then((m) => {
+      if (alive) setScene(m.scene);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [round.gameId]);
+
+  // 라운드마다 한 번. 키보드 리스너를 여기서 달고 cleanup에서 뗀다 (렌더마다 쌓이면 안 된다)
+  useEffect(() => {
+    if (!game) return;
+    const actions = game.manifest.input.actions;
+    const keyboard = createKeyboardInput(actions);
+    setCtx({
+      me,
+      players: latest.current.players.map((p) => ({
+        id: p.id,
+        index: p.index,
+        nickname: p.nickname,
+      })),
+      difficulty: round.difficulty,
+      seed: round.seed,
+      input: { read: () => mergeInputs(keyboard.read(), touchToInput(touch, actions)) },
+      net: {
+        /**
+         * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
+         * 만들어 채점한다 (ARCHITECTURE §7). B형 입력 전송은 M4-4
+         */
+        send: (payload) => {
+          if (game.manifest.kind !== "parallel") return;
+          const m = payload as { q?: unknown; a?: unknown };
+          if (typeof m?.q !== "number") return;
+          latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
+        },
+        /** A형은 서버가 스냅샷을 보내지 않는다. B형 스냅샷 연결은 M4-2 */
+        onSnapshot: () => () => {},
+      },
+      events: { emit: () => {} },
+      t: (key) => key,
+    });
+    return () => {
+      keyboard.dispose();
+      setCtx(null);
+    };
+  }, [game, me, round.round, round.seed, round.difficulty, touch]);
+
+  if (!game) {
+    return <Notice>이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.</Notice>;
+  }
+  // 여의봉 같은 B형은 멀티플레이 연결이 M4-5다. 서버 라운드는 그대로 흘러간다
+  if (game.manifest.kind !== "parallel") {
+    return <Notice>{gameLabel(round.gameId)}은 아직 멀티플레이 준비 중이에요.</Notice>;
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <TimerBar endsAt={round.endsAt} total={game.manifest.durationSec * 1000} now={serverNow} />
+      {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <div className="relative aspect-[9/16] h-full max-w-full">
+          {scene && ctx && (
+            <GameCanvas
+              key={`${ctx.seed}-${ctx.difficulty}`}
+              width={W}
+              height={H}
+              className="h-full w-full overflow-hidden rounded-2xl"
+              scenes={() => [scene.create(ctx)]}
+            />
+          )}
+        </div>
+      </div>
+      <TouchControls actions={game.manifest.input.actions} state={touch} />
+    </div>
+  );
+}
+
+/** 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다 */
+function TimerBar({
+  endsAt,
+  total,
+  now,
+}: {
+  endsAt: number;
+  total: number;
+  now: () => number;
+}) {
+  const ms = useRemainingMs(endsAt, now);
+  const percent = total > 0 ? Math.min(100, (ms / total) * 100) : 0;
+  return (
+    <div className="flex items-center gap-2" data-testid="timer">
+      <div className="bg-ground-up border-ink h-3 flex-1 overflow-hidden rounded-full border-2">
+        <div className="bg-gold h-full" style={{ width: `${percent}%` }} />
+      </div>
+      <span className="w-8 text-right text-lg font-bold tabular-nums" data-seconds>
+        {Math.ceil(ms / 1000)}
+      </span>
+    </div>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 items-center justify-center px-6 text-center" data-testid="notice">
+      <p className="text-chalk-dim">{children}</p>
+    </div>
+  );
+}
+
+function gameLabel(id: string): string {
+  return id === "poke-out" ? "여의봉 게임" : id;
+}

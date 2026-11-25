@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRoomStore } from "../../lib/room-store";
 import { connectRoom, type AppMsg, type CloseReason, type RoomConnection } from "../../lib/ws";
 import { Lobby } from "./Lobby";
+import { MatchScreen } from "./MatchScreen";
 import { ReactionOverlay } from "./Reactions";
 
-/** 방 연결을 열고 상태에 맞는 화면을 그린다. 경기 화면(카운트다운~결과)은 M3에서 붙는다 */
+/** 방 연결을 열고 페이즈에 맞는 화면을 그린다 (로비 ↔ 경기, ARCHITECTURE §6.2) */
 export function RoomSession({
   code,
   nickname,
@@ -45,6 +46,8 @@ export function RoomSession({
   }, [code, nickname]);
 
   const send = (msg: AppMsg) => conn.current?.send(msg) ?? false;
+  // 남은 시간은 서버 절대 시각(endsAt) 기준이라, 동기화 오프셋을 반영한 시계를 화면에 넘긴다 (SPEC Q44)
+  const serverNow = useCallback(() => conn.current?.serverNow() ?? Date.now(), []);
 
   if (status === "closed" && reason !== "closedByClient") {
     return (
@@ -54,8 +57,8 @@ export function RoomSession({
         data-close-reason={reason ?? ""}
       >
         <h1 className="text-4xl font-bold tracking-widest">{code}</h1>
-        <p className="text-slate-600">{CLOSED[reason ?? "roomNotFound"]}</p>
-        <Link className="rounded-lg bg-slate-900 px-4 py-2 text-white" href="/">
+        <p className="text-chalk-dim">{CLOSED[reason ?? "roomNotFound"]}</p>
+        <Link className="bg-gold text-ink border-ink rounded-full border-[3px] px-5 py-2.5 font-bold shadow-[0_4px_0_var(--color-gold-deep)]" href="/">
           홈으로
         </Link>
       </main>
@@ -65,7 +68,7 @@ export function RoomSession({
   if (!view) {
     return (
       <main
-        className="flex min-h-dvh items-center justify-center text-slate-600"
+        className="flex min-h-dvh items-center justify-center text-chalk-dim"
         data-room-status="connecting"
       >
         들어가는 중…
@@ -77,14 +80,18 @@ export function RoomSession({
     <>
       {status === "reconnecting" && (
         <div
-          className="fixed inset-x-0 top-0 z-10 bg-amber-100 py-2 text-center text-sm text-amber-900"
+          className="bg-gold text-ink fixed inset-x-0 top-0 z-10 py-2 text-center text-sm font-bold"
           role="status"
         >
           연결이 끊겨 다시 연결하는 중…
         </div>
       )}
       <ReactionOverlay />
-      <Lobby view={view} send={send} />
+      {view.phase === "lobby" ? (
+        <Lobby view={view} send={send} />
+      ) : (
+        <MatchScreen view={view} send={send} serverNow={serverNow} />
+      )}
     </>
   );
 }

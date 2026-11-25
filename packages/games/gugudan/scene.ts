@@ -23,6 +23,8 @@ const COLORS = {
   bg: 0x2f3647,
   panel: 0x3f4860,
   panelDim: 0x353d52,
+  /** 빈 입력칸 테두리. 바탕에 묻히지 않게 한 단계 밝다 */
+  outlineSoft: 0x6b7490,
   accent: 0xe8b030,
 };
 
@@ -32,7 +34,7 @@ const TEXT = {
   problem: "#dfe5f2",
 };
 
-type KeyKind = "digit" | "clear" | "submit";
+type KeyKind = "digit" | "back" | "submit";
 
 interface PadKey {
   kind: KeyKind;
@@ -66,7 +68,7 @@ const PAD_ROWS: { label: string; kind: KeyKind; digit: number }[][] = [
     { label: "9", kind: "digit", digit: 9 },
   ],
   [
-    { label: "✕", kind: "clear", digit: -1 },
+    { label: "⌫", kind: "back", digit: -1 },
     { label: "0", kind: "digit", digit: 0 },
     { label: "✓", kind: "submit", digit: -1 },
   ],
@@ -97,7 +99,8 @@ export const scene: GameScene = {
       private problemText!: Phaser.GameObjects.Text;
       private answerText!: Phaser.GameObjects.Text;
       private answerBox!: Phaser.GameObjects.Graphics;
-      private answerDrawn = "";
+      /** 마지막으로 그린 입력값. null이면 아직 한 번도 안 그렸다 (빈 칸도 그려야 한다) */
+      private answerDrawn: string | null = null;
 
       constructor() {
         super(manifest.id);
@@ -152,8 +155,9 @@ export const scene: GameScene = {
         this.buffer += String(d);
       }
 
-      private clear() {
-        this.buffer = "";
+      /** 한 자 지우기. 키보드 Backspace와 ⌫ 버튼이 같은 동작이다 */
+      private backspace() {
+        this.buffer = this.buffer.slice(0, -1);
       }
 
       /**
@@ -169,18 +173,18 @@ export const scene: GameScene = {
       }
 
       override update() {
-        const input = ctx.input.read();
-        for (const d of input.digits ?? []) {
-          this.pushDigit(d);
-          this.flash((k) => k.kind === "digit" && k.digit === d);
-        }
-        if (input.back) {
-          this.clear();
-          this.flash((k) => k.kind === "clear");
-        }
-        if (input.submit) {
-          this.flash((k) => k.kind === "submit");
-          this.submit();
+        // 누른 순서 그대로 처리한다. 한 프레임에 "7 제출 8 제출"이 들어와도 두 번 제출된다
+        for (const key of ctx.input.read().keys ?? []) {
+          if (key.t === "digit") {
+            this.pushDigit(key.d);
+            this.flash((k) => k.kind === "digit" && k.digit === key.d);
+          } else if (key.t === "back") {
+            this.backspace();
+            this.flash((k) => k.kind === "back");
+          } else {
+            this.flash((k) => k.kind === "submit");
+            this.submit();
+          }
         }
         this.drawAnswerBox();
         this.drawPad();
@@ -201,7 +205,7 @@ export const scene: GameScene = {
         g.clear();
         g.fillStyle(COLORS.panelDim)
           .fillRoundedRect(BOX.x - BOX.w / 2, BOX.y - BOX.h / 2, BOX.w, BOX.h, 24)
-          .lineStyle(4, this.buffer === "" ? COLORS.panel : COLORS.accent)
+          .lineStyle(4, this.buffer === "" ? COLORS.outlineSoft : COLORS.accent)
           .strokeRoundedRect(BOX.x - BOX.w / 2, BOX.y - BOX.h / 2, BOX.w, BOX.h, 24);
       }
 
@@ -249,7 +253,7 @@ export const scene: GameScene = {
 
       private press(key: PadKey) {
         if (key.kind === "digit") this.pushDigit(key.digit);
-        else if (key.kind === "clear") this.clear();
+        else if (key.kind === "back") this.backspace();
         else this.submit();
       }
 

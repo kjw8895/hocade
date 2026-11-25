@@ -1,6 +1,13 @@
 // 방 상태 (ARCHITECTURE §11.1). 서버 메시지를 받아 RoomView를 유지한다. 서버가 권위이므로 화면은 이 값을 그린다.
 // 예외는 방장이 보내고 아직 반영되지 않은 설정(pendingSettings) 하나다
-import type { EmojiId, ErrorCode, RoomSettings, RoomView, ServerMsg } from "@hocade/shared";
+import type {
+  EmojiId,
+  ErrorCode,
+  RankEntry,
+  RoomSettings,
+  RoomView,
+  ServerMsg,
+} from "@hocade/shared";
 import { create } from "zustand";
 import { REACTION_MAX_SHOWN, REACTION_SHOW_MS } from "./reactions";
 import type { CloseReason, ConnectionStatus } from "./ws";
@@ -21,6 +28,33 @@ export function sameSettings(a: RoomSettings, b: RoomSettings): boolean {
   );
 }
 
+/** 지금 라운드 (서버 round 메시지, SPEC Q44). 카운트다운 진입 때 오고 경기가 끝나면 비운다 */
+export interface RoundInfo {
+  round: number;
+  gameId: string;
+  gameVersion: number;
+  seed: number;
+  difficulty: string;
+  /** 플레이 종료 서버 시각 */
+  endsAt: number;
+}
+
+/**
+ * 마지막 result. 라운드 결과와 최종 결과가 같은 메시지로 오므로,
+ * 어느 쪽인지는 view.phase(roundResult · final)로 읽는다 (ARCHITECTURE §6.2)
+ */
+export interface ResultInfo {
+  ranking: RankEntry[];
+  scores: Record<string, number>;
+}
+
+/** 끝난 라운드 하나의 기록. 1인 경기 최종 화면은 총점이 늘 0이라 이 값을 보여 준다 (SPEC Q17) */
+export interface RoundRecord {
+  round: number;
+  gameId: string;
+  ranking: RankEntry[];
+}
+
 /** 화면에 떠 있는 반응. key는 같은 사람이 같은 이모지를 연달아 보내도 구분하려고 붙인다 */
 export interface ShownReaction {
   key: number;
@@ -35,6 +69,12 @@ interface RoomStore {
   /** 내 playerId */
   me: string | null;
   view: RoomView | null;
+  /** 지금 라운드. 로비로 돌아오면 비운다 */
+  round: RoundInfo | null;
+  /** 마지막 result. roundResult·final 화면이 읽는다 */
+  result: ResultInfo | null;
+  /** 이번 경기에서 끝난 라운드들 (순서대로) */
+  history: RoundRecord[];
   /** 마지막으로 받은 동작 거부 (notHost·badSettings). 화면에 잠깐 보여 준다 */
   rejected: ErrorCode | null;
   /**
@@ -56,6 +96,9 @@ const initial = {
   reason: null,
   me: null,
   view: null,
+  round: null,
+  result: null,
+  history: [] as RoundRecord[],
   rejected: null,
   pendingSettings: null,
   reactions: [] as ShownReaction[],
@@ -72,6 +115,57 @@ function settlePending(pending: RoomSettings | null, msg: ServerMsg): RoomSettin
   return pending;
 }
 
+/** round 메시지를 보관하고, 로비로 돌아오면 버린다 (경기가 끝났다) */
+function nextRound(
+  current: RoundInfo | null,
+  msg: ServerMsg,
+  view: RoomView | null,
+): RoundInfo | null {
+  if (msg.t === "round") {
+    return {
+      round: msg.round,
+      gameId: msg.gameId,
+      gameVersion: msg.gameVersion,
+      seed: msg.seed,
+      difficulty: msg.difficulty,
+      endsAt: msg.endsAt,
+    };
+  }
+  // welcome에는 round가 없다. 경기 중 재접속이면 서버가 다시 보내 준다 (M3-12)
+  if (msg.t === "welcome") return null;
+  return view?.phase === "lobby" ? null : current;
+}
+
+/** result는 roundResult·final 화면이 읽는다. 로비로 돌아오면 버린다 */
+function nextResult(
+  current: ResultInfo | null,
+  msg: ServerMsg,
+  view: RoomView | null,
+): ResultInfo | null {
+  if (msg.t === "result") return { ranking: msg.ranking, scores: msg.scores };
+  if (msg.t === "welcome") return null;
+  return view?.phase === "lobby" ? null : current;
+}
+
+/**
+ * 라운드가 끝날 때 그 기록을 쌓는다. 서버는 result를 먼저, 페이즈 patch를 나중에 보내므로
+ * (ARCHITECTURE §6.2) phase가 roundResult로 바뀌는 순간 store의 result가 그 라운드 것이다
+ */
+function nextHistory(
+  s: { history: RoundRecord[]; result: ResultInfo | null; round: RoundInfo | null },
+  msg: ServerMsg,
+  view: RoomView | null,
+): RoundRecord[] {
+  if (msg.t === "welcome") return [];
+  if (msg.t === "state" && msg.patch.phase === "roundResult" && s.result && s.round) {
+    return [
+      ...s.history,
+      { round: s.round.round, gameId: s.round.gameId, ranking: s.result.ranking },
+    ];
+  }
+  return view?.phase === "lobby" ? [] : s.history;
+}
+
 export const useRoomStore = create<RoomStore>((set) => ({
   ...initial,
   receive: (msg) => {
@@ -84,15 +178,21 @@ export const useRoomStore = create<RoomStore>((set) => ({
       );
       return;
     }
-    set((s) => ({
-      view: applyServerMsg(s.view, msg),
-      me: msg.t === "welcome" ? msg.you : s.me,
-      rejected:
-        msg.t === "error" && (msg.code === "notHost" || msg.code === "badSettings")
-          ? msg.code
-          : s.rejected,
-      pendingSettings: settlePending(s.pendingSettings, msg),
-    }));
+    set((s) => {
+      const view = applyServerMsg(s.view, msg);
+      return {
+        view,
+        me: msg.t === "welcome" ? msg.you : s.me,
+        round: nextRound(s.round, msg, view),
+        result: nextResult(s.result, msg, view),
+        history: nextHistory(s, msg, view),
+        rejected:
+          msg.t === "error" && (msg.code === "notHost" || msg.code === "badSettings")
+            ? msg.code
+            : s.rejected,
+        pendingSettings: settlePending(s.pendingSettings, msg),
+      };
+    });
   },
   proposeSettings: (settings) => set({ pendingSettings: settings, rejected: null }),
   setStatus: (status, reason) => set({ status, reason: reason ?? null }),

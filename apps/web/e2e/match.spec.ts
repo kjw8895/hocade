@@ -1,0 +1,138 @@
+// M3-6: 4명이 방에 모여 3라운드를 끝까지 치르고 최종 순위를 본다.
+// 라운드 게임은 구구단으로 지정한다 — 무작위로 두면 아직 멀티플레이가 없는 여의봉(M4-5)이 뽑힐 수 있다.
+import { games } from "@hocade/games";
+import type { ParallelRules } from "@hocade/shared";
+import { createRng } from "@hocade/shared";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
+
+// 한 판이 라운드마다 카운트다운 5초 + 플레이 20초 + 결과 6초라 3라운드에 약 100초 걸린다
+test.setTimeout(240_000);
+
+async function newPage(browser: Browser): Promise<Page> {
+  return (await browser.newContext()).newPage();
+}
+
+async function enter(page: Page, nickname: string) {
+  await page.getByLabel("닉네임").fill(nickname);
+  await page.getByRole("button", { name: "입장" }).click();
+  await expect(page.locator("[data-room-status=lobby]")).toBeVisible();
+}
+
+async function createRoom(page: Page): Promise<string> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/);
+  return new URL(page.url()).pathname.slice(1);
+}
+
+const match = (page: Page) => page.locator("[data-phase]");
+
+/** 페이즈가 바뀔 때까지 기다린다 (시간이 아니라 상태 도달로 판단) */
+async function waitPhase(pages: Page[], phase: string) {
+  for (const page of pages) {
+    await expect(match(page)).toHaveAttribute("data-phase", phase, { timeout: 40_000 });
+  }
+}
+
+/**
+ * 이번 라운드 문제를 시드로 직접 만들어 n개를 맞힌다.
+ * 서버·씬과 같은 규약(createRng(seed)를 0번부터 이어 쓰기)이라 여기서 맞으면 서버 채점도 맞는다
+ */
+async function answerCorrectly(page: Page, n: number) {
+  // 캔버스가 뜬 뒤에 친다: 씬과 키보드 리스너가 같은 effect에서 만들어지므로,
+  // 캔버스가 있으면 입력을 받을 준비가 끝난 것이다 (먼저 치면 초반 키가 버려진다)
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  const seed = Number(await match(page).getAttribute("data-seed"));
+  expect(Number.isFinite(seed)).toBe(true);
+  const rng = createRng(seed);
+  const cfg = rules.config("normal");
+  for (let i = 0; i < n; i++) {
+    const p = rules.generate(rng, cfg, i);
+    await page.keyboard.type(String(p.a * p.b));
+    await page.keyboard.press("Enter");
+  }
+}
+
+test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async ({ browser }, info) => {
+  const host = await newPage(browser);
+  const code = await createRoom(host);
+  await enter(host, "앨리스");
+
+  const others = await Promise.all([newPage(browser), newPage(browser), newPage(browser)]);
+  const names = ["밥", "차은", "다온"];
+  for (const [i, page] of others.entries()) {
+    await page.goto(`/${code}`);
+    await enter(page, names[i]!);
+  }
+  const all = [host, ...others];
+
+  await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "4");
+  for (let i = 0; i < 3; i++) {
+    await host.getByLabel(`${i + 1}라운드 게임`).selectOption({ label: "구구단" });
+  }
+  await expect(host.getByTestId("start")).toBeEnabled();
+  await host.screenshot({ path: info.outputPath("1-lobby.png") });
+
+  await host.getByTestId("start").click();
+
+  for (const round of [1, 2, 3]) {
+    await waitPhase(all, "countdown");
+    for (const page of all) {
+      await expect(match(page)).toHaveAttribute("data-round", String(round));
+    }
+    if (round === 1) await host.screenshot({ path: info.outputPath("2-countdown.png") });
+
+    await waitPhase(all, "playing");
+    await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+    if (round === 1) await host.screenshot({ path: info.outputPath("3-playing.png") });
+
+    // 사람마다 맞히는 개수를 달리해 순위가 갈리게 한다 (3·2·1·0)
+    await Promise.all(all.map((page, i) => answerCorrectly(page, 3 - i)));
+
+    await waitPhase(all, "roundResult");
+    await expect(host.getByTestId("scoreboard")).toHaveAttribute("data-rows", "4");
+    // 가장 많이 맞힌 방장이 1등
+    await expect(host.locator('[data-testid=scoreboard] li[data-rank="1"]')).toHaveAttribute(
+      "data-player",
+      "앨리스",
+    );
+    if (round === 1) await host.screenshot({ path: info.outputPath("4-round-result.png") });
+  }
+
+  await waitPhase(all, "final");
+  await expect(host.getByTestId("final-result")).toBeVisible();
+  await expect(host.getByTestId("scoreboard")).toHaveAttribute("data-rows", "4");
+  await host.screenshot({ path: info.outputPath("5-final.png") });
+
+  // 다시 하기는 방장만
+  await expect(others[0]!.getByRole("button", { name: "다시 하기" })).toHaveCount(0);
+  await host.getByRole("button", { name: "다시 하기" }).click();
+  for (const page of all) {
+    await expect(page.locator("[data-room-status=lobby]")).toBeVisible({ timeout: 20_000 });
+  }
+});
+
+test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", async ({ browser }, info) => {
+  const page = await newPage(browser);
+  await createRoom(page);
+  await enter(page, "혼자");
+
+  await page.getByLabel("라운드 수").selectOption("1");
+  await page.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await page.getByTestId("start").click();
+
+  await waitPhase([page], "playing");
+  await answerCorrectly(page, 4);
+
+  await waitPhase([page], "roundResult");
+  // 1인 경기는 순위표 대신 기록 하나 (SPEC Q17)
+  await expect(page.getByTestId("scoreboard")).toHaveCount(0);
+  await expect(page.getByTestId("round-result")).toContainText("4점");
+
+  await waitPhase([page], "final");
+  await expect(page.getByTestId("solo-records")).toBeVisible();
+  await expect(page.getByTestId("solo-records")).toContainText("4점");
+  await page.screenshot({ path: info.outputPath("solo-final.png") });
+});

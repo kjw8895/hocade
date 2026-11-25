@@ -25,7 +25,7 @@ export function ReactionOverlay() {
         return (
           <div
             key={r.key}
-            className="flex items-center gap-1 rounded-full bg-white/90 py-1 pl-2 pr-3 shadow"
+            className="bg-chalk text-ink border-ink flex items-center gap-1 rounded-full border-2 py-1 pr-3 pl-2"
             data-reaction={r.e}
             data-from={player?.nickname ?? ""}
           >
@@ -55,7 +55,7 @@ export function ReactionBar({ send }: { send: (msg: AppMsg) => boolean }) {
         <button
           key={e}
           type="button"
-          className="flex size-10 items-center justify-center rounded-full bg-white text-2xl shadow-sm active:scale-90"
+          className="bg-chalk border-ink flex size-10 items-center justify-center rounded-full border-2 text-2xl active:scale-90"
           aria-label={REACTION_EMOJI[e].name}
           onClick={() => send({ t: "react", e })}
         >

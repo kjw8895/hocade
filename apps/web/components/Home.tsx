@@ -54,7 +54,7 @@ function CreateRoom() {
     <section className="flex flex-col gap-3">
       <button
         type="button"
-        className="rounded-xl bg-slate-900 py-4 text-lg font-bold text-white disabled:opacity-40"
+        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none disabled:opacity-40"
         disabled={!ready}
         onClick={create}
       >
@@ -62,10 +62,10 @@ function CreateRoom() {
       </button>
       {turnstile.widget}
       {turnstile.failed && (
-        <p className="text-sm text-red-600">봇 확인에 실패했어요. 새로고침해 주세요.</p>
+        <p className="text-sm text-coral">봇 확인에 실패했어요. 새로고침해 주세요.</p>
       )}
       {error && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-coral" role="alert">
           {error}
         </p>
       )}
@@ -89,13 +89,13 @@ function JoinByCode() {
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
-      <label className="text-sm text-slate-600" htmlFor="room-code">
+      <label className="text-chalk-dim text-sm" htmlFor="room-code">
         방 코드로 들어가기
       </label>
       <div className="flex gap-2">
         <input
           id="room-code"
-          className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-center text-2xl tracking-widest uppercase"
+          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-xl border-2 px-4 py-3 text-center text-2xl tracking-widest uppercase"
           maxLength={8}
           autoComplete="off"
           placeholder="K7QM"
@@ -105,12 +105,12 @@ function JoinByCode() {
             setError(false);
           }}
         />
-        <button type="submit" className="rounded-xl bg-slate-200 px-5 font-bold">
+        <button type="submit" className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-5 font-bold">
           입장
         </button>
       </div>
       {error && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-coral" role="alert">
           코드는 4자리예요. (0·O·1·I·L은 쓰지 않아요)
         </p>
       )}
