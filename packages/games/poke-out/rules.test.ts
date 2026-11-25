@@ -1,0 +1,347 @@
+import type { InputFrame, PlayerSlot } from "@hocade/shared";
+import { createRng } from "@hocade/shared";
+import { checkRealtimeContract } from "@hocade/shared/testing";
+import { describe, expect, it } from "vitest";
+import { manifest } from "./manifest";
+import {
+  DEFAULT_CONFIG as C,
+  type PokeOutInput,
+  type PokeOutState,
+  rules,
+  stageRadius,
+} from "./rules";
+
+const DT = 1000 / manifest.tickRate; // 50ms
+const rng = createRng(1);
+const slots = (n: number): PlayerSlot[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `p${i}`, index: i }));
+
+/** n명으로 시작하고 위치·방향을 덮어쓴다. 무대는 넓게(20) 잡아 테스트 중 떨어지지 않게 한다 */
+function setup(
+  placements: { x: number; y: number; fx?: number; fy?: number }[],
+  radius = 20,
+): PokeOutState {
+  const s = rules.init(slots(placements.length), rng, C);
+  placements.forEach((p, i) => {
+    const b = s.bodies[i]!;
+    b.x = p.x;
+    b.y = p.y;
+    b.fx = p.fx ?? 1;
+    b.fy = p.fy ?? 0;
+  });
+  return { ...s, startRadius: radius, radius };
+}
+
+type Script = (tick: number) => InputFrame<PokeOutInput>;
+function run(state: PokeOutState, ticks: number, script: Script = () => ({})): PokeOutState {
+  let s = state;
+  for (let i = 1; i <= ticks; i++) s = rules.step(s, script(i), DT, rng);
+  return s;
+}
+const body = (s: PokeOutState, id: string) => s.bodies.find((b) => b.id === id)!;
+const press =
+  (id: string, atTick: number): Script =>
+  (t) =>
+    t === atTick ? { [id]: { action1: true } } : {};
+
+/** 공격 시작 틱 기준 명중 틱 = 시작 + attackMs/2 ÷ DT (여의봉이 다 늘어난 순간) */
+const HIT_DELAY = C.attackMs / 2 / DT; // 3
+const KNOCK_TICKS = C.knockbackMs / DT; // 4
+
+describe("poke-out 계약", () => {
+  it("계약 테스트 통과 (1명·12명, 결정성, 직렬화 왕복, 순위 형식)", () => {
+    expect(checkRealtimeContract(manifest, rules)).toEqual([]);
+  });
+
+  it("시간 조건: 쿨타임 > 스턴 + 반응 여유 0.3초 (docs/GAMES.md)", () => {
+    expect(C.cooldownMs).toBeGreaterThan(C.stunMs + 300);
+  });
+});
+
+describe("시작 배치", () => {
+  it("4명: 반지름 0.6 위치에 같은 간격, 모두 중앙을 바라본다", () => {
+    const s = rules.init(slots(4), rng, C);
+    expect(s.startRadius).toBe(6); // 4 + 0.5 × 4
+    expect(s.bodies.map((b) => [b.x, b.y, b.fx + 0, b.fy + 0])).toEqual([
+      [0, -3.6, 0, 1],
+      [3.6, 0, -1, 0],
+      [0, 3.6, 0, -1],
+      [-3.6, 0, 1, 0],
+    ]);
+  });
+
+  it("혼자면 허수아비 3개를 함께 배치하고 시작 반지름에 포함", () => {
+    const s = rules.init(slots(1), rng, C);
+    expect(s.bodies.map((b) => [b.id, b.dummy])).toEqual([
+      ["p0", false],
+      ["dummy-0", true],
+      ["dummy-1", true],
+      ["dummy-2", true],
+    ]);
+    expect(s.startRadius).toBe(6);
+  });
+
+  it("2명 이상이면 허수아비 없음", () => {
+    expect(rules.init(slots(2), rng, C).bodies.some((b) => b.dummy)).toBe(false);
+  });
+});
+
+describe("이동·방향", () => {
+  it("방향은 마지막으로 움직인 방향, 멈춰도 유지", () => {
+    const s = run(setup([{ x: 0, y: 0 }]), 2, (t) =>
+      t === 1 ? { p0: { move: { x: 0, y: 1 } } } : ({} as InputFrame<PokeOutInput>),
+    );
+    const p = body(s, "p0");
+    expect([p.fx, p.fy]).toEqual([0, 1]);
+    expect(p.y).toBeCloseTo((C.moveSpeed * DT) / 1000);
+  });
+
+  it("대각선도 속도는 같다 (길이 1로 정규화)", () => {
+    const s = run(setup([{ x: 0, y: 0 }]), 1, () => ({ p0: { move: { x: 1, y: 1 } } }));
+    const p = body(s, "p0");
+    expect(Math.hypot(p.x, p.y)).toBeCloseTo((C.moveSpeed * DT) / 1000);
+  });
+
+  it("범위 밖·NaN 입력은 잘라낸다", () => {
+    const s = run(setup([{ x: 0, y: 0 }]), 1, () => ({
+      p0: { move: { x: 100, y: Number.NaN } } as PokeOutInput,
+    }));
+    expect([body(s, "p0").x, body(s, "p0").y]).toEqual([(C.moveSpeed * DT) / 1000, 0]);
+  });
+});
+
+describe("여의봉", () => {
+  const duel = () =>
+    setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0, fx: -1 },
+    ]);
+
+  it("명중하면 여의봉 방향으로 넉백되고 스턴", () => {
+    let s = run(duel(), 1 + HIT_DELAY, press("p0", 1));
+    expect(body(s, "p1").stunMs).toBe(C.stunMs);
+    expect(body(s, "p1").x).toBe(2); // 명중한 틱에는 아직 안 밀림
+    s = run(s, KNOCK_TICKS);
+    expect(body(s, "p1").x).toBeCloseTo(2 + C.knockbackDistance);
+    expect(body(s, "p1").stunMs).toBe(C.stunMs - KNOCK_TICKS * DT);
+  });
+
+  it("사거리 밖이면 맞지 않는다", () => {
+    const s = run(
+      setup([
+        { x: 0, y: 0 },
+        { x: 3, y: 0 },
+      ]),
+      1 + HIT_DELAY,
+      press("p0", 1),
+    );
+    expect(body(s, "p1").stunMs).toBe(0);
+  });
+
+  it("바라보는 방향이 아니면 맞지 않는다", () => {
+    const s = run(
+      setup([
+        { x: 0, y: 0, fx: 0, fy: 1 },
+        { x: 2, y: 0 },
+      ]),
+      1 + HIT_DELAY,
+      press("p0", 1),
+    );
+    expect(body(s, "p1").stunMs).toBe(0);
+  });
+
+  it("스턴 중에는 움직이지도 공격하지도 못한다", () => {
+    let s = run(duel(), 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
+    const x = body(s, "p1").x;
+    s = run(s, 4, () => ({ p1: { move: { x: -1, y: 0 }, action1: true } }));
+    expect(body(s, "p1").x).toBe(x);
+    expect(body(s, "p1").attackMs).toBe(0);
+  });
+
+  it("스턴이 끝나면 다시 움직인다", () => {
+    let s = run(duel(), 1 + HIT_DELAY + C.stunMs / DT, press("p0", 1));
+    expect(body(s, "p1").stunMs).toBe(0);
+    const x = body(s, "p1").x;
+    s = run(s, 1, () => ({ p1: { move: { x: 1, y: 0 } } }));
+    expect(body(s, "p1").x).toBeGreaterThan(x);
+  });
+
+  it("공격하는 동안 공격자는 움직이지 못한다", () => {
+    const s = run(setup([{ x: 0, y: 0 }]), C.attackMs / DT, (t) => ({
+      p0: { action1: t === 1, move: { x: 1, y: 0 } },
+    }));
+    expect(body(s, "p0").x).toBe(0);
+  });
+
+  it("쿨타임 중에는 다시 공격할 수 없고, 끝나면 가능", () => {
+    const tap =
+      (ticks: number[]): Script =>
+      (t) => ({ p0: { action1: ticks.includes(t) } });
+    let s = run(setup([{ x: 0, y: 0 }]), 10, tap([1, 10])); // 10틱 = 450ms 경과
+    expect(body(s, "p0").attackMs).toBe(0);
+    s = run(setup([{ x: 0, y: 0 }]), 21, tap([1, 21])); // 21틱 = 1000ms 경과
+    expect(body(s, "p0").attackMs).toBe(C.attackMs);
+  });
+
+  it("누르고 있기만 하면 반복 공격하지 않는다 (누르는 순간에만)", () => {
+    const s = run(setup([{ x: 0, y: 0 }]), 21, () => ({ p0: { action1: true } }));
+    expect(body(s, "p0").attackMs).toBe(0);
+  });
+
+  it("일직선 위의 여러 명이 모두 맞는다", () => {
+    const s = run(
+      setup([
+        { x: 0, y: 0 },
+        { x: 1.2, y: 0 },
+        { x: 2, y: 0 },
+      ]),
+      1 + HIT_DELAY,
+      press("p0", 1),
+    );
+    expect([body(s, "p1").stunMs, body(s, "p2").stunMs]).toEqual([C.stunMs, C.stunMs]);
+  });
+
+  it("같은 순간 서로 맞히면 둘 다 넉백", () => {
+    const s = run(duel(), 1 + HIT_DELAY + KNOCK_TICKS, (t) =>
+      t === 1 ? { p0: { action1: true }, p1: { action1: true } } : ({} as InputFrame<PokeOutInput>),
+    );
+    expect(body(s, "p0").x).toBeCloseTo(-C.knockbackDistance);
+    expect(body(s, "p1").x).toBeCloseTo(2 + C.knockbackDistance);
+  });
+
+  it("스턴 중 또 맞으면 스턴 시간이 처음부터 다시 시작 (더하지 않음)", () => {
+    // p0이 p1을 오른쪽으로 밀고, 오른쪽의 p2가 스턴 중인 p1을 다시 맞힌다
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0 },
+      { x: 5.5, y: 0, fx: -1 },
+    ]);
+    const p2Press = 6;
+    const script: Script = (t) => ({ p0: { action1: t === 1 }, p2: { action1: t === p2Press } });
+    let s = run(start, p2Press + HIT_DELAY - 1, script);
+    expect(body(s, "p1").stunMs).toBe(C.stunMs - (p2Press + HIT_DELAY - 1 - (1 + HIT_DELAY)) * DT);
+    s = run(s, 1, (t) => script(t + p2Press + HIT_DELAY - 1));
+    expect(body(s, "p1").stunMs).toBe(C.stunMs);
+  });
+
+  it("허수아비도 맞으면 넉백·스턴", () => {
+    const s0 = rules.init(slots(1), rng, C);
+    const d = s0.bodies[1]!;
+    const p = s0.bodies[0]!;
+    // 허수아비 바로 왼쪽에서 오른쪽을 보고 선다
+    Object.assign(p, { x: d.x - 2, y: d.y, fx: 1, fy: 0 });
+    const s = run(
+      { ...s0, startRadius: 20, radius: 20 },
+      1 + HIT_DELAY + KNOCK_TICKS,
+      press("p0", 1),
+    );
+    expect(body(s, "dummy-0").x).toBeCloseTo(d.x + C.knockbackDistance);
+  });
+});
+
+describe("겹침 방지", () => {
+  it("겹치면 서로 반씩 떨어뜨려 2 × 반지름 거리로", () => {
+    const s = run(
+      setup([
+        { x: 0, y: 0 },
+        { x: 0.4, y: 0 },
+      ]),
+      1,
+    );
+    expect(body(s, "p0").x).toBeCloseTo(-0.2);
+    expect(body(s, "p1").x).toBeCloseTo(0.6);
+  });
+
+  it("완전히 같은 위치도 결정적으로 떨어뜨린다", () => {
+    const s = run(
+      setup([
+        { x: 1, y: 1 },
+        { x: 1, y: 1 },
+      ]),
+      1,
+    );
+    expect([body(s, "p0").x, body(s, "p1").x]).toEqual([0.6, 1.4]);
+  });
+});
+
+describe("무대·탈락·순위", () => {
+  it("무대 축소: 10초까지 그대로, 50초에 최소 반지름", () => {
+    expect([0, 10_000, 30_000, 50_000, 60_000].map((t) => stageRadius(C, 6, t))).toEqual([
+      6, 6, 4.25, 2.5, 2.5,
+    ]);
+  });
+
+  it("중심이 무대 밖으로 나가면 탈락, 2명 중 1명 남으면 종료", () => {
+    let s = setup(
+      [
+        { x: 4.5, y: 0 },
+        { x: -4, y: 0 },
+      ],
+      5,
+    );
+    s = run(s, 10, () => ({ p0: { move: { x: 1, y: 0 } } }));
+    expect(body(s, "p0").outAt).toBe(4 * DT); // 4.5 + 0.15×4 = 5.1 > 5
+    expect(rules.isOver(s, s.t)).toBe(true);
+    expect(rules.ranking(s)).toEqual([
+      { playerId: "p0", value: 200, rank: 2 },
+      { playerId: "p1", value: 500, rank: 1 },
+    ]);
+  });
+
+  it("탈락하면 더 이상 움직이지 않는다", () => {
+    let s = setup(
+      [
+        { x: 4.9, y: 0 },
+        { x: 0, y: 0 },
+      ],
+      5,
+    );
+    s = run(s, 1, () => ({ p0: { move: { x: 1, y: 0 } } }));
+    const x = body(s, "p0").x;
+    s = run(s, 3, () => ({ p0: { move: { x: -1, y: 0 } } }));
+    expect(body(s, "p0").x).toBe(x);
+  });
+
+  it("같은 틱에 떨어진 사람은 같은 순위", () => {
+    const s = run(
+      setup(
+        [
+          { x: 0, y: 0 },
+          { x: 5.1, y: 0 },
+          { x: -5.1, y: 0 },
+        ],
+        5,
+      ),
+      1,
+    );
+    expect(rules.ranking(s).map((r) => [r.playerId, r.rank])).toEqual([
+      ["p0", 1],
+      ["p1", 2],
+      ["p2", 2],
+    ]);
+  });
+
+  it("시간 종료 시 살아남은 사람은 공동 1위", () => {
+    // 중앙 근처에 모여 있으면 최소 반지름(2.5) 안이라 끝까지 산다
+    let s = setup([
+      { x: -0.8, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0.8, y: 0 },
+    ]);
+    s = { ...s, startRadius: 6, radius: 6 };
+    const ticks = (manifest.durationSec * 1000) / DT;
+    s = run(s, ticks);
+    expect(rules.isOver(s, s.t)).toBe(true);
+    expect(s.radius).toBe(C.minRadius);
+    expect(rules.ranking(s).map((r) => r.rank)).toEqual([1, 1, 1]);
+  });
+
+  it("1인: 순위에는 플레이어만, 허수아비가 남아 있어도 내가 떨어지면 종료", () => {
+    const s0 = rules.init(slots(1), rng, C);
+    expect(rules.isOver(s0, 0)).toBe(false);
+    s0.bodies[0]!.x = 100;
+    const s = run(s0, 1);
+    expect(rules.isOver(s, s.t)).toBe(true);
+    expect(rules.ranking(s)).toEqual([{ playerId: "p0", value: DT, rank: 1 }]);
+  });
+});
