@@ -90,6 +90,8 @@ hocade/
 │  │  └ room/
 │  │     ├ GameRoom.ts       DO 클래스: 연결, 메시지 분배, 저장·복구
 │  │     ├ context.ts        RoomContext 타입 (방 상태 + 전송·예약 함수)
+│  │     ├ schedule.ts       예약 목록 (SQLite 행 + DO alarm 하나)
+│  │     ├ handshake.ts      hello 전 연결 거부 규칙 (GameRoom·없는 방 공용)
 │  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지
 │  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
 │  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
@@ -241,6 +243,8 @@ export const scenes = {
 | `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27) |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
+| `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
+| `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 |
 | `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료 |
@@ -253,20 +257,30 @@ export const scenes = {
 ```ts
 // room/context.ts — 모든 모듈이 받는 공통 객체
 export interface RoomContext {
-  state: RoomState;                             // 참가자, 페이즈, 라운드, 점수
-  send(to: PlayerId, msg: ServerMsg): void;
+  readonly state: RoomState;                    // 참가자, 페이즈, 라운드, 점수
+  send(to: PlayerId, msg: ServerMsg): void;     // hello를 마친 연결에만
   broadcast(msg: ServerMsg, except?: PlayerId): void;
-  schedule(at: number, fn: () => void): void;   // DO alarm
+  schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
+  cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
 }
+// 각 모듈은 예약 처리 함수를 kind별로 내놓는다: export const events: Record<string, EventHandler>
+type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<void>;
 ```
+
+**예약은 함수가 아니라 데이터로 저장한다** (ADR-12). 함수는 Hibernation·배포로 메모리가 지워지면 사라지지만, SQLite에 둔 예약은 남는다. 시각이 되면 `GameRoom.alarm`이 `kind`에 맞는 처리 함수를 부른다. 처리 함수가 지킬 것:
+
+- **지금 상태와 맞는지 먼저 확인한다.** 알람은 조금 늦게, 또는 두 번 올 수 있다 (at-least-once). 예: 유예 만료는 "아직 끊긴 상태이고 끊긴 시각이 같은가", 라운드 종료는 "이 라운드 번호가 아직 진행 중인가"를 본다. 재접속하면 그 사람의 유예 예약을 `cancel`한다
+- **`data`를 zod로 검사한다.** 이전 배포의 코드가 저장한 예약일 수 있다. 모양을 바꾸면 이전 모양도 읽거나 새 `kind`를 쓴다. 지금 코드에 없는 `kind`는 로그를 남기고 버린다
+- **판정은 `endsAt` 기준이다.** 깨어나는 데 걸리는 수~수십 ms 지연이 결과를 바꾸지 않는다
+- 예약 하나가 실패하면 로그를 남기고 지운 뒤 다음 예약으로 넘어간다. 같은 시각의 예약은 등록 순서로 실행한다
 
 ```ts
 // room/match.ts — 라운드 형태별 실행기
 export interface RoundRunner {
-  start(ctx: RoomContext, game: GameModule, seed: number): void;
-  onMessage(ctx: RoomContext, player: Player, msg: ClientMsg): void; // answer / input
-  onDisconnect(ctx: RoomContext, player: Player): void;
+  start(ctx: RoomContext, game: GameModule, seed: number): void | Promise<void>;
+  onMessage(ctx: RoomContext, player: Player, msg: MatchMsg): void | Promise<void>; // answer / input
+  onDisconnect(ctx: RoomContext, player: Player): void | Promise<void>;
   end(ctx: RoomContext): RankEntry[];
 }
 const runners: Record<GameKind, RoundRunner> = { parallel: parallelRound, realtime: realtimeRound };
@@ -287,13 +301,23 @@ function endRound(ctx: RoomContext) {
 // room/GameRoom.ts — 얇은 분배기
 export class GameRoom extends DurableObject {
   async webSocketMessage(ws, raw) {
+    const player = playerOf(ws);                // 연결에 붙여 둔 신원 (Hibernation 뒤에도 남음)
+    if (!player) return this.authenticate(ws, raw); // 첫 메시지는 hello + 유효한 티켓, 아니면 error 후 종료
     const msg = parseClientMsg(raw);            // zod 검증
-    const player = this.playerOf(ws);
-    if (isLobbyMsg(msg)) return lobby.handle(this.ctx, player, msg);
-    if (isMatchMsg(msg)) return match.handle(this.ctx, player, msg); // 라운드 메시지는 현재 runner로 전달
+    if (msg.t === "ping") return pong;
+    if (msg.t === "answer" || msg.t === "input") return match.handle(this.room, player, msg); // 현재 runner로
+    return lobby.handle(this.room, player, msg);
   }
+  async alarm() { /* 지난 예약을 kind별 처리 함수로 실행 */ }
 }
 ```
+
+hello 처리 (M2-7):
+
+- 첫 메시지가 hello가 아니면 `error{badTicket}`, JSON·스키마가 틀리면 `error{badMessage}`를 보내고 닫는다 (close 1008). hello를 기다리는 시간 제한은 없다
+- 티켓은 서명·만료·방 ID(이 DO의 ID)를 확인한다. 틀리면 `error{badTicket}` 후 닫는다
+- 티켓 확인(crypto) 동안은 `blockConcurrencyWhile`로 다른 이벤트를 막아, hello 바로 뒤에 보낸 메시지도 확인된 연결로 처리된다
+- 확인된 뒤 형식이 틀린 메시지는 `error{badMessage}`만 보내고 연결은 유지한다
 
 테스트:
 
@@ -315,7 +339,7 @@ stateDiagram-v2
   Lobby --> [*]: 모두 퇴장 + 유예 만료
 ```
 
-- 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (DO alarm 또는 setTimeout). 클라이언트는 표시만
+- 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (`ctx.schedule` → DO alarm, 6.1). 클라이언트는 표시만
 - 라운드 시작 시 게임 선택 함수가 실행됨 (아래 6.3)
 
 ### 6.3 인원·난이도 규칙
@@ -440,6 +464,8 @@ GameRoom은 이 타입만 안다. 회원 여부에 따라 달라지는 것은 **
 ```
 
 DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에서 DB 의존 제거).
+
+없는 방 코드로 `/ws/:code`에 오면 Worker가 404 대신 업그레이드를 받고, 첫 메시지에 있는 방과 같은 규칙으로 거부한다 (`room/handshake.ts`). 404를 주면 조회 제한(SPEC Q34) 없이 코드가 있는지 알아낼 수 있기 때문이다.
 
 ### 9.4 출시 단계
 
@@ -598,6 +624,7 @@ apps/web/
 | ADR-09 | 회원 = Better Auth + D1 (M8) | Clerk, Auth0, 직접 구현 | 자체 호스팅, D1 연동, 비용 0 |
 | ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
 | ADR-11 | 조(heat) 나누기 없음. 큰 방은 게임이 12명까지 직접 지원하거나 후보에서 제외 | 인원 초과 시 조 분할 진행 | 조별 동시 진행·순위 환산이 복잡하고, 파티 게임은 한 판에 모두 모이는 게 자연스러움 |
+| ADR-12 | 방 예약은 데이터(`kind`, `key`, `data`)로 SQLite에 저장하고 DO alarm 하나를 가장 이른 예약에 맞춘다 | `schedule(at, fn)`로 함수를 메모리에 보관 (setTimeout) | Hibernation·배포로 메모리가 지워져도 재접속 유예 만료·라운드 전환이 사라지지 않는다. 대신 처리 함수는 지금 상태를 확인해 늦거나 중복된 알람을 무시한다 |
 
 ---
 

@@ -73,7 +73,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M2-4 | `RoomHub` DO: 코드 발급(혼동 문자 제외 31자), 조회, 만료 | M0-6 | 1만 개 발급 시 중복 없음, 만료된 코드 조회 시 404 |
 | [x] M2-5 | 방 생성 API + Turnstile + 요청 제한 | M2-4 | Turnstile 실패 시 거부, 분당 제한 초과 시 429 |
 | [x] M2-6 | 접속 티켓 `POST /api/rooms/:code/ticket` + 티켓 서명 검증 (게스트) | M2-2, M2-4 | 만료·위조 티켓 거부 테스트 |
-| [ ] M2-7 | `room/GameRoom.ts`, `room/context.ts`: WebSocket Hibernation, `hello` 티켓 검증, 메시지 분배, **`RoundRunner` 인터페이스 정의** (`realtimeRound.ts`는 빈 구현, M4-1에서 채움) | M2-1, M2-6 | 티켓 없는 접속 거부 테스트 (vitest-plugin) |
+| [x] M2-7 | `room/GameRoom.ts`, `room/context.ts`: WebSocket Hibernation, `hello` 티켓 검증, 메시지 분배, **`RoundRunner` 인터페이스 정의** (`realtimeRound.ts`는 빈 구현, M4-1에서 채움) | M2-1, M2-6 | 티켓 없는 접속 거부 테스트 (vitest-plugin) |
 | [ ] M2-8 | `room/lobby.ts`: join/leave/kick/settings, **방 최대 12명 + 정원 설정(Q12)**, DO Storage 저장·복구 | M2-7 | 시나리오 테스트 (입장·강퇴, 정원 초과 입장 거부, 정원을 현재 인원보다 작게 설정 시 거부), DO 재시작 후 로비 상태 복구 |
 | [ ] M2-9 | 재접속 유예(30초), 방장 위임, 강퇴·재입장 차단 | M2-8 | 시나리오 테스트 + 수동 확인 |
 | [x] M2-10 | 짧은 주소 `/K7QM` → 방 셸 라우팅 | M0-6 | 주소 입력 시 방 화면 진입 |

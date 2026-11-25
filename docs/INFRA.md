@@ -67,7 +67,7 @@ flowchart TB
 | `POST /api/guest` | 게스트 토큰 발급 | — |
 | `/api/auth/*` | Better Auth (요청마다 인스턴스 생성) | — |
 | `GET /api/config` | KV 원격 설정 | 60초 |
-| `GET /ws/:code` | RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달 | — |
+| `GET /ws/:code` | RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달. 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
 | `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets | |
 
 ---

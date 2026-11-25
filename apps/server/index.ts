@@ -2,6 +2,7 @@
 import { checkNickname, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
 import { ROOM_HUB_NAME } from "./RoomHub";
+import { unknownRoomSocket } from "./room/handshake";
 import { verifyTurnstile } from "./turnstile";
 import { issueGuestToken, issueTicket, newGuestId, verifyGuestToken } from "./token";
 
@@ -27,6 +28,10 @@ export default {
         ? handleTicket(request, env, roomMatch[1]!)
         : handleRoomLookup(request, env, roomMatch[1]!);
     }
+    const wsMatch = /^\/ws\/([^/]+)$/.exec(url.pathname);
+    if (wsMatch) {
+      return handleSocket(request, env, wsMatch[1]!);
+    }
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
       return Response.json({ error: "not_found" }, { status: 404 });
     }
@@ -39,6 +44,19 @@ export default {
     return asset.status === 404 ? serveNotFound(request, env) : asset;
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * GET /ws/:code (WebSocket) → 코드로 GameRoom을 찾아 업그레이드 요청을 넘긴다 (ARCHITECTURE §9.3).
+ * 없는 코드도 404 대신 접속을 받고 첫 메시지에 거부한다. 404를 주면 조회 제한(Q34) 없이 코드가 있는지 알 수 있기 때문이다
+ */
+async function handleSocket(request: Request, env: Env, input: string): Promise<Response> {
+  if (request.headers.get("Upgrade") !== "websocket") {
+    return Response.json({ error: "upgrade_required" }, { status: 426 });
+  }
+  const room = await resolveRoom(env, input);
+  if (!room) return unknownRoomSocket();
+  return env.GAME_ROOM.get(env.GAME_ROOM.idFromString(room.roomId)).fetch(request);
+}
 
 /** Next.js가 만든 404 페이지(out/404.html)를 404 상태로 돌려준다 */
 async function serveNotFound(request: Request, env: Env): Promise<Response> {
