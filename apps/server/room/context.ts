@@ -48,6 +48,23 @@ export const RoomStateSchema = z.object({
     })
     .nullable()
     .default(null),
+  /** 진행 중인 A형 라운드 (room/parallelRound.ts). 그 밖에는 null */
+  parallel: z
+    .object({
+      /** 이 상태를 만든 라운드 번호 (match.round와 같을 때만 쓴다) */
+      round: z.number().int().min(1),
+      /** 게임에 실제로 쓰는 난이도 */
+      difficulty: z.string(),
+      /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
+      participants: z.array(z.string()),
+      /** 참가자별 채점 결과. i번째가 i번 문제의 답 (문제당 한 번, 순서대로, SPEC Q46) */
+      answers: z.record(
+        z.string(),
+        z.array(z.object({ q: z.number().int().min(0), correct: z.boolean(), atMs: z.number() })),
+      ),
+    })
+    .nullable()
+    .default(null),
 });
 export type RoomState = z.infer<typeof RoomStateSchema>;
 

@@ -5,6 +5,7 @@ import { createRng } from "./rng";
 import {
   RANDOM_GAME,
   blockedRounds,
+  difficultyFor,
   fitsPlayers,
   pickRoundGame,
   type GameRegistry,
@@ -127,5 +128,15 @@ describe("pickRoundGame", () => {
     const noSolo: GameRegistry = { trio: GAMES.trio!, duel: GAMES.duel! };
     expect(pickRoundGame("trio", 1, [], noSolo, rng())).toBeNull();
     expect(pickRoundGame(R, 1, [], noSolo, rng())).toBeNull();
+  });
+});
+
+describe("difficultyFor", () => {
+  const game = {
+    manifest: { difficulties: ["easy", "normal"], defaultDifficulty: "normal" },
+  } as unknown as GameModule;
+  it("지원하는 난이도는 그대로, 없는 난이도는 기본 난이도", () => {
+    expect(difficultyFor(game, "easy")).toBe("easy");
+    expect(difficultyFor(game, "hard")).toBe("normal");
   });
 });

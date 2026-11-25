@@ -155,7 +155,7 @@ export interface GameManifest<D extends string = string> {
   scoring: {
     metric: "points" | "time" | "survival";
     order: "desc" | "asc";
-    tieBreak: "earliest" | "shared";
+    tieBreak: "earliest" | "shared";  // 지금은 둘 다 공동 순위로 처리 (SPEC Q47)
   };
   input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
   platforms: { keyboard: boolean; touch: boolean };
@@ -247,7 +247,7 @@ export const scenes = {
 | `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
-| `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료 |
+| `room/parallelRound.ts` | A형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송 |
 | `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 시작 가능 여부) |
 
@@ -282,10 +282,11 @@ type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<void>;
 // room/match.ts — 라운드 형태별 실행기
 export interface RoundRunner {
   start(ctx: RoomContext, game: GameModule, seed: number): void | Promise<void>;
-  onMessage(ctx: RoomContext, player: Player, msg: MatchMsg): void | Promise<void>; // answer / input
+  onMessage(ctx: RoomContext, game: GameModule, player: Player, msg: MatchMsg): void | Promise<void>; // answer / input
   onDisconnect(ctx: RoomContext, player: Player): void | Promise<void>;
-  end(ctx: RoomContext): RankEntry[];
+  end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
+// game은 match가 지금 라운드 게임을 찾아 넘긴다. runner의 라운드 상태는 방 상태에 둔다 (예: A형 답안 state.parallel)
 const runners: Record<GameKind, RoundRunner> = { parallel: parallelRound, realtime: realtimeRound };
 // A형/B형 분기는 이 한 줄뿐. 팀전·턴제가 생기면 runner 파일 추가
 
@@ -295,7 +296,7 @@ function nextRound(ctx: RoomContext, after: number, played: string[]) {
   // ... playing에 들어갈 때 runners[game.manifest.kind].start(ctx, game, seed)
 }
 function endRound(ctx: RoomContext) {
-  const ranking = runners[currentKind(ctx)].end(ctx);
+  const ranking = runners[game.manifest.kind].end(ctx, game);
   const scores = roundScores(ranking);          // shared/scoring.ts
   // ...
 }
@@ -325,7 +326,7 @@ hello 처리 (M2-7):
 - 확인된 뒤 형식이 틀린 메시지는 `error{badMessage}`만 보내고 연결은 유지한다
 - 같은 참가자의 이전 연결이 남아 있으면 `error{replaced}`를 보내고 닫은 뒤 새 연결이 자리를 차지한다 (SPEC Q38). 닫기 전에 연결의 신원을 떼어, 그 close가 끊김 처리로 이어지지 않게 한다
 
-저장·복구 (M2-8): 방 상태(`RoomState`: 코드, 페이즈·`endsAt`, 방장, 자리, 설정, 진행 중인 경기)는 바뀔 때마다 Storage 한 키에 저장한다. DO가 다시 시작하면 zod로 검사해 읽고, 자리의 `connected`를 지금 남은 연결에 맞춘다 (Hibernation에서 깨어나면 연결이 남아 있고, 배포로 다시 시작하면 모두 끊겨 있다).
+저장·복구 (M2-8): 방 상태(`RoomState`: 코드, 페이즈·`endsAt`, 방장, 자리, 설정, 진행 중인 경기, A형 답안)는 바뀔 때마다 Storage 한 키에 저장한다 (A형 답안만 2초 묶음, §7). DO가 다시 시작하면 zod로 검사해 읽고, 자리의 `connected`를 지금 남은 연결에 맞춘다 (Hibernation에서 깨어나면 연결이 남아 있고, 배포로 다시 시작하면 모두 끊겨 있다).
 
 테스트:
 
@@ -413,7 +414,14 @@ stateDiagram-v2
 | 시간 동기화 | (재)접속 때 ping 3회, 그 뒤에는 라운드 시작 등 필요할 때 `syncClock()`으로 다시 잰다. 왕복이 가장 짧은 표본의 오프셋을 쓴다 (`apps/web/lib/ws.ts`). 주기적 ping은 보내지 않는다: 메시지마다 쉬던 DO가 깨어나 로비에서도 실행 시간 요금이 붙기 때문 (SPEC Q40) |
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 
-A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다.
+A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다 (`room/parallelRound.ts`).
+
+- 문제는 `createRng(seed)` 하나로 0번부터 차례로 `generate(rng, cfg, i)`한다 (계약 테스트와 같은 방식). 서버는 방마다 만든 문제를 메모리에 두고, Hibernation·재시작으로 지워지면 저장된 seed로 다시 만든다
+- **문제당 한 번, 순서대로** (SPEC Q46): `answer.q`가 그 사람이 지금까지 낸 답 수와 같을 때만 받는다. 오답이어도 다음 문제로 가므로 찍기(연타)로 점수를 얻을 수 없다. 다른 라운드 번호, 플레이 시작 때 자리에 없던 사람, `endsAt`이 지난 답은 무시한다
+- 정답 여부는 클라이언트도 같은 `check`로 알 수 있어 따로 보내지 않는다. 서버 기록이 권위다. 답의 모양은 믿지 않고, `check`가 던지면 오답이다
+- `AnswerResult.atMs`는 서버가 받은 시각 − 플레이 시작(`endsAt` − 제한시간)
+- 답안은 메모리에 바로 반영하고 Storage에는 **2초마다 묶어 저장**한다 (SPEC Q48, ADR-13). 저장을 기다리는 타이머가 있는 동안 DO는 Hibernation에 들지 않으므로, 잃을 수 있는 것은 배포·장애로 끊긴 순간의 최대 2초분이다
+- 제한시간이 끝나면 참가자마다 `score(답안)`을 매겨 `manifest.scoring.order`로 순위를 정한다. 같은 점수는 공동 순위 (`rankByValue`, SPEC Q47)
 
 ---
 
@@ -657,6 +665,7 @@ apps/web/
 | ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
 | ADR-11 | 조(heat) 나누기 없음. 큰 방은 게임이 12명까지 직접 지원하거나 후보에서 제외 | 인원 초과 시 조 분할 진행 | 조별 동시 진행·순위 환산이 복잡하고, 파티 게임은 한 판에 모두 모이는 게 자연스러움 |
 | ADR-12 | 방 예약은 데이터(`kind`, `key`, `data`)로 SQLite에 저장하고 DO alarm 하나를 가장 이른 예약에 맞춘다 | `schedule(at, fn)`로 함수를 메모리에 보관 (setTimeout) | Hibernation·배포로 메모리가 지워져도 재접속 유예 만료·라운드 전환이 사라지지 않는다. 대신 처리 함수는 지금 상태를 확인해 늦거나 중복된 알람을 무시한다 |
+| ADR-13 | A형 답안은 메모리에 바로 반영하고 Storage에는 2초마다 묶어 저장 (라운드 끝에는 결과와 함께 저장) | 답안마다 저장, 메모리에만 두고 라운드 끝에 저장 | 저장 1회 = rows written 1행이라 답안마다 저장하면 사용자 수에 비례해 비용이 커진다 (DAU 10만 가정 월 약 $220~490 추가, 2초 묶음은 방당 라운드마다 최대 30회라 월 약 $20). 메모리에만 두면 답이 없는 사이 Hibernation·배포로 답안을 모두 잃는다. 묶음 저장은 배포·장애 순간의 최대 2초분만 잃는다. **가정한 답안 속도·인원은 추정치라 실제 사용량 확인이 필요하다** (SPEC M7-13) |
 
 ---
 

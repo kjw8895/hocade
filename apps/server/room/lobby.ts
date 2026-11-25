@@ -37,6 +37,7 @@ export function initialState(): RoomState {
     kicked: [],
     endsAt: null,
     match: null,
+    parallel: null,
   };
 }
 

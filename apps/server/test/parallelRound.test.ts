@@ -1,0 +1,301 @@
+// M3-4: A형 라운드 — 서버 채점 결과 = 클라이언트 generate() 결과, 문제당 한 번·순서대로(Q46), 공동 순위(Q47), 2초 묶음 저장(Q48)
+import {
+  createRng,
+  type GameManifest,
+  type GameModule,
+  type ParallelRules,
+  type ServerMsg,
+} from "@hocade/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RoomContext, RoomState } from "../room/context";
+import { initialState } from "../room/lobby";
+import { ANSWER_SAVE_DELAY_MS, parallelRound } from "../room/parallelRound";
+
+// ── 더미 A형 게임: 덧셈. 정답 수가 점수 ───────────────────
+
+type Puzzle = { a: number; b: number };
+const rules: ParallelRules<{ max: number }, Puzzle, number> = {
+  config: (d) => ({ max: d === "hard" ? 99 : 9 }),
+  generate: (rng, cfg) => ({ a: rng.int(0, cfg.max), b: rng.int(0, cfg.max) }),
+  check: (p, answer) => p.a + p.b === answer,
+  score: (results) => results.filter((r) => r.correct).length,
+};
+const manifest: GameManifest = {
+  id: "dummy-add",
+  version: 1,
+  kind: "parallel",
+  players: { min: 1, max: 12 },
+  difficulties: ["normal", "hard"],
+  defaultDifficulty: "normal",
+  durationSec: 60,
+  scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
+  input: { actions: ["number"] },
+  platforms: { keyboard: true, touch: true },
+  tags: [],
+  status: "hidden",
+};
+const GAME = { manifest, rules } as unknown as GameModule;
+const SEED = 20261125;
+
+/** 클라이언트가 하는 일: round 메시지의 seed로 0번부터 차례로 문제를 만든다 */
+function clientPuzzles(seed: number, difficulty: string, count: number): Puzzle[] {
+  const rng = createRng(seed);
+  const cfg = rules.config(difficulty);
+  return Array.from({ length: count }, (_, i) => rules.generate(rng, cfg, i));
+}
+
+// ── 가짜 RoomContext ──────────────────────────────────────
+
+function fakeRoom(players: string[], difficulty = "normal") {
+  const state: RoomState = {
+    ...initialState(),
+    code: "K7QM",
+    phase: "playing",
+    hostId: players[0]!,
+    players: players.map((id, index) => ({ id, nickname: id, index, connected: true })),
+    endsAt: Date.now() + manifest.durationSec * 1000,
+    match: { round: 1, gameId: manifest.id, seed: SEED, played: [manifest.id], results: [] },
+  };
+  state.settings.difficulty = difficulty;
+  const sent: ServerMsg[] = [];
+  const ctx: RoomContext = {
+    state,
+    send: (_to, msg) => sent.push(msg),
+    broadcast: (msg) => sent.push(msg),
+    reject: () => {},
+    activateCode: async () => {},
+    closeRoom: async () => {},
+    schedule: async () => {},
+    cancel: async () => {},
+    save: vi.fn(async () => {}),
+  };
+  return { ctx, state, sent };
+}
+
+const as = (playerId: string) => ({ playerId, kind: "guest" as const, nickname: playerId });
+const answer = (q: number, a: unknown, round = 1) => ({ t: "answer" as const, round, q, a });
+
+async function started(players: string[], difficulty?: string) {
+  const room = fakeRoom(players, difficulty);
+  await parallelRound.start(room.ctx, GAME, SEED);
+  return room;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("채점", () => {
+  it("서버 채점 결과가 클라이언트가 seed로 만든 문제의 check 결과와 같다", async () => {
+    const { ctx, state } = await started(["g_alice", "g_bob"]);
+    const puzzles = clientPuzzles(SEED, "normal", 12);
+    // 앨리스는 모두 정답, 밥은 짝수 번만 정답
+    puzzles.forEach((p, q) => {
+      parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(q, p.a + p.b));
+      parallelRound.onMessage(ctx, GAME, as("g_bob"), answer(q, q % 2 === 0 ? p.a + p.b : -1));
+    });
+    const expected = (who: "alice" | "bob") =>
+      puzzles.map((p, q) =>
+        rules.check(p, who === "alice" ? p.a + p.b : q % 2 === 0 ? p.a + p.b : -1),
+      );
+    expect(state.parallel!.answers["g_alice"]!.map((r) => r.correct)).toEqual(expected("alice"));
+    expect(state.parallel!.answers["g_bob"]!.map((r) => r.correct)).toEqual(expected("bob"));
+    expect(state.parallel!.answers["g_bob"]!.map((r) => r.q)).toEqual([...puzzles.keys()]);
+
+    expect(parallelRound.end(ctx, GAME)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 12 },
+      { playerId: "g_bob", rank: 2, value: 6 },
+    ]);
+    expect(state.parallel).toBeNull();
+  });
+
+  it("난이도에 맞는 문제로 채점한다 (hard는 두 자리 수)", async () => {
+    const { ctx, state } = await started(["g_alice"], "hard");
+    const [p] = clientPuzzles(SEED, "hard", 1);
+    expect(state.parallel!.difficulty).toBe("hard");
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, p!.a + p!.b));
+    expect(state.parallel!.answers["g_alice"]![0]!.correct).toBe(true);
+  });
+
+  it("게임에 없는 난이도는 기본 난이도로 채점한다", async () => {
+    const { ctx, state } = await started(["g_alice"], "easy");
+    const [p] = clientPuzzles(SEED, "normal", 1);
+    expect(state.parallel!.difficulty).toBe("normal");
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, p!.a + p!.b));
+    expect(state.parallel!.answers["g_alice"]![0]!.correct).toBe(true);
+  });
+
+  it("메모리가 지워진 뒤(Hibernation·재시작)에도 저장된 seed로 문제를 다시 만들어 같은 결과로 채점한다", async () => {
+    const first = await started(["g_alice"]);
+    const puzzles = clientPuzzles(SEED, "normal", 6);
+    for (const q of [0, 1, 2]) {
+      parallelRound.onMessage(
+        first.ctx,
+        GAME,
+        as("g_alice"),
+        answer(q, puzzles[q]!.a + puzzles[q]!.b),
+      );
+    }
+    // 같은 상태를 새 RoomContext로 감싼다 (메모리 캐시 없음)
+    const again = fakeRoom(["g_alice"]);
+    Object.assign(again.state, structuredClone(first.state));
+    for (const q of [3, 4, 5]) {
+      parallelRound.onMessage(
+        again.ctx,
+        GAME,
+        as("g_alice"),
+        answer(q, puzzles[q]!.a + puzzles[q]!.b),
+      );
+    }
+    expect(again.state.parallel!.answers["g_alice"]!.every((r) => r.correct)).toBe(true);
+    expect(again.state.parallel!.answers["g_alice"]).toHaveLength(6);
+  });
+
+  it("atMs는 서버가 받은 시각 - 플레이 시작(endsAt - 제한시간)", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    const before = Date.now() - (state.endsAt! - manifest.durationSec * 1000);
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0));
+    const after = Date.now() - (state.endsAt! - manifest.durationSec * 1000);
+    const atMs = state.parallel!.answers["g_alice"]![0]!.atMs;
+    expect(atMs).toBeGreaterThanOrEqual(before);
+    expect(atMs).toBeLessThanOrEqual(after);
+  });
+});
+
+describe("받지 않는 답 (문제당 한 번·순서대로, Q46)", () => {
+  it("같은 문제에 두 번, 문제 건너뛰기는 무시한다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    const [p0, p1] = clientPuzzles(SEED, "normal", 2);
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, -1)); // 0번 오답
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, p0!.a + p0!.b)); // 0번 재시도 → 무시
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(2, 0)); // 2번으로 건너뛰기 → 무시
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(1, p1!.a + p1!.b));
+    expect(state.parallel!.answers["g_alice"]!.map((r) => [r.q, r.correct])).toEqual([
+      [0, false],
+      [1, true],
+    ]);
+  });
+
+  it("다른 라운드 번호, 참가자가 아닌 사람, 제한시간이 지난 답은 무시한다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0, 2));
+    parallelRound.onMessage(ctx, GAME, as("g_carol"), answer(0, 0));
+    state.endsAt = Date.now(); // endsAt에 도달 (판정은 서버 절대 시각)
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0));
+    expect(state.parallel!.answers).toEqual({});
+  });
+
+  it("input 메시지나 라운드 상태가 없을 때는 무시한다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: {} });
+    expect(state.parallel!.answers).toEqual({});
+    state.parallel = null;
+    expect(() => parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0))).not.toThrow();
+  });
+
+  it("모양이 이상한 답(객체·문자열·check가 던지는 값)은 오답으로 기록하고 다음 문제로 간다", async () => {
+    const throwing = {
+      manifest,
+      rules: {
+        ...rules,
+        check: (_p: Puzzle, a: unknown) =>
+          a === "boom"
+            ? (() => {
+                throw new Error("x");
+              })()
+            : false,
+      },
+    } as unknown as GameModule;
+    const { ctx, state } = fakeRoom(["g_alice"]);
+    await parallelRound.start(ctx, throwing, SEED);
+    for (const [q, a] of [
+      [0, { x: 1 }],
+      [1, "12"],
+      [2, "boom"],
+    ] as const) {
+      parallelRound.onMessage(ctx, throwing, as("g_alice"), answer(q, a));
+    }
+    expect(state.parallel!.answers["g_alice"]!.map((r) => r.correct)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("순위 (Q47)", () => {
+  it("점수가 같으면 tieBreak earliest여도 공동 순위, 답을 안 낸 참가자도 score([])로 들어간다", async () => {
+    const { ctx } = await started(["g_alice", "g_bob", "g_carol"]);
+    const [p] = clientPuzzles(SEED, "normal", 1);
+    parallelRound.onMessage(ctx, GAME, as("g_bob"), answer(0, p!.a + p!.b));
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, p!.a + p!.b));
+    expect(parallelRound.end(ctx, GAME)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 1 },
+      { playerId: "g_bob", rank: 1, value: 1 },
+      { playerId: "g_carol", rank: 3, value: 0 },
+    ]);
+  });
+
+  it("order가 asc인 게임은 작은 값이 앞", async () => {
+    const asc = {
+      manifest: { ...manifest, scoring: { ...manifest.scoring, metric: "time", order: "asc" } },
+      rules: { ...rules, score: (r: unknown[]) => 100 - r.length },
+    } as unknown as GameModule;
+    const { ctx } = fakeRoom(["g_alice", "g_bob"]);
+    await parallelRound.start(ctx, asc, SEED);
+    parallelRound.onMessage(ctx, asc, as("g_bob"), answer(0, 0));
+    expect(parallelRound.end(ctx, asc)).toEqual([
+      { playerId: "g_bob", rank: 1, value: 99 },
+      { playerId: "g_alice", rank: 2, value: 100 },
+    ]);
+  });
+
+  it("참가자는 플레이 시작 때 자리에 있던 사람", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    state.players.push({ id: "g_late", nickname: "late", index: 1, connected: true });
+    parallelRound.onMessage(ctx, GAME, as("g_late"), answer(0, 0));
+    expect(parallelRound.end(ctx, GAME).map((e) => e.playerId)).toEqual(["g_alice"]);
+  });
+});
+
+describe("묶음 저장 (Q48)", () => {
+  it("2초 안의 답안들은 한 번에 저장한다", async () => {
+    const { ctx } = await started(["g_alice", "g_bob"]);
+    const save = vi.mocked(ctx.save);
+    save.mockClear(); // start의 저장
+    for (const q of [0, 1, 2]) {
+      parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(q, 0));
+      parallelRound.onMessage(ctx, GAME, as("g_bob"), answer(q, 0));
+    }
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+    // 다음 답이 오면 다시 2초 뒤 한 번
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(3, 0));
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("라운드가 끝나면 기다리던 저장은 취소된다 (match가 결과와 함께 저장)", async () => {
+    const { ctx } = await started(["g_alice"]);
+    const save = vi.mocked(ctx.save);
+    save.mockClear();
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0));
+    parallelRound.end(ctx, GAME);
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("기다리는 사이 방이 정리됐으면(playing이 아님) 저장하지 않는다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    const save = vi.mocked(ctx.save);
+    save.mockClear();
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0));
+    Object.assign(state, initialState()); // closeRoom이 상태를 비운 것과 같다
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).not.toHaveBeenCalled();
+  });
+});

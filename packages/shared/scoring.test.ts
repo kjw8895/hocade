@@ -1,7 +1,7 @@
 // M3-3: 라운드 점수(N-1…0, 동점은 높은 쪽 점수)와 최종 순위(총점 → 1위 횟수 → 마지막 라운드 순위 → 공동), SPEC Q45
 import { describe, expect, it } from "vitest";
 import type { RankEntry } from "./game";
-import { finalRanking, roundScores } from "./scoring";
+import { finalRanking, rankByValue, roundScores } from "./scoring";
 
 /** [id, rank] 목록으로 순위표를 만든다 (value는 점수 계산에 쓰이지 않는다) */
 const ranks = (...rows: [string, number][]): RankEntry[] =>
@@ -139,5 +139,33 @@ describe("finalRanking", () => {
     expect(finalRanking([])).toEqual({ ranking: [], scores: {} });
     const result = finalRanking([ranks(["20", 1], ["10", 1])]);
     expect(result.ranking.map((e) => e.playerId)).toEqual(["20", "10"]);
+  });
+});
+
+describe("rankByValue", () => {
+  const values = (...rows: [string, number][]) =>
+    rows.map(([playerId, value]) => ({ playerId, value }));
+
+  it("desc: 큰 값이 앞, 같은 값은 공동 순위 (Q47)", () => {
+    expect(rankByValue(values(["a", 3], ["b", 7], ["c", 3], ["d", 1]), "desc")).toEqual([
+      { playerId: "b", rank: 1, value: 7 },
+      { playerId: "a", rank: 2, value: 3 },
+      { playerId: "c", rank: 2, value: 3 },
+      { playerId: "d", rank: 4, value: 1 },
+    ]);
+  });
+
+  it("asc: 작은 값이 앞 (시간 기록 등)", () => {
+    expect(rankByValue(values(["a", 12.5], ["b", 9]), "asc")).toEqual([
+      { playerId: "b", rank: 1, value: 9 },
+      { playerId: "a", rank: 2, value: 12.5 },
+    ]);
+  });
+
+  it("1명이면 1위, 빈 목록은 빈 순위", () => {
+    expect(rankByValue(values(["solo", 0]), "desc")).toEqual([
+      { playerId: "solo", rank: 1, value: 0 },
+    ]);
+    expect(rankByValue([], "desc")).toEqual([]);
   });
 });

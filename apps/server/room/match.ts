@@ -4,6 +4,7 @@ import {
   RoomPhaseSchema,
   blockedRounds,
   createRng,
+  difficultyFor,
   finalRanking,
   pickRoundGame,
   roundScores,
@@ -31,12 +32,20 @@ export type MatchMsg = Extract<ClientMsg, { t: "answer" | "input" }>;
 /** 경기 시작(로비)·다시하기(최종 결과). 방장만 */
 export type ControlMsg = Extract<ClientMsg, { t: "start" | "rematch" }>;
 
-/** 라운드 형태별 실행기. playing에 들어갈 때 start, 끝날 때 end가 불린다. 시간이 걸리는 일은 ctx.schedule로 예약한다 */
+/**
+ * 라운드 형태별 실행기. playing에 들어갈 때 start, 끝날 때 end가 불린다. game은 match가 정해 넘긴다.
+ * 라운드 상태는 Hibernation·배포 뒤에도 남도록 방 상태에 두고, 시간이 걸리는 일은 ctx.schedule로 예약한다
+ */
 export interface RoundRunner {
   start(ctx: RoomContext, game: GameModule, seed: number): void | Promise<void>;
-  onMessage(ctx: RoomContext, player: Player, msg: MatchMsg): void | Promise<void>;
+  onMessage(
+    ctx: RoomContext,
+    game: GameModule,
+    player: Player,
+    msg: MatchMsg,
+  ): void | Promise<void>;
   onDisconnect(ctx: RoomContext, player: Player): void | Promise<void>;
-  end(ctx: RoomContext): RankEntry[];
+  end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
 
 /** A형/B형 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
@@ -53,11 +62,6 @@ const PHASE_EVENT = "phaseEnd";
 const PhaseEndSchema = z.object({ phase: RoomPhaseSchema, round: z.number().int() });
 
 const registered: GameRegistry = games;
-
-/** 게임이 지원하지 않는 난이도는 기본 난이도로 (가장 가까운 값으로 바꾸는 규칙은 M5-1) */
-function difficultyFor(game: GameModule, wanted: string): string {
-  return game.manifest.difficulties.includes(wanted) ? wanted : game.manifest.defaultDifficulty;
-}
 
 function newSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]!;
@@ -93,7 +97,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
 export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): Promise<void> {
   if (ctx.state.phase !== "playing" || !isSeated(ctx, player)) return;
   const game = currentGame(ctx);
-  if (game) await runners[game.manifest.kind].onMessage(ctx, player, msg);
+  if (game) await runners[game.manifest.kind].onMessage(ctx, game, player, msg);
 }
 
 /**
@@ -163,7 +167,7 @@ async function enterPlaying(ctx: RoomContext): Promise<void> {
 async function enterRoundResult(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   const game = currentGame(ctx);
-  const ranking = game ? runners[game.manifest.kind].end(ctx) : [];
+  const ranking = game ? runners[game.manifest.kind].end(ctx, game) : [];
   if (ranking.length > 0) state.match!.results.push(ranking);
   state.phase = "roundResult";
   state.endsAt = Date.now() + ROUND_RESULT_MS;

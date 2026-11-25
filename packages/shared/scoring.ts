@@ -12,6 +12,24 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
 }
 
 /**
+ * 게임이 낸 값(value)으로 라운드 순위를 매긴다. order가 desc면 큰 값이 앞. 값이 같으면 같은 rank (공동 순위).
+ * 매니페스트 tieBreak이 earliest여도 공동 순위로 둔다 (SPEC Q47). 같은 순위 안에서는 entries 순서를 지킨다
+ */
+export function rankByValue(
+  entries: readonly { playerId: PlayerId; value: number }[],
+  order: "desc" | "asc",
+): RankEntry[] {
+  const ahead = (a: number, b: number) => (order === "desc" ? a > b : a < b);
+  return entries
+    .map((e) => ({
+      playerId: e.playerId,
+      rank: 1 + entries.filter((o) => ahead(o.value, e.value)).length,
+      value: e.value,
+    }))
+    .sort((a, b) => a.rank - b.rank);
+}
+
+/**
  * 최종 순위. value는 총점이고, rank는 총점 → 1위 횟수 → 마지막 라운드 순위 순으로 비교해 정한다.
  * 모두 같으면 공동 순위 (SPEC Q45). 마지막 라운드에 순위가 없는 사람은 그 비교에서 가장 뒤다.
  * 한 번이라도 순위에 오른 사람만 들어가고, 같은 순위 안에서는 먼저 순위에 오른 순서를 지킨다
