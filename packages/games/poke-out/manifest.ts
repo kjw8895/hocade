@@ -1,0 +1,20 @@
+// 여의봉 게임 (docs/GAMES.md, SPEC Q21)
+import type { GameManifest } from "@hocade/shared";
+
+export const manifest = {
+  id: "poke-out",
+  version: 1,
+  kind: "realtime",
+  // 혼자면 허수아비 3개와 연습 (GAMES.md)
+  players: { min: 1, max: 12 },
+  // 난이도 없음: 방 설정과 상관없이 고정 (SPEC Q3·Q24)
+  difficulties: ["normal"],
+  defaultDifficulty: "normal",
+  durationSec: 60,
+  scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
+  input: { actions: ["move", "action1"] },
+  platforms: { keyboard: true, touch: true },
+  tickRate: 20,
+  tags: ["versus", "action"],
+  status: "beta",
+} as const satisfies GameManifest;

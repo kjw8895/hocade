@@ -1,0 +1,308 @@
+// 여의봉 게임 규칙 (docs/GAMES.md). 결정적 순수 함수: 난수·시각은 쓰지 않고 dtMs만 쓴다.
+// 길이 단위는 "무대 단위", 시간은 ms.
+import type { PlayerSlot, RankEntry, RealtimeRules, StandardInput } from "@hocade/shared";
+import { manifest } from "./manifest";
+
+/** SPEC Q25 임시값. M4-9에서 4인 테스트로 확정한다 */
+export interface PokeOutConfig {
+  bodyRadius: number;
+  moveSpeed: number; // 단위/초
+  staffLength: number; // 캐릭터 가장자리에서 여의봉 끝까지
+  attackMs: number; // 늘었다 줄어드는 전체 시간. 이 동안 공격자는 못 움직인다
+  knockbackDistance: number;
+  knockbackMs: number;
+  stunMs: number;
+  cooldownMs: number; // 공격 시작부터 다음 공격 가능까지
+  baseRadius: number; // 시작 반지름 = baseRadius + radiusPerBody × 인원(허수아비 포함)
+  radiusPerBody: number;
+  spawnRatio: number; // 시작 위치 = 시작 반지름 × spawnRatio
+  shrinkStartMs: number;
+  shrinkEndMs: number;
+  minRadius: number;
+  dummies: number; // 혼자일 때 허수아비 수
+}
+
+export const DEFAULT_CONFIG: PokeOutConfig = {
+  bodyRadius: 0.4,
+  moveSpeed: 3,
+  staffLength: 2,
+  attackMs: 300,
+  knockbackDistance: 1.5,
+  knockbackMs: 200,
+  stunMs: 600,
+  cooldownMs: 1000,
+  baseRadius: 4,
+  radiusPerBody: 0.5,
+  spawnRatio: 0.6,
+  shrinkStartMs: 10_000,
+  shrinkEndMs: 50_000,
+  minRadius: 2.5,
+  dummies: 3,
+};
+
+export interface Body {
+  id: string;
+  dummy: boolean;
+  x: number;
+  y: number;
+  /** 바라보는 방향(단위 벡터) = 마지막으로 움직인 방향 */
+  fx: number;
+  fy: number;
+  /** 남은 시간들 (ms, 0이면 없음) */
+  stunMs: number;
+  cooldownMs: number;
+  attackMs: number;
+  knockMs: number;
+  /** 이번 공격의 방향과 명중 처리 여부 */
+  ax: number;
+  ay: number;
+  attackResolved: boolean;
+  /** 넉백 속도 (단위/ms) */
+  kvx: number;
+  kvy: number;
+  /** 지난 틱에 action1을 누르고 있었는지 (누르는 순간에만 공격) */
+  held: boolean;
+  /** 탈락 시각 (ms), 살아 있으면 null */
+  outAt: number | null;
+}
+
+export interface PokeOutState {
+  t: number;
+  startRadius: number;
+  radius: number;
+  bodies: Body[];
+}
+
+export type PokeOutInput = StandardInput;
+
+/** 무대 반지름: shrinkStart까지 그대로, shrinkEnd까지 minRadius로 일정하게 줄어든다 */
+export function stageRadius(cfg: PokeOutConfig, startRadius: number, t: number): number {
+  if (t <= cfg.shrinkStartMs) return startRadius;
+  if (t >= cfg.shrinkEndMs) return cfg.minRadius;
+  const k = (t - cfg.shrinkStartMs) / (cfg.shrinkEndMs - cfg.shrinkStartMs);
+  return startRadius + (cfg.minRadius - startRadius) * k;
+}
+
+const alive = (b: Body) => b.outAt === null;
+
+/**
+ * 규칙 만들기. step()은 config를 인자로 받지 않으므로(ARCHITECTURE §5.3) 수치는 여기서 고정한다.
+ * 데모 페이지에서 수치를 바꿔 볼 때만 다른 cfg를 넘긴다. 서버·실제 경기는 `rules`(DEFAULT_CONFIG)를 쓴다.
+ */
+export function createRules(
+  cfg: PokeOutConfig = DEFAULT_CONFIG,
+): RealtimeRules<PokeOutConfig, PokeOutState, PokeOutInput> {
+  return {
+    config: () => cfg,
+
+    init(players) {
+      const slots: { id: string; dummy: boolean }[] = players.map((p: PlayerSlot) => ({
+        id: p.id,
+        dummy: false,
+      }));
+      if (players.length === 1) {
+        for (let i = 0; i < cfg.dummies; i++) slots.push({ id: `dummy-${i}`, dummy: true });
+      }
+      const n = slots.length;
+      const startRadius = cfg.baseRadius + cfg.radiusPerBody * n;
+      const r = startRadius * cfg.spawnRatio;
+      const bodies = slots.map((s, i): Body => {
+        // 맨 위(12시)부터 시계 방향으로 같은 간격, 모두 중앙을 바라봄
+        const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+        const x = round(r * Math.cos(angle));
+        const y = round(r * Math.sin(angle));
+        const len = Math.hypot(x, y) || 1;
+        return {
+          ...s,
+          x,
+          y,
+          fx: -x / len,
+          fy: -y / len,
+          stunMs: 0,
+          cooldownMs: 0,
+          attackMs: 0,
+          knockMs: 0,
+          ax: 0,
+          ay: 0,
+          attackResolved: false,
+          kvx: 0,
+          kvy: 0,
+          held: false,
+          outAt: null,
+        };
+      });
+      return { t: 0, startRadius, radius: startRadius, bodies };
+    },
+
+    step(state, inputs, dtMs) {
+      const t = state.t + dtMs;
+      const bodies = state.bodies.map((b) => ({ ...b }));
+
+      // 1. 타이머 감소
+      for (const b of bodies) {
+        b.stunMs = Math.max(0, b.stunMs - dtMs);
+        b.cooldownMs = Math.max(0, b.cooldownMs - dtMs);
+        b.attackMs = Math.max(0, b.attackMs - dtMs);
+      }
+
+      // 2. 입력: 공격 시작, 이동, 방향
+      for (const b of bodies) {
+        if (!alive(b) || b.dummy) continue;
+        const input = sanitize(inputs[b.id]);
+        const pressed = input.action1 && !b.held;
+        b.held = input.action1;
+        const canAct = b.stunMs === 0 && b.knockMs === 0;
+        if (!canAct) continue;
+
+        if (pressed && b.cooldownMs === 0 && b.attackMs === 0) {
+          b.attackMs = cfg.attackMs;
+          b.cooldownMs = cfg.cooldownMs;
+          b.ax = b.fx;
+          b.ay = b.fy;
+          b.attackResolved = false;
+          continue;
+        }
+        if (b.attackMs > 0) continue; // 공격 중에는 못 움직인다
+
+        const { x, y } = input.move;
+        const len = Math.hypot(x, y);
+        if (len > 0) {
+          const s = len > 1 ? 1 / len : 1;
+          const step = (cfg.moveSpeed * dtMs) / 1000;
+          b.x += x * s * step;
+          b.y += y * s * step;
+          b.fx = x / len;
+          b.fy = y / len;
+        }
+      }
+
+      // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용
+      const hits: { target: Body; dx: number; dy: number }[] = [];
+      const peak = cfg.attackMs / 2;
+      for (const a of bodies) {
+        if (!alive(a) || a.attackResolved || a.attackMs === 0) continue;
+        if (cfg.attackMs - a.attackMs < peak) continue;
+        a.attackResolved = true;
+        for (const target of bodies) {
+          if (target === a || !alive(target)) continue;
+          if (staffHits(a, target, cfg)) hits.push({ target, dx: a.ax, dy: a.ay });
+        }
+      }
+      for (const { target, dx, dy } of hits) {
+        target.stunMs = cfg.stunMs; // 갱신 (더하지 않음)
+        target.knockMs = cfg.knockbackMs;
+        target.kvx = (dx * cfg.knockbackDistance) / cfg.knockbackMs;
+        target.kvy = (dy * cfg.knockbackDistance) / cfg.knockbackMs;
+        target.attackMs = 0; // 맞으면 공격이 끊긴다
+      }
+
+      // 4. 넉백 이동 (명중한 틱에는 다음 틱부터 밀려남)
+      for (const b of bodies) {
+        if (!alive(b) || b.knockMs === 0 || hits.some((h) => h.target === b)) continue;
+        const dt = Math.min(dtMs, b.knockMs);
+        b.x += b.kvx * dt;
+        b.y += b.kvy * dt;
+        b.knockMs -= dt;
+      }
+
+      // 5. 겹침 방지 (미는 효과 없이 서로 반씩 떨어뜨림)
+      separate(bodies, cfg.bodyRadius);
+
+      // 6. 무대 축소와 탈락
+      const radius = stageRadius(cfg, state.startRadius, t);
+      for (const b of bodies) {
+        if (alive(b) && Math.hypot(b.x, b.y) > radius) b.outAt = t;
+      }
+
+      return { t, startRadius: state.startRadius, radius, bodies };
+    },
+
+    isOver(state, elapsedMs) {
+      if (elapsedMs >= manifest.durationSec * 1000) return true;
+      const players = state.bodies.filter((b) => !b.dummy);
+      const left = players.filter(alive).length;
+      return players.length === 1 ? left === 0 : left <= 1;
+    },
+
+    ranking(state) {
+      const players = state.bodies.filter((b) => !b.dummy);
+      // value = 생존 시간(ms), 살아남으면 경기 시간. 순위는 살아남은 사람이 항상 위
+      // (같은 틱에 떨어진 사람과 생존자의 value가 같아도 생존자가 앞선다)
+      const key = (b: Body) => b.outAt ?? Infinity;
+      return players.map((b): RankEntry => ({
+        playerId: b.id,
+        value: b.outAt ?? state.t,
+        rank: 1 + players.filter((o) => key(o) > key(b)).length,
+      }));
+    },
+
+    encode: (state) => ({ ...state, bodies: state.bodies.map((b) => ({ ...b })) }),
+
+    decode: (data) => {
+      const s = data as PokeOutState;
+      return { ...s, bodies: s.bodies.map((b) => ({ ...b })) };
+    },
+  };
+}
+
+export const rules = createRules();
+
+/** 여의봉(공격자 가장자리에서 staffLength만큼의 선분)이 대상 원에 닿는가 */
+function staffHits(a: Body, target: Body, cfg: PokeOutConfig): boolean {
+  const sx = a.x + a.ax * cfg.bodyRadius;
+  const sy = a.y + a.ay * cfg.bodyRadius;
+  const ex = sx + a.ax * cfg.staffLength;
+  const ey = sy + a.ay * cfg.staffLength;
+  const vx = ex - sx;
+  const vy = ey - sy;
+  const k = Math.max(
+    0,
+    Math.min(1, ((target.x - sx) * vx + (target.y - sy) * vy) / (vx * vx + vy * vy)),
+  );
+  const dx = target.x - (sx + vx * k);
+  const dy = target.y - (sy + vy * k);
+  return dx * dx + dy * dy <= cfg.bodyRadius * cfg.bodyRadius;
+}
+
+function separate(bodies: Body[], r: number) {
+  const min = 2 * r;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i]!;
+    if (!alive(a)) continue;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j]!;
+      if (!alive(b)) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= min) continue;
+      if (d === 0) {
+        // 완전히 겹치면 x축으로 떨어뜨림 (결정적)
+        const push = min / 2;
+        a.x -= push;
+        b.x += push;
+        continue;
+      }
+      const push = (min - d) / 2;
+      a.x -= (dx / d) * push;
+      a.y -= (dy / d) * push;
+      b.x += (dx / d) * push;
+      b.y += (dy / d) * push;
+    }
+  }
+}
+
+/** 클라이언트 입력은 믿지 않는다: 범위 밖·NaN은 잘라낸다 */
+function sanitize(input: PokeOutInput | undefined): {
+  move: { x: number; y: number };
+  action1: boolean;
+} {
+  const clamp = (n: unknown) =>
+    typeof n === "number" && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
+  return {
+    move: { x: clamp(input?.move?.x), y: clamp(input?.move?.y) },
+    action1: input?.action1 === true,
+  };
+}
+
+const round = (n: number) => Math.round(n * 1e9) / 1e9 + 0;
