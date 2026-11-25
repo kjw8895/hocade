@@ -220,7 +220,7 @@ export const scenes = {
 
 1. `packages/games/<id>/` 폴더 생성 (기존 게임 복사)
 2. `manifest`, `rules`, `scene`, `i18n` 구현
-3. `packages/shared/testing.ts`의 계약 테스트 통과 (결정성, 인원 범위, 직렬화 왕복)
+3. 계약 테스트 통과: 게임 테스트에서 `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열 (매니페스트 값, 결정성·`Math.random`·`Date.now` 금지, `players.min`·`max` 인원, 직렬화 왕복, 순위 형식). 테스트 전용이라 `@hocade/shared` 본체에서는 내보내지 않는다
 4. `packages/games/index.ts`에 한 줄 추가
 5. 원격 설정(KV)에서 `status: beta`로 공개 → 지표 확인 후 `stable`
 
