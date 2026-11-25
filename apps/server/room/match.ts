@@ -4,7 +4,9 @@ import {
   RoomPhaseSchema,
   blockedRounds,
   createRng,
+  finalRanking,
   pickRoundGame,
+  roundScores,
   type ClientMsg,
   type GameKind,
   type GameModule,
@@ -84,7 +86,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   if (blockedRounds(state.settings.rounds, state.players.length, registered).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
-  return nextRound(ctx, 0, []);
+  return nextRound(ctx);
 }
 
 /** answer·input을 playing 중인 라운드의 runner로 넘긴다. 그 밖의 페이즈에서는 무시한다 */
@@ -95,20 +97,19 @@ export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): P
 }
 
 /**
- * after 라운드 다음으로: 지금 인원으로 할 수 있는 게임이 있는 첫 라운드의 카운트다운에 들어간다.
- * 그런 라운드가 남아 있지 않으면 최종 결과로 (건너뛴 라운드는 결과 없음, SPEC Q19).
+ * 다음 라운드로 (로비에서 시작할 때는 state.match가 없어 1라운드부터): 지금 인원으로 할 수 있는 게임이 있는
+ * 첫 라운드의 카운트다운에 들어간다. 그런 라운드가 남아 있지 않으면 최종 결과로 (건너뛴 라운드는 결과 없음, SPEC Q19).
  * 시작 때는 blockedRounds로 1라운드를 확인했으므로 늘 카운트다운으로 간다.
  * 인원은 자리 수(재접속 유예 중 포함)다. 경기 중 이탈자 제외는 M3-8
- *
- * @param played 이번 경기에서 앞 라운드들이 한 게임 id
  */
-async function nextRound(ctx: RoomContext, after: number, played: string[]): Promise<void> {
+async function nextRound(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
+  const played = state.match?.played ?? [];
   const rng = createRng(newSeed());
-  for (let round = after + 1; round <= state.settings.rounds.length; round++) {
+  for (let round = (state.match?.round ?? 0) + 1; round <= state.settings.rounds.length; round++) {
     const slot = state.settings.rounds[round - 1]!;
     const id = pickRoundGame(slot, state.players.length, played, registered, rng);
-    if (id) return enterCountdown(ctx, round, registered[id]!, [...played, id]);
+    if (id) return enterCountdown(ctx, round, registered[id]!);
   }
   return enterFinal(ctx);
 }
@@ -117,18 +118,19 @@ async function nextRound(ctx: RoomContext, after: number, played: string[]): Pro
  * 라운드 시작: 시드를 정하고 카운트다운에 들어간다. round 메시지(게임·시드·플레이 종료 시각)를 이때 보내
  * 카운트다운 동안 게임 설명을 보여 줄 수 있게 한다 (SPEC Q44). 메시지는 데이터 먼저, 페이즈 patch 나중
  */
-async function enterCountdown(
-  ctx: RoomContext,
-  round: number,
-  game: GameModule,
-  played: string[],
-): Promise<void> {
+async function enterCountdown(ctx: RoomContext, round: number, game: GameModule): Promise<void> {
   const state = ctx.state;
   const seed = newSeed();
   const endsAt = Date.now() + COUNTDOWN_MS;
   state.phase = "countdown";
   state.endsAt = endsAt;
-  state.match = { round, gameId: game.manifest.id, seed, played };
+  state.match = {
+    round,
+    gameId: game.manifest.id,
+    seed,
+    played: [...(state.match?.played ?? []), game.manifest.id],
+    results: state.match?.results ?? [],
+  };
   await enterPhase(ctx, {
     t: "round",
     round,
@@ -154,14 +156,18 @@ async function enterPlaying(ctx: RoomContext): Promise<void> {
   await runners[game.manifest.kind].start(ctx, game, state.match!.seed);
 }
 
-/** 플레이 끝: runner가 낸 순위를 보내고 결과 화면으로. 점수(N-1…0점)는 M3-3에서 scores에 채운다 */
+/**
+ * 플레이 끝: runner가 낸 순위와 이번 라운드 점수(N-1…0점)를 보내고 결과 화면으로. 누적 점수는 최종 결과에서만 (SPEC Q18).
+ * 순위가 빈 라운드(배포로 게임이 빠짐)는 최종 순위 계산에 넣지 않는다
+ */
 async function enterRoundResult(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   const game = currentGame(ctx);
   const ranking = game ? runners[game.manifest.kind].end(ctx) : [];
+  if (ranking.length > 0) state.match!.results.push(ranking);
   state.phase = "roundResult";
   state.endsAt = Date.now() + ROUND_RESULT_MS;
-  await enterPhase(ctx, { t: "result", ranking, scores: {} });
+  await enterPhase(ctx, { t: "result", ranking, scores: roundScores(ranking) });
 }
 
 /** 최종 결과. 마감 예약의 round는 마지막으로 한 라운드 번호다 */
@@ -169,8 +175,8 @@ async function enterFinal(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   state.phase = "final";
   state.endsAt = Date.now() + FINAL_MS;
-  // 최종 순위·누적 점수는 M3-3에서 채운다
-  await enterPhase(ctx, { t: "result", ranking: [], scores: {} });
+  // 총점 → 1위 횟수 → 마지막 라운드 순위로 정한 최종 순위와 총점 (SPEC Q45)
+  await enterPhase(ctx, { t: "result", ...finalRanking(state.match!.results) });
 }
 
 /** 다시하기 또는 최종 결과 시간 끝: 로비로 돌아간다. 설정은 그대로 둔다 */
@@ -208,7 +214,7 @@ async function phaseEnd(ctx: RoomContext, data: unknown): Promise<void> {
     case "playing":
       return enterRoundResult(ctx);
     case "roundResult":
-      return nextRound(ctx, match.round, match.played);
+      return nextRound(ctx);
     case "final":
       return backToLobby(ctx);
   }

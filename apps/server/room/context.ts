@@ -1,5 +1,6 @@
 // 모든 방 모듈(lobby·match·runner)이 받는 공통 객체 (ARCHITECTURE §6.1). 실제 구현은 GameRoom이 만든다
 import {
+  RankEntrySchema,
   RoomPhaseSchema,
   RoomPlayerSchema,
   RoomSettingsSchema,
@@ -42,6 +43,8 @@ export const RoomStateSchema = z.object({
       seed: z.number().int(),
       /** 이번 경기에서 앞 라운드들과 이번 라운드가 한 게임 id. 무작위가 겹치지 않게 고른다 (SPEC Q14) */
       played: z.array(z.string()).default([]),
+      /** 끝난 라운드들의 순위표 (순서대로). 최종 순위를 계산한다 (SPEC Q45) */
+      results: z.array(z.array(RankEntrySchema)).default([]),
     })
     .nullable()
     .default(null),

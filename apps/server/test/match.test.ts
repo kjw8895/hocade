@@ -1,10 +1,10 @@
 // M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
-import { COUNTDOWN_MS, FINAL_MS, ROUND_RESULT_MS } from "../room/match";
+import { COUNTDOWN_MS, FINAL_MS, ROUND_RESULT_MS, runners } from "../room/match";
 import { guest, join, newRoom, roomStub, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
@@ -13,6 +13,8 @@ const POKE_OUT = games["poke-out"].manifest;
 const PLAY_MS = POKE_OUT.durationSec * 1000;
 
 type Row = { at: number; kind: string; data: string };
+
+const entry = (playerId: string, rank: number) => ({ playerId, rank, value: 0 });
 
 function events(roomId: string): Promise<Row[]> {
   return runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
@@ -225,6 +227,50 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
     bob.send({ t: "ping", c: 1 });
     expect(await bob.next()).toMatchObject({ t: "pong" }); // 경기 메시지 없음
     expect(await events(roomId)).toEqual([]);
+  });
+});
+
+describe("점수·최종 순위 (M3-3)", () => {
+  it("라운드 결과에 이번 라운드 점수, 최종 결과에 총점과 동점 처리한 최종 순위를 보낸다", async () => {
+    // B형 runner(M4-1)가 낼 순위를 대신 정한다: 총점 2:2, 1위 횟수 2:2 → 마지막 라운드 1위인 밥이 앞 (Q45)
+    const rankings = [
+      [entry("g_alice", 1), entry("g_bob", 2)],
+      [entry("g_alice", 1), entry("g_bob", 1)],
+      [entry("g_bob", 1), entry("g_alice", 2)],
+    ];
+    const end = vi.spyOn(runners.realtime, "end");
+    for (const r of rankings) end.mockReturnValueOnce(r);
+    try {
+      const { roomId, alice, bob } = await roomWithAliceAndBob();
+      const clients = [alice, bob];
+      alice.send({ t: "start" });
+      const roundScores = [
+        { g_alice: 1, g_bob: 0 },
+        { g_alice: 1, g_bob: 1 },
+        { g_bob: 1, g_alice: 0 },
+      ];
+      for (const [i, scores] of roundScores.entries()) {
+        await everyone(clients); // round
+        await everyone(clients); // countdown
+        await elapse(roomId);
+        await everyone(clients); // playing
+        await elapse(roomId);
+        expect(await everyone(clients)).toEqual({ t: "result", ranking: rankings[i], scores });
+        await everyone(clients); // roundResult
+        await elapse(roomId);
+      }
+      expect(await everyone(clients)).toEqual({
+        t: "result",
+        ranking: [
+          { playerId: "g_bob", rank: 1, value: 2 },
+          { playerId: "g_alice", rank: 2, value: 2 },
+        ],
+        scores: { g_alice: 2, g_bob: 2 },
+      });
+      expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "final" } });
+    } finally {
+      end.mockRestore();
+    }
   });
 });
 

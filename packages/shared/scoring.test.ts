@@ -1,0 +1,143 @@
+// M3-3: 라운드 점수(N-1…0, 동점은 높은 쪽 점수)와 최종 순위(총점 → 1위 횟수 → 마지막 라운드 순위 → 공동), SPEC Q45
+import { describe, expect, it } from "vitest";
+import type { RankEntry } from "./game";
+import { finalRanking, roundScores } from "./scoring";
+
+/** [id, rank] 목록으로 순위표를 만든다 (value는 점수 계산에 쓰이지 않는다) */
+const ranks = (...rows: [string, number][]): RankEntry[] =>
+  rows.map(([playerId, rank]) => ({ playerId, rank, value: 0 }));
+
+describe("roundScores", () => {
+  it("N명이면 1등 N-1점 … 꼴등 0점", () => {
+    expect(roundScores(ranks(["a", 1], ["b", 2], ["c", 3], ["d", 4]))).toEqual({
+      a: 3,
+      b: 2,
+      c: 1,
+      d: 0,
+    });
+  });
+
+  it("공동 1등은 둘 다 높은 쪽 점수, 다음 사람은 순위대로 (1,1,3,4 → 3,3,1,0)", () => {
+    expect(roundScores(ranks(["a", 1], ["b", 1], ["c", 3], ["d", 4]))).toEqual({
+      a: 3,
+      b: 3,
+      c: 1,
+      d: 0,
+    });
+  });
+
+  it("공동 꼴등도 높은 쪽 점수 (1,2,3,3 → 3,2,1,1)", () => {
+    expect(roundScores(ranks(["a", 1], ["b", 2], ["c", 3], ["d", 3]))).toEqual({
+      a: 3,
+      b: 2,
+      c: 1,
+      d: 1,
+    });
+  });
+
+  it("모두 공동 1등이면 모두 N-1점 (여의봉 시간 종료 생존자 전원)", () => {
+    expect(roundScores(ranks(["a", 1], ["b", 1], ["c", 1]))).toEqual({ a: 2, b: 2, c: 2 });
+  });
+
+  it("1인 경기는 0점, 빈 순위표는 빈 점수", () => {
+    expect(roundScores(ranks(["solo", 1]))).toEqual({ solo: 0 });
+    expect(roundScores([])).toEqual({});
+  });
+
+  it("범위를 벗어난 rank가 와도 음수 점수는 주지 않는다", () => {
+    expect(roundScores(ranks(["a", 1], ["b", 5]))).toEqual({ a: 1, b: 0 });
+  });
+});
+
+describe("finalRanking", () => {
+  it("총점 순으로 순위를 매기고 value·scores에 총점을 담는다", () => {
+    const result = finalRanking([
+      ranks(["a", 1], ["b", 2], ["c", 3]), // a2 b1 c0
+      ranks(["b", 1], ["a", 2], ["c", 3]), // b2 a1 c0
+      ranks(["a", 1], ["c", 2], ["b", 3]), // a2 c1 b0
+    ]);
+    expect(result).toEqual({
+      ranking: [
+        { playerId: "a", rank: 1, value: 5 },
+        { playerId: "b", rank: 2, value: 3 },
+        { playerId: "c", rank: 3, value: 1 },
+      ],
+      scores: { a: 5, b: 3, c: 1 },
+    });
+  });
+
+  it("총점이 같으면 1위 횟수가 많은 쪽이 앞", () => {
+    const result = finalRanking([
+      ranks(["a", 1], ["b", 2], ["c", 3]), // a2 b1 c0
+      ranks(["b", 1], ["c", 1], ["a", 3]), // 공동 1등: b2 c2 a0
+      ranks(["c", 1], ["b", 2], ["a", 3]), // c2 b1 a0
+    ]);
+    // 총점 a2 b4 c4. b·c 동점 → 1위 횟수 c2 b1 → c가 앞
+    expect(result.ranking).toEqual([
+      { playerId: "c", rank: 1, value: 4 },
+      { playerId: "b", rank: 2, value: 4 },
+      { playerId: "a", rank: 3, value: 2 },
+    ]);
+  });
+
+  it("총점·1위 횟수가 같으면 마지막 라운드 순위가 높은 쪽이 앞", () => {
+    const result = finalRanking([
+      ranks(["a", 1], ["b", 2]), // a1 b0
+      ranks(["b", 1], ["a", 2]), // b1 a0 → 총점 1:1, 1위 1:1, 마지막 라운드 b 1위
+    ]);
+    expect(result.ranking).toEqual([
+      { playerId: "b", rank: 1, value: 1 },
+      { playerId: "a", rank: 2, value: 1 },
+    ]);
+  });
+
+  it("마지막 라운드 순위까지 같으면 공동 순위, 다음 사람은 그만큼 밀린다", () => {
+    const result = finalRanking([
+      ranks(["a", 1], ["b", 1], ["c", 3]), // a2 b2 c0
+      ranks(["a", 1], ["b", 1], ["c", 3]),
+    ]);
+    expect(result.ranking).toEqual([
+      { playerId: "a", rank: 1, value: 4 },
+      { playerId: "b", rank: 1, value: 4 },
+      { playerId: "c", rank: 3, value: 0 },
+    ]);
+  });
+
+  it("마지막 라운드에 순위가 없는 사람은 그 비교에서 가장 뒤", () => {
+    const result = finalRanking([
+      ranks(["a", 1], ["b", 2], ["c", 3]), // a2 b1 c0
+      ranks(["b", 1], ["c", 2], ["a", 3]), // b2 c1 a0
+      ranks(["c", 1], ["a", 2]), // c1 a0 (b 없음, 2명 기준)
+    ]);
+    // 총점 a2 b3 c2 → b 1위. a·c 총점 2, 1위 횟수 a1 c1, 마지막 라운드 c1위 a2위 → c가 앞
+    expect(result.ranking.map((e) => [e.playerId, e.rank])).toEqual([
+      ["b", 1],
+      ["c", 2],
+      ["a", 3],
+    ]);
+
+    const absent = finalRanking([
+      ranks(["a", 1], ["b", 2]), // a1 b0
+      ranks(["b", 1], ["a", 2]), // b1 a0
+      ranks(["c", 1]), // c0, a·b 없음 → 1위 횟수 a1 b1 c1, 마지막 라운드 c만
+    ]);
+    expect(absent.ranking).toEqual([
+      { playerId: "a", rank: 1, value: 1 },
+      { playerId: "b", rank: 1, value: 1 },
+      { playerId: "c", rank: 3, value: 0 },
+    ]);
+  });
+
+  it("1인 경기는 총점 0으로 1위", () => {
+    expect(finalRanking([ranks(["solo", 1]), ranks(["solo", 1])])).toEqual({
+      ranking: [{ playerId: "solo", rank: 1, value: 0 }],
+      scores: { solo: 0 },
+    });
+  });
+
+  it("라운드가 없으면 빈 결과, 숫자 모양 id도 처음 오른 순서를 지킨다", () => {
+    expect(finalRanking([])).toEqual({ ranking: [], scores: {} });
+    const result = finalRanking([ranks(["20", 1], ["10", 1])]);
+    expect(result.ranking.map((e) => e.playerId)).toEqual(["20", "10"]);
+  });
+});

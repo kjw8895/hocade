@@ -127,7 +127,8 @@ export const ErrorCodeSchema = z.enum([
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
-const RankEntrySchema = z.object({
+/** 순위 한 줄 (game.ts RankEntry). 서버는 경기 중 라운드 순위를 이 모양으로 저장한다 */
+export const RankEntrySchema = z.object({
   playerId: PlayerIdSchema,
   rank: z.number().int().min(1),
   value: z.number(),

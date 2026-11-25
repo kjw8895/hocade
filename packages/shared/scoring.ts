@@ -1,0 +1,58 @@
+// 라운드 점수와 최종 순위 (ARCHITECTURE §6.4). 점수 계산은 이 파일에만 있다 (게임은 순위만 낸다)
+import type { PlayerId, RankEntry } from "./game";
+
+/**
+ * 라운드 점수: 순위표 인원 N명 기준 점수 = N - rank. 1등 N-1점 … 꼴등 0점.
+ * 동점자는 같은 rank라 높은 쪽 점수를 함께 받는다 (예: 4명 공동 1등 2명 → 3·3·1·0, 공동 꼴등 2명 → 3·2·1·1, SPEC Q45).
+ * 1인 경기는 늘 0점이라 화면은 게임 기록(value)을 보여 준다 (SPEC Q17)
+ */
+export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, number> {
+  const n = ranking.length;
+  return Object.fromEntries(ranking.map((e) => [e.playerId, Math.max(0, n - e.rank)]));
+}
+
+/**
+ * 최종 순위. value는 총점이고, rank는 총점 → 1위 횟수 → 마지막 라운드 순위 순으로 비교해 정한다.
+ * 모두 같으면 공동 순위 (SPEC Q45). 마지막 라운드에 순위가 없는 사람은 그 비교에서 가장 뒤다.
+ * 한 번이라도 순위에 오른 사람만 들어가고, 같은 순위 안에서는 먼저 순위에 오른 순서를 지킨다
+ *
+ * @param rounds 경기에서 한 라운드들의 순위표 (순서대로)
+ * @returns ranking과 총점(scores)
+ */
+export function finalRanking(rounds: readonly (readonly RankEntry[])[]): {
+  ranking: RankEntry[];
+  scores: Record<PlayerId, number>;
+} {
+  const scores: Record<PlayerId, number> = {};
+  const wins: Record<PlayerId, number> = {};
+  /** 처음 순위에 오른 순서 (숫자 모양 id는 객체 키 순서가 바뀌므로 따로 둔다) */
+  const ids: PlayerId[] = [];
+  for (const round of rounds) {
+    const points = roundScores(round);
+    for (const e of round) {
+      if (scores[e.playerId] === undefined) ids.push(e.playerId);
+      scores[e.playerId] = (scores[e.playerId] ?? 0) + points[e.playerId]!;
+      wins[e.playerId] = (wins[e.playerId] ?? 0) + (e.rank === 1 ? 1 : 0);
+    }
+  }
+  const last = rounds.at(-1) ?? [];
+  const lastRank = (id: PlayerId) =>
+    last.find((e) => e.playerId === id)?.rank ?? Number.POSITIVE_INFINITY;
+  /** a가 b보다 앞이면 음수, 같으면 0 */
+  const compare = (a: PlayerId, b: PlayerId) =>
+    scores[b]! - scores[a]! || wins[b]! - wins[a]! || cmp(lastRank(a), lastRank(b));
+
+  const ranking = ids
+    .map((id) => ({
+      playerId: id,
+      rank: 1 + ids.filter((other) => compare(other, id) < 0).length,
+      value: scores[id]!,
+    }))
+    .sort((a, b) => a.rank - b.rank);
+  return { ranking, scores };
+}
+
+/** Infinity끼리도 0이 되게 비교한다 (Infinity - Infinity는 NaN) */
+function cmp(a: number, b: number): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
