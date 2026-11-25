@@ -2,7 +2,7 @@
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
-import { FIGURE_ORIGIN, FIGURE_W, POKE_HAND } from "./art";
+import { FIGURE_ORIGIN, POKE_HAND } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
 import { type Body, DEFAULT_CONFIG as C, type PokeOutState, rules } from "./rules";
@@ -122,8 +122,8 @@ export const scene: GameScene = {
         if (v) return v;
         const slot = ctx.players.find((p) => p.id === b.id);
         const name = b.dummy ? ctx.t("dummy") : (slot?.nickname ?? b.id);
-        // 캐릭터 몸 폭(약 70px)이 판정 지름의 1.4배쯤 되게
-        const scale = (C.bodyRadius * 2 * this.ppu * 1.4) / (FIGURE_W * 0.62);
+        // 그림의 손 높이(POKE_HAND.y px)가 규칙의 handHeight가 되게 → 맞는 범위(rules.ts staffHits)와 그림이 일치
+        const scale = (C.handHeight * this.ppu) / -POKE_HAND.y;
         v = {
           body: b,
           shadow: this.add.image(0, 0, ATLAS, "shadow").setScale(scale),
@@ -203,7 +203,7 @@ export const scene: GameScene = {
           const lengthPx = C.staffLength * this.ppu;
           v.staff
             .setVisible(p > 0)
-            .setPosition(start.x, start.y + POKE_HAND.y * scale)
+            .setPosition(start.x, start.y - C.handHeight * this.ppu)
             .setRotation(Math.atan2(b.ay, b.ax))
             .setScale((lengthPx * p) / v.staff.width, scale * 1.2)
             .setDepth(depth + 1);
