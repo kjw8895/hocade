@@ -1,0 +1,157 @@
+// 클라이언트 ↔ GameRoom 메시지 (ARCHITECTURE §8). 받은 메시지는 전부 여기 스키마로 검증한 뒤 처리한다
+import { z } from "zod";
+
+/** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
+export const PROTOCOL_VERSION = 1;
+
+// ── 공통 값 ────────────────────────────────────────────
+
+export const MAX_PLAYERS = 12;
+export const MIN_CAPACITY = 2;
+export const MAX_ROUNDS = 5;
+
+/** guestId(M2-2), 회원 id(M8) 모두 이 형식 */
+export const PlayerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+/** 게임 id ("poke-out") 또는 "random" */
+const GameIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/);
+const DifficultySchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
+/** 이모지 반응 id. 목록은 M2-13 착수 전 확인 후 enum으로 좁힌다 (SPEC Q30) */
+export const EmojiIdSchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
+const RoundNoSchema = z.number().int().min(1).max(MAX_ROUNDS); // 1부터
+
+export const RoomSettingsSchema = z.object({
+  /** 정원 2~12 (SPEC Q12). 현재 인원보다 작은지는 lobby가 검사한다 */
+  capacity: z.number().int().min(MIN_CAPACITY).max(MAX_PLAYERS),
+  /** 라운드별 게임 id 또는 "random", 1~5개 (SPEC Q13·Q14) */
+  rounds: z.array(GameIdSchema).min(1).max(MAX_ROUNDS),
+  difficulty: DifficultySchema,
+});
+export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
+
+// ── 클라이언트 → 서버 ──────────────────────────────────
+
+export const ClientMsgSchema = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("hello"),
+    v: z.number().int().min(0),
+    ticket: z.string().min(1).max(2048),
+    client: z.object({
+      platform: z.enum(["web", "ios", "android"]),
+      build: z.string().min(1).max(32),
+    }),
+  }),
+  z.object({ t: z.literal("settings"), settings: RoomSettingsSchema }),
+  z.object({ t: z.literal("start") }),
+  z.object({
+    t: z.literal("answer"),
+    round: RoundNoSchema,
+    q: z.number().int().min(0).max(9999),
+    a: z.unknown(),
+  }),
+  z.object({ t: z.literal("input"), seq: z.number().int().min(0), i: z.unknown() }),
+  z.object({ t: z.literal("ping"), c: z.number() }),
+  z.object({ t: z.literal("kick"), target: PlayerIdSchema }),
+  z.object({ t: z.literal("rematch") }),
+  z.object({ t: z.literal("react"), e: EmojiIdSchema }),
+]);
+export type ClientMsg = z.infer<typeof ClientMsgSchema>;
+
+// ── 서버 → 클라이언트 ──────────────────────────────────
+
+export const RoomPhaseSchema = z.enum(["lobby", "countdown", "playing", "roundResult", "final"]);
+export type RoomPhase = z.infer<typeof RoomPhaseSchema>;
+
+export const RoomPlayerSchema = z.object({
+  id: PlayerIdSchema,
+  nickname: z.string().min(1).max(64),
+  /** 색상·시작 위치용 자리 번호 0~11 */
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PLAYERS - 1),
+  /** false면 재접속 유예 중 */
+  connected: z.boolean(),
+});
+export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;
+
+/** 클라이언트가 보는 방 상태. players는 입장 순서 */
+export const RoomViewSchema = z.object({
+  code: z.string().min(1).max(16),
+  phase: RoomPhaseSchema,
+  hostId: PlayerIdSchema,
+  players: z.array(RoomPlayerSchema).max(MAX_PLAYERS),
+  settings: RoomSettingsSchema,
+});
+export type RoomView = z.infer<typeof RoomViewSchema>;
+
+export const ErrorCodeSchema = z.enum([
+  "badMessage", // 스키마 검증 실패
+  "badTicket", // 티켓 위조·만료·다른 방
+  "notHost", // 방장만 할 수 있는 동작
+  "badSettings", // 설정 값이 현재 방에 맞지 않음 (정원 < 현재 인원 등)
+  "roomFull", // 정원 초과. 보낸 뒤 연결 종료 (SPEC Q32)
+  "kicked", // 강퇴됨. 보낸 뒤 연결 종료
+]);
+export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
+
+const RankEntrySchema = z.object({
+  playerId: PlayerIdSchema,
+  rank: z.number().int().min(1),
+  value: z.number(),
+});
+
+export const ServerMsgSchema = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("welcome"),
+    you: PlayerIdSchema,
+    state: RoomViewSchema,
+    serverTime: z.number(),
+  }),
+  z.object({ t: z.literal("state"), patch: RoomViewSchema.partial() }),
+  z.object({
+    t: z.literal("round"),
+    round: RoundNoSchema,
+    gameId: GameIdSchema,
+    gameVersion: z.number().int().min(1),
+    seed: z.number().int(),
+    difficulty: DifficultySchema,
+    endsAt: z.number(),
+  }),
+  z.object({ t: z.literal("snap"), tick: z.number().int().min(0), s: z.unknown() }),
+  z.object({
+    t: z.literal("result"),
+    ranking: z.array(RankEntrySchema),
+    scores: z.record(PlayerIdSchema, z.number()),
+  }),
+  z.object({ t: z.literal("pong"), c: z.number(), s: z.number() }),
+  z.object({ t: z.literal("error"), code: ErrorCodeSchema }),
+  z.object({ t: z.literal("upgradeRequired"), minBuild: z.string().min(1).max(32) }),
+  z.object({ t: z.literal("reaction"), from: PlayerIdSchema, e: EmojiIdSchema }),
+  /** 경기 중 입장 대기 (SPEC Q7) */
+  z.object({ t: z.literal("waiting"), reason: z.literal("matchInProgress") }),
+]);
+export type ServerMsg = z.infer<typeof ServerMsgSchema>;
+
+// ── 파싱 ───────────────────────────────────────────────
+
+/** WebSocket 원문(JSON 문자열)을 검증한다. 형식이 틀리면 null */
+export function parseClientMsg(raw: unknown): ClientMsg | null {
+  return parseWith(ClientMsgSchema, raw);
+}
+
+export function parseServerMsg(raw: unknown): ServerMsg | null {
+  return parseWith(ServerMsgSchema, raw);
+}
+
+function parseWith<T>(schema: z.ZodType<T>, raw: unknown): T | null {
+  if (typeof raw !== "string") return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const result = schema.safeParse(data);
+  return result.success ? result.data : null;
+}

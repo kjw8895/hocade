@@ -1,0 +1,145 @@
+// M2-1: 프로토콜 스키마가 올바른 메시지는 통과시키고, 잘못된 메시지는 거부하는지 확인한다
+import { describe, expect, it } from "vitest";
+import { PROTOCOL_VERSION, parseClientMsg, parseServerMsg } from "./protocol";
+
+const raw = (v: unknown) => JSON.stringify(v);
+
+const settings = { capacity: 12, rounds: ["random", "poke-out", "random"], difficulty: "normal" };
+const hello = {
+  t: "hello",
+  v: PROTOCOL_VERSION,
+  ticket: "abc.def",
+  client: { platform: "web", build: "2026.11.25" },
+};
+const view = {
+  code: "K7QM",
+  phase: "lobby",
+  hostId: "g_host",
+  players: [{ id: "g_host", nickname: "빠른 수달", index: 0, connected: true }],
+  settings,
+};
+
+describe("parseClientMsg — 통과", () => {
+  it.each([
+    ["hello", hello],
+    ["settings", { t: "settings", settings }],
+    ["start", { t: "start" }],
+    ["answer", { t: "answer", round: 1, q: 0, a: 42 }],
+    ["input", { t: "input", seq: 7, i: { move: { x: 1, y: 0 } } }],
+    ["ping", { t: "ping", c: 1764000000000 }],
+    ["kick", { t: "kick", target: "g_abc-123" }],
+    ["rematch", { t: "rematch" }],
+    ["react", { t: "react", e: "laugh" }],
+  ])("%s", (_name, msg) => {
+    expect(parseClientMsg(raw(msg))).toEqual(msg);
+  });
+
+  it("모르는 필드는 버리고 통과한다", () => {
+    expect(parseClientMsg(raw({ t: "start", extra: 1 }))).toEqual({ t: "start" });
+  });
+});
+
+describe("parseClientMsg — 거부", () => {
+  it.each([
+    ["문자열이 아님", { t: "start" }],
+    ["숫자", 1],
+    ["null", null],
+  ])("원문이 %s", (_name, value) => {
+    expect(parseClientMsg(value)).toBeNull();
+  });
+
+  it.each([
+    ["JSON 아님", "{t:start"],
+    ["빈 문자열", ""],
+    ["배열", "[]"],
+  ])("%s", (_name, text) => {
+    expect(parseClientMsg(text)).toBeNull();
+  });
+
+  it.each([
+    ["t 없음", {}],
+    ["모르는 t", { t: "chat", text: "hi" }],
+    ["서버 메시지 t", { t: "welcome" }],
+    ["hello: ticket 없음", { ...hello, ticket: undefined }],
+    ["hello: 빈 ticket", { ...hello, ticket: "" }],
+    ["hello: v 문자열", { ...hello, v: "1" }],
+    ["hello: 모르는 platform", { ...hello, client: { platform: "desktop", build: "1" } }],
+    ["settings: 정원 1", { t: "settings", settings: { ...settings, capacity: 1 } }],
+    ["settings: 정원 13", { t: "settings", settings: { ...settings, capacity: 13 } }],
+    ["settings: 정원 소수", { t: "settings", settings: { ...settings, capacity: 4.5 } }],
+    ["settings: 라운드 0개", { t: "settings", settings: { ...settings, rounds: [] } }],
+    [
+      "settings: 라운드 6개",
+      { t: "settings", settings: { ...settings, rounds: Array(6).fill("random") } },
+    ],
+    [
+      "settings: 게임 id 대문자",
+      { t: "settings", settings: { ...settings, rounds: ["Poke-Out"] } },
+    ],
+    ["settings: 난이도 없음", { t: "settings", settings: { capacity: 4, rounds: ["random"] } }],
+    ["answer: round 0", { t: "answer", round: 0, q: 0, a: 1 }],
+    ["answer: round 6", { t: "answer", round: 6, q: 0, a: 1 }],
+    ["answer: q 음수", { t: "answer", round: 1, q: -1, a: 1 }],
+    ["input: seq 음수", { t: "input", seq: -1, i: {} }],
+    ["input: seq 없음", { t: "input", i: {} }],
+    ["ping: c 문자열", { t: "ping", c: "now" }],
+    ["kick: target 빈 문자열", { t: "kick", target: "" }],
+    ["kick: target에 공백", { t: "kick", target: "g abc" }],
+    ["react: 자유 텍스트", { t: "react", e: "안녕하세요 여러분" }],
+  ])("%s", (_name, msg) => {
+    expect(parseClientMsg(raw(msg))).toBeNull();
+  });
+});
+
+describe("parseServerMsg", () => {
+  it.each([
+    ["welcome", { t: "welcome", you: "g_host", state: view, serverTime: 1764000000000 }],
+    ["state (일부만)", { t: "state", patch: { phase: "countdown" } }],
+    [
+      "round",
+      {
+        t: "round",
+        round: 1,
+        gameId: "poke-out",
+        gameVersion: 1,
+        seed: 123,
+        difficulty: "normal",
+        endsAt: 1,
+      },
+    ],
+    ["snap", { t: "snap", tick: 3, s: { p: [] } }],
+    [
+      "result",
+      { t: "result", ranking: [{ playerId: "g_a", rank: 1, value: 10 }], scores: { g_a: 3 } },
+    ],
+    ["pong", { t: "pong", c: 1, s: 2 }],
+    ["error", { t: "error", code: "roomFull" }],
+    ["upgradeRequired", { t: "upgradeRequired", minBuild: "2" }],
+    ["reaction", { t: "reaction", from: "g_a", e: "clap" }],
+    ["waiting", { t: "waiting", reason: "matchInProgress" }],
+  ])("%s 통과", (_name, msg) => {
+    expect(parseServerMsg(raw(msg))).toEqual(msg);
+  });
+
+  it.each([
+    ["waiting: roomFull (Q32: 대기 아님)", { t: "waiting", reason: "roomFull" }],
+    ["error: 모르는 코드", { t: "error", code: "oops" }],
+    [
+      "welcome: 13명",
+      {
+        t: "welcome",
+        you: "g_a",
+        state: { ...view, players: Array(13).fill(view.players[0]) },
+        serverTime: 1,
+      },
+    ],
+    ["state: 모르는 phase", { t: "state", patch: { phase: "paused" } }],
+    [
+      "result: rank 0",
+      { t: "result", ranking: [{ playerId: "g_a", rank: 0, value: 1 }], scores: {} },
+    ],
+    ["클라이언트 메시지 t", { t: "start" }],
+  ])("%s 거부", (_name, msg) => {
+    expect(parseServerMsg(raw(msg))).toBeNull();
+  });
+});
