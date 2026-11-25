@@ -1,6 +1,7 @@
-import { normalizeRoomCode } from "@hocade/shared";
+import { checkNickname, normalizeRoomCode } from "@hocade/shared";
+import { z } from "zod";
 import { ROOM_HUB_NAME } from "./RoomHub";
-import { issueGuestToken, newGuestId, verifyGuestToken } from "./token";
+import { issueGuestToken, issueTicket, newGuestId, verifyGuestToken } from "./token";
 
 export { GameRoom } from "./room/GameRoom";
 export { RoomHub } from "./RoomHub";
@@ -15,9 +16,11 @@ export default {
     if (url.pathname === "/api/guest") {
       return handleGuest(request, env);
     }
-    const roomMatch = /^\/api\/rooms\/([^/]+)$/.exec(url.pathname);
+    const roomMatch = /^\/api\/rooms\/([^/]+)(\/ticket)?$/.exec(url.pathname);
     if (roomMatch) {
-      return handleRoomLookup(request, env, roomMatch[1]!);
+      return roomMatch[2]
+        ? handleTicket(request, env, roomMatch[1]!)
+        : handleRoomLookup(request, env, roomMatch[1]!);
     }
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
       return Response.json({ error: "not_found" }, { status: 404 });
@@ -25,6 +28,21 @@ export default {
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
+
+const MAX_BODY = 4096;
+
+const TicketRequestSchema = z.object({
+  guestToken: z.string().max(1024),
+  nickname: z.string().max(256),
+});
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * POST /api/guest { token? } → { token, guestId, exp }
@@ -41,7 +59,7 @@ async function handleGuest(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "misconfigured" }, { status: 500 });
   }
   const text = await request.text();
-  if (text.length > 4096) {
+  if (text.length > MAX_BODY) {
     return Response.json({ error: "too_large" }, { status: 413 });
   }
   const now = Date.now();
@@ -71,10 +89,64 @@ async function handleRoomLookup(request: Request, env: Env, input: string): Prom
       { status: 405, headers: { Allow: "GET" } },
     );
   }
-  const code = normalizeRoomCode(input);
-  const roomId = code && (await env.ROOM_HUB.getByName(ROOM_HUB_NAME).resolve(code));
-  if (!code || !roomId) {
+  const room = await resolveRoom(env, input);
+  if (!room) {
     return Response.json({ error: "room_not_found" }, { status: 404 });
   }
-  return Response.json({ code }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ code: room.code }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/** GameRoom ID. 없거나 만료된 코드·형식이 틀린 코드면 null */
+async function resolveRoom(
+  env: Env,
+  input: string,
+): Promise<{ code: string; roomId: string } | null> {
+  const code = normalizeRoomCode(input);
+  const roomId = code && (await env.ROOM_HUB.getByName(ROOM_HUB_NAME).resolve(code));
+  return code && roomId ? { code, roomId } : null;
+}
+
+/**
+ * POST /api/rooms/:code/ticket { guestToken, nickname } → { ticket, exp }
+ * 게스트 토큰·닉네임·방 코드를 확인하고 60초짜리 접속 티켓을 준다 (ARCHITECTURE §9.3).
+ * 정원·강퇴 여부는 GameRoom이 hello 때 판단한다
+ */
+async function handleTicket(request: Request, env: Env, input: string): Promise<Response> {
+  if (request.method !== "POST") {
+    return Response.json(
+      { error: "method_not_allowed" },
+      { status: 405, headers: { Allow: "POST" } },
+    );
+  }
+  if (!env.AUTH_SECRET) {
+    return Response.json({ error: "misconfigured" }, { status: 500 });
+  }
+  const text = await request.text();
+  if (text.length > MAX_BODY) {
+    return Response.json({ error: "too_large" }, { status: 413 });
+  }
+  const body = TicketRequestSchema.safeParse(parseJson(text)).data;
+  if (!body) {
+    return Response.json({ error: "bad_request" }, { status: 400 });
+  }
+  const now = Date.now();
+  const guestId = await verifyGuestToken(env.AUTH_SECRET, body.guestToken, now);
+  if (!guestId) {
+    return Response.json({ error: "bad_guest_token" }, { status: 401 });
+  }
+  const nick = checkNickname(body.nickname);
+  if (!nick.ok) {
+    return Response.json({ error: "bad_nickname", reason: nick.reason }, { status: 400 });
+  }
+  const room = await resolveRoom(env, input);
+  if (!room) {
+    return Response.json({ error: "room_not_found" }, { status: 404 });
+  }
+  const issued = await issueTicket(
+    env.AUTH_SECRET,
+    { playerId: guestId, kind: "guest", nickname: nick.nickname },
+    room.roomId,
+    now,
+  );
+  return Response.json(issued, { headers: { "Cache-Control": "no-store" } });
 }

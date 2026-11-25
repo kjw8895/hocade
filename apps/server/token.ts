@@ -99,3 +99,54 @@ export async function verifyGuestToken(
   if (!parsed.success || now >= parsed.data.exp) return null;
   return parsed.data.gid;
 }
+
+// ── 접속 티켓 (ARCHITECTURE §9.3) ───────────────────────
+
+/** 티켓 수명. 받은 즉시 WebSocket hello에 쓰는 일회성 증명이라 짧게 둔다 */
+export const TICKET_TTL_MS = 60 * 1000;
+
+/** GameRoom이 아는 플레이어 신원 (ARCHITECTURE §9.1). 1단계는 guest만 */
+export interface TicketIdentity {
+  playerId: string;
+  kind: "guest";
+  nickname: string;
+}
+
+const TicketPayloadSchema = z.object({
+  pid: PlayerIdSchema,
+  kind: z.literal("guest"),
+  nick: z.string().min(1).max(64),
+  rid: z.string().min(1).max(128),
+  exp: z.number(),
+});
+
+export async function issueTicket(
+  secret: string,
+  identity: TicketIdentity,
+  roomId: string,
+  now: number,
+): Promise<{ ticket: string; exp: number }> {
+  const exp = now + TICKET_TTL_MS;
+  const payload = {
+    pid: identity.playerId,
+    kind: identity.kind,
+    nick: identity.nickname,
+    rid: roomId,
+    exp,
+  };
+  return { ticket: await signToken(secret, "ticket", payload), exp };
+}
+
+/** 서명·만료·방 ID가 맞으면 신원, 아니면 null. exp 시각부터는 만료 */
+export async function verifyTicket(
+  secret: string,
+  ticket: string,
+  roomId: string,
+  now: number,
+): Promise<TicketIdentity | null> {
+  const parsed = TicketPayloadSchema.safeParse(await verifyToken(secret, "ticket", ticket));
+  if (!parsed.success) return null;
+  const { pid, kind, nick, rid, exp } = parsed.data;
+  if (rid !== roomId || now >= exp) return null;
+  return { playerId: pid, kind, nickname: nick };
+}
