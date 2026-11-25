@@ -130,7 +130,7 @@ describe("여의봉", () => {
     const s = run(
       setup([
         { x: 0, y: 0 },
-        { x: 3, y: 0 },
+        { x: C.bodyRadius * 2 + C.staffLength + 0.1, y: 0 },
       ]),
       1 + HIT_DELAY,
       press("p0", 1),
@@ -186,6 +186,20 @@ describe("여의봉", () => {
   it("누르고 있기만 하면 반복 공격하지 않는다 (누르는 순간에만)", () => {
     const s = run(setup([{ x: 0, y: 0 }]), 21, () => ({ p0: { action1: true } }));
     expect(body(s, "p0").attackMs).toBe(0);
+  });
+
+  it("대각선으로 바라보면 대각선 위의 상대가 맞는다", () => {
+    const d = Math.SQRT1_2;
+    const s = run(
+      setup([
+        { x: 0, y: 0, fx: d, fy: d },
+        { x: 1.5, y: 1.5 },
+        { x: 2, y: 0 }, // 정면(오른쪽)에 있어도 대각선 밖이면 안 맞음
+      ]),
+      1 + HIT_DELAY,
+      press("p0", 1),
+    );
+    expect([body(s, "p1").stunMs, body(s, "p2").stunMs]).toEqual([C.stunMs, 0]);
   });
 
   it("일직선 위의 여러 명이 모두 맞는다", () => {
@@ -280,10 +294,11 @@ describe("무대·탈락·순위", () => {
       5,
     );
     s = run(s, 10, () => ({ p0: { move: { x: 1, y: 0 } } }));
-    expect(body(s, "p0").outAt).toBe(4 * DT); // 4.5 + 0.15×4 = 5.1 > 5
+    const outTick = Math.floor(0.5 / ((C.moveSpeed * DT) / 1000)) + 1; // 4.5에서 0.5 넘게 가면 탈락
+    expect(body(s, "p0").outAt).toBe(outTick * DT);
     expect(rules.isOver(s, s.t)).toBe(true);
     expect(rules.ranking(s)).toEqual([
-      { playerId: "p0", value: 200, rank: 2 },
+      { playerId: "p0", value: outTick * DT, rank: 2 },
       { playerId: "p1", value: 500, rank: 1 },
     ]);
   });

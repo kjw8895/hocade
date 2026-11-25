@@ -194,16 +194,16 @@ export const scene: GameScene = {
           .setDepth(depth + 1);
 
         if (attacking) {
-          // 여의봉: 손에서 공격 방향으로 늘었다 줄어든다
+          // 여의봉: 판정 선분(몸 가장자리 → staffLength)을 그대로 그린다 (rules.ts staffHits).
+          // 모든 캐릭터를 같은 높이(손 높이)만큼 올려 그리므로, 어느 방향이든 화면과 판정이 맞는다
           const elapsed = C.attackMs - b.attackMs;
           const half = C.attackMs / 2;
           const p = elapsed < half ? elapsed / half : Math.max(0, 1 - (elapsed - half) / half);
-          const hx = s.x + (v.flip ? -POKE_HAND.x : POKE_HAND.x) * scale;
-          const hy = s.y + POKE_HAND.y * scale;
-          const lengthPx = (C.bodyRadius + C.staffLength) * this.ppu;
+          const start = this.toScreen(x + b.ax * C.bodyRadius, y + b.ay * C.bodyRadius);
+          const lengthPx = C.staffLength * this.ppu;
           v.staff
             .setVisible(p > 0)
-            .setPosition(hx, hy)
+            .setPosition(start.x, start.y + POKE_HAND.y * scale)
             .setRotation(Math.atan2(b.ay, b.ax))
             .setScale((lengthPx * p) / v.staff.width, scale * 1.2)
             .setDepth(depth + 1);
