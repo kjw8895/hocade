@@ -92,6 +92,18 @@ describe("/ws/:code 접속 허용 (유효한 티켓)", () => {
     expect(await c.message(2)).toMatchObject({ t: "pong", c: 1 });
   });
 
+  it("hello 전 연결만으로는 Storage에 아무것도 쓰지 않는다 (아무도 들어오지 않은 방은 남는 데이터가 없음)", async () => {
+    const { code, roomId } = await newRoom();
+    const c = await connect(code);
+    c.send({ t: "ping", c: 1 });
+    await c.closed();
+    const keys = await runInDurableObject(
+      env.GAME_ROOM.get(env.GAME_ROOM.idFromString(roomId)),
+      async (_room: GameRoom, state) => [...(await state.storage.list()).keys()],
+    );
+    expect(keys).toEqual([]);
+  });
+
   it("첫 접속 때 방 코드를 Storage에 저장한다", async () => {
     const { code, roomId } = await newRoom();
     const c = await connect(code.toLowerCase());

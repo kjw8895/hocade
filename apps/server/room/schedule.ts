@@ -9,6 +9,11 @@ export class Scheduler {
 
   constructor(private readonly storage: DurableObjectStorage) {
     this.sql = storage.sql;
+    this.ensureTable();
+  }
+
+  /** 예약 표를 만든다. storage.deleteAll()로 방을 정리한 뒤에도 다시 부른다 */
+  ensureTable(): void {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS room_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       at INTEGER NOT NULL,

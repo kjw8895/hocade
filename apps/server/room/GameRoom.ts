@@ -16,8 +16,12 @@ import { Scheduler } from "./schedule";
 
 const STATE_KEY = "state";
 
-/** 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). hello 전에는 null */
-type Attachment = { player: Player } | null;
+/**
+ * 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). code는 접속 주소의 방 코드, player는 hello 뒤의 신원.
+ * hello 전에는 Storage에 아무것도 쓰지 않으므로, 아무도 들어오지 않은 방은 저장된 상태를 남기지 않는다
+ */
+type Attachment = { code: string | null; player: Player | null };
+const DETACHED: Attachment = { code: null, player: null };
 
 /** 예약 kind → 처리 함수. 방 모듈이 내놓은 것을 모은다 */
 const eventHandlers: Record<string, EventHandler> = { ...lobby.events, ...match.events };
@@ -51,8 +55,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     this.state = parsed.data;
-    const live = new Set(this.players().map(({ player }) => player.playerId));
-    for (const p of this.state.players) p.connected = live.has(p.id);
+    await lobby.reconcile(this.room, new Set(this.players().map(({ player }) => player.playerId)));
   }
 
   /** Worker가 /ws/:code 업그레이드 요청을 넘긴다 (코드가 이 방으로 조회된 뒤) */
@@ -61,13 +64,9 @@ export class GameRoom extends DurableObject<Env> {
       return new Response("expected websocket", { status: 426 });
     }
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/")[2] ?? "");
-    if (code && this.state.code === null) {
-      this.state.code = code;
-      await this.save();
-    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment(null satisfies Attachment);
+    pair[1].serializeAttachment({ code, player: null } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -122,7 +121,9 @@ export class GameRoom extends DurableObject<Env> {
       if (identity) {
         // 같은 참가자의 이전 연결(다른 창, 끊긴 줄 모르는 연결)은 닫고 새 연결이 자리를 차지한다 (SPEC Q38)
         this.rejectPlayer(identity.playerId, "replaced");
-        ws.serializeAttachment({ player: identity } satisfies Attachment);
+        const { code } = attachmentOf(ws);
+        ws.serializeAttachment({ code, player: identity } satisfies Attachment);
+        this.state.code ??= code; // 첫 입장 때 정해지고 join의 save로 저장된다
       }
       return identity;
     });
@@ -144,6 +145,7 @@ export class GameRoom extends DurableObject<Env> {
           if (player.playerId !== except) sendMsg(ws, msg);
       },
       reject: (to, code) => this.rejectPlayer(to, code),
+      closeRoom: () => this.closeRoom(),
       activateCode: async () => {
         if (this.state.code)
           await this.env.ROOM_HUB.getByName(ROOM_HUB_NAME).activate(this.state.code);
@@ -169,9 +171,18 @@ export class GameRoom extends DurableObject<Env> {
   private rejectPlayer(playerId: string, code: ErrorCode): void {
     for (const { ws, player } of this.players()) {
       if (player.playerId !== playerId) continue;
-      ws.serializeAttachment(null satisfies Attachment);
+      ws.serializeAttachment(DETACHED);
       reject(ws, code);
     }
+  }
+
+  /** 저장된 방 상태·예약을 지우고 코드를 해제한다. 이 뒤로 이 방 ID는 다시 쓰이지 않는다 (RoomHub가 새 코드마다 새 ID를 만든다) */
+  private async closeRoom(): Promise<void> {
+    const code = this.state.code;
+    this.state = lobby.initialState();
+    await this.ctx.storage.deleteAll();
+    this.scheduler.ensureTable();
+    if (code) await this.env.ROOM_HUB.getByName(ROOM_HUB_NAME).release(code);
   }
 
   private async save(): Promise<void> {
@@ -179,6 +190,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 }
 
+function attachmentOf(ws: WebSocket): Attachment {
+  return (ws.deserializeAttachment() as Attachment | null) ?? DETACHED;
+}
+
 function playerOf(ws: WebSocket): Player | null {
-  return (ws.deserializeAttachment() as Attachment)?.player ?? null;
+  return attachmentOf(ws).player;
 }

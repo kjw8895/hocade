@@ -262,6 +262,7 @@ export interface RoomContext {
   broadcast(msg: ServerMsg, except?: PlayerId): void;
   reject(to: PlayerId, code: ErrorCode): void;  // error 후 연결 종료 (정원 초과, 강퇴)
   activateCode(): Promise<void>;                // 첫 입장 때 RoomHub 코드 만료 해제 (SPEC Q27)
+  closeRoom(): Promise<void>;                   // 마지막 참가자가 빠지면 코드 해제 + Storage 삭제
   schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
   cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
@@ -374,11 +375,12 @@ stateDiagram-v2
 
 | 상황 | 처리 |
 |---|---|
-| 일시 끊김 | 30초 유예. 같은 `playerId`로 재접속하면 자리 복구 |
-| 방장 이탈 | 유예 만료 시 가장 먼저 들어온 참가자에게 방장 위임 |
+| 일시 끊김 | 30초 유예 (`graceExpired` 예약, key = playerId). 같은 `playerId`로 재접속하면 자리 복구·예약 취소, 유예가 지나면 자리가 빠지고 다시 오면 새 참가자. DO가 다시 시작하면 끊김 이벤트를 못 받은 자리도 유예를 시작한다 |
+| 방장 이탈 | 유예 만료 시 연결된 참가자 중 가장 먼저 들어온 사람에게 방장 위임, 연결된 사람이 없으면 남은 사람 중 가장 먼저 들어온 사람 (SPEC Q39) |
+| 마지막 참가자 이탈 | 유예가 끝나면 RoomHub 코드 해제 + DO Storage 전부 삭제 (SPEC Q27). hello 전 연결은 Storage에 쓰지 않으므로 아무도 들어오지 않은 방은 남는 데이터가 없다 |
 | 게임 중 이탈 | 해당 라운드는 꼴등 처리, 다음 라운드부터 제외 |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 "경기가 끝나면 입장" 대기 화면을 보고, 방이 로비로 돌아오면 자동 입장. 관전 모드는 필요해지면 추후 개발 |
-| 강퇴 | 방장 권한. 같은 방 재입장 차단 (guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |
+| 강퇴 | 방장 권한, 유예 중인 사람도 가능. 같은 방 재입장 차단 (방 상태의 `kicked` 목록, guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |
 | 정원 초과 | 정원(기본 12명)이 차면 입장 거부 ("방이 가득 찼어요"). 끊긴 자리도 정원에 센다 |
 | 중복 접속 | 같은 참가자가 다른 창에서 들어오면 새 연결이 자리를 차지하고, 이전 연결은 `error{replaced}` 후 종료. 클라이언트는 replaced를 받으면 자동 재접속하지 않는다 (SPEC Q38) |
 

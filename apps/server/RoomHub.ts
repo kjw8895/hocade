@@ -15,7 +15,7 @@ export const ROOM_HUB_NAME = "global";
  * 처음 만든 지역에 방이 고정되기 때문이다 (RESEARCH "Full Tilt 교훈").
  *
  * 만료 (SPEC Q27): 생성 후 10분 안에 아무도 들어오지 않으면 해제. 누가 들어오면 GameRoom이 activate()로
- * 만료를 풀고, 마지막 참가자의 재접속 유예가 끝나면 release()로 해제한다 (M2-8·M2-9에서 연결)
+ * 만료를 풀고, 마지막 참가자의 재접속 유예가 끝나면 release()로 해제한다 (room/lobby.ts)
  */
 export class RoomHub extends DurableObject<Env> {
   private readonly sql: SqlStorage;

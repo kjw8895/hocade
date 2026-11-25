@@ -1,7 +1,8 @@
 // 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 (ARCHITECTURE §6.1, §6.5).
-// M2-8: 입장·끊김·강퇴·설정. 재접속 유예·방장 위임·재입장 차단은 M2-9, 이모지는 M2-13
+// 이모지는 M2-13, 경기 중 입장·이탈은 M3-8
 import { MAX_PLAYERS, type ClientMsg, type RoomSettings, type RoomView } from "@hocade/shared";
 import { games } from "@hocade/games";
+import { z } from "zod";
 import type { EventHandler, Player, RoomContext, RoomState } from "./context";
 
 /** 로비 모듈이 받는 메시지 */
@@ -28,8 +29,15 @@ export function initialState(): RoomState {
     players: [],
     settings: structuredClone(DEFAULT_SETTINGS),
     activated: false,
+    kicked: [],
   };
 }
+
+/** 끊긴 자리를 남겨 두는 시간. 이 안에 같은 참가자가 다시 들어오면 자리를 되찾는다 (ARCHITECTURE §6.5) */
+export const GRACE_MS = 30_000;
+/** 재접속 유예 만료 예약. key = playerId라 같은 사람의 예약은 하나뿐이다 */
+const GRACE_EVENT = "graceExpired";
+const GraceDataSchema = z.object({ playerId: z.string() });
 
 /** 등록된 게임 id + random만, 난이도는 등록된 게임들이 가진 값만 받는다 (SPEC Q37). 대체 규칙은 M5-1 */
 const GAME_IDS = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
@@ -57,16 +65,21 @@ export function toView(state: RoomState): RoomView {
 
 /**
  * hello 티켓이 확인된 연결. 이미 자리가 있으면(재접속·다른 창) 그 자리로 돌아오고, 없으면 정원 안에서 새 자리를 받는다.
- * 같은 참가자의 이전 연결은 GameRoom이 먼저 replaced로 닫는다 (SPEC Q38).
+ * 같은 참가자의 이전 연결은 GameRoom이 먼저 replaced로 닫는다 (SPEC Q38). 강퇴된 참가자는 다시 들어오지 못한다.
  * 경기 중 신규 입장 대기는 M3-8
  */
 export async function join(ctx: RoomContext, player: Player): Promise<void> {
   const state = ctx.state;
   const id = player.playerId;
+  if (state.kicked.includes(id)) {
+    ctx.reject(id, "kicked");
+    return;
+  }
   const seat = state.players.find((p) => p.id === id);
   if (seat) {
     seat.connected = true;
     seat.nickname = player.nickname;
+    await ctx.cancel(GRACE_EVENT, id);
   } else {
     if (state.players.length >= state.settings.capacity) {
       ctx.reject(id, "roomFull"); // SPEC Q32: 대기 없이 거부
@@ -84,13 +97,71 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
   if (firstJoin) await ctx.activateCode();
 }
 
-/** 확인된 연결이 끊김. 자리는 남겨 두고 연결 표시만 끈다. 유예 만료 후 정리는 M2-9 */
+/** 확인된 연결이 끊김. 자리는 남겨 두고 연결 표시만 끈 뒤, 30초 뒤 유예 만료를 예약한다 */
 export async function disconnect(ctx: RoomContext, player: Player): Promise<void> {
   const seat = ctx.state.players.find((p) => p.id === player.playerId);
   if (!seat?.connected) return;
   seat.connected = false;
   await ctx.save();
+  await startGrace(ctx, seat.id);
   ctx.broadcast({ t: "state", patch: { players: ctx.state.players } });
+}
+
+/**
+ * DO가 다시 시작한 뒤 자리의 connected를 남은 연결(live)에 맞춘다. Hibernation에서 깨어나면 연결이 남아 있어 바뀌지 않고,
+ * 배포로 다시 시작하면 연결이 모두 끊겨 있다. 연결된 줄 알았는데 끊긴 자리는 끊김 처리(close 이벤트)를 받지 못했으므로 유예를 시작한다
+ */
+export async function reconcile(ctx: RoomContext, live: ReadonlySet<string>): Promise<void> {
+  const dropped = ctx.state.players.filter((p) => p.connected && !live.has(p.id));
+  if (dropped.length === 0) return;
+  for (const seat of dropped) seat.connected = false;
+  await ctx.save();
+  for (const seat of dropped) await startGrace(ctx, seat.id);
+}
+
+function startGrace(ctx: RoomContext, playerId: string): Promise<void> {
+  return ctx.schedule(Date.now() + GRACE_MS, {
+    kind: GRACE_EVENT,
+    key: playerId,
+    data: { playerId },
+  });
+}
+
+/**
+ * 재접속 유예 만료. 알람은 늦거나 두 번 올 수 있으므로 지금도 끊긴 자리일 때만 정리한다
+ * (그 사이 재접속했으면 예약이 취소되지만, 취소 전에 실행된 경우도 여기서 걸러진다)
+ */
+async function graceExpired(ctx: RoomContext, data: unknown): Promise<void> {
+  const parsed = GraceDataSchema.safeParse(data);
+  if (!parsed.success) return;
+  const seat = ctx.state.players.find((p) => p.id === parsed.data.playerId);
+  if (!seat || seat.connected) return;
+  await removeSeat(ctx, seat.id);
+}
+
+/**
+ * 자리를 뺀다 (유예 만료, 강퇴). 방장이었으면 연결된 사람 중 가장 먼저 들어온 사람, 없으면 남은 사람 중 가장 먼저 들어온
+ * 사람에게 넘긴다 (SPEC Q39). 아무도 남지 않으면 방을 정리하고 코드를 해제한다 (SPEC Q27)
+ */
+async function removeSeat(ctx: RoomContext, playerId: string): Promise<void> {
+  const state = ctx.state;
+  state.players = state.players.filter((p) => p.id !== playerId);
+  await ctx.cancel(GRACE_EVENT, playerId);
+  if (state.players.length === 0) {
+    await ctx.closeRoom();
+    return;
+  }
+  const hostChanged = state.hostId === playerId;
+  if (hostChanged) {
+    state.hostId = (state.players.find((p) => p.connected) ?? state.players[0]!).id;
+  }
+  await ctx.save();
+  ctx.broadcast({
+    t: "state",
+    patch: hostChanged
+      ? { players: state.players, hostId: state.hostId! }
+      : { players: state.players },
+  });
 }
 
 export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): Promise<void> {
@@ -118,14 +189,14 @@ async function changeSettings(ctx: RoomContext, player: Player, settings: RoomSe
   ctx.broadcast({ t: "state", patch: { settings } });
 }
 
+/** 강퇴: 자리를 빼고 같은 방 재입장을 막는다 (guestId 기준, ARCHITECTURE §6.5). 끊겨 유예 중인 사람도 강퇴할 수 있다 */
 async function kick(ctx: RoomContext, player: Player, target: string) {
   const state = ctx.state;
   if (state.hostId !== player.playerId) return ctx.send(player.playerId, notHost);
   if (target === player.playerId || !state.players.some((p) => p.id === target)) return;
-  state.players = state.players.filter((p) => p.id !== target);
-  await ctx.save();
+  state.kicked.push(target);
   ctx.reject(target, "kicked");
-  ctx.broadcast({ t: "state", patch: { players: state.players } });
+  await removeSeat(ctx, target);
 }
 
 const notHost = { t: "error", code: "notHost" } as const;
@@ -138,5 +209,5 @@ function freeIndex(state: RoomState): number {
   return index;
 }
 
-/** 로비가 거는 예약의 처리 함수 (kind → 함수). M2-9에서 재접속 유예 만료를 더한다 */
-export const events: Record<string, EventHandler> = {};
+/** 로비가 거는 예약의 처리 함수 (kind → 함수) */
+export const events: Record<string, EventHandler> = { [GRACE_EVENT]: graceExpired };

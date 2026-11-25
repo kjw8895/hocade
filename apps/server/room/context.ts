@@ -23,11 +23,13 @@ export const RoomStateSchema = z.object({
   phase: RoomPhaseSchema,
   /** 첫 입장 전에는 null */
   hostId: z.string().nullable(),
-  /** 입장 순서. connected는 지금 연결이 있는지 (끊긴 자리는 M2-9 재접속 유예) */
+  /** 입장 순서. connected는 지금 연결이 있는지 (끊긴 자리는 30초 재접속 유예) */
   players: z.array(RoomPlayerSchema),
   settings: RoomSettingsSchema,
   /** 첫 입장 때 RoomHub 코드 만료를 풀었는지 (SPEC Q27) */
   activated: z.boolean(),
+  /** 강퇴된 playerId. 같은 방에 다시 들어오지 못한다 (이 필드가 없던 저장분은 빈 목록) */
+  kicked: z.array(z.string()).default([]),
 });
 export type RoomState = z.infer<typeof RoomStateSchema>;
 
@@ -57,6 +59,8 @@ export interface RoomContext {
   reject(to: PlayerId, code: ErrorCode): void;
   /** 첫 입장 때 RoomHub에 알려 코드의 10분 만료를 푼다 (SPEC Q27) */
   activateCode(): Promise<void>;
+  /** 마지막 참가자가 빠지면 코드를 해제하고 저장된 방 상태·예약을 모두 지운다 (SPEC Q27) */
+  closeRoom(): Promise<void>;
   /** at(서버 절대 시각, ms)에 event를 처리한다. DO alarm 하나를 가장 이른 예약에 맞춘다 */
   schedule(at: number, event: RoomEvent): Promise<void>;
   /** key를 주면 그 예약만, 없으면 kind의 예약을 모두 지운다 */
