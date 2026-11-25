@@ -7,4 +7,7 @@ export const games = {
   "poke-out": { manifest: pokeOutManifest, rules: pokeOutRules },
 } satisfies Record<string, GameModule>;
 
-export const scenes = {};
+/** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
+export const scenes = {
+  "poke-out": () => import("./poke-out/scene"),
+};

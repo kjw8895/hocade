@@ -270,6 +270,11 @@ export function figureExtent(kind: Pose | "dummy-idle" | "dummy-stun") {
 
 // ── 시트 ────────────────────────────────────────────────
 
+/** 프레임 사이 간격. 붙어 있으면 축소해 그릴 때 옆 프레임 픽셀이 번진다 */
+const SPACING = 4;
+const CELL_W = FIGURE_W + SPACING;
+const CELL_H = FIGURE_H + SPACING;
+
 export interface Frame {
   name: string;
   x: number;
@@ -299,8 +304,8 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
       const f = figure(pose);
       frames.push({
         name: `p${c}-${pose}`,
-        x: (i % perRow) * FIGURE_W,
-        y: Math.floor(i / perRow) * FIGURE_H,
+        x: (i % perRow) * CELL_W,
+        y: Math.floor(i / perRow) * CELL_H,
         w: FIGURE_W,
         h: FIGURE_H,
         svg: sticker(f.shapes, color.fill, color.shade, highlight(f.head.cx, f.head.cy), style),
@@ -309,12 +314,12 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
     }
   });
 
-  const extraY = Math.ceil(i / perRow) * FIGURE_H;
+  const extraY = Math.ceil(i / perRow) * CELL_H;
   (["idle", "stun"] as const).forEach((pose, k) => {
     const f = dummyFigure(pose === "stun");
     frames.push({
       name: `dummy-${pose}`,
-      x: k * FIGURE_W,
+      x: k * CELL_W,
       y: extraY,
       w: FIGURE_W,
       h: FIGURE_H,
@@ -329,7 +334,7 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
   });
   frames.push({
     name: "shadow",
-    x: 2 * FIGURE_W,
+    x: 2 * CELL_W,
     y: extraY,
     w: FIGURE_W,
     h: 32,
@@ -337,7 +342,7 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
   });
   frames.push({
     name: "stars",
-    x: 2 * FIGURE_W,
+    x: 2 * CELL_W,
     y: extraY + 40,
     w: 96,
     h: 40,
@@ -347,14 +352,14 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
   const staffW = 2 * PX_PER_UNIT;
   frames.push({
     name: "staff",
-    x: 3 * FIGURE_W,
+    x: 3 * CELL_W,
     y: extraY,
     w: staffW,
     h: 24,
     svg: staff(staffW, 24),
   });
 
-  return { frames, width: perRow * FIGURE_W, height: extraY + FIGURE_H };
+  return { frames, width: perRow * CELL_W, height: extraY + FIGURE_H };
 }
 
 function render(frames: Frame[], width: number, height: number): { svg: string; json: string } {

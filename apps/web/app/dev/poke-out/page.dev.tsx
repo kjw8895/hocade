@@ -1,0 +1,97 @@
+"use client";
+
+import { games, scenes } from "@hocade/games";
+import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useEffect, useRef, useState } from "react";
+import { GameCanvas } from "../../../components/GameCanvas";
+import { TouchControls } from "../../../components/TouchControls";
+import { createKeyboardInput } from "../../../lib/input/keyboard";
+import { mergeInputs } from "../../../lib/input/merge";
+import { createTouchState, touchToInput } from "../../../lib/input/touch";
+import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
+
+// M1-9 데모: 서버 없이 혼자 여의봉 게임 (허수아비 3개 상대)
+const { manifest, rules } = games["poke-out"];
+const ME = "p0";
+
+export default function PokeOutDemoPage() {
+  const [scene, setScene] = useState<GameScene | null>(null);
+  const [round, setRound] = useState(0);
+  const [result, setResult] = useState<RankEntry | null>(null);
+  const touch = useRef(createTouchState()).current;
+  const [setup, setSetup] = useState<{ loop: LocalLoop; ctx: GameSceneContext } | null>(null);
+
+  // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
+  useEffect(() => {
+    void scenes["poke-out"]().then((m) => setScene(m.scene));
+  }, []);
+
+  useEffect(() => {
+    const keyboard = createKeyboardInput(manifest.input.actions);
+    const loop = createLocalLoop({
+      manifest,
+      rules,
+      players: [{ id: ME, index: 0 }],
+      me: ME,
+      seed: round + 1,
+      onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+    });
+    const ctx: GameSceneContext = {
+      me: ME,
+      players: [{ id: ME, index: 0, nickname: "나" }],
+      difficulty: manifest.defaultDifficulty,
+      input: {
+        read: () => mergeInputs(keyboard.read(), touchToInput(touch, manifest.input.actions)),
+      },
+      net: loop.net,
+      events: { emit: () => {} },
+      t: (key) => (key === "dummy" ? "허수아비" : key),
+    };
+    window.__hocade = { ...window.__hocade, pokeOut: loop.peek };
+    // 라운드마다 루프를 새로 만든다
+    setSetup({ loop, ctx });
+    setResult(null);
+    loop.start();
+    return () => {
+      loop.stop();
+      keyboard.dispose();
+    };
+  }, [round, touch]);
+
+  return (
+    <>
+      <h1 className="mb-2 text-xl font-bold">여의봉 게임 혼자 플레이</h1>
+      <p className="mb-4 text-sm text-slate-600">
+        방향키·WASD 이동, Space·J 여의봉. 허수아비를 무대 밖으로 밀어내 보세요.
+      </p>
+      <div className="relative">
+        {scene && setup && (
+          <GameCanvas
+            key={round}
+            width={640}
+            height={480}
+            className="aspect-[4/3] w-full overflow-hidden rounded"
+            scenes={() => [scene.create(setup.ctx)]}
+          />
+        )}
+        {result && (
+          <div
+            data-testid="result"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
+          >
+            <p className="text-2xl font-bold">결과</p>
+            <p>생존 {(result.value / 1000).toFixed(1)}초</p>
+            <button
+              type="button"
+              className="rounded bg-white px-4 py-2 font-bold text-slate-900"
+              onClick={() => setRound((r) => r + 1)}
+            >
+              다시 하기
+            </button>
+          </div>
+        )}
+      </div>
+      <TouchControls actions={manifest.input.actions} state={touch} />
+    </>
+  );
+}

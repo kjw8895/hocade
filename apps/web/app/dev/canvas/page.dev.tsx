@@ -8,19 +8,13 @@ import { createEventBus } from "../../../lib/events";
 // M1-6 데모: Phaser 생성·파괴와 React ↔ Phaser 이벤트 왕복
 const bus = createEventBus();
 
-declare global {
-  interface Window {
-    __hocade?: { activeGameCount: () => number };
-  }
-}
-
 export default function CanvasDemoPage() {
   const [ready, setReady] = useState(false);
   const [pong, setPong] = useState<number | null>(null);
   const [sent, setSent] = useState(0);
 
   useEffect(() => {
-    window.__hocade = { activeGameCount };
+    window.__hocade = { ...window.__hocade, activeGameCount };
     const offReady = bus.on("ready", () => setReady(true));
     const offPong = bus.on("pong", (n) => setPong(n as number));
     return () => {

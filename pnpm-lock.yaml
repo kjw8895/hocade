@@ -124,6 +124,9 @@ importers:
       '@hocade/shared':
         specifier: workspace:*
         version: link:../shared
+      phaser:
+        specifier: 'catalog:'
+        version: 4.2.1
     devDependencies:
       '@types/node':
         specifier: ^24.19.2
