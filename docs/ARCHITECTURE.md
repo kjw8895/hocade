@@ -198,7 +198,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, input, net, events, t }
+// GameSceneContext: { me, players, difficulty, seed, input, net, events, t }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -209,6 +209,7 @@ export interface GameScene {
 - `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
+- `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 A형·B형 중 무엇인지 정해진다
 
 ### 5.5 게임 목록
@@ -632,7 +633,11 @@ apps/web/
 
 ### 11.3 입력
 
-`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number, digits, submit, back }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+
+- `move`·`action1`·`action2`는 **상태**(지금 눌려 있는가)다. 읽기 사이에 눌렀다 뗀 버튼도 한 번은 눌린 것으로 읽힌다
+- `number` 액션은 넷을 함께 낸다: `number`(지금 눌려 있는 숫자 키 중 마지막 것, 상태)와 `digits`·`submit`·`back`(**에지**: 지난 읽기 이후 새로 눌린 숫자·Enter·Backspace). 여러 자리 입력은 `digits`를 쓴다 — 눌린 키를 Set이 아니라 **순서를 지키는 큐**로 모으므로 `77`처럼 같은 숫자를 연달아 눌러도 유실되지 않는다
+- `number` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드는 게임 씬이 직접 그린다** (예: 구구단)
 
 ---
 

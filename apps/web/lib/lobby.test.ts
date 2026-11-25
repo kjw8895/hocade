@@ -37,9 +37,15 @@ describe("로비 설정 계산", () => {
   it("선택지: 무작위 + 등록된 게임, 난이도는 게임들이 가진 값", () => {
     expect(GAME_OPTIONS).toEqual([
       { id: "random", name: "무작위" },
+      { id: "gugudan", name: "구구단" },
       { id: "poke-out", name: "여의봉 게임" },
     ]);
-    expect(DIFFICULTY_OPTIONS).toEqual([{ id: "normal", name: "보통" }]);
+    // 구구단이 normal·hard, 여의봉이 normal. 어느 게임도 easy를 갖지 않아 "쉬움"은 생기지 않는다 (SPEC Q49)
+    expect(DIFFICULTY_OPTIONS).toEqual([
+      { id: "normal", name: "보통" },
+      { id: "hard", name: "어려움" },
+    ]);
     expect(gameName("poke-out")).toBe("여의봉 게임");
+    expect(gameName("gugudan")).toBe("구구단");
   });
 });

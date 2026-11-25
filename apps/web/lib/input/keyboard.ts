@@ -10,6 +10,10 @@ export interface KeyBindings {
   down: readonly string[];
   action1: readonly string[];
   action2: readonly string[];
+  /** number 액션의 제출 (에지) */
+  submit: readonly string[];
+  /** number 액션의 지우기 (에지) */
+  back: readonly string[];
 }
 
 export const DEFAULT_BINDINGS: KeyBindings = {
@@ -19,19 +23,29 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   down: ["ArrowDown", "KeyS"],
   action1: ["Space", "KeyJ"],
   action2: ["KeyK", "ShiftLeft"],
+  submit: ["Enter", "NumpadEnter"],
+  back: ["Backspace", "Delete"],
 };
 
 const DIGIT = /^(?:Digit|Numpad)([0-9])$/;
 
+/** 한 번 읽는 사이에 쌓아 둘 keydown 수 상한 */
+const MAX_DOWNS = 32;
+
 /**
  * 눌린 키(먼저 누른 순서) → 표준 입력. actions에 선언된 액션만 채운다.
  * move는 화면 좌표 기준(x 오른쪽 +, y 아래 +)이고 축마다 -1·0·1. 반대 방향을 함께 누르면 0.
- * number는 지금 눌려 있는 숫자 키 중 가장 나중에 누른 것.
+ *
+ * number 액션은 두 가지를 함께 낸다.
+ * - `number`: 지금 눌려 있는 숫자 키 중 가장 나중에 누른 것 (상태)
+ * - `digits`·`submit`·`back`: downs(지난 읽기 이후 새로 눌린 키를 누른 순서대로)에서 뽑은 에지.
+ *   pressed는 Set이라 같은 키를 연달아 누르면 합쳐지므로, "77" 같은 입력은 downs로만 복원된다
  */
 export function keysToInput(
   pressed: Iterable<string>,
   actions: readonly InputAction[],
   bindings: KeyBindings = DEFAULT_BINDINGS,
+  downs: readonly string[] = [],
 ): StandardInput {
   const keys = [...pressed];
   const any = (codes: readonly string[]) => codes.some((c) => keys.includes(c));
@@ -52,6 +66,18 @@ export function keysToInput(
         break;
       }
     }
+    const digits: number[] = [];
+    let submit = false;
+    let back = false;
+    for (const code of downs) {
+      const m = DIGIT.exec(code);
+      if (m) digits.push(Number(m[1]));
+      else if (bindings.submit.includes(code)) submit = true;
+      else if (bindings.back.includes(code)) back = true;
+    }
+    input.digits = digits;
+    input.submit = submit;
+    input.back = back;
   }
   return input;
 }
@@ -73,6 +99,8 @@ export function createKeyboardInput(
   const pressed = new Set<string>();
   // 읽기 사이(한 프레임 안)에 눌렀다 뗀 키도 한 번은 눌린 것으로 읽히게 한다
   const tapped = new Set<string>();
+  // 지난 읽기 이후 새로 눌린 키를 누른 순서 그대로. Set과 달리 같은 키 연속을 보존한다 (keysToInput의 digits)
+  const downs: string[] = [];
   const handled = new Set([...Object.values(bindings).flat()]);
 
   const onDown = (e: KeyboardEvent) => {
@@ -80,7 +108,9 @@ export function createKeyboardInput(
     pressed.delete(e.code); // 순서를 맨 뒤로
     pressed.add(e.code);
     tapped.add(e.code);
-    // 게임 키가 페이지 스크롤(방향키·스페이스)을 일으키지 않게 한다
+    // 아무도 읽지 않는 동안 끝없이 늘지 않게 막는다 (한 프레임에 이만큼 누를 일은 없다)
+    if (downs.length < MAX_DOWNS) downs.push(e.code);
+    // 게임 키가 페이지 스크롤(방향키·스페이스)이나 뒤로가기(백스페이스)를 일으키지 않게 한다
     if (handled.has(e.code)) e.preventDefault();
   };
   const onUp = (e: KeyboardEvent) => {
@@ -96,7 +126,9 @@ export function createKeyboardInput(
     read() {
       const keys = tapped.size === 0 ? pressed : new Set([...pressed, ...tapped]);
       tapped.clear();
-      return keysToInput(keys, actions, bindings);
+      const input = keysToInput(keys, actions, bindings, downs);
+      downs.length = 0;
+      return input;
     },
     dispose() {
       target.removeEventListener("keydown", onDown);
@@ -104,6 +136,7 @@ export function createKeyboardInput(
       target.removeEventListener("blur", onBlur);
       pressed.clear();
       tapped.clear();
+      downs.length = 0;
     },
   };
 }

@@ -18,7 +18,14 @@ export interface StandardInput {
   move?: { x: number; y: number };
   action1?: boolean;
   action2?: boolean;
+  /** 지금 눌려 있는 숫자 키 중 마지막 것(상태). 여러 자리 입력에는 digits를 쓴다 */
   number?: number;
+  /** 지난 read() 이후 새로 눌린 숫자를 누른 순서대로(에지). 같은 숫자를 연달아 눌러도 각각 들어온다 */
+  digits?: number[];
+  /** 지난 read() 이후 제출(Enter)을 눌렀다 (에지) */
+  submit?: boolean;
+  /** 지난 read() 이후 지우기(Backspace)를 눌렀다 (에지) */
+  back?: boolean;
 }
 
 /** 경기에 참가하는 자리. index(0~11)는 색상·시작 위치에 쓴다 */
@@ -115,6 +122,11 @@ export interface GameSceneContext {
   me: PlayerId;
   players: readonly (PlayerSlot & { nickname: string })[];
   difficulty: string;
+  /**
+   * 이번 라운드 시드 (서버 round 메시지, ARCHITECTURE §7).
+   * A형 씬은 이것으로 createRng(seed)를 만들어 서버와 같은 문제를 같은 순서로 생성한다
+   */
+  seed: number;
   /** 현재 표준 입력 읽기 */
   input: { read(): StandardInput };
   /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */

@@ -6,6 +6,7 @@ declare global {
     __hocade?: {
       activeGameCount?: () => number;
       pokeOut?: () => unknown;
+      gugudan?: () => unknown;
     };
   }
 }

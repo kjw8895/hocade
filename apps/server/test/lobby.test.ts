@@ -128,7 +128,8 @@ describe("설정", () => {
 
   it.each([
     ["등록되지 않은 게임", { rounds: ["no-such-game"] }],
-    ["없는 난이도", { difficulty: "hard" }],
+    // 등록된 어느 게임에도 없는 난이도 (구구단이 hard를 쓰므로 hard는 유효하다)
+    ["없는 난이도", { difficulty: "nightmare" }],
   ])("%s → badSettings", async (_name, patch) => {
     const { alice } = await roomWithAliceAndBob();
     alice.send(settings(patch));

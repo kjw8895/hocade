@@ -40,6 +40,7 @@ export default function PokeOutDemoPage() {
       me: ME,
       players: [{ id: ME, index: 0, nickname: "나" }],
       difficulty: manifest.defaultDifficulty,
+      seed: round + 1,
       input: {
         read: () => mergeInputs(keyboard.read(), touchToInput(touch, manifest.input.actions)),
       },
