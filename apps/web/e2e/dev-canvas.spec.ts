@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test("GameCanvas: 이벤트 왕복 후 페이지 이동 시 Phaser 해제", async ({ page }) => {
   await page.goto("/dev/canvas");
   await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
-  const count = () => page.evaluate(() => window.__hocade?.activeGameCount());
+  const count = () => page.evaluate(() => window.__hocade?.activeGameCount?.());
   await expect.poll(count).toBe(1);
 
   const ping = page.getByRole("button", { name: "ping 보내기" });

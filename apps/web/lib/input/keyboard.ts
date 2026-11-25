@@ -61,19 +61,25 @@ export interface KeyboardInput {
   dispose(): void;
 }
 
-/** window에 키 리스너를 달고, read() 때마다 표준 입력을 계산한다. 창이 포커스를 잃으면 모두 뗀 것으로 본다 */
+/**
+ * window에 키 리스너를 달고, read() 때마다 표준 입력을 계산한다. 창이 포커스를 잃으면 모두 뗀 것으로 본다.
+ * 지난 read() 이후 눌렀다 뗀 키는 이번 read()에 한 번 눌린 것으로 포함한다 (짧은 탭이 씹히지 않게)
+ */
 export function createKeyboardInput(
   actions: readonly InputAction[],
   bindings: KeyBindings = DEFAULT_BINDINGS,
   target: Window = window,
 ): KeyboardInput {
   const pressed = new Set<string>();
+  // 읽기 사이(한 프레임 안)에 눌렀다 뗀 키도 한 번은 눌린 것으로 읽히게 한다
+  const tapped = new Set<string>();
   const handled = new Set([...Object.values(bindings).flat()]);
 
   const onDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
     pressed.delete(e.code); // 순서를 맨 뒤로
     pressed.add(e.code);
+    tapped.add(e.code);
     // 게임 키가 페이지 스크롤(방향키·스페이스)을 일으키지 않게 한다
     if (handled.has(e.code)) e.preventDefault();
   };
@@ -87,12 +93,17 @@ export function createKeyboardInput(
   target.addEventListener("blur", onBlur);
 
   return {
-    read: () => keysToInput(pressed, actions, bindings),
+    read() {
+      const keys = tapped.size === 0 ? pressed : new Set([...pressed, ...tapped]);
+      tapped.clear();
+      return keysToInput(keys, actions, bindings);
+    },
     dispose() {
       target.removeEventListener("keydown", onDown);
       target.removeEventListener("keyup", onUp);
       target.removeEventListener("blur", onBlur);
       pressed.clear();
+      tapped.clear();
     },
   };
 }

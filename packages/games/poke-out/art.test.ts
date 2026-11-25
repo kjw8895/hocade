@@ -53,14 +53,15 @@ describe("poke-out 아틀라스", () => {
     }
   });
 
-  it("모든 프레임이 시트 안에 있고 서로 겹치지 않는다", () => {
+  it("모든 프레임이 시트 안에 있고 서로 2px 이상 떨어져 있다", () => {
     const rects = Object.values(atlas.frames).map((f) => f.frame);
     const { w, h } = atlas.meta.size;
     for (const r of rects) {
       expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h).toBe(true);
     }
+    // 간격 2px 이상 (붙어 있으면 축소해 그릴 때 옆 프레임이 번진다)
     const overlap = (a: Rect, b: Rect) =>
-      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h + 2 && b.y < a.y + a.h + 2;
     for (let i = 0; i < rects.length; i++) {
       for (let j = i + 1; j < rects.length; j++) {
         expect(overlap(rects[i]!, rects[j]!)).toBe(false);
