@@ -271,6 +271,10 @@ export function figureExtent(kind: Pose | "dummy-idle" | "dummy-stun") {
 
 // ── 시트 ────────────────────────────────────────────────
 
+const PX_PER_HAND = -POKE_HAND.y / DEFAULT_CONFIG.handHeight;
+const SHADOW_RX = +(DEFAULT_CONFIG.hurtHalfWidth * PX_PER_HAND).toFixed(1);
+const SHADOW_RY = +(DEFAULT_CONFIG.hurtBottom * PX_PER_HAND).toFixed(1);
+
 /** 프레임 사이 간격. 붙어 있으면 축소해 그릴 때 옆 프레임 픽셀이 번진다 */
 const SPACING = 4;
 const CELL_W = FIGURE_W + SPACING;
@@ -339,7 +343,8 @@ export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
     y: extraY,
     w: FIGURE_W,
     h: 32,
-    svg: `<ellipse cx="${FIGURE_W / 2}" cy="16" rx="44" ry="13" fill="${STICKER.shadow}"/>`,
+    // 그림자 = 맞는 범위의 아래쪽 (규칙 hurtHalfWidth·hurtBottom을 손 높이 기준 px로)
+    svg: `<ellipse cx="${FIGURE_W / 2}" cy="16" rx="${SHADOW_RX}" ry="${SHADOW_RY}" fill="${STICKER.shadow}"/>`,
   });
   frames.push({
     name: "stars",

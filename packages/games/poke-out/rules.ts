@@ -5,9 +5,18 @@ import { manifest } from "./manifest";
 
 /** SPEC Q25 임시값. M4-9에서 4인 테스트로 확정한다 */
 export interface PokeOutConfig {
-  bodyRadius: number;
+  bodyRadius: number; // 겹침 방지 반지름 (발 위치 기준)
   moveSpeed: number; // 단위/초
   staffLength: number; // 캐릭터 가장자리에서 여의봉 끝까지
+  /**
+   * 맞는 범위 = 화면에 보이는 캐릭터 (docs/GAMES.md "맞는 범위").
+   * 캐릭터는 서 있는 모습으로 그리므로 화면 위쪽(-y)으로 키가 있다. 여의봉은 손 높이에서 나간다.
+   * 씬은 이 값으로 캐릭터 크기를 정한다 (scene.ts) → 그림과 판정이 어긋나지 않는다
+   */
+  handHeight: number; // 발에서 손까지 높이
+  hurtTop: number; // 발에서 머리 꼭대기까지 높이
+  hurtBottom: number; // 발 아래로 그림자 끝까지
+  hurtHalfWidth: number; // 몸 반폭
   attackMs: number; // 늘었다 줄어드는 전체 시간. 이 동안 공격자는 못 움직인다
   knockbackDistance: number;
   knockbackMs: number;
@@ -24,10 +33,14 @@ export interface PokeOutConfig {
 
 export const DEFAULT_CONFIG: PokeOutConfig = {
   bodyRadius: 0.4,
-  moveSpeed: 6,
-  staffLength: 3,
+  moveSpeed: 6.6,
+  staffLength: 3.9,
+  handHeight: 1,
+  hurtTop: 1.86,
+  hurtBottom: 0.2,
+  hurtHalfWidth: 0.45,
   attackMs: 300,
-  knockbackDistance: 1.5,
+  knockbackDistance: 2.25,
   knockbackMs: 200,
   stunMs: 600,
   cooldownMs: 1000,
@@ -247,21 +260,67 @@ export function createRules(
 
 export const rules = createRules();
 
-/** 여의봉(공격자 가장자리에서 staffLength만큼의 선분)이 대상 원에 닿는가 */
+/**
+ * 여의봉이 대상의 맞는 범위에 닿는가. 화면에 그리는 그대로 비교한다:
+ * - 여의봉: 공격자 몸 가장자리에서 staffLength만큼의 선분을 손 높이(handHeight)만큼 위(-y)로 올린 것
+ * - 대상: 발 아래 그림자 끝(hurtBottom)부터 머리 꼭대기(hurtTop)까지 세로로 긴 캡슐 (반폭 hurtHalfWidth)
+ */
 function staffHits(a: Body, target: Body, cfg: PokeOutConfig): boolean {
   const sx = a.x + a.ax * cfg.bodyRadius;
-  const sy = a.y + a.ay * cfg.bodyRadius;
+  const sy = a.y + a.ay * cfg.bodyRadius - cfg.handHeight;
   const ex = sx + a.ax * cfg.staffLength;
   const ey = sy + a.ay * cfg.staffLength;
-  const vx = ex - sx;
-  const vy = ey - sy;
-  const k = Math.max(
-    0,
-    Math.min(1, ((target.x - sx) * vx + (target.y - sy) * vy) / (vx * vx + vy * vy)),
+  const r = cfg.hurtHalfWidth;
+  const top = target.y - cfg.hurtTop + r;
+  const bottom = target.y + cfg.hurtBottom - r;
+  return segmentDistance(sx, sy, ex, ey, target.x, bottom, target.x, top) <= r;
+}
+
+/** 두 선분 사이 최단 거리 (교차하면 0) */
+function segmentDistance(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): number {
+  if (segmentsCross(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
+  return Math.min(
+    pointSegment(ax, ay, cx, cy, dx, dy),
+    pointSegment(bx, by, cx, cy, dx, dy),
+    pointSegment(cx, cy, ax, ay, bx, by),
+    pointSegment(dx, dy, ax, ay, bx, by),
   );
-  const dx = target.x - (sx + vx * k);
-  const dy = target.y - (sy + vy * k);
-  return dx * dx + dy * dy <= cfg.bodyRadius * cfg.bodyRadius;
+}
+
+function pointSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  const k = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  return Math.hypot(px - (ax + vx * k), py - (ay + vy * k));
+}
+
+function segmentsCross(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): boolean {
+  const cross = (ox: number, oy: number, px: number, py: number, qx: number, qy: number) =>
+    (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
+  const d1 = cross(cx, cy, dx, dy, ax, ay);
+  const d2 = cross(cx, cy, dx, dy, bx, by);
+  const d3 = cross(ax, ay, bx, by, cx, cy);
+  const d4 = cross(ax, ay, bx, by, dx, dy);
+  return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
 function separate(bodies: Body[], r: number) {

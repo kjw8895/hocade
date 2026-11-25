@@ -130,7 +130,7 @@ describe("여의봉", () => {
     const s = run(
       setup([
         { x: 0, y: 0 },
-        { x: C.bodyRadius * 2 + C.staffLength + 0.1, y: 0 },
+        { x: C.bodyRadius + C.staffLength + C.hurtHalfWidth + 0.05, y: 0 },
       ]),
       1 + HIT_DELAY,
       press("p0", 1),
@@ -186,6 +186,45 @@ describe("여의봉", () => {
   it("누르고 있기만 하면 반복 공격하지 않는다 (누르는 순간에만)", () => {
     const s = run(setup([{ x: 0, y: 0 }]), 21, () => ({ p0: { action1: true } }));
     expect(body(s, "p0").attackMs).toBe(0);
+  });
+
+  describe("맞는 범위 = 보이는 캐릭터 (머리 꼭대기 ~ 발밑 그림자)", () => {
+    // 오른쪽으로 찌르면 여의봉은 손 높이(y = -handHeight)를 지난다. 상대 발 위치(y)를 바꿔 가며 본다
+    const at = (y: number) => {
+      const s = run(
+        setup([
+          { x: 0, y: 0 },
+          { x: 2, y },
+        ]),
+        1 + HIT_DELAY,
+        press("p0", 1),
+      );
+      return body(s, "p1").stunMs > 0;
+    };
+    const H = C.handHeight;
+
+    it("몸통 높이로 지나가면 맞는다", () => expect(at(0)).toBe(true));
+    it("머리 꼭대기에 닿으면 맞는다", () => expect(at(-H + C.hurtTop - 0.02)).toBe(true));
+    it("머리 위로 지나가면 안 맞는다", () => expect(at(-H + C.hurtTop + 0.05)).toBe(false));
+    it("발밑 그림자에 닿으면 맞는다 (화면에서 그림자를 지나는 경우)", () =>
+      expect(at(-H - C.hurtBottom + 0.02)).toBe(true));
+    it("그림자 아래로 지나가면 안 맞는다", () => expect(at(-H - C.hurtBottom - 0.05)).toBe(false));
+
+    it("옆으로는 몸 반폭까지", () => {
+      const hit = (x: number) => {
+        const s = run(
+          setup([
+            { x: 0, y: 0, fx: 0, fy: 1 },
+            { x, y: 2 },
+          ]),
+          1 + HIT_DELAY,
+          press("p0", 1),
+        );
+        return body(s, "p1").stunMs > 0;
+      };
+      expect(hit(C.hurtHalfWidth - 0.02)).toBe(true);
+      expect(hit(C.hurtHalfWidth + 0.05)).toBe(false);
+    });
   });
 
   it("대각선으로 바라보면 대각선 위의 상대가 맞는다", () => {
