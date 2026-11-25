@@ -246,7 +246,7 @@ export const scenes = {
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
 | `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
-| `room/match.ts` | 상태 머신, 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
+| `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 시드 배포, 답안 채점, 시간 종료 |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송 |
 | `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 시작 가능 여부) |
@@ -308,8 +308,9 @@ export class GameRoom extends DurableObject {
     if (!player) return this.authenticate(ws, raw); // 첫 메시지는 hello + 유효한 티켓, 아니면 error 후 종료
     const msg = parseClientMsg(raw);            // zod 검증
     if (msg.t === "ping") return pong;
-    if (msg.t === "answer" || msg.t === "input") return match.handle(this.room, player, msg); // 현재 runner로
-    return lobby.handle(this.room, player, msg);
+    if (msg.t === "start" || msg.t === "rematch") return match.control(this.room, player, msg); // 방장만
+    if (msg.t === "answer" || msg.t === "input") return match.handle(this.room, player, msg); // playing 중인 runner로
+    return lobby.handle(this.room, player, msg);                                // settings, kick
   }
   async alarm() { /* 지난 예약을 kind별 처리 함수로 실행 */ }
 }
@@ -323,7 +324,7 @@ hello 처리 (M2-7):
 - 확인된 뒤 형식이 틀린 메시지는 `error{badMessage}`만 보내고 연결은 유지한다
 - 같은 참가자의 이전 연결이 남아 있으면 `error{replaced}`를 보내고 닫은 뒤 새 연결이 자리를 차지한다 (SPEC Q38). 닫기 전에 연결의 신원을 떼어, 그 close가 끊김 처리로 이어지지 않게 한다
 
-저장·복구 (M2-8): 방 상태(`RoomState`: 코드, 페이즈, 방장, 자리, 설정)는 바뀔 때마다 Storage 한 키에 저장한다. DO가 다시 시작하면 zod로 검사해 읽고, 자리의 `connected`를 지금 남은 연결에 맞춘다 (Hibernation에서 깨어나면 연결이 남아 있고, 배포로 다시 시작하면 모두 끊겨 있다).
+저장·복구 (M2-8): 방 상태(`RoomState`: 코드, 페이즈·`endsAt`, 방장, 자리, 설정, 진행 중인 경기)는 바뀔 때마다 Storage 한 키에 저장한다. DO가 다시 시작하면 zod로 검사해 읽고, 자리의 `connected`를 지금 남은 연결에 맞춘다 (Hibernation에서 깨어나면 연결이 남아 있고, 배포로 다시 시작하면 모두 끊겨 있다).
 
 테스트:
 
@@ -345,8 +346,19 @@ stateDiagram-v2
   Lobby --> [*]: 모두 퇴장 + 유예 만료
 ```
 
-- 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (`ctx.schedule` → DO alarm, 6.1). 클라이언트는 표시만
-- 라운드 시작 시 게임 선택 함수가 실행됨 (아래 6.3)
+| 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
+|---|---|---|
+| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch |
+| playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
+| roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
+| final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |
+| lobby | 없음 (`endsAt` null) | 페이즈 patch. 설정은 그대로 |
+
+- 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (`ctx.schedule` → DO alarm, 6.1). 경기의 예약은 `phaseEnd` 하나뿐이고 `data`의 페이즈·라운드가 지금과 같을 때만 넘어간다. 클라이언트는 표시만
+- 페이즈가 바뀔 때마다 방 상태(`phase`, `endsAt`, `match`: 라운드 번호·게임·시드)를 저장하므로 DO가 다시 시작해도 남은 예약으로 이어진다
+- 메시지는 데이터(`round`·`result`)를 먼저, 페이즈 patch를 나중에 보낸다 (화면이 바뀔 때 그릴 값이 이미 있게)
+- `start`는 로비에서, `rematch`는 최종 결과에서만 받는다. 방장이 아니면 `error{notHost}`
+- 라운드 시작(카운트다운 진입) 시 게임 선택 함수가 실행됨 (아래 6.3)
 
 ### 6.3 인원·난이도 규칙
 
@@ -399,7 +411,7 @@ stateDiagram-v2
 | 시간 동기화 | (재)접속 때 ping 3회, 그 뒤에는 라운드 시작 등 필요할 때 `syncClock()`으로 다시 잰다. 왕복이 가장 짧은 표본의 오프셋을 쓴다 (`apps/web/lib/ws.ts`). 주기적 ping은 보내지 않는다: 메시지마다 쉬던 DO가 깨어나 로비에서도 실행 시간 요금이 붙기 때문 (SPEC Q40) |
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 
-A형은 라운드 시작 시 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다.
+A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다.
 
 ---
 
@@ -423,10 +435,15 @@ type RoomSettings = {
   difficulty: string;
 };
 
+type RoomView = {                         // welcome에 전체, state patch에 바뀐 필드만
+  code: string; phase: RoomPhase; hostId: PlayerId; players: RoomPlayer[]; settings: RoomSettings;
+  endsAt: number | null;                  // 지금 페이즈가 끝나는 서버 시각, lobby는 null (SPEC Q44)
+};
+
 type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
   | { t: "state"; patch: Partial<RoomView> }
-  | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number }
+  | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44)
   | { t: "snap"; tick: number; s: unknown } | { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }

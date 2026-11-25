@@ -82,6 +82,9 @@ export class GameRoom extends DurableObject<Env> {
         return; // 이미 확인된 연결
       case "ping":
         return sendMsg(ws, { t: "pong", c: msg.c, s: Date.now() });
+      case "start":
+      case "rematch":
+        return match.control(this.room, player, msg);
       case "answer":
       case "input":
         return match.handle(this.room, player, msg);

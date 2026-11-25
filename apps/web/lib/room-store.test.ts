@@ -6,6 +6,7 @@ import { applyServerMsg, useRoomStore } from "./room-store";
 const VIEW: RoomView = {
   code: "K7QM",
   phase: "lobby",
+  endsAt: null,
   hostId: "g_a",
   players: [{ id: "g_a", nickname: "A", index: 0, connected: true }],
   settings: { capacity: 12, rounds: ["random", "random", "random"], difficulty: "normal" },

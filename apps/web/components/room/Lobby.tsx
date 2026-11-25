@@ -19,7 +19,7 @@ import { ReactionBar } from "./Reactions";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
-// 반영 전까지 먼저 보여 준다. 시작 버튼은 M3-1
+// 반영 전까지 먼저 보여 준다. 시작 버튼은 경기 화면(M3-6)과 함께 둔다 (서버 start 처리는 M3-1)
 
 export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
   const me = useRoomStore((s) => s.me);

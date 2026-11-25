@@ -12,8 +12,11 @@ import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext, RoomState } from "./context";
 
-/** 로비 모듈이 받는 메시지. 반응(react)은 페이즈와 상관없이 받으므로 따로 처리한다 ({@link react}) */
-export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "start" | "kick" | "rematch" }>;
+/**
+ * 로비 모듈이 받는 메시지. 반응(react)은 페이즈와 상관없이 받으므로 따로 처리하고 ({@link react}),
+ * 경기 시작·다시하기(start·rematch)는 match 모듈이 받는다
+ */
+export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "kick" }>;
 
 /** 무작위 게임 라운드 (SPEC Q14) */
 export const RANDOM_GAME = "random";
@@ -34,6 +37,8 @@ export function initialState(): RoomState {
     settings: structuredClone(DEFAULT_SETTINGS),
     activated: false,
     kicked: [],
+    endsAt: null,
+    match: null,
   };
 }
 
@@ -61,6 +66,7 @@ export function toView(state: RoomState): RoomView {
   return {
     code: state.code ?? "",
     phase: state.phase,
+    endsAt: state.endsAt,
     hostId: state.hostId ?? "",
     players: state.players,
     settings: state.settings,
@@ -177,8 +183,6 @@ export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): P
       return changeSettings(ctx, player, msg.settings);
     case "kick":
       return kick(ctx, player, msg.target);
-    default:
-      return; // start·rematch는 M3-1
   }
 }
 

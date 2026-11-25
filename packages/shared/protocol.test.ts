@@ -20,6 +20,7 @@ const hello = {
 const view = {
   code: "K7QM",
   phase: "lobby",
+  endsAt: null,
   hostId: "g_host",
   players: [{ id: "g_host", nickname: "빠른 수달", index: 0, connected: true }],
   settings,
@@ -101,7 +102,8 @@ describe("parseClientMsg — 거부", () => {
 describe("parseServerMsg", () => {
   it.each([
     ["welcome", { t: "welcome", you: "g_host", state: view, serverTime: 1764000000000 }],
-    ["state (일부만)", { t: "state", patch: { phase: "countdown" } }],
+    ["state (일부만)", { t: "state", patch: { phase: "countdown", endsAt: 1764000005000 } }],
+    ["state: 로비 복귀는 endsAt null", { t: "state", patch: { phase: "lobby", endsAt: null } }],
     [
       "round",
       {
@@ -141,6 +143,7 @@ describe("parseServerMsg", () => {
       },
     ],
     ["state: 모르는 phase", { t: "state", patch: { phase: "paused" } }],
+    ["state: endsAt 문자열", { t: "state", patch: { endsAt: "soon" } }],
     [
       "result: rank 0",
       { t: "result", ranking: [{ playerId: "g_a", rank: 0, value: 1 }], scores: {} },

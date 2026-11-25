@@ -30,6 +30,19 @@ export const RoomStateSchema = z.object({
   activated: z.boolean(),
   /** 강퇴된 playerId. 같은 방에 다시 들어오지 못한다 (이 필드가 없던 저장분은 빈 목록) */
   kicked: z.array(z.string()).default([]),
+  /** 지금 페이즈가 끝나는 서버 절대 시각. lobby에서는 null (이 필드가 없던 저장분은 로비라 null) */
+  endsAt: z.number().nullable().default(null),
+  /** 진행 중인 경기. lobby에서는 null (room/match.ts) */
+  match: z
+    .object({
+      /** 지금 라운드 번호, 1부터 */
+      round: z.number().int().min(1),
+      /** 이번 라운드 게임 id와 시드 (카운트다운 시작 때 정해진다) */
+      gameId: z.string(),
+      seed: z.number().int(),
+    })
+    .nullable()
+    .default(null),
 });
 export type RoomState = z.infer<typeof RoomStateSchema>;
 

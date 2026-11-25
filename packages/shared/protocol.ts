@@ -105,6 +105,11 @@ export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;
 export const RoomViewSchema = z.object({
   code: RoomCodeSchema,
   phase: RoomPhaseSchema,
+  /**
+   * 지금 페이즈가 끝나는 서버 절대 시각(ms). lobby에서는 null. 페이즈가 바뀔 때마다 phase와 같은 patch로 온다 (SPEC Q44).
+   * 클라이언트는 시간 동기화 오프셋으로 남은 시간을 그린다 (표시용, 판정은 서버)
+   */
+  endsAt: z.number().nullable(),
   hostId: PlayerIdSchema,
   players: z.array(RoomPlayerSchema).max(MAX_PLAYERS),
   settings: RoomSettingsSchema,

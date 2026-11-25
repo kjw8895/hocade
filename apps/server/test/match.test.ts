@@ -1,0 +1,257 @@
+// M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { games } from "@hocade/games";
+import { describe, expect, it } from "vitest";
+import type { GameRoom } from "../room/GameRoom";
+import { DEFAULT_SETTINGS } from "../room/lobby";
+import { COUNTDOWN_MS, FINAL_MS, ROUND_RESULT_MS } from "../room/match";
+import { guest, join, newRoom, roomStub, type Client } from "./ws";
+
+const ALICE = guest("g_alice", "앨리스");
+const BOB = guest("g_bob", "밥");
+const POKE_OUT = games["poke-out"].manifest;
+const PLAY_MS = POKE_OUT.durationSec * 1000;
+
+type Row = { at: number; kind: string; data: string };
+
+function events(roomId: string): Promise<Row[]> {
+  return runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+    state.storage.sql.exec<Row>("SELECT at, kind, data FROM room_events ORDER BY id").toArray(),
+  );
+}
+
+/** 예약된 페이즈 마감 하나를 확인한다 */
+async function expectPhaseEvent(roomId: string, at: number, phase: string, round: number) {
+  expect(await events(roomId)).toEqual([
+    { at, kind: "phaseEnd", data: JSON.stringify({ phase, round }) },
+  ]);
+}
+
+/** 마감 시각이 지난 것처럼 예약 시각을 당기고 alarm을 실행한다 (실제 alarm은 수 초 뒤라 저절로 울리지 않는다) */
+async function elapse(roomId: string) {
+  const stub = roomStub(roomId);
+  await runInDurableObject(stub, (_room: GameRoom, state) => {
+    state.storage.sql.exec("UPDATE room_events SET at = ?", Date.now() - 1);
+  });
+  await runDurableObjectAlarm(stub);
+}
+
+/** 방을 만들고 앨리스(방장)·밥을 들여보낸 뒤 받은 메시지를 모두 읽어 둔다. rounds를 주면 설정도 바꾼다 */
+async function roomWithAliceAndBob(rounds?: string[]) {
+  const room = await newRoom();
+  const alice = await join(room.code, room.roomId, ALICE);
+  await alice.next();
+  const bob = await join(room.code, room.roomId, BOB);
+  await bob.next();
+  await alice.next();
+  if (rounds) {
+    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds } });
+    await alice.next();
+    await bob.next();
+  }
+  return { ...room, alice, bob };
+}
+
+/** 모두가 같은 메시지를 받았는지 보고 그 메시지를 돌려준다 */
+async function everyone(clients: Client[]) {
+  const got = await Promise.all(clients.map((c) => c.next()));
+  for (const msg of got) expect(msg).toEqual(got[0]);
+  return got[0]!;
+}
+
+/** 페이즈 patch를 받고 endsAt이 지금 + ms 근처인지 확인한다 */
+async function expectPhase(clients: Client[], phase: string, ms: number) {
+  const before = Date.now();
+  const msg = await everyone(clients);
+  expect(msg).toMatchObject({ t: "state", patch: { phase } });
+  const endsAt = (msg.patch as { endsAt: number }).endsAt;
+  expect(endsAt).toBeGreaterThan(before + ms - 1000);
+  expect(endsAt).toBeLessThanOrEqual(Date.now() + ms);
+  return endsAt;
+}
+
+/** 라운드 하나를 끝까지 진행하며 메시지·예약을 확인한다 (카운트다운 → 플레이 → 결과) */
+async function playRound(roomId: string, clients: Client[], round: number) {
+  const announce = await everyone(clients);
+  expect(announce).toMatchObject({
+    t: "round",
+    round,
+    gameId: "poke-out",
+    gameVersion: POKE_OUT.version,
+    difficulty: "normal",
+  });
+  expect(Number.isInteger(announce.seed)).toBe(true);
+  const countdownEnds = await expectPhase(clients, "countdown", COUNTDOWN_MS);
+  // 플레이 종료 시각은 카운트다운 마감 + 제한시간으로 미리 알린다
+  expect(announce.endsAt).toBe(countdownEnds + PLAY_MS);
+  await expectPhaseEvent(roomId, countdownEnds, "countdown", round);
+
+  await elapse(roomId);
+  expect(await everyone(clients)).toEqual({
+    t: "state",
+    patch: { phase: "playing", endsAt: countdownEnds + PLAY_MS },
+  });
+  await expectPhaseEvent(roomId, countdownEnds + PLAY_MS, "playing", round);
+
+  await elapse(roomId);
+  expect(await everyone(clients)).toEqual({ t: "result", ranking: [], scores: {} });
+  const resultEnds = await expectPhase(clients, "roundResult", ROUND_RESULT_MS);
+  await expectPhaseEvent(roomId, resultEnds, "roundResult", round);
+}
+
+describe("경기 진행", () => {
+  it("3라운드 전체: 시작 → (카운트다운 → 플레이 → 라운드 결과) × 3 → 최종 결과 → 다시하기로 로비", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    const clients = [alice, bob];
+    alice.send({ t: "start" });
+    for (const round of [1, 2, 3]) {
+      await playRound(roomId, clients, round);
+      await elapse(roomId);
+    }
+    // 마지막 라운드 결과 뒤에는 다음 카운트다운 대신 최종 결과
+    expect(await everyone(clients)).toEqual({ t: "result", ranking: [], scores: {} });
+    const finalEnds = await expectPhase(clients, "final", FINAL_MS);
+    await expectPhaseEvent(roomId, finalEnds, "final", 3);
+
+    alice.send({ t: "rematch" });
+    expect(await everyone(clients)).toEqual({
+      t: "state",
+      patch: { phase: "lobby", endsAt: null },
+    });
+    expect(await events(roomId)).toEqual([]);
+    const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.storage.get<{ phase: string; endsAt: unknown; match: unknown }>("state"),
+    );
+    expect(saved).toMatchObject({ phase: "lobby", endsAt: null, match: null });
+
+    // 로비로 돌아오면 다시 시작할 수 있다
+    alice.send({ t: "start" });
+    expect(await everyone(clients)).toMatchObject({ t: "round", round: 1 });
+  });
+
+  it("라운드 수 설정을 따른다: 1라운드면 첫 결과 뒤 바로 최종 결과", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({ t: "start" });
+    await playRound(roomId, [alice, bob], 1);
+    await elapse(roomId);
+    expect(await everyone([alice, bob])).toEqual({ t: "result", ranking: [], scores: {} });
+    await expectPhase([alice, bob], "final", FINAL_MS);
+  });
+
+  it("최종 결과에서 다시하기가 없으면 30초 뒤 로비로 돌아간다 (Q43)", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({ t: "start" });
+    await playRound(roomId, [alice, bob], 1);
+    await elapse(roomId);
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId);
+    expect(await everyone([alice, bob])).toEqual({
+      t: "state",
+      patch: { phase: "lobby", endsAt: null },
+    });
+    expect(await events(roomId)).toEqual([]);
+  });
+
+  it("새로 들어온 사람의 welcome에 지금 페이즈와 마감 시각이 담긴다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    const countdownEnds = await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    const carol = await join(code, roomId, guest("g_carol"));
+    expect(await carol.next()).toMatchObject({
+      t: "welcome",
+      state: { phase: "countdown", endsAt: countdownEnds },
+    });
+  });
+});
+
+describe("방장 권한·페이즈 검사", () => {
+  it("방장이 아닌 사람의 start·rematch는 notHost, 경기는 시작되지 않는다", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    bob.send({ t: "start" });
+    expect(await bob.next()).toEqual({ t: "error", code: "notHost" });
+    expect(await events(roomId)).toEqual([]);
+
+    alice.send({ t: "start" });
+    await playRound(roomId, [alice, bob], 1);
+    await elapse(roomId);
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    bob.send({ t: "rematch" });
+    expect(await bob.next()).toEqual({ t: "error", code: "notHost" });
+  });
+
+  it("경기 중 start, 로비의 rematch, 경기 중 설정 변경은 무시한다", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "rematch" });
+    alice.send({ t: "start" });
+    const announce = await everyone([alice, bob]);
+    expect(announce).toMatchObject({ t: "round", round: 1 });
+    await everyone([alice, bob]);
+    const [scheduled] = await events(roomId);
+
+    alice.send({ t: "start" });
+    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds: ["poke-out"] } });
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" }); // 그 사이 다른 메시지 없음
+    expect(await events(roomId)).toEqual([scheduled]);
+  });
+});
+
+describe("예약", () => {
+  it("늦거나 두 번 온 마감 알람(지난 페이즈·라운드)은 아무 일도 하지 않는다", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId);
+    const playing = await everyone([alice, bob]);
+    expect(playing).toMatchObject({ patch: { phase: "playing" } });
+    const [scheduled] = await events(roomId);
+
+    // 이미 끝난 카운트다운의 마감 알람이 한 번 더 온 상황
+    await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO room_events (at, kind, key, data) VALUES (?, 'phaseEnd', 'stale', ?)",
+        Date.now() - 1,
+        JSON.stringify({ phase: "countdown", round: 1 }),
+      );
+    });
+    await runDurableObjectAlarm(roomStub(roomId));
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" });
+    expect(await events(roomId)).toEqual([scheduled]);
+  });
+
+  it("DO가 경기 중에 다시 시작해도 저장된 페이즈·예약으로 이어서 진행한다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId);
+    const playing = await everyone([alice, bob]);
+    const playEnds = (playing.patch as { endsAt: number }).endsAt;
+
+    await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.abort("restart"),
+    ).catch(() => {});
+    for (const c of [alice, bob]) await c.closed();
+
+    const back = await join(code, roomId, ALICE);
+    expect(await back.next()).toMatchObject({
+      t: "welcome",
+      state: { phase: "playing", endsAt: playEnds },
+    });
+    const rows = await events(roomId);
+    expect(rows.filter((r) => r.kind === "phaseEnd")).toEqual([
+      { at: playEnds, kind: "phaseEnd", data: JSON.stringify({ phase: "playing", round: 1 }) },
+    ]);
+    await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) => {
+      state.storage.sql.exec("UPDATE room_events SET at = ? WHERE kind = 'phaseEnd'", 0);
+    });
+    await runDurableObjectAlarm(roomStub(roomId));
+    expect(await back.next()).toEqual({ t: "result", ranking: [], scores: {} });
+    expect(await back.next()).toMatchObject({ t: "state", patch: { phase: "roundResult" } });
+  });
+});
