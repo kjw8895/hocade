@@ -45,7 +45,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M0-6 | `apps/server`: Worker + 정적 자산 연결 + `/api/health` | M0-5 | `wrangler dev`에서 웹 페이지와 `/api/health` 둘 다 응답 |
 | [x] M0-7 | Vitest 설정, `@cloudflare/vitest-plugin` 설정 (`apps/server`), Playwright 설정 (`apps/web`) | M0-3 | 샘플 테스트 각각 1개 통과 (DO 테스트 포함) |
 | [x] M0-8 | GitHub Actions: PR 시 lint·typecheck·test | M0-2, M0-7 | PR에서 체크 3종 표시 |
-| [ ] M0-9 | Cloudflare 계정·staging 환경 구성, 배포 워크플로 (`*.workers.dev` 주소로 시작) | M0-6, M0-8 | develop 머지 시 staging 자동 배포, `hocade-staging.hocade.workers.dev/api/health` 응답 |
+| [x] M0-9 | Cloudflare 계정·staging 환경 구성, 배포 워크플로 (`*.workers.dev` 주소로 시작) | M0-6, M0-8 | develop 머지 시 staging 자동 배포, `hocade-staging.hocade.workers.dev/api/health` 응답 |
 | [ ] M0-10 | 도메인 구매·연결 (서비스 이름 hocade) | M0-11 | **M6 시작 전까지.** 운영 도메인에서 헬스체크 응답 |
 | [ ] M0-11 | production 환경 구성, 승인 후 production 배포 워크플로 (브랜치 흐름 포함) | M0-9 | **M0-10·M7-10 전까지.** 수동 승인 후 production 배포, production 주소에서 헬스체크 응답 |
 
