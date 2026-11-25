@@ -1,0 +1,61 @@
+// 터치 → 표준 입력 (ARCHITECTURE §11.3). 계산은 순수 함수로 두고, 화면 요소는 components/TouchControls가 그린다.
+import type { InputAction, StandardInput } from "@hocade/shared";
+
+/** 조이스틱 중심에서 이 비율 안쪽은 정지로 본다 */
+export const DEAD_ZONE = 0.15;
+
+/**
+ * 조이스틱 누른 점 → move 벡터. 화면 좌표 기준(x 오른쪽 +, y 아래 +).
+ * 반지름 밖으로 끌면 길이 1로 자르고, 데드존 안쪽은 0.
+ */
+export function joystickVector(
+  origin: { x: number; y: number },
+  point: { x: number; y: number },
+  radius: number,
+): { x: number; y: number } {
+  const dx = (point.x - origin.x) / radius;
+  const dy = (point.y - origin.y) / radius;
+  const len = Math.hypot(dx, dy);
+  if (len < DEAD_ZONE) return { x: 0, y: 0 };
+  const scale = len > 1 ? 1 / len : 1;
+  return { x: round(dx * scale), y: round(dy * scale) };
+}
+
+const round = (n: number) => Math.round(n * 1000) / 1000 + 0; // -0 → 0
+
+export interface TouchLayout {
+  joystick: boolean;
+  buttons: ("action1" | "action2")[];
+}
+
+/**
+ * 매니페스트 input.actions → 터치 UI 배치. move면 왼쪽 조이스틱, action1·action2는 오른쪽 버튼.
+ * number는 게임 씬이 자체 숫자 입력 UI를 그린다 (예: 구구단).
+ */
+export function touchLayout(actions: readonly InputAction[]): TouchLayout {
+  return {
+    joystick: actions.includes("move"),
+    buttons: (["action1", "action2"] as const).filter((a) => actions.includes(a)),
+  };
+}
+
+/** TouchControls가 프레임마다 갱신하는 값 (React state가 아니라 이 객체를 직접 바꾼다) */
+export interface TouchState {
+  move: { x: number; y: number };
+  action1: boolean;
+  action2: boolean;
+}
+
+export const createTouchState = (): TouchState => ({
+  move: { x: 0, y: 0 },
+  action1: false,
+  action2: false,
+});
+
+export function touchToInput(state: TouchState, actions: readonly InputAction[]): StandardInput {
+  const input: StandardInput = {};
+  if (actions.includes("move")) input.move = { ...state.move };
+  if (actions.includes("action1")) input.action1 = state.action1;
+  if (actions.includes("action2")) input.action2 = state.action2;
+  return input;
+}
