@@ -13,7 +13,8 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
 
 /**
  * 게임이 낸 값(value)으로 라운드 순위를 매긴다. order가 desc면 큰 값이 앞. 값이 같으면 같은 rank (공동 순위).
- * 매니페스트 tieBreak이 earliest여도 공동 순위로 둔다 (SPEC Q47). 같은 순위 안에서는 entries 순서를 지킨다
+ * 지금은 매니페스트 tieBreak이 earliest여도 공동 순위로 둔다. Q47이 "먼저 도달한 사람이 위"로 바뀌었고
+ * 적용은 M3-18이다. 같은 순위 안에서는 entries 순서를 지킨다
  */
 export function rankByValue(
   entries: readonly { playerId: PlayerId; value: number }[],

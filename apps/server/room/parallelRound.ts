@@ -124,7 +124,8 @@ export const parallelRound: RoundRunner = {
   onDisconnect() {}, // 경기 중 이탈 처리는 M3-8
 
   /**
-   * 제한시간 끝: 참가자마다 score(답안)를 매기고 manifest.scoring.order로 순위를 정한다. 같은 점수는 공동 순위 (SPEC Q47).
+   * 제한시간 끝: 참가자마다 score(답안)를 매기고 manifest.scoring.order로 순위를 정한다.
+   * 같은 점수의 처리는 게임의 tieBreak에 달렸지만 지금은 둘 다 공동 순위다 (SPEC Q47, 적용은 M3-18).
    * 답을 하나도 내지 않은 참가자도 score([])로 들어간다. 방 상태 저장은 match가 이어서 한다
    */
   end(ctx, game) {
