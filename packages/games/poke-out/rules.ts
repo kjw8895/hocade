@@ -8,7 +8,7 @@ export interface PokeOutConfig {
   bodyRadius: number; // 겹침 방지 반지름 (발 위치 기준)
   moveSpeed: number; // 단위/초
   staffLength: number; // 캐릭터 가장자리에서 여의봉 끝까지
-  /** 여의봉 판정 반폭. 그림(약 0.1)보다 조금 굵게 잡아 아슬아슬하게 빗나가는 경우를 줄인다 */
+  /** 여의봉 판정 반폭. 그림 굵기와 비슷하게 잡는다 */
   staffHalfWidth: number;
   /**
    * 조준 보정 허용 각도(도). 바라보는 방향으로 아무도 안 맞을 때, 이 각도 안에서 맞힐 수 있는 상대 쪽으로 꺾어 찌른다.
@@ -42,7 +42,7 @@ export const DEFAULT_CONFIG: PokeOutConfig = {
   bodyRadius: 0.4,
   moveSpeed: 6.6,
   staffLength: 3.9,
-  staffHalfWidth: 0.2,
+  staffHalfWidth: 0.1,
   aimAssistDeg: 20,
   handHeight: 1,
   hurtTop: 1.86,

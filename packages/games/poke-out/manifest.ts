@@ -3,8 +3,8 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "poke-out",
-  // 규칙(수치 포함)이 바뀌면 올린다. 2: 이동 6·여의봉 3.0 / 3: 맞는 범위 = 몸 전체+그림자, 이동 6.6·여의봉 3.9·넉백 2.25 / 4: 조준 보정 ±20°·여의봉 판정 반폭 0.2
-  version: 4,
+  // 규칙(수치 포함)이 바뀌면 올린다. 2: 이동 6·여의봉 3.0 / 3: 맞는 범위 = 몸 전체+그림자, 이동 6.6·여의봉 3.9·넉백 2.25 / 4: 조준 보정 ±20°·여의봉 판정 반폭 0.2 / 5: 조준 보정 ±20°·반폭 0.1
+  version: 5,
   kind: "realtime",
   // 혼자면 허수아비 3개와 연습 (GAMES.md)
   players: { min: 1, max: 12 },
