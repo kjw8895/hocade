@@ -5,10 +5,7 @@ import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
 import { useEffect, useState } from "react";
 import { GameCanvas } from "../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../lib/input/keyboard";
-import {
-  createLocalParallelLoop,
-  type LocalParallelLoop,
-} from "../../../lib/localParallelLoop";
+import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";
 
 // M3-5 데모: 서버 없이 혼자 구구단. 경기 중에는 점수·정오를 보여 주지 않는다 (SPEC Q49).
 // 남은 시간은 M3-6에서 React가 맡을 몫이라, 여기서는 확인용으로만 띄운다.

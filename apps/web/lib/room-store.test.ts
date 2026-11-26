@@ -122,18 +122,16 @@ describe("useRoomStore", () => {
 // M3-6: round·result·history. 서버는 데이터(round·result)를 먼저, 페이즈 patch를 나중에 보낸다 (ARCHITECTURE §6.2)
 describe("경기 상태 보관", () => {
   const store = () => useRoomStore.getState();
-  const welcome = () =>
-    store().receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: 0 });
-  const roundMsg = (round: number, gameId = "gugudan") =>
-    ({
-      t: "round" as const,
-      round,
-      gameId,
-      gameVersion: 1,
-      seed: 7 + round,
-      difficulty: "normal",
-      endsAt: 5000 + round,
-    });
+  const welcome = () => store().receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: 0 });
+  const roundMsg = (round: number, gameId = "gugudan") => ({
+    t: "round" as const,
+    round,
+    gameId,
+    gameVersion: 1,
+    seed: 7 + round,
+    difficulty: "normal",
+    endsAt: 5000 + round,
+  });
   const rank = (playerId: string, r: number, value: number) => ({ playerId, rank: r, value });
   const phase = (p: RoomView["phase"], endsAt: number | null = 1) =>
     store().receive({ t: "state", patch: { phase: p, endsAt } });

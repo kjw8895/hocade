@@ -126,15 +126,7 @@ export function GameStage({
 }
 
 /** 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다 */
-function TimerBar({
-  endsAt,
-  total,
-  now,
-}: {
-  endsAt: number;
-  total: number;
-  now: () => number;
-}) {
+function TimerBar({ endsAt, total, now }: { endsAt: number; total: number; now: () => number }) {
   const ms = useRemainingMs(endsAt, now);
   const percent = total > 0 ? Math.min(100, (ms / total) * 100) : 0;
   return (

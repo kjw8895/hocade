@@ -177,8 +177,7 @@ describe("createLocalParallelLoop", () => {
       check: () => {
         throw new Error("깨진 규칙");
       },
-      score: (results: readonly { correct: boolean }[]) =>
-        results.filter((r) => r.correct).length,
+      score: (results: readonly { correct: boolean }[]) => results.filter((r) => r.correct).length,
     } satisfies ParallelRules<object, object, unknown>;
     const dummy = { ...manifest, id: "throwing" } satisfies GameManifest;
 

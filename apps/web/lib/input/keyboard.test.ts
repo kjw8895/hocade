@@ -45,8 +45,7 @@ describe("keysToInput", () => {
     expect(keysToInput(["KeyA"], ["number"]).number).toBeUndefined();
   });
 
-  const keysOf = (downs: string[]) =>
-    keysToInput([], ["number"], DEFAULT_BINDINGS, downs).keys;
+  const keysOf = (downs: string[]) => keysToInput([], ["number"], DEFAULT_BINDINGS, downs).keys;
 
   it("keys는 새로 눌린 숫자를 누른 순서대로, 같은 숫자 연속도 각각", () => {
     expect(keysOf(["Digit7", "Digit7"])).toEqual([

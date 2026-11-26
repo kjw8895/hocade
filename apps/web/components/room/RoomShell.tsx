@@ -58,7 +58,10 @@ export function RoomShell() {
         <p className="text-chalk-dim">{MESSAGES[status]}</p>
       )}
       {(status === "notFound" || status === "noCode") && (
-        <Link className="bg-gold text-ink border-ink rounded-full border-[3px] px-5 py-2.5 font-bold shadow-[0_4px_0_var(--color-gold-deep)]" href="/">
+        <Link
+          className="bg-gold text-ink border-ink rounded-full border-[3px] px-5 py-2.5 font-bold shadow-[0_4px_0_var(--color-gold-deep)]"
+          href="/"
+        >
           홈으로
         </Link>
       )}

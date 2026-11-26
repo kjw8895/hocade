@@ -28,7 +28,10 @@ export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => b
   const me = useRoomStore((s) => s.me);
   const isHost = me === view.hostId;
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0" data-room-status="lobby">
+    <main
+      className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0"
+      data-room-status="lobby"
+    >
       <Share code={view.code} />
       <Players view={view} me={me} isHost={isHost} send={send} />
       <Settings view={view} isHost={isHost} send={send} />

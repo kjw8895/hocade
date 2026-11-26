@@ -5,7 +5,9 @@ test("입력 데모: 키 입력 → 표준 액션", async ({ page }) => {
   await page.goto("/dev/input");
   const state = page.getByTestId("input-state");
   // keys는 에지라 읽을 때마다 비워진다. 눌려 있는 동안 남는 것은 number뿐
-  await expect(state).toHaveText('{"move":{"x":0,"y":0},"action1":false,"action2":false,"keys":[]}');
+  await expect(state).toHaveText(
+    '{"move":{"x":0,"y":0},"action1":false,"action2":false,"keys":[]}',
+  );
 
   await page.keyboard.down("ArrowRight");
   await page.keyboard.down("KeyW");
@@ -19,7 +21,9 @@ test("입력 데모: 키 입력 → 표준 액션", async ({ page }) => {
   await page.keyboard.up("KeyW");
   await page.keyboard.up("Space");
   await page.keyboard.up("Digit7");
-  await expect(state).toHaveText('{"move":{"x":0,"y":0},"action1":false,"action2":false,"keys":[]}');
+  await expect(state).toHaveText(
+    '{"move":{"x":0,"y":0},"action1":false,"action2":false,"keys":[]}',
+  );
 });
 
 test("데모 페이지는 noindex", async ({ page }) => {

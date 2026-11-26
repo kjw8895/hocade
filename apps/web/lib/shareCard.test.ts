@@ -42,9 +42,9 @@ describe("rankingRows", () => {
   });
 
   it("동점이면 같은 등수가 그대로 나온다 (Q45)", () => {
-    expect(rows([rank("g_a", 1, 5), rank("g_b", 1, 5), rank("g_c", 3, 1)]).map((r) => r.rank)).toEqual(
-      [1, 1, 3],
-    );
+    expect(
+      rows([rank("g_a", 1, 5), rank("g_b", 1, 5), rank("g_c", 3, 1)]).map((r) => r.rank),
+    ).toEqual([1, 1, 3]);
   });
 
   it("중간에 나가 방에 없는 사람도 순위표에 있으면 넣는다", () => {

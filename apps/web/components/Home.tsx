@@ -105,7 +105,10 @@ function JoinByCode() {
             setError(false);
           }}
         />
-        <button type="submit" className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-5 font-bold">
+        <button
+          type="submit"
+          className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-5 font-bold"
+        >
           입장
         </button>
       </div>

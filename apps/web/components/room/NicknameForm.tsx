@@ -52,7 +52,10 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
           {REASONS[error]}
         </p>
       )}
-      <button type="submit" className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none">
+      <button
+        type="submit"
+        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none"
+      >
         입장
       </button>
     </form>
