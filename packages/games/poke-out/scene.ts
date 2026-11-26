@@ -49,6 +49,8 @@ const AIM_DIST = 1.0;
 const AIM_SIZE = 0.32;
 /** 달리기·미끄러짐 중 앞으로 기울이는 각도 (rad) */
 const LEAN = 0.18;
+/** 찌를 때 손 뒤로 남기는 손잡이 길이 (무대 단위). 쥐고 있는 모양을 만드는 장식이라 판정에는 없다 */
+const STAFF_GRIP = 0.35;
 
 interface View {
   body: Body;
@@ -342,19 +344,32 @@ export const scene: GameScene = {
           .setDepth(depth + 1);
 
         if (attacking) {
-          // 여의봉: 판정 선분(몸 가장자리 → staffLength, 조준 보정 후 방향 ax·ay)을 그대로 그린다 (rules.ts staffHits).
-          // 판정 굵기(staffHalfWidth)는 그림 굵기와 비슷하다.
-          // 모든 캐릭터를 같은 높이(손 높이)만큼 올려 그리므로, 어느 방향이든 화면과 판정이 맞는다
+          // 여의봉은 **손에서** 나간다 (M4-13): 그림의 손(POKE_HAND, 좌우 반전 반영)에서 시작해
+          // 손 뒤로 손잡이를 조금 남기고 앞쪽이 늘었다 줄어든다 — 쥐고 찌르는 모양이 된다.
+          // 끝점은 판정의 끝(몸 가장자리 + staffLength, 손 높이)과 **같게** 두어 "보이는 대로 맞는다"를 지킨다.
+          // 두께도 판정 두께(2 × staffHalfWidth)에 맞춘다 — 아트는 120px = 1칸이고 캐릭터는 62px = 1칸이라
+          // 캐릭터 배율(scale)을 그대로 쓰면 2.3배 두꺼워진다
           const elapsed = C.attackMs - b.attackMs;
           const half = C.attackMs / 2;
           const p = elapsed < half ? elapsed / half : Math.max(0, 1 - (elapsed - half) / half);
-          const start = this.toScreen(x + b.ax * C.bodyRadius, y + b.ay * C.bodyRadius);
-          const lengthPx = C.staffLength * this.ppu;
+          const reachUnits = C.bodyRadius + C.staffLength;
+          const tip = this.toScreen(x + b.ax * reachUnits, y + b.ay * reachUnits);
+          const hand = {
+            x: s.x + POKE_HAND.x * scale * (v.flip ? -1 : 1),
+            y: s.y + POKE_HAND.y * scale,
+          };
+          const tipY = tip.y - C.handHeight * this.ppu;
+          const angle = Math.atan2(tipY - hand.y, tip.x - hand.x);
+          const reach = Math.hypot(tip.x - hand.x, tipY - hand.y);
+          const grip = STAFF_GRIP * this.ppu;
           v.staff
             .setVisible(p > 0)
-            .setPosition(start.x, start.y - C.handHeight * this.ppu)
-            .setRotation(Math.atan2(b.ay, b.ax))
-            .setScale((lengthPx * p) / v.staff.width, scale * 1.2)
+            .setPosition(hand.x - Math.cos(angle) * grip, hand.y - Math.sin(angle) * grip)
+            .setRotation(angle)
+            .setScale(
+              (grip + reach * p) / v.staff.width,
+              (2 * C.staffHalfWidth * this.ppu) / v.staff.height,
+            )
             .setDepth(depth + 1);
         } else {
           v.staff.setVisible(false);
