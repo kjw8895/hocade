@@ -7,5 +7,7 @@ test("홈 페이지가 열린다", async ({ page }) => {
   await expect(heading).toHaveAccessibleName("hocade");
   const logo = heading.getByRole("img", { name: "hocade" });
   await expect(logo).toBeVisible();
-  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
 });
