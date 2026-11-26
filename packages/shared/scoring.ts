@@ -12,19 +12,29 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
 }
 
 /**
- * 게임이 낸 값(value)으로 라운드 순위를 매긴다. order가 desc면 큰 값이 앞. 값이 같으면 같은 rank (공동 순위).
- * 지금은 매니페스트 tieBreak이 earliest여도 공동 순위로 둔다. Q47이 "먼저 도달한 사람이 위"로 바뀌었고
- * 적용은 M3-18이다. 같은 순위 안에서는 entries 순서를 지킨다
+ * 게임이 낸 값(value)으로 라운드 순위를 매긴다. order가 desc면 큰 값이 앞.
+ * 같은 값의 처리는 게임의 `scoring.tieBreak`이 정한다 (SPEC Q47):
+ * - `shared`(기본): 공동 순위 (구구단·여의봉·10초세기)
+ * - `earliest`: 먼저 도달한 사람이 위 (카드 짝맞추기·만국기). 기준 시각은 `atMs`이고, 없으면 가장 뒤다.
+ *   atMs까지 같으면 그때는 공동 순위다
+ *
+ * value는 순위표에 그대로 실린다 (atMs는 순서를 가르는 데만 쓰고 내보내지 않는다).
+ * 같은 순위 안에서는 entries 순서를 지킨다
  */
 export function rankByValue(
-  entries: readonly { playerId: PlayerId; value: number }[],
+  entries: readonly { playerId: PlayerId; value: number; atMs?: number }[],
   order: "desc" | "asc",
+  tieBreak: "shared" | "earliest" = "shared",
 ): RankEntry[] {
-  const ahead = (a: number, b: number) => (order === "desc" ? a > b : a < b);
+  const at = (e: { atMs?: number }) => e.atMs ?? Number.POSITIVE_INFINITY;
+  const ahead = (o: { value: number; atMs?: number }, e: { value: number; atMs?: number }) => {
+    if (o.value !== e.value) return order === "desc" ? o.value > e.value : o.value < e.value;
+    return tieBreak === "earliest" && at(o) < at(e);
+  };
   return entries
     .map((e) => ({
       playerId: e.playerId,
-      rank: 1 + entries.filter((o) => ahead(o.value, e.value)).length,
+      rank: 1 + entries.filter((o) => ahead(o, e)).length,
       value: e.value,
     }))
     .sort((a, b) => a.rank - b.rank);

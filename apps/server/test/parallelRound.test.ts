@@ -228,12 +228,40 @@ describe("받지 않는 답 (문제당 한 번·순서대로, Q46)", () => {
 });
 
 describe("순위 (Q47)", () => {
-  it("점수가 같으면 tieBreak earliest여도 공동 순위, 답을 안 낸 참가자도 score([])로 들어간다", async () => {
+  it("tieBreak earliest면 같은 점수는 먼저 낸 사람이 위, 답을 안 낸 참가자도 score([])로 들어간다", async () => {
     const { ctx } = await started(["g_alice", "g_bob", "g_carol"]);
     const [p] = clientPuzzles(SEED, "normal", 1);
+    // 두 답의 시각을 갈라 둔다 (같은 ms에 들어오면 공동 순위라 의도가 흐려진다)
+    const base = Date.now();
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(base + 1_000);
     parallelRound.onMessage(ctx, GAME, as("g_bob"), answer(0, p!.a + p!.b));
+    nowSpy.mockReturnValue(base + 2_000);
     parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, p!.a + p!.b));
+    nowSpy.mockRestore();
     expect(parallelRound.end(ctx, GAME)).toEqual([
+      { playerId: "g_bob", rank: 1, value: 1 },
+      { playerId: "g_alice", rank: 2, value: 1 },
+      { playerId: "g_carol", rank: 3, value: 0 },
+    ]);
+  });
+
+  it("tieBreak shared면 같은 점수는 낸 시각과 상관없이 공동 순위", async () => {
+    const shared = {
+      manifest: { ...manifest, scoring: { ...manifest.scoring, tieBreak: "shared" } },
+      rules,
+    } as unknown as GameModule;
+    const { ctx } = fakeRoom(["g_alice", "g_bob", "g_carol"]);
+    await parallelRound.start(ctx, shared, SEED);
+    const [p] = clientPuzzles(SEED, "normal", 1);
+    const base = Date.now();
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(base + 1_000);
+    parallelRound.onMessage(ctx, shared, as("g_bob"), answer(0, p!.a + p!.b));
+    nowSpy.mockReturnValue(base + 2_000);
+    parallelRound.onMessage(ctx, shared, as("g_alice"), answer(0, p!.a + p!.b));
+    nowSpy.mockRestore();
+    expect(parallelRound.end(ctx, shared)).toEqual([
       { playerId: "g_alice", rank: 1, value: 1 },
       { playerId: "g_bob", rank: 1, value: 1 },
       { playerId: "g_carol", rank: 3, value: 0 },

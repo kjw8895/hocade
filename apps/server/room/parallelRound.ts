@@ -126,8 +126,11 @@ export const parallelRound: RoundRunner = {
 
   /**
    * 제한시간 끝: 참가자마다 score(답안)를 매기고 manifest.scoring.order로 순위를 정한다.
-   * 같은 점수의 처리는 게임의 tieBreak에 달렸지만 지금은 둘 다 공동 순위다 (SPEC Q47, 적용은 M3-18).
-   * 답을 하나도 내지 않은 참가자도 score([])로 들어간다. 방 상태 저장은 match가 이어서 한다
+   * 같은 점수의 처리는 게임의 tieBreak이 정한다 (SPEC Q47). earliest 게임은 "먼저 도달한 사람"을
+   * 마지막 답을 낸 시각(atMs)으로 가른다 — 같은 점수라면 더 일찍 끝낸 쪽이 위다.
+   * 답을 하나도 내지 않은 참가자는 atMs가 없어 가장 뒤가 된다.
+   * B형은 rules.ranking()이 순위를 직접 내므로 이 경로를 타지 않는다.
+   * 방 상태 저장은 match가 이어서 한다
    */
   end(ctx, game) {
     const state = ctx.state;
@@ -139,9 +142,10 @@ export const parallelRound: RoundRunner = {
     if (!round || !rules) return [];
     const cfg = rules.config(round.difficulty);
     const entries = round.participants.map((playerId) => {
-      const value = rules.score(round.answers[playerId] ?? ([] as AnswerResult[]), cfg);
-      return { playerId, value: Number.isFinite(value) ? value : 0 };
+      const answers = round.answers[playerId] ?? ([] as AnswerResult[]);
+      const value = rules.score(answers, cfg);
+      return { playerId, value: Number.isFinite(value) ? value : 0, atMs: answers.at(-1)?.atMs };
     });
-    return rankByValue(entries, game.manifest.scoring.order);
+    return rankByValue(entries, game.manifest.scoring.order, game.manifest.scoring.tieBreak);
   },
 };

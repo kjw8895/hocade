@@ -162,6 +162,69 @@ describe("rankByValue", () => {
     ]);
   });
 
+  it("earliest: 같은 값이면 먼저 도달한 사람이 위 (Q47)", () => {
+    const entries = [
+      { playerId: "a", value: 3, atMs: 8000 },
+      { playerId: "b", value: 3, atMs: 5000 },
+      { playerId: "c", value: 7, atMs: 9000 },
+    ];
+    expect(rankByValue(entries, "desc", "earliest")).toEqual([
+      { playerId: "c", rank: 1, value: 7 },
+      { playerId: "b", rank: 2, value: 3 },
+      { playerId: "a", rank: 3, value: 3 },
+    ]);
+    // 같은 entries라도 shared면 공동 순위다
+    expect(rankByValue(entries, "desc", "shared").map((e) => e.rank)).toEqual([1, 2, 2]);
+  });
+
+  it("earliest: 시각이 같으면 공동 순위, 시각이 없으면 가장 뒤", () => {
+    expect(
+      rankByValue(
+        [
+          { playerId: "a", value: 2 }, // 답을 내지 않아 시각이 없다
+          { playerId: "b", value: 2, atMs: 4000 },
+          { playerId: "c", value: 2, atMs: 4000 },
+        ],
+        "desc",
+        "earliest",
+      ),
+    ).toEqual([
+      { playerId: "b", rank: 1, value: 2 },
+      { playerId: "c", rank: 1, value: 2 },
+      { playerId: "a", rank: 3, value: 2 },
+    ]);
+  });
+
+  it("earliest: asc(기록이 작을수록 좋은 게임)에서도 값이 먼저, 시각이 나중", () => {
+    expect(
+      rankByValue(
+        [
+          { playerId: "a", value: 9, atMs: 1000 },
+          { playerId: "b", value: 5, atMs: 9000 },
+          { playerId: "c", value: 5, atMs: 3000 },
+        ],
+        "asc",
+        "earliest",
+      ),
+    ).toEqual([
+      { playerId: "c", rank: 1, value: 5 },
+      { playerId: "b", rank: 2, value: 5 },
+      { playerId: "a", rank: 3, value: 9 },
+    ]);
+  });
+
+  it("tieBreak을 주지 않으면 공동 순위(shared)다", () => {
+    expect(
+      rankByValue(
+        [
+          { playerId: "a", value: 1, atMs: 100 },
+          { playerId: "b", value: 1, atMs: 200 },
+        ],
+        "desc",
+      ).map((e) => e.rank),
+    ).toEqual([1, 1]);
+  });
+
   it("1명이면 1위, 빈 목록은 빈 순위", () => {
     expect(rankByValue(values(["solo", 0]), "desc")).toEqual([
       { playerId: "solo", rank: 1, value: 0 },
