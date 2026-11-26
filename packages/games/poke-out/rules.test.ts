@@ -215,7 +215,7 @@ describe("여의봉", () => {
       expect(at(-H - C.hurtBottom - W - 0.05)).toBe(false));
 
     it("옆으로는 몸 반폭 + 여의봉 반폭까지", () => {
-      // y = 1.2: 경계 밖(x 0.7)도 아래 방향과 30° 벌어져 조준 보정(20°) 대상이 아니다
+      // y = 1.2: 경계 밖(x 0.6)도 아래 방향과 약 27° 벌어져 조준 보정(20°) 대상이 아니다
       const hit = (x: number) => {
         const s = run(
           setup([
@@ -241,14 +241,14 @@ describe("여의봉", () => {
     const attack = (placements: { x: number; y: number; fx?: number; fy?: number }[]) =>
       run(setup(placements), 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
 
-    it("8방향 사이(오른쪽에서 아래로 19.5°, 거리 3.4)의 상대도 그쪽으로 꺾어 맞히고, 넉백도 꺾은 방향", () => {
+    it("8방향 사이(오른쪽에서 아래로 14°, 거리 4.2)의 상대도 그쪽으로 꺾어 맞히고, 넉백도 꺾은 방향", () => {
       // 정면(오른쪽)으로는 안 맞는 위치 (아래 "정면에 누군가 맞으면" 테스트에서 확인)
-      const p = polar(0, 19.5, 3.4);
+      const p = polar(0, 14, 4.2);
       const s = attack([{ x: 0, y: 0 }, p]);
       const b = body(s, "p1");
       expect(b.stunMs).toBeGreaterThan(0);
       // 넉백 방향 = 공격자 → 상대 방향
-      expect(Math.atan2(b.y - p.y, b.x - p.x)).toBeCloseTo((19.5 * Math.PI) / 180);
+      expect(Math.atan2(b.y - p.y, b.x - p.x)).toBeCloseTo((14 * Math.PI) / 180);
       expect(Math.hypot(b.x - p.x, b.y - p.y)).toBeCloseTo(C.knockbackDistance);
     });
 
@@ -258,7 +258,7 @@ describe("여의봉", () => {
     });
 
     it("꺾어도 사거리 밖이면 꺾지 않는다", () => {
-      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 15, 6.5)]);
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 10, 6.5)]);
       expect(body(s, "p0").ax).toBe(0);
       expect(body(s, "p0").ay).toBe(-1);
       expect(body(s, "p1").stunMs).toBe(0);
@@ -266,14 +266,14 @@ describe("여의봉", () => {
 
     it("바라보는 방향으로 누군가 맞으면 꺾지 않는다 (일직선 명중 우선)", () => {
       // p2는 꺾으면 맞는 위치지만, 정면의 p1이 맞으므로 정면으로 찌른다
-      const s = attack([{ x: 0, y: 0 }, { x: 3, y: 0 }, polar(0, 19.5, 3.4)]);
+      const s = attack([{ x: 0, y: 0 }, { x: 3, y: 0 }, polar(0, 14, 4.2)]);
       expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
       expect([body(s, "p0").ax, body(s, "p0").ay]).toEqual([1, 0]);
     });
 
     it("후보가 여럿이면 각도 차가 가장 작은 상대 쪽", () => {
-      // 위로 찌를 때: p1은 오른쪽 15°, p2는 왼쪽 18° (둘 다 정면으로는 안 맞음)
-      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 15, 3), polar(-90, -18, 3.2)]);
+      // 위로 찌를 때: p1은 오른쪽 10°, p2는 왼쪽 13° (둘 다 정면으로는 안 맞음)
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 10, 3.5), polar(-90, -13, 3.6)]);
       expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
     });
 
@@ -282,7 +282,7 @@ describe("여의봉", () => {
       const me = s.bodies[0]!;
       Object.assign(me, { x: 0, y: 0, fx: 1, fy: 0 });
       const dummy = s.bodies[1]!;
-      Object.assign(dummy, polar(0, 19.5, 3.4));
+      Object.assign(dummy, polar(0, 14, 4.2));
       // 나머지 허수아비는 멀리
       s.bodies[2]!.x = -10;
       s.bodies[3]!.x = -12;
