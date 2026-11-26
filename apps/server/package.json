@@ -8,7 +8,8 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "pnpm cf-typegen && tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bot": "node scripts/bot.mjs"
   },
   "dependencies": {
     "@hocade/games": "workspace:*",

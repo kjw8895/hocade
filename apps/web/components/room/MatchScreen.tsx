@@ -1,6 +1,7 @@
 "use client";
 
 import type { RoomView } from "@hocade/shared";
+import type { RefObject } from "react";
 import { gameIntro, gameName } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
@@ -16,10 +17,13 @@ export function MatchScreen({
   view,
   send,
   serverNow,
+  snapSink,
 }: {
   view: RoomView;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
+  /** B형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
+  snapSink: RefObject<((tick: number, s: unknown) => void) | null>;
 }) {
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);
@@ -51,7 +55,14 @@ export function MatchScreen({
       {view.phase === "countdown" && <Countdown view={view} serverNow={serverNow} />}
       {view.phase === "playing" &&
         (round && me ? (
-          <GameStage view={view} round={round} me={me} send={send} serverNow={serverNow} />
+          <GameStage
+            view={view}
+            round={round}
+            me={me}
+            send={send}
+            serverNow={serverNow}
+            snapSink={snapSink}
+          />
         ) : (
           // 재접속하면 서버가 round를 다시 보내므로(room/match.ts resendRound) 보통은 바로 지나간다.
           // 배포로 이 빌드에 없는 게임이 뽑힌 라운드처럼 round를 못 받는 경우에 이 화면이 남는다

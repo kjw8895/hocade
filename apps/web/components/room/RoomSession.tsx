@@ -19,6 +19,11 @@ export function RoomSession({
   onNicknameRejected: () => void;
 }) {
   const conn = useRef<RoomConnection | null>(null);
+  /**
+   * B형 틱 스냅샷(snap)을 받을 곳. 틱마다 오는 값이라 Zustand store(React state)에 넣지 않고
+   * GameStage가 등록한 함수로 바로 넘긴다 (ARCHITECTURE §11.2)
+   */
+  const snapSink = useRef<((tick: number, s: unknown) => void) | null>(null);
   // 부모가 매번 새 함수를 넘겨도 다시 접속하지 않게 ref로 둔다
   const nicknameRejected = useRef(onNicknameRejected);
   nicknameRejected.current = onNicknameRejected;
@@ -33,7 +38,10 @@ export function RoomSession({
     const c = connectRoom({
       code,
       nickname,
-      onMessage: (msg) => useRoomStore.getState().receive(msg),
+      onMessage: (msg) => {
+        if (msg.t === "snap") return snapSink.current?.(msg.tick, msg.s);
+        useRoomStore.getState().receive(msg);
+      },
       onStatus: (s, r) => {
         useRoomStore.getState().setStatus(s, r);
         if (r === "badNickname") nicknameRejected.current();
@@ -108,7 +116,7 @@ export function RoomSession({
       {view.phase === "lobby" ? (
         <Lobby view={view} send={send} />
       ) : (
-        <MatchScreen view={view} send={send} serverNow={serverNow} />
+        <MatchScreen view={view} send={send} serverNow={serverNow} snapSink={snapSink} />
       )}
     </>
   );
