@@ -52,7 +52,7 @@ export interface PokeOutConfig {
 
 export const DEFAULT_CONFIG: PokeOutConfig = {
   bodyRadius: 0.4,
-  moveSpeed: 6.6,
+  moveSpeed: 4,
   staffLength: 3.9,
   staffHalfWidth: 0.1,
   aimAssistDeg: 20,
@@ -65,7 +65,7 @@ export const DEFAULT_CONFIG: PokeOutConfig = {
   knockbackMs: 200,
   stunMs: 600,
   cooldownMs: 1000,
-  runSpeedMul: 1.6,
+  runSpeedMul: 1.5,
   slideDistance: 1.2,
   runKnockbackMul: 1.5,
   baseRadius: 4,

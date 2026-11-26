@@ -579,7 +579,9 @@ describe("무대·탈락·순위", () => {
       5,
     );
     s = run(s, 10, () => ({ p0: { move: { x: 1, y: 0 } } }));
-    const outTick = Math.floor(0.5 / ((C.moveSpeed * DT) / 1000)) + 1; // 4.5에서 0.5 넘게 가면 탈락
+    // 4.5에서 x가 5.0에 **닿는** 순간 탈락이다 (타일 5는 중심이 반지름 밖이라 무대가 아니다).
+    // 나누어떨어지는 속도(5.0/초 → 틱당 0.25)에서는 딱 2틱이므로 올림으로 센다
+    const outTick = Math.ceil(0.5 / ((C.moveSpeed * DT) / 1000));
     expect(body(s, "p0").outAt).toBe(outTick * DT);
     expect(rules.isOver(s, s.t)).toBe(true);
     expect(rules.ranking(s)).toEqual([
