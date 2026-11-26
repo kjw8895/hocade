@@ -82,7 +82,9 @@ export default function PokeOutDemoPage() {
       <div className="relative">
         {scene && setup && (
           <GameCanvas
-            key={round}
+            // key는 round가 아니라 setup에서 뽑는다. state가 먼저 바뀌면 캔버스가
+            // 아직 예전 ctx를 들고 리마운트돼, 화면 속 씬이 이미 멈춘 루프에 붙어 버린다 (M3-13)
+            key={setup.ctx.seed}
             width={640}
             height={480}
             className="aspect-[4/3] w-full overflow-hidden rounded"

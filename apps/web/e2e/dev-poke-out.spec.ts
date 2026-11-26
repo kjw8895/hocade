@@ -78,6 +78,11 @@ test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙�
   await page.getByRole("button", { name: "다시 하기" }).click();
   await expect(page.getByTestId("result")).toHaveCount(0);
   await expect.poll(async () => (await body(page, "p0"))?.y).toBe(-3.6);
+
+  // M3-13: 캔버스가 새 루프를 따라간다. 캔버스가 예전 ctx로 리마운트되면 화면 속 씬이 이미 멈춘 루프에
+  // 붙어, 키를 눌러도 그 입력이 옛 net으로 가고 새 루프(=peek이 보는 쪽)는 꼼짝도 하지 않는다
+  await holdUntil(page, ["ArrowDown"], "me.y >= -2.5");
+  expect((await body(page, "p0"))!.y).toBeGreaterThanOrEqual(-2.5);
 });
 
 test("여의봉 게임: 대각선으로 찔러도 맞는다", async ({ page }, info) => {
