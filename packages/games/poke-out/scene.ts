@@ -1,5 +1,6 @@
 // 여의봉 게임 씬 (M1-9). 서버(또는 로컬 루프) 스냅샷을 그리기만 한다: 판정은 rules.ts가 한다.
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
+import { DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
@@ -34,8 +35,8 @@ const COLORS = {
   me: 0xffd84d,
 };
 
-const W = 640;
-const H = 480;
+/** 무대 지름이 화면 짧은 변에서 차지하는 비율 */
+const STAGE_FILL = 0.9;
 /** 걷기 프레임 전환 간격 (ms). 달리면 절반 */
 const WALK_MS = 140;
 /** 달리기·미끄러짐·강한 넉백 중 발밑 먼지를 뿌리는 간격 (ms) */
@@ -148,13 +149,15 @@ export const scene: GameScene = {
         this.sendInput(ctx.input.read());
         const s = this.curr;
         if (!s) return;
-        // 화면 짧은 변의 45%가 시작 반지름이 되도록
-        this.ppu = (Math.min(W, H) * 0.45) / s.startRadius;
+        // 캔버스 크기는 쓰는 쪽이 정한다 (데모는 가로 640×480, 방 화면은 세로 720×1280):
+        // 짧은 변의 STAGE_FILL만큼이 무대 지름이 되게 맞춘다
+        const { width, height } = this.scale;
+        this.ppu = (Math.min(width, height) * (STAGE_FILL / 2)) / s.startRadius;
         this.drawStage(s);
 
-        // 두 스냅샷 사이를 보간해 부드럽게 (틱 간격 = 1000 / tickRate)
-        const tickMs = 1000 / (manifest.tickRate ?? 20);
-        const k = this.prev ? Math.min(1, (this.time.now - this.recvAt) / tickMs) : 1;
+        // 두 스냅샷 사이를 보간해 부드럽게 (shared/netcode.ts — 웹 넷코드와 같은 규칙)
+        const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
+        const k = this.prev ? lerpFactor(this.recvAt, this.time.now, tickMs) : 1;
         for (const b of s.bodies) {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
           this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p);
@@ -173,7 +176,7 @@ export const scene: GameScene = {
       }
 
       private toScreen(x: number, y: number) {
-        return { x: W / 2 + x * this.ppu, y: H / 2 + y * this.ppu };
+        return { x: this.scale.width / 2 + x * this.ppu, y: this.scale.height / 2 + y * this.ppu };
       }
 
       /**

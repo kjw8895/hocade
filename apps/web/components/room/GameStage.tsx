@@ -1,11 +1,11 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import type { GameScene, GameSceneContext, RoomView } from "@hocade/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { GameScene, GameSceneContext, RealtimeRules, RoomView } from "@hocade/shared";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
-import { gameName } from "../../lib/lobby";
+import { createRealtimeNet, type RealtimeNet } from "../../lib/netcode";
 import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -24,12 +24,15 @@ export function GameStage({
   me,
   send,
   serverNow,
+  snapSink,
 }: {
   view: RoomView;
   round: RoundInfo;
   me: string;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
+  /** B형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
+  snapSink: RefObject<((tick: number, s: unknown) => void) | null>;
 }) {
   const game = games[round.gameId as keyof typeof games];
   const [scene, setScene] = useState<GameScene | null>(null);
@@ -56,6 +59,19 @@ export function GameStage({
     if (!game) return;
     // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
     const input = createGameInput(game.manifest.input.actions, touch);
+    // B형: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5)
+    let realtime: RealtimeNet | null = null;
+    if (game.manifest.kind === "realtime") {
+      realtime = createRealtimeNet({
+        rules: game.rules as RealtimeRules,
+        manifest: game.manifest,
+        me,
+        send: (msg) => latest.current.send(msg),
+      });
+      snapSink.current = (tick, s) => realtime?.receive(tick, s);
+      // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
+      window.__hocade = { ...window.__hocade, lastSnap: () => realtime?.lastSnapshot() };
+    }
     setCtx({
       me,
       players: latest.current.players.map((p) => ({
@@ -73,37 +89,39 @@ export function GameStage({
           touch.cooldown[action] = remaining;
         },
       },
-      net: {
-        /**
-         * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
-         * 만들어 채점한다 (ARCHITECTURE §7). B형 입력 전송은 M4-4
-         */
-        send: (payload) => {
-          if (game.manifest.kind !== "parallel") return;
-          const m = payload as { q?: unknown; a?: unknown };
-          if (typeof m?.q !== "number") return;
-          latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
-        },
-        /** A형은 서버가 스냅샷을 보내지 않는다. B형 스냅샷 연결은 M4-2 */
-        onSnapshot: () => () => {},
-      },
+      net: realtime
+        ? realtime.net
+        : {
+            /**
+             * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
+             * 만들어 채점한다 (ARCHITECTURE §7)
+             */
+            send: (payload) => {
+              const m = payload as { q?: unknown; a?: unknown };
+              if (typeof m?.q !== "number") return;
+              latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
+            },
+            /** A형은 서버가 스냅샷을 보내지 않는다 */
+            onSnapshot: () => () => {},
+          },
       events: { emit: () => {} },
       t: (key) => key,
     });
     return () => {
       input.dispose();
+      if (realtime) {
+        realtime.dispose();
+        realtime = null;
+        snapSink.current = null;
+        window.__hocade = { ...window.__hocade, lastSnap: undefined };
+      }
       setCtx(null);
     };
-  }, [game, me, round.round, round.seed, round.difficulty, touch]);
+  }, [game, me, round.round, round.seed, round.difficulty, touch, snapSink]);
 
   if (!game) {
     return <Notice>이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.</Notice>;
   }
-  // 여의봉 같은 B형은 멀티플레이 연결이 M4-5다. 서버 라운드는 그대로 흘러간다
-  if (game.manifest.kind !== "parallel") {
-    return <Notice>{gameName(round.gameId)}은 아직 멀티플레이 준비 중이에요.</Notice>;
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <TimerBar endsAt={round.endsAt} total={game.manifest.durationSec * 1000} now={serverNow} />

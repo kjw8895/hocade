@@ -81,7 +81,7 @@ hocade/
 │  ├ web/                    Next.js (output: 'export')
 │  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, room/ 방
 │  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
-│  │  └ lib/                 ws 클라이언트, netcode(보간·예측·시간 동기화), input, i18n, 광고
+│  │  └ lib/                 ws 클라이언트, netcode(스냅샷 버퍼·예측·입력 전송), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
 │  │  ├ index.ts             라우터, 게스트 토큰, 접속 티켓
 │  │  ├ token.ts             HMAC 서명 토큰 (게스트 토큰, 접속 티켓)
@@ -103,6 +103,7 @@ hocade/
    │  ├ nickname.ts          닉네임 규칙·금칙어 검사·무작위 닉네임 (웹 입력과 서버 입장이 같이 씀)
    │  ├ rng.ts               시드 난수
    │  ├ game.ts              게임 계약 타입 (GameManifest, ParallelRules, RealtimeRules, GameScene)
+   │  ├ netcode.ts            보간 계수·렌더 지연·기본 틱 (씬·웹 넷코드가 같이 쓴다)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산
    │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
    │  └ testing.ts           게임 계약 테스트 하네스
@@ -249,7 +250,7 @@ export const scenes = {
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
-| `room/realtimeRound.ts` | B형 라운드: 틱 루프, 입력 저장, 스냅샷 전송 |
+| `room/realtimeRound.ts` | B형 라운드: 틱 루프(`playing` 동안만), 입력 저장, 틱마다 스냅샷 전송. 라운드 상태는 메모리에만 둔다 (§7) |
 | `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 시작 가능 여부) |
 
 - `GameRoom`·`RoomHub`은 M0에서 최종 이름 그대로 빈 클래스로 등록했다 (SQLite 백엔드 DO, `wrangler.jsonc` `migrations` 태그 `v1`). 클래스 이름을 바꾸거나 지우려면 새 마이그레이션 태그가 필요하다
@@ -411,10 +412,12 @@ stateDiagram-v2
 | 서버 틱 | 기본 20Hz (`manifest.tickRate`로 게임별 조정). `playing` 페이즈에서만 동작 |
 | 입력 메시지 | 변화가 있을 때만 `{seq, input}` 전송. 서버는 틱마다 최신 입력 사용. 단 버튼(`action1`·`action2`)은 틱 사이에 눌렸다 떼어져도 다음 틱에 한 번 눌린 것으로 처리한다 (짧은 탭이 씹히지 않게. 로컬 루프 `apps/web/lib/localLoop.ts`와 서버 runner가 같은 규칙) |
 | 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요) |
-| 내 캐릭터 | `predict()`로 즉시 반영, 서버 스냅샷과 차이가 나면 부드럽게 보정 |
+| 내 캐릭터 | `predict()`로 즉시 반영한다. 무엇을 예측할지는 게임이 정하고, **여의봉은 이동만** 미리 반영한다 (SPEC Q54 — 공격·스턴·넉백·낙사는 서버 스냅샷을 기다린다). 스냅샷을 씬에 넘기기 직전에 그 뒤의 내 입력을 다시 적용해 지금까지 끌어오므로, 내 캐릭터에는 렌더 지연이 없다 |
 | 상대 캐릭터 | 약 100ms 과거 시점으로 스냅샷 두 개 사이 보간 |
 | 시간 동기화 | (재)접속 때 ping 3회, 그 뒤에는 라운드 시작 등 필요할 때 `syncClock()`으로 다시 잰다. 왕복이 가장 짧은 표본의 오프셋을 쓴다 (`apps/web/lib/ws.ts`). 주기적 ping은 보내지 않는다: 메시지마다 쉬던 DO가 깨어나 로비에서도 실행 시간 요금이 붙기 때문 (SPEC Q40) |
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
+| 라운드 상태 | **메모리에만 둔다** (SPEC Q53). 틱마다 저장하면 rows written이 커지고, 배포 때는 WebSocket이 어차피 모두 끊긴다. DO가 다시 시작해 상태를 잃으면 `end()`가 빈 순위를 돌려주고 그 라운드는 점수 없이 넘어간다 |
+| 조기 종료 | `isOver`면 제한시간을 기다리지 않고 `match.finishRoundNow`가 마감 예약(`phaseEnd`)을 지금으로 당긴다. 페이즈 전환 길은 `match.ts` 한 곳뿐이다 |
 
 A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다 (`room/parallelRound.ts`).
 
@@ -611,7 +614,8 @@ apps/web/
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
    ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초), 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
-   ├ netcode/                     스냅샷 버퍼, 보간, 예측·보정, 시간 동기화
+   ├ netcode/                     B형 전용: 스냅샷 버퍼(100ms 지연), 내 입력 재적용(예측), 입력 전송({seq, i}).
+   │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
    ├ input/                       키보드·터치 → 표준 액션
    ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
@@ -684,6 +688,7 @@ apps/web/
 | ADR-12 | 방 예약은 데이터(`kind`, `key`, `data`)로 SQLite에 저장하고 DO alarm 하나를 가장 이른 예약에 맞춘다 | `schedule(at, fn)`로 함수를 메모리에 보관 (setTimeout) | Hibernation·배포로 메모리가 지워져도 재접속 유예 만료·라운드 전환이 사라지지 않는다. 대신 처리 함수는 지금 상태를 확인해 늦거나 중복된 알람을 무시한다 |
 | ADR-13 | A형 답안은 메모리에 바로 반영하고 Storage에는 2초마다 묶어 저장 (라운드 끝에는 결과와 함께 저장) | 답안마다 저장, 메모리에만 두고 라운드 끝에 저장 | 저장 1회 = rows written 1행이라 답안마다 저장하면 사용자 수에 비례해 비용이 커진다 (DAU 10만 가정 월 약 $220~490 추가, 2초 묶음은 방당 라운드마다 최대 30회라 월 약 $20). 메모리에만 두면 답이 없는 사이 Hibernation·배포로 답안을 모두 잃는다. 묶음 저장은 배포·장애 순간의 최대 2초분만 잃는다. **가정한 답안 속도·인원은 추정치라 실제 사용량 확인이 필요하다** (SPEC M7-13) |
 | ADR-14 | 달리기는 표준 입력 `run`(이동 2연타, 브라우저에서 판단). 효과는 게임별 규칙 | 게임 씬마다 판단해 `action2`로 전송, 서버에서 2연타 판단 | 여러 게임이 같은 조작감을 쓰고 `action2`(두 번째 버튼)와 의미가 겹치지 않음. 서버 틱(50ms)으로는 2연타를 놓침 |
+| ADR-15 | B형 라운드 상태는 DO 메모리에만 두고, 재시작하면 그 라운드를 점수 없이 넘긴다 | 틱마다·2초마다 Storage 저장, 라운드 시작 상태만 저장하고 되돌리기 | 20Hz 저장은 rows written 비용이 크고, 2초 묶음 저장도 B형에는 복구 경로(인코딩 상태 검증·틱 재개)를 새로 만들어야 한다. 배포 순간에는 WebSocket이 모두 끊겨 어차피 라운드가 깨진다. 잃는 것은 "그 라운드 점수" 하나뿐이고, `match.ts`가 이미 같은 처리(순위 빈 라운드)를 한다 |
 
 ---
 

@@ -1,0 +1,73 @@
+// 내 캐릭터 예측 (ARCHITECTURE §7, M4-3, SPEC Q54).
+// 서버 스냅샷은 왕복 시간 + 렌더 지연(100ms)만큼 과거다. 그대로 그리면 키를 눌러도 내 캐릭터가 늦게 움직인다.
+// 그래서 스냅샷을 씬에 넘기기 직전에 "그 스냅샷 이후 내가 보낸 입력"을 다시 적용해 지금까지 끌어온다.
+// 무엇을 예측할지는 게임 규칙(rules.predict)이 정한다 — 여의봉은 이동만 (SPEC Q54)
+import type { RealtimeRules } from "@hocade/shared";
+
+/** 내가 보낸 입력 한 건. at은 보낸 시각 (서버 시각이 아니라 같은 시계면 된다) */
+export interface SentInput {
+  at: number;
+  input: unknown;
+}
+
+export interface InputLog {
+  /** 입력을 보냈다 */
+  add(at: number, input: unknown): void;
+  /** before 이전의 입력은 버린다 (이미 서버 스냅샷에 반영됨) */
+  prune(before: number): void;
+  entries(): readonly SentInput[];
+  clear(): void;
+}
+
+export function createInputLog(maxEntries = 120): InputLog {
+  let log: SentInput[] = [];
+  return {
+    add(at, input) {
+      log.push({ at, input });
+      if (log.length > maxEntries) log = log.slice(-maxEntries);
+    },
+    prune(before) {
+      // 경계에 걸친 입력 하나는 남긴다: 그 입력이 before 이후에도 눌린 채 이어지고 있기 때문
+      const next = log.findIndex((e) => e.at >= before);
+      log = next === -1 ? log.slice(-1) : log.slice(Math.max(0, next - 1));
+    },
+    entries: () => log,
+    clear() {
+      log = [];
+    },
+  };
+}
+
+/**
+ * from(스냅샷이 만들어진 시각)부터 to(지금)까지 내 입력을 stepMs 단위로 다시 적용한다.
+ * rules.predict가 없는 게임은 서버 상태를 그대로 쓴다 (예측 없음)
+ */
+export function replayInput(
+  rules: RealtimeRules,
+  state: unknown,
+  me: string,
+  log: readonly SentInput[],
+  from: number,
+  to: number,
+  stepMs: number,
+): unknown {
+  if (!rules.predict || !(stepMs > 0) || to <= from) return state;
+  let s = state;
+  /** 그 시각에 눌려 있던 입력 = 그 시각 이전의 마지막 입력 */
+  const inputAt = (t: number): unknown => {
+    let found: unknown;
+    for (const e of log) {
+      if (e.at > t) break;
+      found = e.input;
+    }
+    return found;
+  };
+  // 남은 시간이 한 틱보다 짧으면 그만큼만 (움직임이 틱 간격에 묶이지 않게)
+  for (let t = from; t < to; t += stepMs) {
+    const dt = Math.min(stepMs, to - t);
+    const input = inputAt(t);
+    if (input === undefined) continue;
+    s = rules.predict(s, me, input, dt);
+  }
+  return s;
+}

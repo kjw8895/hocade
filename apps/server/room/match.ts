@@ -121,6 +121,18 @@ export function resendRound(ctx: RoomContext, player: Player): void {
   });
 }
 
+/**
+ * B형 라운드가 제한시간 전에 끝났다 (마지막 한 명이 남음). 마감 예약(phaseEnd)을 지금으로 당겨
+ * 다음 알람에서 평소와 같은 길(enterRoundResult)로 넘어가게 한다 — 상태 머신은 한 곳에만 둔다.
+ * 지금 그 라운드가 playing일 때만 당긴다 (늦게 도착한 틱 무시).
+ * realtimeRound가 이 함수를 부르고 이 파일이 realtimeRound를 import하므로 순환이지만,
+ * 함수 선언이라 모듈 평가 순서와 상관없이 안전하다
+ */
+export async function finishRoundNow(ctx: RoomContext, round: number): Promise<void> {
+  if (ctx.state.phase !== "playing" || ctx.state.match?.round !== round) return;
+  await ctx.schedule(Date.now(), { kind: PHASE_EVENT, data: { phase: "playing", round } });
+}
+
 /** answer·input을 playing 중인 라운드의 runner로 넘긴다. 그 밖의 페이즈에서는 무시한다 */
 export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): Promise<void> {
   if (ctx.state.phase !== "playing" || !isSeated(ctx, player)) return;

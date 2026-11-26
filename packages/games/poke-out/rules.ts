@@ -281,18 +281,7 @@ export function createRules(
         }
         if (b.attackMs > 0) continue; // 공격 중에는 못 움직인다
 
-        const { x, y } = input.move;
-        const len = Math.hypot(x, y);
-        if (len > 0) {
-          b.running = input.run && !b.runBlocked;
-          const s = len > 1 ? 1 / len : 1;
-          const speed = cfg.moveSpeed * (b.running ? cfg.runSpeedMul : 1);
-          const step = (speed * dtMs) / 1000;
-          b.x += x * s * step;
-          b.y += y * s * step;
-          b.fx = x / len;
-          b.fy = y / len;
-        }
+        moveBody(b, input, dtMs, cfg);
       }
 
       // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용
@@ -365,6 +354,25 @@ export function createRules(
       }));
     },
 
+    /**
+     * 내 캐릭터 예측 (SPEC Q54, ARCHITECTURE §7): **이동만** 미리 반영한다.
+     * 공격·스턴·넉백·낙사는 상대 위치와 같은 틱의 다른 입력에 달려 있어 서버와 어긋나기 쉬우므로
+     * 서버 스냅샷을 기다린다. 이동은 step의 2단계와 **같은 함수**(moveBody)를 써서 판정과 어긋나지 않는다.
+     * 움직일 수 없는 상태(스턴·넉백·공격 중·탈락)이면 상태를 그대로 돌려준다
+     */
+    predict(state, me, input, dtMs) {
+      const i = state.bodies.findIndex((b) => b.id === me);
+      const body = state.bodies[i];
+      if (!body || !alive(body) || body.stunMs > 0 || body.knockMs > 0 || body.attackMs > 0) {
+        return state;
+      }
+      const next = { ...body };
+      moveBody(next, sanitize(input), dtMs, cfg);
+      const bodies = [...state.bodies];
+      bodies[i] = next;
+      return { ...state, bodies };
+    },
+
     encode: (state) => ({ ...state, bodies: state.bodies.map((b) => ({ ...b })) }),
 
     decode: (data) => {
@@ -375,6 +383,29 @@ export function createRules(
 }
 
 export const rules = createRules();
+
+/**
+ * 걷기·달리기 한 틱. step(2단계)과 predict가 같이 쓴다 — 서버 판정과 브라우저 예측이 갈라지지 않게 한 곳에 둔다.
+ * 이동 입력이 없으면 달리기가 풀리고 위치·방향은 그대로다
+ */
+function moveBody(
+  b: Body,
+  input: { move: { x: number; y: number }; run: boolean },
+  dtMs: number,
+  cfg: PokeOutConfig,
+) {
+  const { x, y } = input.move;
+  const len = Math.hypot(x, y);
+  if (len === 0) return;
+  b.running = input.run && !b.runBlocked;
+  const s = len > 1 ? 1 / len : 1;
+  const speed = cfg.moveSpeed * (b.running ? cfg.runSpeedMul : 1);
+  const step = (speed * dtMs) / 1000;
+  b.x += x * s * step;
+  b.y += y * s * step;
+  b.fx = x / len;
+  b.fy = y / len;
+}
 
 /**
  * 공격 방향 정하기 (조준 보정, docs/GAMES.md "조준 보정"):

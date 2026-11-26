@@ -54,9 +54,20 @@ async function roomWithAliceAndBob(rounds?: string[]) {
   return { ...room, alice, bob };
 }
 
+/**
+ * B형 라운드의 틱 스냅샷(snap)을 지나치고 다음 방 메시지를 읽는다.
+ * 스냅샷은 틱마다 오므로 페이즈 메시지 사이에 몇 개가 끼는지 정해져 있지 않다 (M4-1)
+ */
+async function nextRoomMsg(c: Client) {
+  for (;;) {
+    const msg = await c.next();
+    if (msg.t !== "snap") return msg;
+  }
+}
+
 /** 모두가 같은 메시지를 받았는지 보고 그 메시지를 돌려준다 */
 async function everyone(clients: Client[]) {
-  const got = await Promise.all(clients.map((c) => c.next()));
+  const got = await Promise.all(clients.map((c) => nextRoomMsg(c)));
   for (const msg of got) expect(msg).toEqual(got[0]);
   return got[0]!;
 }
@@ -81,8 +92,17 @@ async function playRound(
   clients: Client[],
   round: number,
   game = POKE_OUT as { id: string; version: number; durationSec: number },
-  /** 라운드 결과. B형 runner는 아직 빈 구현이라 기본값이 빈 순위다 (M4-1) */
-  expected: { ranking: unknown[]; scores: Record<string, number> } = { ranking: [], scores: {} },
+  /**
+   * 라운드 결과. 기본값은 앨리스·밥이 여의봉을 아무도 조작하지 않고 끝났을 때다 —
+   * 둘 다 살아남아 공동 1위이고, 생존 시간(value)은 실제로 돈 틱 수에 따라 달라진다 (M4-1)
+   */
+  expected: { ranking: unknown[]; scores: Record<string, number> } = {
+    ranking: [
+      expect.objectContaining({ playerId: "g_alice", rank: 1 }),
+      expect.objectContaining({ playerId: "g_bob", rank: 1 }),
+    ],
+    scores: { g_alice: 1, g_bob: 1 },
+  },
 ) {
   const playMs = game.durationSec * 1000;
   const announce = await everyone(clients);
@@ -124,7 +144,14 @@ describe("경기 진행", () => {
       await elapse(roomId);
     }
     // 마지막 라운드 결과 뒤에는 다음 카운트다운 대신 최종 결과
-    expect(await everyone(clients)).toEqual({ t: "result", ranking: [], scores: {} });
+    expect(await everyone(clients)).toEqual({
+      t: "result",
+      ranking: [
+        { playerId: "g_alice", rank: 1, value: 3 },
+        { playerId: "g_bob", rank: 1, value: 3 },
+      ],
+      scores: { g_alice: 3, g_bob: 3 },
+    });
     const finalEnds = await expectPhase(clients, "final", FINAL_MS);
     await expectPhaseEvent(roomId, finalEnds, "final", 3);
 
@@ -149,7 +176,15 @@ describe("경기 진행", () => {
     alice.send({ t: "start" });
     await playRound(roomId, [alice, bob], 1);
     await elapse(roomId);
-    expect(await everyone([alice, bob])).toEqual({ t: "result", ranking: [], scores: {} });
+    // 공동 1위 라운드가 하나뿐이라 최종도 공동 1위, 총점은 1점씩 (Q45)
+    expect(await everyone([alice, bob])).toEqual({
+      t: "result",
+      ranking: [
+        { playerId: "g_alice", rank: 1, value: 1 },
+        { playerId: "g_bob", rank: 1, value: 1 },
+      ],
+      scores: { g_alice: 1, g_bob: 1 },
+    });
     await expectPhase([alice, bob], "final", FINAL_MS);
   });
 
@@ -478,7 +513,8 @@ describe("예약", () => {
     });
     await runDurableObjectAlarm(roomStub(roomId));
     alice.send({ t: "ping", c: 1 });
-    expect(await alice.next()).toMatchObject({ t: "pong" });
+    // 틱 스냅샷 말고는 아무 메시지도 오지 않았다 (B형 라운드면 snap은 계속 온다, M4-1)
+    expect(await nextRoomMsg(alice)).toMatchObject({ t: "pong" });
     expect(await events(roomId)).toEqual([scheduled]);
   });
 
@@ -517,6 +553,7 @@ describe("예약", () => {
       state.storage.sql.exec("UPDATE room_events SET at = ? WHERE kind = 'phaseEnd'", 0);
     });
     await runDurableObjectAlarm(roomStub(roomId));
+    // DO가 다시 시작해 B형 라운드 상태(메모리)를 잃었으므로 순위 없이 넘어간다 (SPEC Q53)
     expect(await back.next()).toEqual({ t: "result", ranking: [], scores: {} });
     expect(await back.next()).toMatchObject({ t: "state", patch: { phase: "roundResult" } });
   });

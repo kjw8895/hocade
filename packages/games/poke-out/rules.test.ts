@@ -644,3 +644,83 @@ describe("무대·탈락·순위", () => {
     expect(rules.ranking(s)).toEqual([{ playerId: "p0", value: DT, rank: 1 }]);
   });
 });
+
+// M4-3: 내 캐릭터 예측 (SPEC Q54). 이동만 미리 반영하고, 그 결과가 서버 step과 같아야 한다
+describe("예측 (predict)", () => {
+  const right: PokeOutInput = { move: { x: 1, y: 0 } };
+  const predict = (s: PokeOutState, input: PokeOutInput, id = "p0") =>
+    rules.predict!(s, id, input, DT);
+
+  it("이동 결과가 같은 입력으로 돌린 step과 같다 (서버 판정과 어긋나지 않는다)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    const predicted = body(predict(start, right), "p0");
+    const stepped = body(rules.step(start, { p0: right }, DT, rng), "p0");
+    expect(predicted.x).toBeCloseTo(stepped.x, 9);
+    expect(predicted.y).toBeCloseTo(stepped.y, 9);
+    expect(predicted.fx).toBe(stepped.fx);
+  });
+
+  it("달리기도 같은 속도로 예측한다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    const walked = body(predict(start, right), "p0").x;
+    const ran = body(predict(start, { ...right, run: true }), "p0").x;
+    expect(ran).toBeCloseTo(walked * C.runSpeedMul, 9);
+  });
+
+  it("다른 사람은 움직이지 않는다 (상대는 보간으로 그린다)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    const next = predict(start, right);
+    expect(body(next, "p1")).toEqual(body(start, "p1"));
+    expect(next.t).toBe(start.t);
+  });
+
+  it("스턴·넉백 중에는 예측하지 않는다 (서버가 밀어낸 위치를 그대로 그린다)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    body(start, "p0").stunMs = C.stunMs;
+    expect(predict(start, right)).toBe(start);
+  });
+
+  it("공격 중에는 예측하지 않는다 (찌르는 동안 못 움직인다)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    body(start, "p0").attackMs = C.attackMs;
+    expect(predict(start, right)).toBe(start);
+  });
+
+  it("떨어진 뒤에는 예측하지 않는다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    body(start, "p0").outAt = 1000;
+    expect(predict(start, right)).toBe(start);
+  });
+
+  it("내가 스냅샷에 없으면 상태를 그대로 돌려준다", () => {
+    const start = setup([{ x: 0, y: 0 }]);
+    expect(predict(start, right, "gone")).toBe(start);
+  });
+
+  it("범위 밖·NaN 입력은 잘라낸다 (step과 같은 sanitize)", () => {
+    const start = setup([{ x: 0, y: 0 }]);
+    const wild = { move: { x: 99, y: Number.NaN } } as unknown as PokeOutInput;
+    const predicted = body(predict(start, wild), "p0");
+    const stepped = body(rules.step(start, { p0: wild }, DT, rng), "p0");
+    expect(predicted.x).toBeCloseTo(stepped.x, 9);
+    expect(predicted.y).toBeCloseTo(stepped.y, 9);
+  });
+});

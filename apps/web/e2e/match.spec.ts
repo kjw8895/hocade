@@ -1,5 +1,5 @@
 // M3-6: 4명이 방에 모여 3라운드를 끝까지 치르고 최종 순위를 본다.
-// 라운드 게임은 구구단으로 지정한다 — 무작위로 두면 아직 멀티플레이가 없는 여의봉(M4-5)이 뽑힐 수 있다.
+// 라운드 게임은 구구단으로 지정한다 — 무작위로 두면 여의봉이 뽑혀 문제·답 흐름을 확인할 수 없다 (여의봉은 poke-out.spec.ts).
 import { games, texts } from "@hocade/games";
 import type { ParallelRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
