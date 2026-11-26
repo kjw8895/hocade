@@ -11,9 +11,13 @@ export type GameKind = "parallel" | "realtime";
 
 /**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
- * run은 버튼이 아니라 이동 2연타 동작이라 터치 버튼이 생기지 않는다 (move와 함께 선언)
+ * run은 버튼이 아니라 이동 2연타 동작이라 터치 버튼이 생기지 않는다 (move와 함께 선언).
+ * direction·number는 터치 UI를 자동 배치하지 않는다 — 씬이 직접 그린다
  */
-export type InputAction = "move" | "action1" | "action2" | "number" | "run";
+export type InputAction = "move" | "action1" | "action2" | "number" | "run" | "direction";
+
+/** direction 액션이 내는 방향 하나 */
+export type Dir = "left" | "right" | "up" | "down";
 
 /** lib/input이 키보드·터치를 바꿔 만드는 표준 입력 */
 export interface StandardInput {
@@ -21,6 +25,11 @@ export interface StandardInput {
   move?: { x: number; y: number };
   action1?: boolean;
   action2?: boolean;
+  /**
+   * 지난 read() 이후 누른 방향을 **누른 순서 그대로** (에지).
+   * move와 달리 누르고 있어도 한 번만 들어온다 — A형 공통 규칙 (docs/GAMES.md "A형 공통 규칙 › 조작")
+   */
+  dirs?: readonly Dir[];
   /** 지금 눌려 있는 숫자 키 중 마지막 것(상태). 여러 자리 입력에는 keys를 쓴다 */
   number?: number;
   /**

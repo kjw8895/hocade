@@ -30,7 +30,8 @@ export interface TouchLayout {
 
 /**
  * 매니페스트 input.actions → 터치 UI 배치. move면 왼쪽 조이스틱, action1·action2는 오른쪽 버튼.
- * number는 게임 씬이 자체 숫자 입력 UI를 그린다 (예: 구구단).
+ * number·direction에는 아무것도 배치하지 않는다 — 숫자패드·방향 버튼은 게임 씬이 캔버스 안에
+ * 직접 그린다 (구구단의 숫자패드, 편 가르기의 방향 버튼).
  */
 export function touchLayout(actions: readonly InputAction[]): TouchLayout {
   return {
