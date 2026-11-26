@@ -1,10 +1,12 @@
 "use client";
 
 import type { InputAction } from "@hocade/shared";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { joystickVector, touchLayout, type TouchState } from "../lib/input/touch";
 
 const RADIUS = 48;
+/** 쿨타임 동안 버튼을 덮는 어두운 부채꼴 (남은 비율만큼, 12시부터 시계 방향으로 줄어든다) */
+const SHADE = "rgba(15, 23, 42, 0.6)";
 
 export interface TouchControlsProps {
   actions: readonly InputAction[];
@@ -15,11 +17,33 @@ export interface TouchControlsProps {
 /**
  * 가상 조이스틱(왼쪽 아래)과 버튼(오른쪽 아래)을 화면 위에 겹쳐 그린다.
  * 매니페스트 input.actions에 선언된 것만 배치한다. 보이는 조건(터치 기기)은 부모가 정한다.
+ * 버튼 쿨타임(state.cooldown)은 프레임마다 읽어 DOM 스타일로 직접 그린다 (React state를 거치지 않는다).
  */
 export function TouchControls({ actions, state }: TouchControlsProps) {
   const layout = touchLayout(actions);
   const knob = useRef<HTMLDivElement>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
+  const gauges = useRef<Partial<Record<"action1" | "action2", HTMLSpanElement | null>>>({});
+
+  useEffect(() => {
+    if (layout.buttons.length === 0) return;
+    const shown: Record<string, number> = {};
+    let frame = 0;
+    const draw = () => {
+      for (const action of ["action1", "action2"] as const) {
+        const el = gauges.current[action];
+        if (!el) continue;
+        const r = Math.round(Math.min(1, Math.max(0, state.cooldown[action])) * 100) / 100;
+        if (shown[action] === r) continue;
+        shown[action] = r;
+        el.style.background = r > 0 ? `conic-gradient(${SHADE} ${r * 360}deg, transparent 0)` : "";
+        el.dataset.cooldown = String(r);
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [state, layout.buttons.length]);
 
   const setKnob = (x: number, y: number) => {
     if (knob.current) knob.current.style.transform = `translate(${x * RADIUS}px, ${y * RADIUS}px)`;
@@ -67,7 +91,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             type="button"
             data-testid={`touch-${action}`}
             aria-label={action}
-            className="pointer-events-auto h-20 w-20 touch-none rounded-full bg-slate-900/40 text-sm font-bold text-white active:bg-slate-900/70"
+            className="pointer-events-auto relative h-20 w-20 touch-none overflow-hidden rounded-full bg-slate-900/40 text-sm font-bold text-white active:bg-slate-900/70"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               state[action] = true;
@@ -80,7 +104,15 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             }}
             onContextMenu={(e) => e.preventDefault()}
           >
-            {action === "action1" ? "A" : "B"}
+            <span
+              ref={(el) => {
+                gauges.current[action] = el;
+              }}
+              data-testid={`touch-${action}-cooldown`}
+              aria-hidden
+              className="absolute inset-0 rounded-full"
+            />
+            <span className="relative">{action === "action1" ? "A" : "B"}</span>
           </button>
         ))}
       </div>

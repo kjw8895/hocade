@@ -192,7 +192,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, input, net, events, t }
+// GameSceneContext: { me, players, difficulty, input, net, events, t, hud? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -561,7 +561,13 @@ apps/web/
 
 ### 11.3 입력
 
-`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number, run }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다. 게임 화면은 `lib/input/game.ts`의 `createGameInput`(키보드 + 터치 합치기 + 달리기 판단) 하나로 입력을 읽는다.
+
+- `run`(달리기)은 버튼이 아니라 **이동 2연타** 동작이다. 터치 버튼이 생기지 않고, 키보드·조이스틱 모두 같은 규칙으로 `lib/input/run.ts`가 판단한다. 서버는 틱마다 최신 입력만 보므로 2연타를 놓치기 쉬워 브라우저에서 판단하고, 결과(`run: true/false`)만 보낸다
+- 달리면 무엇이 달라지는지(속도, 공격 변화)는 각 게임 `rules.ts`가 정한다. 공통으로 두는 것은 입력까지다
+- 달리던 중 이동이 아주 잠깐(`RUN_GRACE_MS`) 끊겼다 이어지면 방향과 상관없이 계속 달린다 (키를 바꿔 누르는 사이, 조이스틱이 중심을 지나는 사이)
+- 키보드에서 반대 방향 키를 함께 누르면 **나중에 누른 쪽**으로 간다 (0으로 멈추지 않음). 좌우·상하 모두
+- 버튼 쿨타임 표시: 씬이 `GameSceneContext.hud.setCooldown(action, 남은 비율)`로 알리면 터치 버튼이 남은 만큼 어둡게 덮인다(프레임마다 DOM 스타일로, React state 아님). `hud.touch`가 false(키보드)면 화면에 버튼이 없으므로 씬이 직접 그린다
 
 ---
 
@@ -593,6 +599,7 @@ apps/web/
 | ADR-09 | 회원 = Better Auth + D1 (M8) | Clerk, Auth0, 직접 구현 | 자체 호스팅, D1 연동, 비용 0 |
 | ADR-10 | 웹은 일반 Next.js 폴더 구조 | Feature-Sliced Design | 화면 수가 적어 레이어 규칙이 과함 |
 | ADR-11 | 조(heat) 나누기 없음. 큰 방은 게임이 12명까지 직접 지원하거나 후보에서 제외 | 인원 초과 시 조 분할 진행 | 조별 동시 진행·순위 환산이 복잡하고, 파티 게임은 한 판에 모두 모이는 게 자연스러움 |
+| ADR-12 | 달리기는 표준 입력 `run`(이동 2연타, 브라우저에서 판단). 효과는 게임별 규칙 | 게임 씬마다 판단해 `action2`로 전송, 서버에서 2연타 판단 | 여러 게임이 같은 조작감을 쓰고 `action2`(두 번째 버튼)와 의미가 겹치지 않음. 서버 틱(50ms)으로는 2연타를 놓침 |
 
 ---
 

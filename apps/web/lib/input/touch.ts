@@ -44,12 +44,15 @@ export interface TouchState {
   move: { x: number; y: number };
   action1: boolean;
   action2: boolean;
+  /** 버튼 쿨타임 남은 비율 (1 = 방금 사용, 0 = 사용 가능). 게임 씬이 GameSceneContext.hud로 적고 버튼이 읽어 그린다 */
+  cooldown: { action1: number; action2: number };
 }
 
 export const createTouchState = (): TouchState => ({
   move: { x: 0, y: 0 },
   action1: false,
   action2: false,
+  cooldown: { action1: 0, action2: 0 },
 });
 
 export function touchToInput(state: TouchState, actions: readonly InputAction[]): StandardInput {
