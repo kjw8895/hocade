@@ -73,7 +73,7 @@ export default function LeftRightDemoPage() {
       <h1 className="mb-2 text-xl font-bold">편 가르기 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
         맨 앞 캐릭터와 같은 편이 서 있는 방향키를 누르세요 (←·→, 어려움은 ↓까지). 화면 버튼도
-        됩니다. 경기 중에는 점수와 정답 여부를 보여 주지 않습니다.
+        됩니다. 맞히면 그 편 쪽으로 날아가고, 틀리면 ✕가 떴다 사라집니다. 점수는 보여 주지 않습니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>

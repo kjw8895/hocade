@@ -6,6 +6,9 @@
 //
 // 편 번호(0 왼쪽, 1 오른쪽, 2 아래)는 rules.ts가 정하고, **어느 색·포즈의 편이 어느 방향에 서는지**는
 // 화면에만 걸린 문제라 여기서 라운드 시드로 정한다 (모두에게 같고 라운드 동안 바뀌지 않는다).
+//
+// 모션은 **입력을 막지 않는다** (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
+// 논리 상태(q·서버 전송)는 누른 즉시 진행하고, 돌던 트윈은 다음 입력이 오면 그 자리에서 끝낸다.
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import Phaser from "phaser";
@@ -29,20 +32,31 @@ const DIR_LABEL: Record<(typeof TEAM_DIRS)[number], string> = {
   down: "↓",
 };
 
-/** 편 본보기가 서는 자리 (발 위치) */
+/** 편 본보기가 서는 자리 (발 위치). 맞힌 캐릭터는 이 자리로 날아간다 */
 const SAMPLE_POS = [
   { x: 96, y: 560 },
   { x: W - 96, y: 560 },
   { x: W / 2, y: 1000 },
 ];
 
-/** 줄: 맨 앞은 아래쪽에 크게, 뒤 캐릭터는 위로 작게 쌓인다 */
+/** 줄: 맨 앞은 아래쪽에 크게, 뒤 캐릭터는 위로 작게 겹쳐 쌓인다 */
 const QUEUE_SHOWN = 6;
 const QUEUE_FRONT = { x: W / 2, y: 780 };
-const QUEUE_GAP = 104;
+const QUEUE_GAP = 88;
 const FRONT_SCALE = 1;
 const BEHIND_SCALE = 0.72;
+const BEHIND_ALPHA = 0.8;
 const SAMPLE_SCALE = 0.9;
+
+/** 맞힘: 그 편 본보기 쪽으로 커지며 날아가 사라진다 */
+const SEND_MS = 220;
+const SEND_SCALE = 1.25;
+/** 틀림: 제자리에서 ✕가 떴다가 캐릭터와 함께 사라진다 */
+const CROSS_POP_MS = 90;
+const CROSS_HOLD_MS = 90;
+const CROSS_FADE_MS = 170;
+/** 뒤 캐릭터가 한 칸 당겨오는 시간 */
+const SHIFT_MS = 150;
 
 /** 방향 버튼 (터치). number·direction은 터치 UI가 자동 배치되지 않는다 (ARCHITECTURE §11.3) */
 const BTN = { w: 184, h: 112, y: H - 190 };
@@ -57,6 +71,9 @@ const COLORS = {
   panelDown: 0x535e7c,
   /** 맨 앞 캐릭터 발밑 강조 */
   spot: 0xe8b030,
+  /** 오답 ✕ (palette red). 어두운 바탕에서 묻히지 않게 흰 테두리를 깐다 */
+  cross: 0xff5a5f,
+  crossRim: 0xffffff,
 };
 
 const TEXT = {
@@ -87,9 +104,13 @@ export const scene: GameScene = {
        * 문제 생성용 rng와 섞이면 서버 채점과 어긋나므로 반드시 다른 Rng를 쓴다
        */
       private styles: number[] = [];
+      /** queue[i]는 늘 i번 자리로 간다 (프레임만 바꿔 쓴다) */
       private queue: Phaser.GameObjects.Image[] = [];
       private queueShadows: Phaser.GameObjects.Image[] = [];
-      private spot!: Phaser.GameObjects.Graphics;
+      /** 줄에서 빠지는 중인 캐릭터 한 명. 다음 입력이 오면 바로 치운다 */
+      private leaving!: Phaser.GameObjects.Image;
+      private leavingShadow!: Phaser.GameObjects.Image;
+      private cross!: Phaser.GameObjects.Graphics;
       private buttons: DirButton[] = [];
 
       constructor() {
@@ -107,14 +128,15 @@ export const scene: GameScene = {
           .shuffle(TEAM_STYLES.map((_, i) => i))
           .slice(0, this.cfg.teams);
 
-        this.spot = this.add.graphics().setDepth(-1);
-        this.spot.fillStyle(COLORS.spot, 0.22);
-        this.spot.fillEllipse(QUEUE_FRONT.x, QUEUE_FRONT.y, 190, 54);
+        const spot = this.add.graphics().setDepth(-2);
+        spot.fillStyle(COLORS.spot, 0.22);
+        spot.fillEllipse(QUEUE_FRONT.x, QUEUE_FRONT.y, 190, 54);
 
         this.buildSamples();
         this.buildQueue();
+        this.buildCross();
         this.buildButtons();
-        this.showQueue();
+        this.refillQueue(false);
       }
 
       // ── 문제 ────────────────────────────────────────────
@@ -129,20 +151,18 @@ export const scene: GameScene = {
         return teamFrame(this.styles[team] ?? 0);
       }
 
-      private showQueue() {
-        this.queue.forEach((img, i) => img.setFrame(this.frameOf(this.puzzleAt(this.q + i).team)));
-      }
-
       // ── 입력 ────────────────────────────────────────────
 
       /**
        * 한 명 보내기. 서버는 q가 지금까지 낸 답 수와 같을 때만 받으므로 (SPEC Q46)
-       * 문제당 한 번만 보내고 맞든 틀리든 바로 다음으로 넘어간다. 정답 여부는 보여 주지 않는다
+       * 문제당 한 번만 보내고 맞든 틀리든 바로 다음으로 넘어간다.
+       * 정답 여부는 클라이언트도 같은 check로 알 수 있어 서버를 기다리지 않는다 (ARCHITECTURE §7)
        */
       private answer(team: number) {
+        const correct = rules.check(this.puzzleAt(this.q), team);
         ctx.net.send({ q: this.q, a: team });
         this.q += 1;
-        this.showQueue();
+        this.advance(team, correct);
       }
 
       override update() {
@@ -167,6 +187,115 @@ export const scene: GameScene = {
         if (button) button.flashUntil = this.time.now + FLASH_MS;
       }
 
+      // ── 줄 모션 ─────────────────────────────────────────
+
+      /** i번 자리의 위치·크기·투명도. QUEUE_SHOWN번(줄 뒤 바깥)은 투명해서 들어오며 나타난다 */
+      private slot(i: number) {
+        return {
+          y: QUEUE_FRONT.y - i * QUEUE_GAP,
+          scale: i === 0 ? FRONT_SCALE : BEHIND_SCALE,
+          alpha: i === 0 ? 1 : i >= QUEUE_SHOWN ? 0 : BEHIND_ALPHA,
+        };
+      }
+
+      private place(i: number, at: number) {
+        const to = this.slot(at);
+        for (const obj of [this.queue[i]!, this.queueShadows[i]!]) {
+          obj.setPosition(QUEUE_FRONT.x, to.y).setScale(to.scale).setAlpha(to.alpha);
+        }
+      }
+
+      /** 줄 그림을 지금 q에 맞춘다. animate면 한 칸 뒤에서 시작해 제자리로 당겨온다 */
+      private refillQueue(animate: boolean) {
+        for (let i = 0; i < QUEUE_SHOWN; i++) {
+          this.queue[i]!.setFrame(this.frameOf(this.puzzleAt(this.q + i).team));
+          if (!animate) {
+            this.place(i, i);
+            continue;
+          }
+          this.place(i, i + 1);
+          const to = this.slot(i);
+          this.tweens.add({
+            targets: [this.queue[i]!, this.queueShadows[i]!],
+            y: to.y,
+            scale: to.scale,
+            alpha: to.alpha,
+            duration: SHIFT_MS,
+            ease: "Quad.easeOut",
+          });
+        }
+      }
+
+      /** 돌던 모션을 그 자리에서 끝낸다. 연타해도 입력이 씹히지 않게 하는 지점이다 */
+      private settle() {
+        this.tweens.killTweensOf([
+          ...this.queue,
+          ...this.queueShadows,
+          this.leaving,
+          this.leavingShadow,
+          this.cross,
+        ]);
+        for (let i = 0; i < QUEUE_SHOWN; i++) this.place(i, i);
+        this.leaving.setVisible(false);
+        this.leavingShadow.setVisible(false);
+        this.cross.setVisible(false);
+      }
+
+      /** 맨 앞이 빠지고 뒤가 한 칸 당겨온다 */
+      private advance(team: number, correct: boolean) {
+        this.settle();
+
+        const front = this.queue[0]!;
+        for (const obj of [this.leaving, this.leavingShadow]) {
+          obj
+            .setPosition(QUEUE_FRONT.x, QUEUE_FRONT.y)
+            .setScale(FRONT_SCALE)
+            .setAlpha(1)
+            .setVisible(true);
+        }
+        this.leaving.setFrame(front.frame.name);
+
+        if (correct) {
+          // 보낸 편 본보기 쪽으로 커지며 날아간다
+          const to = SAMPLE_POS[team]!;
+          this.tweens.add({
+            targets: [this.leaving, this.leavingShadow],
+            x: to.x,
+            y: to.y,
+            scale: SEND_SCALE,
+            duration: SEND_MS,
+            ease: "Quad.easeOut",
+          });
+          this.tweens.add({
+            targets: [this.leaving, this.leavingShadow],
+            alpha: 0,
+            delay: SEND_MS * 0.5,
+            duration: SEND_MS * 0.5,
+          });
+        } else {
+          // 제자리에서 ✕가 떴다가 캐릭터와 함께 사라진다
+          this.cross
+            .setPosition(QUEUE_FRONT.x, QUEUE_FRONT.y - 74)
+            .setScale(0.55)
+            .setAlpha(1)
+            .setVisible(true);
+          this.tweens.add({
+            targets: this.cross,
+            scale: 1,
+            duration: CROSS_POP_MS,
+            ease: "Back.easeOut",
+          });
+          this.tweens.add({
+            targets: [this.cross, this.leaving, this.leavingShadow],
+            alpha: 0,
+            delay: CROSS_POP_MS + CROSS_HOLD_MS,
+            duration: CROSS_FADE_MS,
+          });
+        }
+
+        this.refillQueue(true);
+      }
+
       // ── 그리기 ──────────────────────────────────────────
 
       private buildSamples() {
@@ -189,26 +318,55 @@ export const scene: GameScene = {
       }
 
       private buildQueue() {
-        // 뒤 캐릭터가 앞 캐릭터에 가리도록 뒤에서부터 만든다
-        for (let i = QUEUE_SHOWN - 1; i >= 0; i--) {
-          const y = QUEUE_FRONT.y - i * QUEUE_GAP;
-          const scale = i === 0 ? FRONT_SCALE : BEHIND_SCALE;
+        // 앞 캐릭터가 뒤 캐릭터를 가리도록 깊이를 준다 (맨 앞이 가장 위)
+        for (let i = 0; i < QUEUE_SHOWN; i++) {
+          const depth = (QUEUE_SHOWN - i) * 2;
           this.queueShadows[i] = this.add
-            .image(QUEUE_FRONT.x, y, ATLAS, "shadow")
-            .setScale(scale)
-            .setAlpha(i === 0 ? 1 : 0.6);
+            .image(QUEUE_FRONT.x, 0, ATLAS, "shadow")
+            .setDepth(depth - 1);
           this.queue[i] = this.add
-            .image(QUEUE_FRONT.x, y, ATLAS, teamFrame(0))
+            .image(QUEUE_FRONT.x, 0, ATLAS, teamFrame(0))
             .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
-            .setScale(scale)
-            .setAlpha(i === 0 ? 1 : 0.75);
+            .setDepth(depth);
         }
+        // 빠지는 캐릭터는 줄과 편 본보기 위를 지나간다
+        this.leavingShadow = this.add
+          .image(0, 0, ATLAS, "shadow")
+          .setDepth(20)
+          .setVisible(false);
+        this.leaving = this.add
+          .image(0, 0, ATLAS, teamFrame(0))
+          .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
+          .setDepth(21)
+          .setVisible(false);
+      }
+
+      /** 오답 ✕. 가운데를 (0, 0)으로 그려 setScale이 가운데를 기준으로 커지게 한다 */
+      private buildCross() {
+        const a = 72;
+        const g = this.add.graphics().setDepth(22).setVisible(false);
+        for (const [width, color] of [
+          [40, COLORS.crossRim],
+          [26, COLORS.cross],
+        ] as const) {
+          g.lineStyle(width, color, 1);
+          for (const [x1, y1, x2, y2] of [
+            [-a, -a, a, a],
+            [a, -a, -a, a],
+          ]) {
+            g.beginPath();
+            g.moveTo(x1!, y1!);
+            g.lineTo(x2!, y2!);
+            g.strokePath();
+          }
+        }
+        this.cross = g;
       }
 
       private buildButtons() {
         for (let team = 0; team < this.cfg.teams; team++) {
           const x = BTN_X[team]!;
-          const box = this.add.graphics();
+          const box = this.add.graphics().setDepth(30);
           const text = this.add
             .text(x, BTN.y + BTN.h / 2, DIR_LABEL[TEAM_DIRS[team]!], {
               fontFamily: "sans-serif",
@@ -216,21 +374,15 @@ export const scene: GameScene = {
               fontStyle: "bold",
               color: TEXT.normal,
             })
-            .setOrigin(0.5);
-          const button: DirButton = {
-            team,
-            box,
-            text,
-            x,
-            flashUntil: 0,
-            down: false,
-            drawn: "",
-          };
+            .setOrigin(0.5)
+            .setDepth(31);
+          const button: DirButton = { team, box, text, x, flashUntil: 0, down: false, drawn: "" };
           this.buttons.push(button);
 
           const zone = this.add
             .zone(x - BTN.w / 2, BTN.y, BTN.w, BTN.h)
             .setOrigin(0, 0)
+            .setDepth(32)
             .setInteractive({ useHandCursor: true });
           zone.on("pointerdown", () => {
             button.down = true;
