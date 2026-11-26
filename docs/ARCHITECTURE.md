@@ -603,7 +603,7 @@ apps/web/
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
-│  │                              Results(Scoreboard·RoundResult·FinalResult), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
+│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
@@ -615,6 +615,7 @@ apps/web/
    ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ localParallelLoop.ts         혼자 플레이(A형): 같은 시드로 문제를 만들고 서버와 같은 규칙으로 채점 (dev 데모용)
+   ├ shareCard.ts                 결과 공유 (M3-7): 순위 → Canvas 2D 카드 PNG와 붙여넣기용 글. 계산은 순수 함수
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)

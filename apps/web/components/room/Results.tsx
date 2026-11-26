@@ -6,6 +6,8 @@ import { gameName } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
+import { rankingRows, type ShareRow } from "../../lib/shareCard";
+import { ShareButtons } from "./ShareButtons";
 
 // 라운드 결과와 최종 결과 (SPEC Q17·Q18·Q43).
 // 라운드 결과는 이번 라운드 순위만, 최종 결과는 누적 점수. 1인 경기는 순위 대신 자기 기록.
@@ -154,6 +156,17 @@ export function FinalResult({
       )}
 
       <div className="mt-auto flex flex-col gap-2">
+        {/* 1인 경기는 최종 순위가 늘 1등·0점이라, 줄을 "라운드 · 게임 이름 · 기록"으로 바꿔 공유한다 (Q17) */}
+        <ShareButtons
+          title={solo ? "내 기록" : "최종 순위"}
+          rows={
+            solo
+              ? soloRows(history, me, colorOf(view, me ?? "") ?? "#9aa5b1")
+              : rankingRows(view, result?.ranking ?? [], (v) => formatValue(null, v))
+          }
+          rounds={history.length}
+          code={view.code}
+        />
         {isHost ? (
           <Button tone="primary" block onClick={() => send({ t: "rematch" })}>
             다시 하기
@@ -165,4 +178,18 @@ export function FinalResult({
       </div>
     </section>
   );
+}
+
+/** 1인 경기 공유용: 줄마다 라운드 번호 · 게임 이름 · 그 게임의 기록 */
+function soloRows(
+  history: readonly { round: number; gameId: string; ranking: readonly RankEntry[] }[],
+  me: string | null,
+  color: string,
+): ShareRow[] {
+  return history.map((r) => ({
+    rank: r.round,
+    nickname: gameName(r.gameId),
+    value: formatValue(r.gameId, r.ranking.find((e) => e.playerId === me)?.value ?? 0),
+    color,
+  }));
 }

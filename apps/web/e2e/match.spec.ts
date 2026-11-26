@@ -11,7 +11,10 @@ const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: numb
 test.setTimeout(240_000);
 
 async function newPage(browser: Browser): Promise<Page> {
-  return (await browser.newContext()).newPage();
+  const context = await browser.newContext();
+  // 결과 복사(M3-7)를 확인하려면 클립보드 권한이 필요하다
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  return context.newPage();
 }
 
 async function enter(page: Page, nickname: string) {
@@ -105,6 +108,28 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
   await expect(host.getByTestId("final-result")).toBeVisible();
   await expect(host.getByTestId("scoreboard")).toHaveAttribute("data-rows", "4");
   await host.screenshot({ path: info.outputPath("5-final.png") });
+
+  // M3-7: 이미지 저장 (공유 시트가 없는 데스크톱이라 파일로 내려받는다)
+  const download = host.waitForEvent("download");
+  await host.getByTestId("share-image").click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`hocade-${code}.png`);
+  // 사람이 눈으로 확인할 수 있게 산출물로 남긴다
+  await file.saveAs(info.outputPath("share-card.png"));
+  await expect(host.getByTestId("share-image")).toHaveText("저장됨");
+
+  // M3-7: 순위 + 방 링크 복사
+  await host.getByTestId("share-text").click();
+  await expect(host.getByTestId("share-text")).toHaveText("복사됨");
+  const copied = await host.evaluate(() => navigator.clipboard.readText());
+  expect(copied.split("\n")).toEqual([
+    "hocade 최종 순위 (3라운드)",
+    "1. 앨리스 9점",
+    "2. 밥 6점",
+    "3. 차은 3점",
+    "4. 다온 0점",
+    `${new URL(host.url()).origin}/${code}`,
+  ]);
 
   // 다시 하기는 방장만
   await expect(others[0]!.getByRole("button", { name: "다시 하기" })).toHaveCount(0);
