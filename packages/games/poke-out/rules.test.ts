@@ -130,7 +130,7 @@ describe("여의봉", () => {
     const s = run(
       setup([
         { x: 0, y: 0 },
-        { x: C.bodyRadius + C.staffLength + C.hurtHalfWidth + 0.05, y: 0 },
+        { x: C.bodyRadius + C.staffLength + C.hurtHalfWidth + C.staffHalfWidth + 0.05, y: 0 },
       ]),
       1 + HIT_DELAY,
       press("p0", 1),
@@ -188,8 +188,10 @@ describe("여의봉", () => {
     expect(body(s, "p0").attackMs).toBe(0);
   });
 
-  describe("맞는 범위 = 보이는 캐릭터 (머리 꼭대기 ~ 발밑 그림자)", () => {
-    // 오른쪽으로 찌르면 여의봉은 손 높이(y = -handHeight)를 지난다. 상대 발 위치(y)를 바꿔 가며 본다
+  describe("맞는 범위 = 보이는 캐릭터 (머리 꼭대기 ~ 발밑 그림자) + 여의봉 굵기", () => {
+    // 오른쪽으로 찌르면 여의봉은 손 높이(y = -handHeight)를 지난다. 상대 발 위치(y)를 바꿔 가며 본다.
+    // 여의봉 판정은 반폭 staffHalfWidth만큼 굵다 (W). 경계 밖 상대는 조준 보정 각도(20°)보다 바깥에 있다
+    const W = C.staffHalfWidth;
     const at = (y: number) => {
       const s = run(
         setup([
@@ -204,26 +206,88 @@ describe("여의봉", () => {
     const H = C.handHeight;
 
     it("몸통 높이로 지나가면 맞는다", () => expect(at(0)).toBe(true));
-    it("머리 꼭대기에 닿으면 맞는다", () => expect(at(-H + C.hurtTop - 0.02)).toBe(true));
-    it("머리 위로 지나가면 안 맞는다", () => expect(at(-H + C.hurtTop + 0.05)).toBe(false));
+    it("머리 꼭대기에 여의봉 가장자리가 닿으면 맞는다", () =>
+      expect(at(-H + C.hurtTop + W - 0.02)).toBe(true));
+    it("머리 위로 지나가면 안 맞는다", () => expect(at(-H + C.hurtTop + W + 0.05)).toBe(false));
     it("발밑 그림자에 닿으면 맞는다 (화면에서 그림자를 지나는 경우)", () =>
-      expect(at(-H - C.hurtBottom + 0.02)).toBe(true));
-    it("그림자 아래로 지나가면 안 맞는다", () => expect(at(-H - C.hurtBottom - 0.05)).toBe(false));
+      expect(at(-H - C.hurtBottom - W + 0.02)).toBe(true));
+    it("그림자 아래로 지나가면 안 맞는다", () =>
+      expect(at(-H - C.hurtBottom - W - 0.05)).toBe(false));
 
-    it("옆으로는 몸 반폭까지", () => {
+    it("옆으로는 몸 반폭 + 여의봉 반폭까지", () => {
+      // y = 1.2: 경계 밖(x 0.7)도 아래 방향과 30° 벌어져 조준 보정(20°) 대상이 아니다
       const hit = (x: number) => {
         const s = run(
           setup([
             { x: 0, y: 0, fx: 0, fy: 1 },
-            { x, y: 2 },
+            { x, y: 1.2 },
           ]),
           1 + HIT_DELAY,
           press("p0", 1),
         );
         return body(s, "p1").stunMs > 0;
       };
-      expect(hit(C.hurtHalfWidth - 0.02)).toBe(true);
-      expect(hit(C.hurtHalfWidth + 0.05)).toBe(false);
+      expect(hit(C.hurtHalfWidth + W - 0.02)).toBe(true);
+      expect(hit(C.hurtHalfWidth + W + 0.05)).toBe(false);
+    });
+  });
+
+  describe("조준 보정 (±aimAssistDeg)", () => {
+    /** 공격자 기준 각도(도, 바라보는 방향에서 시계 방향 +)와 거리로 상대 위치 */
+    const polar = (facingDeg: number, offsetDeg: number, dist: number) => {
+      const a = ((facingDeg + offsetDeg) * Math.PI) / 180;
+      return { x: dist * Math.cos(a), y: dist * Math.sin(a) };
+    };
+    const attack = (placements: { x: number; y: number; fx?: number; fy?: number }[]) =>
+      run(setup(placements), 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
+
+    it("8방향 사이(오른쪽에서 아래로 19.5°, 거리 3.4)의 상대도 그쪽으로 꺾어 맞히고, 넉백도 꺾은 방향", () => {
+      // 정면(오른쪽)으로는 안 맞는 위치 (아래 "정면에 누군가 맞으면" 테스트에서 확인)
+      const p = polar(0, 19.5, 3.4);
+      const s = attack([{ x: 0, y: 0 }, p]);
+      const b = body(s, "p1");
+      expect(b.stunMs).toBeGreaterThan(0);
+      // 넉백 방향 = 공격자 → 상대 방향
+      expect(Math.atan2(b.y - p.y, b.x - p.x)).toBeCloseTo((19.5 * Math.PI) / 180);
+      expect(Math.hypot(b.x - p.x, b.y - p.y)).toBeCloseTo(C.knockbackDistance);
+    });
+
+    it("허용 각도 밖(위로 찌를 때 25° 옆)은 꺾지 않아 안 맞는다", () => {
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 25, 3)]);
+      expect(body(s, "p1").stunMs).toBe(0);
+    });
+
+    it("꺾어도 사거리 밖이면 꺾지 않는다", () => {
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 15, 6.5)]);
+      expect(body(s, "p0").ax).toBe(0);
+      expect(body(s, "p0").ay).toBe(-1);
+      expect(body(s, "p1").stunMs).toBe(0);
+    });
+
+    it("바라보는 방향으로 누군가 맞으면 꺾지 않는다 (일직선 명중 우선)", () => {
+      // p2는 꺾으면 맞는 위치지만, 정면의 p1이 맞으므로 정면으로 찌른다
+      const s = attack([{ x: 0, y: 0 }, { x: 3, y: 0 }, polar(0, 19.5, 3.4)]);
+      expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
+      expect([body(s, "p0").ax, body(s, "p0").ay]).toEqual([1, 0]);
+    });
+
+    it("후보가 여럿이면 각도 차가 가장 작은 상대 쪽", () => {
+      // 위로 찌를 때: p1은 오른쪽 15°, p2는 왼쪽 18° (둘 다 정면으로는 안 맞음)
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 15, 3), polar(-90, -18, 3.2)]);
+      expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
+    });
+
+    it("허수아비도 보정 대상", () => {
+      const s = rules.init(slots(1), rng, C);
+      const me = s.bodies[0]!;
+      Object.assign(me, { x: 0, y: 0, fx: 1, fy: 0 });
+      const dummy = s.bodies[1]!;
+      Object.assign(dummy, polar(0, 19.5, 3.4));
+      // 나머지 허수아비는 멀리
+      s.bodies[2]!.x = -10;
+      s.bodies[3]!.x = -12;
+      const out = run({ ...s, startRadius: 20, radius: 20 }, 1 + HIT_DELAY, press("p0", 1));
+      expect(body(out, "dummy-0").stunMs).toBe(C.stunMs);
     });
   });
 

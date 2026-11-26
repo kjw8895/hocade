@@ -69,7 +69,7 @@
 | `dummy-idle`, `dummy-stun` | 112 × 148 | 허수아비: 같은 체형, 베이지, 팔 벌린 자세, 바느질 자국 |
 | `shadow` | 112 × 32 | 발밑 그림자. 크기는 맞는 범위 아래쪽(규칙 `hurtHalfWidth`·`hurtBottom`)과 같다 |
 | `stars` | 96 × 40 | 스턴 별 3개 |
-| `staff` | 468 × 24 | 여의봉 (규칙의 `staffLength` = 3.9 단위). 판정 선분(몸 가장자리부터)을 그대로, 손 높이(`handHeight`)만큼 올려 그린다 |
+| `staff` | 468 × 24 | 여의봉 (규칙의 `staffLength` = 3.9 단위). 판정 선분(몸 가장자리부터)을 그대로, 손 높이(`handHeight`)만큼 올려 그린다. 판정 굵기(`staffHalfWidth`)는 그림보다 조금 굵다 |
 
 씬이 맞춰야 하는 기준점 (`art.ts`에서 export):
 

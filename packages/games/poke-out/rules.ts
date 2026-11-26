@@ -8,6 +8,13 @@ export interface PokeOutConfig {
   bodyRadius: number; // 겹침 방지 반지름 (발 위치 기준)
   moveSpeed: number; // 단위/초
   staffLength: number; // 캐릭터 가장자리에서 여의봉 끝까지
+  /** 여의봉 판정 반폭. 그림(약 0.1)보다 조금 굵게 잡아 아슬아슬하게 빗나가는 경우를 줄인다 */
+  staffHalfWidth: number;
+  /**
+   * 조준 보정 허용 각도(도). 바라보는 방향으로 아무도 안 맞을 때, 이 각도 안에서 맞힐 수 있는 상대 쪽으로 꺾어 찌른다.
+   * 키보드는 8방향(45° 간격)뿐이라 그 사이에 선 상대를 맞힐 수 없는 문제를 메운다 (docs/GAMES.md "조준 보정")
+   */
+  aimAssistDeg: number;
   /**
    * 맞는 범위 = 화면에 보이는 캐릭터 (docs/GAMES.md "맞는 범위").
    * 캐릭터는 서 있는 모습으로 그리므로 화면 위쪽(-y)으로 키가 있다. 여의봉은 손 높이에서 나간다.
@@ -35,6 +42,8 @@ export const DEFAULT_CONFIG: PokeOutConfig = {
   bodyRadius: 0.4,
   moveSpeed: 6.6,
   staffLength: 3.9,
+  staffHalfWidth: 0.2,
+  aimAssistDeg: 20,
   handHeight: 1,
   hurtTop: 1.86,
   hurtBottom: 0.2,
@@ -66,7 +75,7 @@ export interface Body {
   cooldownMs: number;
   attackMs: number;
   knockMs: number;
-  /** 이번 공격의 방향과 명중 처리 여부 */
+  /** 이번 공격의 방향(조준 보정 후)과 명중 처리 여부 */
   ax: number;
   ay: number;
   attackResolved: boolean;
@@ -170,8 +179,10 @@ export function createRules(
         if (pressed && b.cooldownMs === 0 && b.attackMs === 0) {
           b.attackMs = cfg.attackMs;
           b.cooldownMs = cfg.cooldownMs;
-          b.ax = b.fx;
-          b.ay = b.fy;
+          // 대상 위치는 이번 틱에 움직이기 전(state.bodies) 기준 → 처리 순서와 상관없이 같은 결과
+          const aim = aimDirection(b, state.bodies, cfg);
+          b.ax = aim.x;
+          b.ay = aim.y;
           b.attackResolved = false;
           continue;
         }
@@ -198,7 +209,8 @@ export function createRules(
         a.attackResolved = true;
         for (const target of bodies) {
           if (target === a || !alive(target)) continue;
-          if (staffHits(a, target, cfg)) hits.push({ target, dx: a.ax, dy: a.ay });
+          if (staffHits(a, { x: a.ax, y: a.ay }, target, cfg))
+            hits.push({ target, dx: a.ax, dy: a.ay });
         }
       }
       for (const { target, dx, dy } of hits) {
@@ -261,19 +273,52 @@ export function createRules(
 export const rules = createRules();
 
 /**
- * 여의봉이 대상의 맞는 범위에 닿는가. 화면에 그리는 그대로 비교한다:
- * - 여의봉: 공격자 몸 가장자리에서 staffLength만큼의 선분을 손 높이(handHeight)만큼 위(-y)로 올린 것
+ * 공격 방향 정하기 (조준 보정, docs/GAMES.md "조준 보정"):
+ * 1. 바라보는 방향(fx, fy)으로 누군가 맞으면 그대로 (일직선 여러 명 명중 유지)
+ * 2. 아니면 바라보는 방향과 aimAssistDeg 이내이고, 그쪽으로 찌르면 맞는 상대 중 각도 차가 가장 작은 상대 쪽 (같으면 앞 순서)
+ * 3. 그런 상대가 없으면 바라보는 방향
+ */
+function aimDirection(a: Body, others: Body[], cfg: PokeOutConfig): { x: number; y: number } {
+  const facing = { x: a.fx, y: a.fy };
+  const targets = others.filter((t) => t.id !== a.id && alive(t));
+  if (targets.some((t) => staffHits(a, facing, t, cfg))) return facing;
+  const minCos = Math.cos((cfg.aimAssistDeg * Math.PI) / 180);
+  let best: { x: number; y: number } | null = null;
+  let bestCos = -Infinity;
+  for (const t of targets) {
+    const dx = t.x - a.x;
+    const dy = t.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    const dir = { x: dx / len, y: dy / len };
+    const cos = dir.x * facing.x + dir.y * facing.y;
+    if (cos < minCos || cos <= bestCos) continue;
+    if (!staffHits(a, dir, t, cfg)) continue; // 사거리 밖
+    best = dir;
+    bestCos = cos;
+  }
+  return best ?? facing;
+}
+
+/**
+ * 공격자 a가 dir 방향으로 찌른 여의봉이 대상의 맞는 범위에 닿는가. 화면에 그리는 그대로 비교한다:
+ * - 여의봉: 공격자 몸 가장자리에서 staffLength만큼의 선분을 손 높이(handHeight)만큼 위(-y)로 올린 것 (반폭 staffHalfWidth)
  * - 대상: 발 아래 그림자 끝(hurtBottom)부터 머리 꼭대기(hurtTop)까지 세로로 긴 캡슐 (반폭 hurtHalfWidth)
  */
-function staffHits(a: Body, target: Body, cfg: PokeOutConfig): boolean {
-  const sx = a.x + a.ax * cfg.bodyRadius;
-  const sy = a.y + a.ay * cfg.bodyRadius - cfg.handHeight;
-  const ex = sx + a.ax * cfg.staffLength;
-  const ey = sy + a.ay * cfg.staffLength;
+function staffHits(
+  a: Body,
+  dir: { x: number; y: number },
+  target: Body,
+  cfg: PokeOutConfig,
+): boolean {
+  const sx = a.x + dir.x * cfg.bodyRadius;
+  const sy = a.y + dir.y * cfg.bodyRadius - cfg.handHeight;
+  const ex = sx + dir.x * cfg.staffLength;
+  const ey = sy + dir.y * cfg.staffLength;
   const r = cfg.hurtHalfWidth;
   const top = target.y - cfg.hurtTop + r;
   const bottom = target.y + cfg.hurtBottom - r;
-  return segmentDistance(sx, sy, ex, ey, target.x, bottom, target.x, top) <= r;
+  return segmentDistance(sx, sy, ex, ey, target.x, bottom, target.x, top) <= r + cfg.staffHalfWidth;
 }
 
 /** 두 선분 사이 최단 거리 (교차하면 0) */
