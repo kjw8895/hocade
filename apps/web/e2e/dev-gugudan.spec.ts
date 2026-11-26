@@ -81,6 +81,20 @@ async function ready(page: Page) {
   await expect.poll(async () => (await state(page))?.endsAt).not.toBeNull();
 }
 
+/**
+ * 씬이 입력을 받기 시작할 때까지 키보드로 0번 문제를 푼다.
+ * ready()가 기다리는 것은 캔버스 생성과 로컬 루프 시작까지라, 그 시점에 씬의 create()가
+ * 아직 안 끝났을 수 있다. 키 입력은 씬이 늦게 떠도 lib/input의 downs 큐에 남아 처리되지만,
+ * **캔버스 클릭은 큐에 쌓이지 않아** 숫자패드 zone이 만들어지기 전에 누르면 그대로 사라진다.
+ * q가 올랐다 = update()가 돌았다 = create()가 끝났다 = 패드가 있다
+ */
+async function sceneRunning(page: Page) {
+  const p0 = puzzles("normal", 1)[0]!;
+  await page.keyboard.type(String(p0.a * p0.b));
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+}
+
 test("구구단 혼자 플레이: 키보드로 풀기, 오답도 다음 문제로", async ({ page }, info) => {
   await ready(page);
   const [p0, p1, p2] = puzzles("normal", 3);
@@ -115,14 +129,15 @@ test("구구단 혼자 플레이: 키보드로 풀기, 오답도 다음 문제�
 
 test("구구단: 화면 숫자패드를 눌러서도 풀 수 있다", async ({ page }, info) => {
   await ready(page);
-  const p0 = puzzles("normal", 1)[0]!;
+  await sceneRunning(page);
+  const p1 = puzzles("normal", 2)[1]!;
 
-  for (const d of String(p0.a * p0.b)) await tap(page, d);
+  for (const d of String(p1.a * p1.b)) await tap(page, d);
   await page.screenshot({ path: info.outputPath("pad-typed.png") });
   await tap(page, "submit");
 
-  await expect.poll(async () => (await state(page))?.q).toBe(1);
-  expect((await state(page))!.results[0]).toMatchObject({ correct: true });
+  await expect.poll(async () => (await state(page))?.q).toBe(2);
+  expect((await state(page))!.results[1]).toMatchObject({ q: 1, correct: true });
 });
 
 test("구구단: 어려움은 1~15단이라 문제열이 보통과 다르다", async ({ page }, info) => {
@@ -149,9 +164,10 @@ test("구구단: 모바일 세로에서도 숫자패드까지 보인다", async 
   // 9:16 비율이 유지되고 화면 안에 들어온다
   expect(box.height / box.width).toBeCloseTo(H / W, 1);
 
-  const p0 = puzzles("normal", 1)[0]!;
-  for (const d of String(p0.a * p0.b)) await tap(page, d);
+  await sceneRunning(page);
+  const p1 = puzzles("normal", 2)[1]!;
+  for (const d of String(p1.a * p1.b)) await tap(page, d);
   await tap(page, "submit");
-  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  await expect.poll(async () => (await state(page))?.q).toBe(2);
   await page.screenshot({ path: info.outputPath("mobile.png") });
 });
