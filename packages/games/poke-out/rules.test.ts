@@ -8,7 +8,8 @@ import {
   type PokeOutInput,
   type PokeOutState,
   rules,
-  stageRadius,
+  stageTiles,
+  onStage,
 } from "./rules";
 
 const DT = 1000 / manifest.tickRate; // 50ms
@@ -29,7 +30,7 @@ function setup(
     b.fx = p.fx ?? 1;
     b.fy = p.fy ?? 0;
   });
-  return { ...s, startRadius: radius, radius };
+  return { ...s, startRadius: radius };
 }
 
 type Script = (tick: number) => InputFrame<PokeOutInput>;
@@ -286,7 +287,7 @@ describe("여의봉", () => {
       // 나머지 허수아비는 멀리
       s.bodies[2]!.x = -10;
       s.bodies[3]!.x = -12;
-      const out = run({ ...s, startRadius: 20, radius: 20 }, 1 + HIT_DELAY, press("p0", 1));
+      const out = run({ ...s, startRadius: 20 }, 1 + HIT_DELAY, press("p0", 1));
       expect(body(out, "dummy-0").stunMs).toBe(C.stunMs);
     });
   });
@@ -347,11 +348,7 @@ describe("여의봉", () => {
     const p = s0.bodies[0]!;
     // 허수아비 바로 왼쪽에서 오른쪽을 보고 선다
     Object.assign(p, { x: d.x - 2, y: d.y, fx: 1, fy: 0 });
-    const s = run(
-      { ...s0, startRadius: 20, radius: 20 },
-      1 + HIT_DELAY + KNOCK_TICKS,
-      press("p0", 1),
-    );
+    const s = run({ ...s0, startRadius: 20 }, 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
     expect(body(s, "dummy-0").x).toBeCloseTo(d.x + C.knockbackDistance);
   });
 });
@@ -503,10 +500,74 @@ describe("겹침 방지", () => {
 });
 
 describe("무대·탈락·순위", () => {
-  it("무대 축소: 10초까지 그대로, 50초에 최소 반지름", () => {
-    expect([0, 10_000, 30_000, 50_000, 60_000].map((t) => stageRadius(C, 6, t))).toEqual([
-      6, 6, 4.25, 2.5, 2.5,
-    ]);
+  describe("타일 무대 (stageTiles)", () => {
+    const stage = stageTiles(C, 6, 12345);
+    const dist = (t: { i: number; j: number }) =>
+      Math.hypot((t.i + 0.5) * C.tileSize, (t.j + 0.5) * C.tileSize);
+    const removable = stage.tiles.filter((t) => t.goneAt !== Infinity);
+
+    it("중심이 시작 반지름 안인 칸만 무대, 중심이 minRadius 안인 칸은 끝까지 남는다", () => {
+      expect(stage.tiles.every((t) => dist(t) <= 6)).toBe(true);
+      expect(
+        stage.tiles.filter((t) => dist(t) <= C.minRadius).every((t) => t.goneAt === Infinity),
+      ).toBe(true);
+      expect(removable.every((t) => dist(t) > C.minRadius)).toBe(true);
+      // 반지름 6 안의 칸 수 (격자 계산) — 원 넓이 π·36 ≈ 113 근처
+      expect(stage.tiles.length).toBe(112);
+    });
+
+    it("shrinkStartMs에 첫 타일이 빨개지고, tileWarnMs 뒤 사라지며, 마지막 타일은 shrinkEndMs에 사라진다", () => {
+      const warns = removable.map((t) => t.warnAt).sort((a, b) => a - b);
+      expect(warns[0]).toBe(C.shrinkStartMs);
+      expect(Math.max(...removable.map((t) => t.goneAt))).toBe(C.shrinkEndMs);
+      expect(removable.every((t) => t.goneAt - t.warnAt === C.tileWarnMs)).toBe(true);
+    });
+
+    it("바깥부터 사라진다: 중심 거리가 tileSize 넘게 더 먼 타일이 먼저", () => {
+      for (const a of removable)
+        for (const b of removable)
+          if (dist(a) > dist(b) + C.tileSize) expect(a.warnAt).toBeLessThanOrEqual(b.warnAt);
+    });
+
+    it("같은 시드면 같은 순서, 다른 시드면 순서가 달라진다", () => {
+      const order = (seed: number) =>
+        stageTiles(C, 6, seed)
+          .tiles.filter((t) => t.goneAt !== Infinity)
+          .sort((a, b) => a.warnAt - b.warnAt)
+          .map((t) => `${t.i},${t.j}`);
+      expect(order(1)).toEqual(order(1));
+      expect(order(1)).not.toEqual(order(2));
+    });
+
+    it("빨간 동안은 서 있을 수 있고, 사라지는 순간부터 낙사 칸", () => {
+      const t = removable[0]!;
+      const x = (t.i + 0.5) * C.tileSize;
+      const y = (t.j + 0.5) * C.tileSize;
+      expect(onStage(stage, C, x, y, t.warnAt)).toBe(true);
+      expect(onStage(stage, C, x, y, t.goneAt - 1)).toBe(true);
+      expect(onStage(stage, C, x, y, t.goneAt)).toBe(false);
+    });
+  });
+
+  it("발 밑 타일이 사라지면 그 틱에 낙사", () => {
+    const s0 = setup(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 0.5 },
+      ],
+      6,
+    );
+    const stage = stageTiles(C, 6, s0.tileSeed);
+    // 가장 먼저 사라지는 타일 위에 p0을 세운다
+    const first = stage.tiles.reduce((a, b) => (b.goneAt < a.goneAt ? b : a));
+    s0.bodies[0]!.x = (first.i + 0.5) * C.tileSize;
+    s0.bodies[0]!.y = (first.j + 0.5) * C.tileSize;
+    const ticks = first.goneAt / DT;
+    const before = run(s0, ticks - 1);
+    expect(body(before, "p0").outAt).toBeNull();
+    const after = run(before, 1);
+    expect(body(after, "p0").outAt).toBe(first.goneAt);
+    expect(body(after, "p1").outAt).toBeNull(); // 중앙은 끝까지 남는다
   });
 
   it("중심이 무대 밖으로 나가면 탈락, 2명 중 1명 남으면 종료", () => {
@@ -567,11 +628,10 @@ describe("무대·탈락·순위", () => {
       { x: 0, y: 0 },
       { x: 0.8, y: 0 },
     ]);
-    s = { ...s, startRadius: 6, radius: 6 };
+    s = { ...s, startRadius: 6 };
     const ticks = (manifest.durationSec * 1000) / DT;
     s = run(s, ticks);
     expect(rules.isOver(s, s.t)).toBe(true);
-    expect(s.radius).toBe(C.minRadius);
     expect(rules.ranking(s).map((r) => r.rank)).toEqual([1, 1, 1]);
   });
 

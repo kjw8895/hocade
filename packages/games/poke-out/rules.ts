@@ -1,6 +1,7 @@
 // 여의봉 게임 규칙 (docs/GAMES.md). 결정적 순수 함수: 난수·시각은 쓰지 않고 dtMs만 쓴다.
 // 길이 단위는 "무대 단위", 시간은 ms.
 import type { PlayerSlot, RankEntry, RealtimeRules, StandardInput } from "@hocade/shared";
+import { createRng } from "@hocade/shared";
 import { manifest } from "./manifest";
 
 /** SPEC Q25 임시값. M4-9에서 4인 테스트로 확정한다 */
@@ -38,8 +39,13 @@ export interface PokeOutConfig {
   baseRadius: number; // 시작 반지름 = baseRadius + radiusPerBody × 인원(허수아비 포함)
   radiusPerBody: number;
   spawnRatio: number; // 시작 위치 = 시작 반지름 × spawnRatio
+  /** 무대 = tileSize 정사각형 타일 (중심이 시작 반지름 안인 칸). 발(중심)이 없는 칸 위면 낙사 */
+  tileSize: number;
+  /** 타일은 shrinkStartMs부터 바깥쪽부터 하나씩 빨갛게 표시되고 tileWarnMs 뒤 사라진다. 마지막 타일은 shrinkEndMs에 사라진다 */
   shrinkStartMs: number;
   shrinkEndMs: number;
+  tileWarnMs: number;
+  /** 중심이 이 반지름 안인 타일은 끝까지 남는다 */
   minRadius: number;
   dummies: number; // 혼자일 때 허수아비 수
 }
@@ -65,8 +71,10 @@ export const DEFAULT_CONFIG: PokeOutConfig = {
   baseRadius: 4,
   radiusPerBody: 0.5,
   spawnRatio: 0.6,
+  tileSize: 1,
   shrinkStartMs: 10_000,
   shrinkEndMs: 50_000,
+  tileWarnMs: 1500,
   minRadius: 2.5,
   dummies: 3,
 };
@@ -107,18 +115,73 @@ export interface Body {
 export interface PokeOutState {
   t: number;
   startRadius: number;
-  radius: number;
+  /** 타일이 사라지는 순서를 정하는 시드. 타일 목록은 스냅샷에 싣지 않고 이 값으로 다시 만든다 (stageTiles) */
+  tileSeed: number;
   bodies: Body[];
 }
 
 export type PokeOutInput = StandardInput;
 
-/** 무대 반지름: shrinkStart까지 그대로, shrinkEnd까지 minRadius로 일정하게 줄어든다 */
-export function stageRadius(cfg: PokeOutConfig, startRadius: number, t: number): number {
-  if (t <= cfg.shrinkStartMs) return startRadius;
-  if (t >= cfg.shrinkEndMs) return cfg.minRadius;
-  const k = (t - cfg.shrinkStartMs) / (cfg.shrinkEndMs - cfg.shrinkStartMs);
-  return startRadius + (cfg.minRadius - startRadius) * k;
+/** 무대 타일 한 칸. 칸 (i, j)는 x ∈ [i, i+1) × tileSize, y ∈ [j, j+1) × tileSize */
+export interface Tile {
+  i: number;
+  j: number;
+  /** 빨갛게 표시되는 시각, 사라지는 시각 (ms). 끝까지 남는 타일은 Infinity */
+  warnAt: number;
+  goneAt: number;
+}
+
+export interface Stage {
+  tiles: readonly Tile[];
+  /** `${i},${j}` → 타일 */
+  byCell: ReadonlyMap<string, Tile>;
+}
+
+const stageCache = new Map<string, Stage>();
+
+/**
+ * 무대 타일과 사라지는 시간표. (cfg, startRadius, tileSeed)가 같으면 항상 같은 결과 (서버 판정·브라우저 그림 공용).
+ * - 중심이 startRadius 안인 칸만 무대. 중심이 minRadius 안인 칸은 끝까지 남는다
+ * - 나머지는 바깥부터: (중심 거리 + 시드 난수 0~tileSize)가 큰 순서. 비슷한 거리끼리는 섞여서 판마다 모양이 다르다
+ * - k번째 타일은 shrinkStartMs ~ (shrinkEndMs - tileWarnMs) 사이에 같은 간격으로 빨개지고 tileWarnMs 뒤 사라진다
+ */
+export function stageTiles(cfg: PokeOutConfig, startRadius: number, tileSeed: number): Stage {
+  const key = `${startRadius}:${tileSeed}:${cfg.tileSize}:${cfg.minRadius}:${cfg.shrinkStartMs}:${cfg.shrinkEndMs}:${cfg.tileWarnMs}`;
+  const hit = stageCache.get(key);
+  if (hit) return hit;
+
+  const size = cfg.tileSize;
+  const n = Math.ceil(startRadius / size);
+  const rng = createRng(tileSeed);
+  const tiles: Tile[] = [];
+  const removable: { tile: Tile; order: number }[] = [];
+  for (let j = -n; j < n; j++) {
+    for (let i = -n; i < n; i++) {
+      const d = Math.hypot((i + 0.5) * size, (j + 0.5) * size);
+      if (d > startRadius) continue;
+      const tile: Tile = { i, j, warnAt: Infinity, goneAt: Infinity };
+      tiles.push(tile);
+      if (d > cfg.minRadius) removable.push({ tile, order: d + rng.next() * size });
+    }
+  }
+  removable.sort((a, b) => b.order - a.order);
+  const span = cfg.shrinkEndMs - cfg.tileWarnMs - cfg.shrinkStartMs;
+  removable.forEach(({ tile }, k) => {
+    const f = removable.length > 1 ? k / (removable.length - 1) : 1;
+    tile.warnAt = Math.round(cfg.shrinkStartMs + span * f);
+    tile.goneAt = tile.warnAt + cfg.tileWarnMs;
+  });
+
+  const stage: Stage = { tiles, byCell: new Map(tiles.map((t) => [`${t.i},${t.j}`, t])) };
+  if (stageCache.size > 16) stageCache.clear();
+  stageCache.set(key, stage);
+  return stage;
+}
+
+/** (x, y)가 시각 t에 서 있을 수 있는 타일 위인가 (무대 밖·사라진 타일이면 false) */
+export function onStage(stage: Stage, cfg: PokeOutConfig, x: number, y: number, t: number) {
+  const tile = stage.byCell.get(`${Math.floor(x / cfg.tileSize)},${Math.floor(y / cfg.tileSize)}`);
+  return tile !== undefined && t < tile.goneAt;
 }
 
 const alive = (b: Body) => b.outAt === null;
@@ -133,7 +196,7 @@ export function createRules(
   return {
     config: () => cfg,
 
-    init(players) {
+    init(players, rng) {
       const slots: { id: string; dummy: boolean }[] = players.map((p: PlayerSlot) => ({
         id: p.id,
         dummy: false,
@@ -173,7 +236,7 @@ export function createRules(
           outAt: null,
         };
       });
-      return { t: 0, startRadius, radius: startRadius, bodies };
+      return { t: 0, startRadius, tileSeed: rng.int(0, 0x7fffffff), bodies };
     },
 
     step(state, inputs, dtMs) {
@@ -274,13 +337,13 @@ export function createRules(
       // 5. 겹침 방지 (미는 효과 없이 서로 반씩 떨어뜨림)
       separate(bodies, cfg.bodyRadius);
 
-      // 6. 무대 축소와 탈락
-      const radius = stageRadius(cfg, state.startRadius, t);
+      // 6. 낙사: 발(중심)이 무대 밖이나 사라진 타일 위
+      const stage = stageTiles(cfg, state.startRadius, state.tileSeed);
       for (const b of bodies) {
-        if (alive(b) && Math.hypot(b.x, b.y) > radius) b.outAt = t;
+        if (alive(b) && !onStage(stage, cfg, b.x, b.y, t)) b.outAt = t;
       }
 
-      return { t, startRadius: state.startRadius, radius, bodies };
+      return { t, startRadius: state.startRadius, tileSeed: state.tileSeed, bodies };
     },
 
     isOver(state, elapsedMs) {

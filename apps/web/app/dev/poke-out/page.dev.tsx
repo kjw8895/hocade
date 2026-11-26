@@ -12,6 +12,8 @@ import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
 // M1-9 데모: 서버 없이 혼자 여의봉 게임 (허수아비 3개 상대)
 const { manifest, rules } = games["poke-out"];
 const ME = "p0";
+/** 경기가 끝난 뒤 결과를 띄우기까지 (낙사 연출 시간) */
+const RESULT_DELAY_MS = 900;
 
 export default function PokeOutDemoPage() {
   const [scene, setScene] = useState<GameScene | null>(null);
@@ -26,6 +28,7 @@ export default function PokeOutDemoPage() {
   }, []);
 
   useEffect(() => {
+    let resultTimer: ReturnType<typeof setTimeout> | undefined;
     const input = createGameInput(manifest.input.actions, touch);
     const loop = createLocalLoop({
       manifest,
@@ -33,7 +36,13 @@ export default function PokeOutDemoPage() {
       players: [{ id: ME, index: 0 }],
       me: ME,
       seed: round + 1,
-      onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+      // 낙사 연출(약 0.6초)이 보이도록 결과는 조금 늦게 띄운다
+      onEnd: (ranking) => {
+        resultTimer = setTimeout(
+          () => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+          RESULT_DELAY_MS,
+        );
+      },
     });
     const ctx: GameSceneContext = {
       me: ME,
@@ -57,6 +66,7 @@ export default function PokeOutDemoPage() {
     setResult(null);
     loop.start();
     return () => {
+      clearTimeout(resultTimer);
       loop.stop();
       input.dispose();
     };
