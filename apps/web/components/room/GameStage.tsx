@@ -5,6 +5,7 @@ import type { GameScene, GameSceneContext, RoomView } from "@hocade/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
+import { gameName } from "../../lib/lobby";
 import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -100,7 +101,7 @@ export function GameStage({
   }
   // 여의봉 같은 B형은 멀티플레이 연결이 M4-5다. 서버 라운드는 그대로 흘러간다
   if (game.manifest.kind !== "parallel") {
-    return <Notice>{gameLabel(round.gameId)}은 아직 멀티플레이 준비 중이에요.</Notice>;
+    return <Notice>{gameName(round.gameId)}은 아직 멀티플레이 준비 중이에요.</Notice>;
   }
 
   return (
@@ -147,8 +148,4 @@ function Notice({ children }: { children: React.ReactNode }) {
       <p className="text-chalk-dim">{children}</p>
     </div>
   );
-}
-
-function gameLabel(id: string): string {
-  return id === "poke-out" ? "여의봉 게임" : id;
 }

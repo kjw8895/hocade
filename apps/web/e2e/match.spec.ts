@@ -1,12 +1,13 @@
 // M3-6: 4명이 방에 모여 3라운드를 끝까지 치르고 최종 순위를 본다.
 // 라운드 게임은 구구단으로 지정한다 — 무작위로 두면 아직 멀티플레이가 없는 여의봉(M4-5)이 뽑힐 수 있다.
-import { games } from "@hocade/games";
+import { games, texts } from "@hocade/games";
 import type { ParallelRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import type { Browser, Page } from "@playwright/test";
 import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./helpers";
 
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
+const gugudanText = texts.gugudan;
 
 // 한 판이 라운드마다 카운트다운 5초 + 플레이 20초 + 결과 6초라 3라운드에 약 100초 걸린다
 test.setTimeout(240_000);
@@ -211,4 +212,27 @@ test("경기 중에 오면 기다렸다가 로비로 돌아올 때 자동 입장
   await expect(latecomer.locator("[data-room-status=lobby]")).toBeVisible({ timeout: 20_000 });
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
   await expect(host.locator('[data-player="늦은이"]')).toBeVisible();
+});
+
+// M3-10: 카운트다운 동안 이번 게임의 이름·목표·조작법을 보여 준다
+test("카운트다운에 이번 게임 설명이 뜬다", async ({ browser }, info) => {
+  const host = await newPage(browser);
+  const code = await createRoomInUI(host);
+  await enter(host, "앨리스");
+
+  const guest = await newPage(browser);
+  await guest.goto(`/${code}`);
+  await enter(guest, "밥");
+
+  await host.getByLabel("라운드 수").selectOption("1");
+  await host.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
+  await host.getByTestId("start").click();
+
+  await waitPhase([host, guest], "countdown");
+  await expect(host.getByTestId("countdown")).toContainText("구구단");
+  const intro = host.getByTestId("game-intro");
+  await expect(intro).toContainText(gugudanText.ko.goal);
+  await expect(intro).toContainText(gugudanText.ko.howTo);
+  await host.screenshot({ path: info.outputPath("intro.png") });
 });

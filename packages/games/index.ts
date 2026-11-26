@@ -12,11 +12,14 @@ export const games = {
   "poke-out": { manifest: pokeOutManifest, rules: pokeOutRules },
 } satisfies Record<string, GameModule>;
 
-/** 게임 이름 등 문구 (로비 게임 선택 등). 영어·일본어는 M6-2 */
+/**
+ * 게임 문구 (로비의 게임 선택, 라운드 시작 전 설명). 영어·일본어는 M6-2.
+ * name·goal·howTo는 모든 게임이 가져야 한다 — 라운드 설명 화면이 셋 다 쓴다 (M3-10)
+ */
 export const texts = {
   gugudan: gugudanI18n,
   "poke-out": pokeOutI18n,
-} satisfies Record<keyof typeof games, { ko: { name: string } }>;
+} satisfies Record<keyof typeof games, { ko: { name: string; goal: string; howTo: string } }>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
 export const scenes = {

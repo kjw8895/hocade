@@ -46,6 +46,12 @@ export function gameName(id: string): string {
   return GAME_OPTIONS.find((g) => g.id === id)?.name ?? id;
 }
 
+/** 라운드 시작 전 설명 (M3-10). 무작위·미등록 id면 null */
+export function gameIntro(id: string): { goal: string; howTo: string } | null {
+  const text = texts[id as keyof typeof texts];
+  return text ? { goal: text.ko.goal, howTo: text.ko.howTo } : null;
+}
+
 export function difficultyName(id: string): string {
   return DIFFICULTY_NAMES[id] ?? id;
 }

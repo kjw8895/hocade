@@ -1,7 +1,7 @@
 "use client";
 
 import type { RoomView } from "@hocade/shared";
-import { gameName } from "../../lib/lobby";
+import { gameIntro, gameName } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -55,11 +55,15 @@ export function MatchScreen({
   );
 }
 
-/** 카운트다운: 남은 초와 이번 게임 이름. 조작법·목표 설명은 M3-10에서 채운다 */
+/**
+ * 카운트다운: 남은 초와 이번 게임 설명 (이름·목표·조작법, M3-10).
+ * 문구는 게임마다 자기 i18n에 둔다 (packages/games/<id>/i18n.ts). 3개 언어는 M6-2
+ */
 function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
   const round = useRoomStore((s) => s.round);
   const ms = useRemainingMs(view.endsAt, serverNow);
   const seconds = Math.max(1, Math.ceil(ms / 1000));
+  const intro = round ? gameIntro(round.gameId) : null;
 
   return (
     <section
@@ -74,6 +78,15 @@ function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => numbe
         {seconds}
       </p>
       <h2 className="text-2xl font-bold">{round ? gameName(round.gameId) : ""}</h2>
+      {intro && (
+        <div
+          className="bg-ground-up border-ink flex flex-col gap-2 rounded-2xl border-[3px] px-4 py-3"
+          data-testid="game-intro"
+        >
+          <p className="font-bold">{intro.goal}</p>
+          <p className="text-chalk-dim text-sm">{intro.howTo}</p>
+        </div>
+      )}
       <p className="text-chalk-dim text-sm">
         {view.players.length === 1 ? "혼자 플레이" : `${view.players.length}명`}
       </p>
