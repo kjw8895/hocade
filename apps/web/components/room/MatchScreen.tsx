@@ -45,7 +45,8 @@ export function MatchScreen({
         (round && me ? (
           <GameStage view={view} round={round} me={me} send={send} serverNow={serverNow} />
         ) : (
-          // 경기 중 재접속이면 round를 못 받은 상태일 수 있다. 다시 보내 주는 것은 M3-12
+          // 재접속하면 서버가 round를 다시 보내므로(room/match.ts resendRound) 보통은 바로 지나간다.
+          // 배포로 이 빌드에 없는 게임이 뽑힌 라운드처럼 round를 못 받는 경우에 이 화면이 남는다
           <Waiting>다음 라운드를 기다리는 중…</Waiting>
         ))}
       {view.phase === "roundResult" && <RoundResult view={view} me={me} />}

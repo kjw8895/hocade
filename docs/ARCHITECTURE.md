@@ -351,7 +351,7 @@ stateDiagram-v2
 
 | 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
 |---|---|---|
-| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch |
+| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다) |
 | playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
 | roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |

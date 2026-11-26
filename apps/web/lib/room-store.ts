@@ -134,7 +134,7 @@ function nextRound(
       endsAt: msg.endsAt,
     };
   }
-  // welcome에는 round가 없다. 경기 중 재접속이면 서버가 다시 보내 준다 (M3-12)
+  // welcome에는 round가 없다. 경기 중 재접속이면 서버가 round를 뒤이어 다시 보낸다 (room/match.ts resendRound)
   if (msg.t === "welcome") return null;
   return view?.phase === "lobby" ? null : current;
 }

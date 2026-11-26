@@ -297,6 +297,50 @@ describe("경기 중 입장", () => {
   });
 });
 
+// M3-12: 경기 중 재접속하면 welcome만으로는 지금 라운드를 알 수 없어 round를 다시 보낸다
+describe("재접속한 참가자에게 round 다시 보내기", () => {
+  it("카운트다운 중 재접속하면 같은 round·seed·endsAt을 받는다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({ t: "start" });
+    const announce = await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+
+    const back = await join(code, roomId, BOB);
+    expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "countdown" } });
+    expect(await back.next()).toEqual(announce);
+  });
+
+  it("플레이 중 재접속해도 같은 round 메시지를 받는다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({ t: "start" });
+    const announce = await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await elapse(roomId);
+    await everyone([alice, bob]);
+
+    const back = await join(code, roomId, BOB);
+    expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "playing" } });
+    expect(await back.next()).toEqual(announce);
+  });
+
+  it("라운드 결과·최종 결과에서는 round를 보내지 않는다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+
+    const back = await join(code, roomId, BOB);
+    expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "roundResult" } });
+    back.send({ t: "ping", c: 7 });
+    expect(await back.next()).toMatchObject({ t: "pong", c: 7 });
+  });
+});
+
 describe("방장 권한·페이즈 검사", () => {
   it("방장이 아닌 사람의 start·rematch는 notHost, 경기는 시작되지 않는다", async () => {
     const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
@@ -457,6 +501,13 @@ describe("예약", () => {
     expect(await back.next()).toMatchObject({
       t: "welcome",
       state: { phase: "playing", endsAt: playEnds },
+    });
+    // 재접속이라 지금 라운드를 다시 알려 준다 (M3-12). 플레이 중이므로 endsAt은 페이즈 마감과 같다
+    expect(await back.next()).toMatchObject({
+      t: "round",
+      round: 1,
+      gameId: POKE_OUT.id,
+      endsAt: playEnds,
     });
     const rows = await events(roomId);
     expect(rows.filter((r) => r.kind === "phaseEnd")).toEqual([

@@ -94,6 +94,33 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   return nextRound(ctx);
 }
 
+/**
+ * 경기 중 재접속한 참가자에게 지금 라운드의 round 메시지를 다시 보낸다 (M3-12).
+ * welcome의 RoomView에는 페이즈와 endsAt만 있어(room/lobby.ts toView) 게임·시드를 알 수 없다.
+ * 보내는 값은 카운트다운 때 모두에게 보낸 것과 같아야 한다:
+ * - endsAt은 플레이 종료 시각이다. countdown이면 state.endsAt(카운트다운 마감) + 제한시간, playing이면 state.endsAt 그대로
+ * - difficulty는 playing이면 라운드가 쓰는 값(state.parallel), countdown이면 아직 없으므로 설정에서 다시 구한다
+ * 자리가 없는 대기자(SPEC Q7)와 결과 화면(roundResult·final)에는 보내지 않는다
+ */
+export function resendRound(ctx: RoomContext, player: Player): void {
+  const state = ctx.state;
+  if (state.phase !== "countdown" && state.phase !== "playing") return;
+  if (!isSeated(ctx, player) || !state.match || state.endsAt === null) return;
+  const game = currentGame(ctx);
+  if (!game) return;
+  const playEndsAt =
+    state.phase === "countdown" ? state.endsAt + game.manifest.durationSec * 1000 : state.endsAt;
+  ctx.send(player.playerId, {
+    t: "round",
+    round: state.match.round,
+    gameId: game.manifest.id,
+    gameVersion: game.manifest.version,
+    seed: state.match.seed,
+    difficulty: state.parallel?.difficulty ?? difficultyFor(game, state.settings.difficulty),
+    endsAt: playEndsAt,
+  });
+}
+
 /** answer·input을 playing 중인 라운드의 runner로 넘긴다. 그 밖의 페이즈에서는 무시한다 */
 export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): Promise<void> {
   if (ctx.state.phase !== "playing" || !isSeated(ctx, player)) return;
