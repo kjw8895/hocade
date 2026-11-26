@@ -1,8 +1,12 @@
 "use client";
 
 import { normalizeRoomCode } from "@hocade/shared";
+import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import { useTurnstile } from "./Turnstile";
+
+/** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
+const LOGO_SIZE = { width: 726, height: 601 };
 
 // 홈: 방 만들기, 코드로 입장 (로그인 선택 단계 없음). 문구는 M6-1에서 next-intl로 옮긴다
 
@@ -14,7 +18,17 @@ function goToRoom(code: string) {
 export function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-10 p-6">
-      <h1 className="text-center text-4xl font-bold">hocade</h1>
+      <h1 className="flex justify-center">
+        {/* 로고 그림 (docs/ART.md §5). 정적 내보내기라 next.config의 images.unoptimized로 원본 그대로 나간다 */}
+        <Image
+          src="/logo.webp"
+          alt="hocade"
+          width={LOGO_SIZE.width}
+          height={LOGO_SIZE.height}
+          priority
+          className="h-auto w-full max-w-80"
+        />
+      </h1>
       <CreateRoom />
       <JoinByCode />
     </main>
