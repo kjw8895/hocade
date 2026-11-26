@@ -1,16 +1,24 @@
 "use client";
 
 import { games } from "@hocade/games";
-import { blockedRounds, PLAYER_COLORS, type RoomSettings, type RoomView } from "@hocade/shared";
+import {
+  blockedRounds,
+  PLAYER_COLORS,
+  type ErrorCode,
+  type RoomSettings,
+  type RoomView,
+} from "@hocade/shared";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import {
   DIFFICULTY_OPTIONS,
   GAME_OPTIONS,
   ROUND_COUNTS,
+  badSettingsReason,
   capacityOptions,
   difficultyName,
   gameName,
+  isDifficultyFixed,
   withRoundCount,
   withRoundGame,
 } from "../../lib/lobby";
@@ -147,6 +155,24 @@ function Players({
   );
 }
 
+/**
+ * 설정 거부 문구. 서버는 badSettings 코드 하나만 보내므로 무엇이 걸렸는지는
+ * 거부된 설정과 지금 인원으로 가린다 (서버 settingsAllowed와 같은 순서)
+ */
+function rejectedText(code: ErrorCode, settings: RoomSettings | null, playerCount: number): string {
+  if (code === "notHost") return "방장만 바꿀 수 있어요.";
+  switch (settings && badSettingsReason(settings, playerCount)) {
+    case "capacity":
+      return "지금 인원보다 작은 정원으로는 바꿀 수 없어요.";
+    case "rounds":
+      return "고를 수 없는 게임이 들어 있어요. 새로고침하고 다시 해 주세요.";
+    case "difficulty":
+      return "고를 수 없는 난이도예요. 새로고침하고 다시 해 주세요.";
+    default:
+      return "지금은 쓸 수 없는 설정이에요.";
+  }
+}
+
 function Settings({
   view,
   isHost,
@@ -157,6 +183,7 @@ function Settings({
   send: (msg: AppMsg) => boolean;
 }) {
   const rejected = useRoomStore((s) => s.rejected);
+  const rejectedSettings = useRoomStore((s) => s.rejectedSettings);
   const pending = useRoomStore((s) => s.pendingSettings);
   const proposeSettings = useRoomStore((s) => s.proposeSettings);
   // 방장 화면은 보낸 뒤 아직 반영되지 않은 설정을 먼저 보여 준다
@@ -177,7 +204,10 @@ function Settings({
         <h2 className="mb-1 font-bold">설정</h2>
         <p>정원 {settings.capacity}명</p>
         <p>
-          {settings.rounds.length}라운드: {settings.rounds.map(gameName).join(", ")}
+          {settings.rounds.length}라운드:{" "}
+          {settings.rounds
+            .map((id) => (isDifficultyFixed(id) ? `${gameName(id)} (난이도 고정)` : gameName(id)))
+            .join(", ")}
         </p>
         <p>난이도 {difficultyName(settings.difficulty)}</p>
         <p className="text-chalk-dim mt-2">방장이 시작하기를 기다리는 중…</p>
@@ -221,20 +251,31 @@ function Settings({
         </select>
       </label>
       {settings.rounds.map((gameId, i) => (
-        <label key={i} className={field} data-blocked={blocked.has(i) || undefined}>
-          {i + 1}라운드 게임
-          <select
-            className={blocked.has(i) ? `${select} border-coral text-coral` : select}
-            value={gameId}
-            onChange={(e) => change((s) => withRoundGame(s, i, e.target.value))}
-          >
-            {GAME_OPTIONS.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        // 배지는 label 밖에 둔다. 안에 넣으면 select 이름이 "N라운드 게임 난이도 고정"이 돼
+        // 난이도 라벨과 겹친다. 그래서 select 이름은 aria-label로 직접 준다
+        <div key={i} className={field} data-blocked={blocked.has(i) || undefined}>
+          <span>{i + 1}라운드 게임</span>
+          <span className="flex items-center gap-2">
+            <select
+              aria-label={`${i + 1}라운드 게임`}
+              className={blocked.has(i) ? `${select} border-coral text-coral` : select}
+              value={gameId}
+              onChange={(e) => change((s) => withRoundGame(s, i, e.target.value))}
+            >
+              {GAME_OPTIONS.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            {/* 난이도가 하나뿐인 게임은 방 난이도를 무시한다 (SPEC Q3) */}
+            {isDifficultyFixed(gameId) && (
+              <span className="text-chalk-dim text-xs" data-fixed-difficulty>
+                난이도 고정
+              </span>
+            )}
+          </span>
+        </div>
       ))}
       <label className={field}>
         난이도
@@ -252,9 +293,7 @@ function Settings({
       </label>
       {rejected && (
         <p className="text-coral" role="alert">
-          {rejected === "notHost"
-            ? "방장만 바꿀 수 있어요."
-            : "지금 인원으로는 쓸 수 없는 설정이에요."}
+          {rejectedText(rejected, rejectedSettings, view.players.length)}
         </p>
       )}
     </section>

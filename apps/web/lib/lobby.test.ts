@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DIFFICULTY_OPTIONS,
   GAME_OPTIONS,
+  badSettingsReason,
   capacityOptions,
   gameName,
+  isDifficultyFixed,
   withRoundCount,
   withRoundGame,
 } from "./lobby";
@@ -38,14 +40,52 @@ describe("로비 설정 계산", () => {
     expect(GAME_OPTIONS).toEqual([
       { id: "random", name: "무작위" },
       { id: "gugudan", name: "구구단" },
+      { id: "left-right", name: "편 가르기" },
       { id: "poke-out", name: "여의봉 게임" },
     ]);
-    // 구구단이 normal·hard, 여의봉이 normal. 어느 게임도 easy를 갖지 않아 "쉬움"은 생기지 않는다 (SPEC Q49)
+    // 구구단·편 가르기가 normal·hard, 여의봉이 normal. 어느 게임도 easy를 갖지 않아 "쉬움"은 생기지 않는다
     expect(DIFFICULTY_OPTIONS).toEqual([
       { id: "normal", name: "보통" },
       { id: "hard", name: "어려움" },
     ]);
     expect(gameName("poke-out")).toBe("여의봉 게임");
     expect(gameName("gugudan")).toBe("구구단");
+  });
+});
+
+describe("난이도 고정 표시 (SPEC Q3)", () => {
+  it("난이도가 하나뿐인 게임만 고정이다", () => {
+    // 여의봉은 difficulties: ["normal"] 하나, 구구단은 normal·hard 둘
+    expect(isDifficultyFixed("poke-out")).toBe(true);
+    expect(isDifficultyFixed("gugudan")).toBe(false);
+  });
+
+  it("무작위·미등록 라운드는 고정이 아니다 (어느 게임이 나올지 라운드 시작 때 정해진다)", () => {
+    expect(isDifficultyFixed("random")).toBe(false);
+    expect(isDifficultyFixed("없는-게임")).toBe(false);
+  });
+});
+
+describe("설정 거부 사유", () => {
+  it("정원이 지금 인원보다 작으면 정원", () => {
+    expect(badSettingsReason({ ...SETTINGS, capacity: 3 }, 5)).toBe("capacity");
+  });
+
+  it("고를 수 없는 게임이 들어 있으면 라운드 게임", () => {
+    expect(badSettingsReason({ ...SETTINGS, rounds: ["random", "없는-게임"] }, 2)).toBe("rounds");
+  });
+
+  it("고를 수 없는 난이도면 난이도", () => {
+    expect(badSettingsReason({ ...SETTINGS, difficulty: "nightmare" }, 2)).toBe("difficulty");
+  });
+
+  it("정원 → 라운드 게임 → 난이도 순서로 가린다", () => {
+    const bad = { capacity: 2, rounds: ["없는-게임"], difficulty: "nightmare" };
+    expect(badSettingsReason(bad, 5)).toBe("capacity");
+    expect(badSettingsReason({ ...bad, capacity: 12 }, 5)).toBe("rounds");
+  });
+
+  it("셋 다 맞으면 null (서버가 더 아는 경우)", () => {
+    expect(badSettingsReason(SETTINGS, 2)).toBeNull();
   });
 });

@@ -76,6 +76,36 @@ describe("keysToInput", () => {
     ]);
   });
 
+  const dirsOf = (downs: string[]) => keysToInput([], ["direction"], DEFAULT_BINDINGS, downs).dirs;
+
+  it("dirs는 새로 눌린 방향을 누른 순서대로, 같은 방향 연속도 각각", () => {
+    expect(dirsOf(["ArrowLeft", "ArrowRight", "ArrowLeft"])).toEqual(["left", "right", "left"]);
+    expect(dirsOf(["ArrowDown", "ArrowDown"])).toEqual(["down", "down"]);
+    expect(dirsOf(["KeyA", "KeyD", "KeyW", "KeyS"])).toEqual(["left", "right", "up", "down"]);
+    expect(dirsOf(["Space", "Digit7"])).toEqual([]);
+  });
+
+  it("dirs는 에지라 누르고 있어도 한 번만 들어온다 (A형 공통 규칙)", () => {
+    // pressed에 방향키가 들어 있어도 downs(새로 눌린 키)가 비면 dirs도 빈다
+    expect(keysToInput(["ArrowLeft"], ["direction"], DEFAULT_BINDINGS, []).dirs).toEqual([]);
+  });
+
+  it("direction은 move를 채우지 않는다 (상태값이 아니다)", () => {
+    expect(keysToInput(["ArrowLeft"], ["direction"], DEFAULT_BINDINGS, ["ArrowLeft"])).toEqual({
+      dirs: ["left"],
+    });
+  });
+
+  it("direction을 선언하지 않으면 dirs를 채우지 않는다", () => {
+    const input = keysToInput(["Space"], ["action1"], DEFAULT_BINDINGS, ["ArrowLeft"]);
+    expect(input).toEqual({ action1: true });
+  });
+
+  it("direction도 키 재설정을 따른다", () => {
+    const bindings = { ...DEFAULT_BINDINGS, left: ["KeyZ"] };
+    expect(keysToInput([], ["direction"], bindings, ["ArrowLeft", "KeyZ"]).dirs).toEqual(["left"]);
+  });
+
   it("number를 선언하지 않으면 keys를 채우지 않는다", () => {
     const input = keysToInput(["Space"], ["action1"], DEFAULT_BINDINGS, ["Digit7", "Enter"]);
     expect(input).toEqual({ action1: true });

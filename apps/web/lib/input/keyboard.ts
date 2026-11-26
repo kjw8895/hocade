@@ -1,6 +1,6 @@
 // 키보드 → 표준 입력 (ARCHITECTURE §11.3). 매핑은 순수 함수(keysToInput)로 두고,
 // DOM 이벤트 처리(createKeyboardInput)는 눌린 키 목록만 관리한다.
-import type { InputAction, NumberKey, StandardInput } from "@hocade/shared";
+import type { Dir, InputAction, NumberKey, StandardInput } from "@hocade/shared";
 
 /** KeyboardEvent.code 기준 키 배치. 키 재설정(M7-8)은 이 값을 바꿔 넘긴다 */
 export interface KeyBindings {
@@ -42,6 +42,9 @@ const MAX_DOWNS = 32;
  * - `keys`: downs(지난 읽기 이후 새로 눌린 키를 누른 순서대로)에서 뽑은 에지 목록.
  *   pressed는 Set이라 같은 키를 연달아 누르면 합쳐지므로 "77"은 downs로만 복원된다.
  *   순서를 지켜야 한 번 읽는 사이에 들어온 "7 제출 8 제출"이 뭉개지지 않는다
+ *
+ * direction 액션은 `dirs`(에지)만 낸다. move와 달리 누르고 있어도 한 번만 들어온다.
+ * 같은 방향을 연달아 누른 것도 downs로만 복원되므로 keys와 같은 방식을 쓴다
  */
 export function keysToInput(
   pressed: Iterable<string>,
@@ -62,6 +65,16 @@ export function keysToInput(
 
   if (actions.includes("move")) {
     input.move = { x: axis(bindings.right, bindings.left), y: axis(bindings.down, bindings.up) };
+  }
+  if (actions.includes("direction")) {
+    const dirs: Dir[] = [];
+    for (const code of downs) {
+      if (bindings.left.includes(code)) dirs.push("left");
+      else if (bindings.right.includes(code)) dirs.push("right");
+      else if (bindings.up.includes(code)) dirs.push("up");
+      else if (bindings.down.includes(code)) dirs.push("down");
+    }
+    input.dirs = dirs;
   }
   if (actions.includes("action1")) input.action1 = any(bindings.action1);
   if (actions.includes("action2")) input.action2 = any(bindings.action2);

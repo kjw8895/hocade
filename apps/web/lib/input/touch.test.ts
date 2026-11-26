@@ -37,6 +37,10 @@ describe("touchLayout", () => {
   it("number만 있으면 터치 UI 없음 (씬이 숫자 입력을 그림)", () => {
     expect(touchLayout(["number"])).toEqual({ joystick: false, buttons: [] });
   });
+
+  it("direction만 있으면 터치 UI 없음 (씬이 방향 버튼을 그림)", () => {
+    expect(touchLayout(["direction"])).toEqual({ joystick: false, buttons: [] });
+  });
 });
 
 describe("touchToInput", () => {

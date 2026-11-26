@@ -135,7 +135,7 @@ describe("difficultyFor", () => {
   const game = {
     manifest: { difficulties: ["easy", "normal"], defaultDifficulty: "normal" },
   } as unknown as GameModule;
-  it("지원하는 난이도는 그대로, 없는 난이도는 기본 난이도", () => {
+  it("지원하는 난이도는 그대로, 지원하지 않는 난이도는 그 게임의 기본 난이도로 대체한다 (SPEC Q3)", () => {
     expect(difficultyFor(game, "easy")).toBe("easy");
     expect(difficultyFor(game, "hard")).toBe("normal");
   });

@@ -57,7 +57,7 @@ export function pickRoundGame(
   return rng.pick(candidates.filter((id) => times(id) === fewest));
 }
 
-/** 게임이 지원하지 않는 난이도는 기본 난이도로 (가장 가까운 값으로 바꾸는 규칙은 M5-1). 난이도가 하나뿐인 게임은 늘 그 값 (SPEC Q3) */
+/** 게임이 지원하지 않는 난이도는 기본 난이도로 대체한다. 난이도가 하나뿐인 게임은 늘 그 값 (SPEC Q3) */
 export function difficultyFor(game: GameModule, wanted: string): string {
   return game.manifest.difficulties.includes(wanted) ? wanted : game.manifest.defaultDifficulty;
 }
