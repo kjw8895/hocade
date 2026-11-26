@@ -69,5 +69,23 @@ export default defineConfig(
       ],
     },
   },
+  {
+    // 로컬 개발용 Node 스크립트 (봇 클라이언트 등). Node 22+의 전역을 쓴다
+    name: "hocade/node-scripts",
+    files: ["apps/*/scripts/**/*.{js,mjs}"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          "console",
+          "process",
+          "fetch",
+          "WebSocket",
+          "setTimeout",
+          "setInterval",
+          "clearInterval",
+        ].map((name) => [name, "readonly"]),
+      ),
+    },
+  },
   prettier,
 );
