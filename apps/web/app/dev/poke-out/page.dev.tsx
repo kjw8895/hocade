@@ -5,9 +5,8 @@ import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
 import { useEffect, useRef, useState } from "react";
 import { GameCanvas } from "../../../components/GameCanvas";
 import { TouchControls } from "../../../components/TouchControls";
-import { createKeyboardInput } from "../../../lib/input/keyboard";
-import { mergeInputs } from "../../../lib/input/merge";
-import { createTouchState, touchToInput } from "../../../lib/input/touch";
+import { createGameInput } from "../../../lib/input/game";
+import { createTouchState } from "../../../lib/input/touch";
 import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
 
 // M1-9 데모: 서버 없이 혼자 여의봉 게임 (허수아비 3개 상대)
@@ -27,7 +26,7 @@ export default function PokeOutDemoPage() {
   }, []);
 
   useEffect(() => {
-    const keyboard = createKeyboardInput(manifest.input.actions);
+    const input = createGameInput(manifest.input.actions, touch);
     const loop = createLocalLoop({
       manifest,
       rules,
@@ -40,8 +39,13 @@ export default function PokeOutDemoPage() {
       me: ME,
       players: [{ id: ME, index: 0, nickname: "나" }],
       difficulty: manifest.defaultDifficulty,
-      input: {
-        read: () => mergeInputs(keyboard.read(), touchToInput(touch, manifest.input.actions)),
+      input: { read: () => input.read() },
+      hud: {
+        // 손가락이 주 입력인 기기 → 터치 버튼에 쿨타임 표시, 아니면 씬이 캐릭터 발밑에 그린다
+        touch: window.matchMedia("(pointer: coarse)").matches,
+        setCooldown: (action, remaining) => {
+          touch.cooldown[action] = remaining;
+        },
       },
       net: loop.net,
       events: { emit: () => {} },
@@ -54,7 +58,7 @@ export default function PokeOutDemoPage() {
     loop.start();
     return () => {
       loop.stop();
-      keyboard.dispose();
+      input.dispose();
     };
   }, [round, touch]);
 

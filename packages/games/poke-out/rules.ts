@@ -28,7 +28,13 @@ export interface PokeOutConfig {
   knockbackDistance: number;
   knockbackMs: number;
   stunMs: number;
-  cooldownMs: number; // 공격 시작부터 다음 공격 가능까지
+  cooldownMs: number; // 공격 시작부터 다음 공격 가능까지 (달리기 찌르기는 미끄러진 시간만큼 더 김)
+  /** 달리기 속도 = moveSpeed × runSpeedMul. 달리기 신호(input.run)는 lib/input이 이동 2연타로 만든다 */
+  runSpeedMul: number;
+  /** 달리기 찌르기: 공격 시간(attackMs) 동안 공격 방향으로 감속하며 미끄러지는 거리 (끝까지 미끄러졌을 때) */
+  slideDistance: number;
+  /** 달리기 찌르기에 맞으면 넉백 거리 × runKnockbackMul */
+  runKnockbackMul: number;
   baseRadius: number; // 시작 반지름 = baseRadius + radiusPerBody × 인원(허수아비 포함)
   radiusPerBody: number;
   spawnRatio: number; // 시작 위치 = 시작 반지름 × spawnRatio
@@ -53,6 +59,9 @@ export const DEFAULT_CONFIG: PokeOutConfig = {
   knockbackMs: 200,
   stunMs: 600,
   cooldownMs: 1000,
+  runSpeedMul: 1.6,
+  slideDistance: 1.2,
+  runKnockbackMul: 1.5,
   baseRadius: 4,
   radiusPerBody: 0.5,
   spawnRatio: 0.6,
@@ -84,6 +93,13 @@ export interface Body {
   kvy: number;
   /** 지난 틱에 action1을 누르고 있었는지 (누르는 순간에만 공격) */
   held: boolean;
+  /** 지금 달리는 중인지 (지난 틱에 달리기 속도로 움직였음) */
+  running: boolean;
+  /** 달리기 막힘: 달리기 찌르기·피격 뒤에는 run을 한 번 놓아야(다시 2연타해야) 달릴 수 있다 */
+  runBlocked: boolean;
+  /** 이번 공격이 달리기 찌르기인지, 아직 미끄러지는 중인지 */
+  runAttack: boolean;
+  sliding: boolean;
   /** 탈락 시각 (ms), 살아 있으면 null */
   outAt: number | null;
 }
@@ -150,6 +166,10 @@ export function createRules(
           kvx: 0,
           kvy: 0,
           held: false,
+          running: false,
+          runBlocked: false,
+          runAttack: false,
+          sliding: false,
           outAt: null,
         };
       });
@@ -167,18 +187,28 @@ export function createRules(
         b.attackMs = Math.max(0, b.attackMs - dtMs);
       }
 
-      // 2. 입력: 공격 시작, 이동, 방향
+      // 2. 미끄러짐, 입력: 공격 시작, 이동(걷기·달리기), 방향
       for (const b of bodies) {
-        if (!alive(b) || b.dummy) continue;
+        if (!alive(b)) continue;
+        if (b.sliding) slide(b, dtMs, cfg);
+        if (b.dummy) continue;
         const input = sanitize(inputs[b.id]);
         const pressed = input.action1 && !b.held;
         b.held = input.action1;
+        if (!input.run) b.runBlocked = false; // run을 놓았다 → 다시 2연타하면 달릴 수 있다
+        const wasRunning = b.running;
+        b.running = false;
         const canAct = b.stunMs === 0 && b.knockMs === 0;
         if (!canAct) continue;
 
         if (pressed && b.cooldownMs === 0 && b.attackMs === 0) {
           b.attackMs = cfg.attackMs;
-          b.cooldownMs = cfg.cooldownMs;
+          // 달리기 찌르기: 다음 틱부터 미끄러진다. 쿨타임은 끝까지 미끄러진다고 보고 잡고,
+          // 일찍 멈추면(명중·피격) 남은 미끄러짐 시간만큼 줄인다 (stopSlide) → 쿨타임 = 기본 + 실제로 미끄러진 시간
+          b.runAttack = wasRunning;
+          b.sliding = wasRunning;
+          b.cooldownMs = cfg.cooldownMs + (wasRunning ? cfg.attackMs : 0);
+          if (wasRunning) b.runBlocked = true; // 찌른 뒤에는 다시 2연타해야 달린다
           // 대상 위치는 이번 틱에 움직이기 전(state.bodies) 기준 → 처리 순서와 상관없이 같은 결과
           const aim = aimDirection(b, state.bodies, cfg);
           b.ax = aim.x;
@@ -191,8 +221,10 @@ export function createRules(
         const { x, y } = input.move;
         const len = Math.hypot(x, y);
         if (len > 0) {
+          b.running = input.run && !b.runBlocked;
           const s = len > 1 ? 1 / len : 1;
-          const step = (cfg.moveSpeed * dtMs) / 1000;
+          const speed = cfg.moveSpeed * (b.running ? cfg.runSpeedMul : 1);
+          const step = (speed * dtMs) / 1000;
           b.x += x * s * step;
           b.y += y * s * step;
           b.fx = x / len;
@@ -201,24 +233,33 @@ export function createRules(
       }
 
       // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용
-      const hits: { target: Body; dx: number; dy: number }[] = [];
+      // 달리기 찌르기에 맞으면 넉백이 runKnockbackMul배. 명중시킨 달리기 찌르기는 그 순간 미끄러짐이 멈춘다
+      const hits: { target: Body; dx: number; dy: number; distance: number }[] = [];
+      const hitters: Body[] = [];
       const peak = cfg.attackMs / 2;
       for (const a of bodies) {
         if (!alive(a) || a.attackResolved || a.attackMs === 0) continue;
         if (cfg.attackMs - a.attackMs < peak) continue;
         a.attackResolved = true;
+        const distance = cfg.knockbackDistance * (a.runAttack ? cfg.runKnockbackMul : 1);
         for (const target of bodies) {
           if (target === a || !alive(target)) continue;
-          if (staffHits(a, { x: a.ax, y: a.ay }, target, cfg))
-            hits.push({ target, dx: a.ax, dy: a.ay });
+          if (staffHits(a, { x: a.ax, y: a.ay }, target, cfg)) {
+            hits.push({ target, dx: a.ax, dy: a.ay, distance });
+            if (!hitters.includes(a)) hitters.push(a);
+          }
         }
       }
-      for (const { target, dx, dy } of hits) {
+      for (const a of hitters) stopSlide(a);
+      for (const { target, dx, dy, distance } of hits) {
         target.stunMs = cfg.stunMs; // 갱신 (더하지 않음)
         target.knockMs = cfg.knockbackMs;
-        target.kvx = (dx * cfg.knockbackDistance) / cfg.knockbackMs;
-        target.kvy = (dy * cfg.knockbackDistance) / cfg.knockbackMs;
+        target.kvx = (dx * distance) / cfg.knockbackMs;
+        target.kvy = (dy * distance) / cfg.knockbackMs;
+        stopSlide(target);
         target.attackMs = 0; // 맞으면 공격이 끊긴다
+        target.running = false; // 맞으면 달리기도 풀리고, 다시 2연타해야 달린다
+        target.runBlocked = true;
       }
 
       // 4. 넉백 이동 (명중한 틱에는 다음 틱부터 밀려남)
@@ -321,6 +362,28 @@ function staffHits(
   return segmentDistance(sx, sy, ex, ey, target.x, bottom, target.x, top) <= r + cfg.staffHalfWidth;
 }
 
+/**
+ * 달리기 찌르기 미끄러짐 한 틱. 공격 시간(attackMs) 동안 공격 방향으로 일정하게 감속해 slideDistance를 간다.
+ * 속도 v(e) = v0 × (1 - e / attackMs), v0 = 2 × slideDistance / attackMs (e = 공격 시작 후 경과 ms)
+ */
+function slide(b: Body, dtMs: number, cfg: PokeOutConfig) {
+  const T = cfg.attackMs;
+  const e2 = T - b.attackMs;
+  const e1 = Math.max(0, e2 - dtMs);
+  const v0 = (2 * cfg.slideDistance) / T;
+  const d = v0 * (e2 - e1) - (v0 * (e2 * e2 - e1 * e1)) / (2 * T);
+  b.x += b.ax * d;
+  b.y += b.ay * d;
+  if (b.attackMs === 0) b.sliding = false; // 끝까지 미끄러짐
+}
+
+/** 미끄러짐을 지금 멈춘다. 쿨타임에서 남은 미끄러짐 시간(= 남은 공격 시간)을 뺀다 */
+function stopSlide(b: Body) {
+  if (!b.sliding) return;
+  b.sliding = false;
+  b.cooldownMs = Math.max(0, b.cooldownMs - b.attackMs);
+}
+
 /** 두 선분 사이 최단 거리 (교차하면 0) */
 function segmentDistance(
   ax: number,
@@ -400,12 +463,14 @@ function separate(bodies: Body[], r: number) {
 function sanitize(input: PokeOutInput | undefined): {
   move: { x: number; y: number };
   action1: boolean;
+  run: boolean;
 } {
   const clamp = (n: unknown) =>
     typeof n === "number" && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
   return {
     move: { x: clamp(input?.move?.x), y: clamp(input?.move?.y) },
     action1: input?.action1 === true,
+    run: input?.run === true,
   };
 }
 

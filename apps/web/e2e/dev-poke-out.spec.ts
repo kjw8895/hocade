@@ -7,6 +7,7 @@ interface Body {
   x: number;
   y: number;
   stunMs: number;
+  running: boolean;
   outAt: number | null;
 }
 type State = { t: number; bodies: Body[] };
@@ -55,7 +56,7 @@ test("여의봉 게임 혼자 플레이: 이동 → 허수아비 명중 → 낙�
   expect(await body(page, "p0")).toMatchObject({ x: 0, y: -3.6 }); // 맨 위에서 시작
   await page.screenshot({ path: info.outputPath("1-start.png") });
 
-  // 아래로 걸어가 아래쪽 허수아비(dummy-1, y=3.6)를 사거리(몸 0.4 + 여의봉 3.0 + 상대 0.4) 안에 둔다
+  // 아래로 걸어가 아래쪽 허수아비(dummy-1, y=3.6)를 사거리(몸 0.4 + 여의봉 3.9 + 맞는 범위 반폭) 안에 여유 있게 둔다
   await holdUntil(page, ["ArrowDown"], "me.y >= 0.2");
   const me = (await body(page, "p0"))!;
   expect(me.x).toBe(0);
@@ -92,4 +93,28 @@ test("여의봉 게임: 대각선으로 찔러도 맞는다", async ({ page }, i
   await page.screenshot({ path: info.outputPath("diagonal.png") });
   await expect.poll(async () => (await body(page, "dummy-0"))?.stunMs ?? 0).toBeGreaterThan(0);
   await expect.poll(async () => (await body(page, "dummy-0"))?.y ?? 0).toBeGreaterThan(0);
+});
+
+test("여의봉 게임: 방향키 2연타로 달린다", async ({ page }) => {
+  await ready(page);
+  // 아래로 한 번 짧게 누르고 떼기 → 프레임이 '멈춤'을 읽을 틈(80ms, 2연타 인정 0.25초 안)을 두고 다시 누르기
+  await page.keyboard.down("ArrowDown");
+  await page.waitForTimeout(50);
+  await page.keyboard.up("ArrowDown");
+  await page.waitForTimeout(80);
+  await holdUntil(page, ["ArrowDown"], "me.running === true");
+  expect((await body(page, "p0"))?.running).toBe(true);
+});
+
+test("여의봉 게임: 찌르면 찌르기 버튼에 쿨타임이 표시되고, 다 차면 사라진다", async ({ page }) => {
+  await ready(page);
+  const gauge = page.getByTestId("touch-action1-cooldown");
+  await page.keyboard.press("Space");
+  await expect
+    .poll(async () => Number(await gauge.getAttribute("data-cooldown")))
+    .toBeGreaterThan(0);
+  // 쿨타임(1초)이 끝나면 0
+  await expect
+    .poll(async () => Number(await gauge.getAttribute("data-cooldown")), { timeout: 3000 })
+    .toBe(0);
 });

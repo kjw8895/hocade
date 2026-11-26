@@ -356,6 +356,127 @@ describe("여의봉", () => {
   });
 });
 
+describe("달리기 (input.run)", () => {
+  const WALK = (C.moveSpeed * DT) / 1000;
+  const RUN = WALK * C.runSpeedMul;
+  const right = (extra: Partial<PokeOutInput> = {}): PokeOutInput => ({
+    move: { x: 1, y: 0 },
+    run: true,
+    ...extra,
+  });
+  const SLIDE_TICKS = C.attackMs / DT; // 6
+  /** 혼자면 허수아비가 생기므로(오른쪽 3.6에도 있음) 멀리 떨어진 상대 한 명을 함께 둔다 */
+  const alone = (x = 0, radius = 20) =>
+    setup(
+      [
+        { x, y: 0 },
+        { x: 0, y: -10 },
+      ],
+      radius,
+    );
+  /** 1틱 달리기 → 2틱에 찌르기, 그 뒤로는 입력 없음 (공격이 끝난 틱에 걷지 않게) */
+  const runPoke =
+    (extra: Partial<PokeOutInput> = {}): Script =>
+    (t): InputFrame<PokeOutInput> =>
+      t <= 2 ? { p0: right({ action1: t === 2, ...extra }) } : {};
+
+  it("run이면 runSpeedMul배 속도, run 없이 움직이면 걷기", () => {
+    const s = run(alone(), 1, () => ({ p0: right() }));
+    expect(body(s, "p0").x).toBeCloseTo(RUN);
+    expect(body(s, "p0").running).toBe(true);
+    const w = run(alone(), 1, () => ({ p0: right({ run: false }) }));
+    expect(body(w, "p0").x).toBeCloseTo(WALK);
+    expect(body(w, "p0").running).toBe(false);
+  });
+
+  it("달리다 찌르면 공격 시간 동안 slideDistance만큼 미끄러지고, 빗나가면 쿨타임이 미끄러진 시간(공격 시간 전체)만큼 길다", () => {
+    // 1틱 달리기 → 2틱에 찌르기 → 3~8틱 미끄러짐 (주변에 아무도 없음)
+    const s = run(alone(), 2 + SLIDE_TICKS, runPoke());
+    const b = body(s, "p0");
+    expect(b.x).toBeCloseTo(RUN + C.slideDistance);
+    expect(b.sliding).toBe(false);
+    // 공격 시작 후 attackMs 경과: 일반이면 cooldownMs - attackMs 남음, 달리기 찌르기는 + attackMs
+    expect(b.cooldownMs).toBe(C.cooldownMs + C.attackMs - C.attackMs);
+  });
+
+  it("걸으며 찌르면 미끄러지지 않고 쿨타임도 일반", () => {
+    const s = run(alone(), 2 + SLIDE_TICKS, runPoke({ run: false }));
+    expect(body(s, "p0").x).toBeCloseTo(WALK);
+    expect(body(s, "p0").cooldownMs).toBe(C.cooldownMs - C.attackMs);
+  });
+
+  it("달리기 찌르기가 맞으면 그 순간 미끄러짐이 멈추고(쿨타임 = 기본 + 미끄러진 시간), 상대 넉백은 runKnockbackMul배", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 3, y: 0, fx: -1 },
+    ]);
+    const script = runPoke();
+    // 2틱에 찌르기 → 명중은 2 + HIT_DELAY틱 (여의봉이 다 늘어난 순간)
+    const hit = run(start, 2 + HIT_DELAY, script);
+    const a = body(hit, "p0");
+    const slid = HIT_DELAY * DT; // 명중까지 미끄러진 시간
+    expect(a.sliding).toBe(false);
+    // 공격 시작 후 slid ms 경과 → 남은 쿨타임 = (기본 + 미끄러진 시간) - 경과
+    expect(a.cooldownMs).toBe(C.cooldownMs + slid - slid);
+    // 이후로는 더 미끄러지지 않는다
+    const later = run(hit, SLIDE_TICKS, script);
+    expect(body(later, "p0").x).toBeCloseTo(a.x);
+    // 상대 넉백
+    const p1 = body(later, "p1");
+    expect(p1.x).toBeCloseTo(3 + C.knockbackDistance * C.runKnockbackMul);
+  });
+
+  it("찌른 뒤에는 run을 놓았다 다시 켜야(2연타) 달린다", () => {
+    // 1틱 달리기, 2틱 찌르기, 이동·run을 계속 유지 → 공격이 끝난 틱(2 + SLIDE_TICKS)부터 걷기
+    const after = run(alone(), 2 + SLIDE_TICKS, (t) => ({
+      p0: right({ action1: t === 2 }),
+    }));
+    expect(body(after, "p0").running).toBe(false);
+    const x = body(after, "p0").x;
+    expect(x).toBeCloseTo(RUN + C.slideDistance + WALK);
+    // run을 한 틱 놓았다가 다시 켜면 달린다
+    let s = run(after, 1, () => ({ p0: right({ run: false }) }));
+    s = run(s, 1, () => ({ p0: right() }));
+    expect(body(s, "p0").running).toBe(true);
+    expect(body(s, "p0").x).toBeCloseTo(x + WALK + RUN);
+  });
+
+  it("맞으면 달리기가 풀리고, run을 유지해도 다시 2연타하기 전까지 걷는다", () => {
+    // p1이 오른쪽으로 달리는 중에 p0에게 맞는다
+    const s0 = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0 },
+    ]);
+    const script: Script = (t) => ({ p0: { action1: t === 1 }, p1: right() });
+    let s = run(s0, 1 + HIT_DELAY, script);
+    expect(body(s, "p1").running).toBe(false);
+    expect(body(s, "p1").runBlocked).toBe(true);
+    // 스턴이 끝난 뒤에도 run을 계속 누르고 있으면 걷기
+    s = run(s, C.stunMs / DT, script);
+    const x = body(s, "p1").x;
+    s = run(s, 1, script);
+    expect(body(s, "p1").x).toBeCloseTo(x + WALK);
+  });
+
+  it("미끄러지다 무대 밖으로 나가면 탈락", () => {
+    // 무대 반지름 3: 1.5에서 1틱 달리고 찌르면 1.5 + RUN + 1.2 > 3
+    const s = run(
+      setup(
+        [
+          { x: 1.5, y: 0 },
+          { x: -2.5, y: 0 },
+        ],
+        3,
+      ),
+      2 + SLIDE_TICKS,
+      (t) => ({
+        p0: right({ action1: t === 2 }),
+      }),
+    );
+    expect(body(s, "p0").outAt).not.toBeNull();
+  });
+});
+
 describe("겹침 방지", () => {
   it("겹치면 서로 반씩 떨어뜨려 2 × 반지름 거리로", () => {
     const s = run(

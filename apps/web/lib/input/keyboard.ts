@@ -25,7 +25,8 @@ const DIGIT = /^(?:Digit|Numpad)([0-9])$/;
 
 /**
  * 눌린 키(먼저 누른 순서) → 표준 입력. actions에 선언된 액션만 채운다.
- * move는 화면 좌표 기준(x 오른쪽 +, y 아래 +)이고 축마다 -1·0·1. 반대 방향을 함께 누르면 0.
+ * move는 화면 좌표 기준(x 오른쪽 +, y 아래 +)이고 축마다 -1·0·1.
+ * 반대 방향을 함께 누르면 **나중에 누른 쪽**으로 간다 (→ 누른 채 ← 누르면 왼쪽). 방향을 바꿀 때 멈추지 않게 한다.
  * number는 지금 눌려 있는 숫자 키 중 가장 나중에 누른 것.
  */
 export function keysToInput(
@@ -35,12 +36,17 @@ export function keysToInput(
 ): StandardInput {
   const keys = [...pressed];
   const any = (codes: readonly string[]) => codes.some((c) => keys.includes(c));
+  // 그 방향 키 중 가장 나중에 누른 위치 (없으면 -1)
+  const last = (codes: readonly string[]) => Math.max(-1, ...codes.map((c) => keys.lastIndexOf(c)));
+  const axis = (plus: readonly string[], minus: readonly string[]) => {
+    const p = last(plus);
+    const m = last(minus);
+    return p === m ? 0 : p > m ? 1 : -1;
+  };
   const input: StandardInput = {};
 
   if (actions.includes("move")) {
-    const x = (any(bindings.right) ? 1 : 0) - (any(bindings.left) ? 1 : 0);
-    const y = (any(bindings.down) ? 1 : 0) - (any(bindings.up) ? 1 : 0);
-    input.move = { x, y };
+    input.move = { x: axis(bindings.right, bindings.left), y: axis(bindings.down, bindings.up) };
   }
   if (actions.includes("action1")) input.action1 = any(bindings.action1);
   if (actions.includes("action2")) input.action2 = any(bindings.action2);
