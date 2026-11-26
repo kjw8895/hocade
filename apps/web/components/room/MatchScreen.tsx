@@ -6,6 +6,7 @@ import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameStage } from "./GameStage";
+import { ReactionBar } from "./Reactions";
 import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
@@ -39,6 +40,13 @@ export function MatchScreen({
           </span>
         )}
       </header>
+
+      {/*
+        반응 보내기는 경기 네 페이즈 모두 같은 자리(화면 위쪽)에 둔다 (M3-11).
+        아래쪽은 TouchControls가 화면 너비 전체를 fixed로 쓰므로 거기 두면 조작과 겹친다.
+        받은 반응(ReactionOverlay)도 위쪽에 뜬다 (SPEC Q30)
+      */}
+      <ReactionBar send={send} />
 
       {view.phase === "countdown" && <Countdown view={view} serverNow={serverNow} />}
       {view.phase === "playing" &&

@@ -6,16 +6,19 @@ import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 
 // 이모지 반응 (SPEC Q8·Q30). 정해진 8종만 보내고, 받은 반응은 화면 위쪽에 잠깐 띄운다.
-// 위쪽에 두는 것은 게임 중 아래쪽 터치 조작 영역과 겹치지 않게 하려는 것 (게임 화면 확인은 M3-11)
+// 보내기 바도 받은 반응도 위쪽에 두는 것은, 게임 중 아래쪽을 TouchControls가 차지하기 때문이다 (M3-11)
 
-/** 받은 반응 표시. 모든 페이즈에서 RoomSession이 그린다. 누르는 것을 막지 않게 pointer-events-none */
+/**
+ * 받은 반응 표시. 모든 페이즈에서 RoomSession이 그린다. 누르는 것을 막지 않게 pointer-events-none.
+ * 보내기 바(경기 중에는 머리말 바로 아래)를 가리지 않도록 그 아래 높이에 띄운다 (M3-11)
+ */
 export function ReactionOverlay() {
   const reactions = useRoomStore((s) => s.reactions);
   const players = useRoomStore((s) => s.view?.players);
   if (reactions.length === 0) return null;
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 top-12 z-20 flex flex-wrap justify-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 top-24 z-20 flex flex-wrap justify-center gap-2 px-4"
       aria-live="polite"
       data-reactions
     >
