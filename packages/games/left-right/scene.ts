@@ -334,10 +334,7 @@ export const scene: GameScene = {
             .setDepth(depth);
         }
         // 빠지는 캐릭터는 줄과 편 본보기 위를 지나간다
-        this.leavingShadow = this.add
-          .image(0, 0, ATLAS, "shadow")
-          .setDepth(20)
-          .setVisible(false);
+        this.leavingShadow = this.add.image(0, 0, ATLAS, "shadow").setDepth(20).setVisible(false);
         this.leaving = this.add
           .image(0, 0, ATLAS, teamFrame(0))
           .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)

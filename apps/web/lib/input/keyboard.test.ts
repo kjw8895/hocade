@@ -76,8 +76,7 @@ describe("keysToInput", () => {
     ]);
   });
 
-  const dirsOf = (downs: string[]) =>
-    keysToInput([], ["direction"], DEFAULT_BINDINGS, downs).dirs;
+  const dirsOf = (downs: string[]) => keysToInput([], ["direction"], DEFAULT_BINDINGS, downs).dirs;
 
   it("dirs는 새로 눌린 방향을 누른 순서대로, 같은 방향 연속도 각각", () => {
     expect(dirsOf(["ArrowLeft", "ArrowRight", "ArrowLeft"])).toEqual(["left", "right", "left"]);

@@ -159,11 +159,7 @@ function Players({
  * 설정 거부 문구. 서버는 badSettings 코드 하나만 보내므로 무엇이 걸렸는지는
  * 거부된 설정과 지금 인원으로 가린다 (서버 settingsAllowed와 같은 순서)
  */
-function rejectedText(
-  code: ErrorCode,
-  settings: RoomSettings | null,
-  playerCount: number,
-): string {
+function rejectedText(code: ErrorCode, settings: RoomSettings | null, playerCount: number): string {
   if (code === "notHost") return "방장만 바꿀 수 있어요.";
   switch (settings && badSettingsReason(settings, playerCount)) {
     case "capacity":

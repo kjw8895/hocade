@@ -201,9 +201,7 @@ export const useRoomStore = create<RoomStore>((set) => ({
             : s.rejected,
         // 거부된 설정은 pendingSettings가 지워지기 전에 챙겨 둔다
         rejectedSettings:
-          msg.t === "error" && msg.code === "badSettings"
-            ? s.pendingSettings
-            : s.rejectedSettings,
+          msg.t === "error" && msg.code === "badSettings" ? s.pendingSettings : s.rejectedSettings,
         pendingSettings: settlePending(s.pendingSettings, msg),
         // 경기가 끝나 자리를 받으면(welcome) 대기가 풀린다
         waiting: msg.t === "waiting" ? true : msg.t === "welcome" ? false : s.waiting,

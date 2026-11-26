@@ -17,9 +17,9 @@ const answers = (correct: boolean[]): AnswerResult[] =>
 
 describe("left-right 계약", () => {
   it("A형 계약 테스트를 통과한다", () => {
-    expect(
-      checkParallelContract(manifest, rules, { solve: (p) => p.team, puzzles: 50 }),
-    ).toEqual([]);
+    expect(checkParallelContract(manifest, rules, { solve: (p) => p.team, puzzles: 50 })).toEqual(
+      [],
+    );
   });
 });
 

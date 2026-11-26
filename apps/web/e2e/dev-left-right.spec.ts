@@ -133,7 +133,10 @@ test("편 가르기: 어려움은 편이 3개라 ↓도 쓴다", async ({ page }
   await expect.poll(async () => (await state(page))?.q).toBe(0);
 
   const hard = puzzles("hard", 12);
-  expect(hard.some((p) => p.team === 2), "어려움 문제열에 아래 편이 있다").toBe(true);
+  expect(
+    hard.some((p) => p.team === 2),
+    "어려움 문제열에 아래 편이 있다",
+  ).toBe(true);
 
   for (const [q, p] of hard.entries()) {
     await page.keyboard.press(KEY[p.team]!);
