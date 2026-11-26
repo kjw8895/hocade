@@ -2,7 +2,7 @@
 // (게임 폴더끼리는 import하지 않는다). 아틀라스 파일은 게임별 art.ts가 만든다.
 //
 // 여기 있는 것은 SVG **문자열**만 만드는 순수 함수다 — DOM·Phaser를 쓰지 않는다.
-// 캐릭터는 "둥근 큰 머리, 얼굴 없음, 짧고 뭉툭한 팔다리"의 서 있는 사람 모양, 테두리 없음 (SPEC Q26).
+// 캐릭터는 "둥근 큰 머리, 얼굴 없음, 짧고 뭉툭한 팔다리"의 서 있는 사람 모양에 흰 스티커 테두리 (SPEC Q26).
 // 기본 방향은 오른쪽이고, 왼쪽을 보면 씬이 좌우로 뒤집는다.
 import { STICKER } from "./palette";
 
@@ -50,8 +50,8 @@ function layer(shapes: Shape[], color: string, grow: number, dx = 0, dy = 0): st
 /** 테두리 방식: dark=흰 테두리+검은 외곽선, tone=흰 테두리+같은 계열 진한 외곽선, rim=흰 테두리만, none=없음 */
 export type OutlineStyle = "dark" | "tone" | "rim" | "none";
 
-/** 캐릭터는 테두리 없이 음영·하이라이트·그림자로만 표현한다 (SPEC Q26). 다른 방식은 비교용 */
-export const ATLAS_STYLE: OutlineStyle = "none";
+/** 캐릭터는 흰 스티커 테두리를 두른다 (SPEC Q26, 2026-11-27 변경). 다른 방식은 비교용 */
+export const ATLAS_STYLE: OutlineStyle = "rim";
 
 /** #rrggbb를 검정 쪽으로 k(0~1)만큼 섞는다 */
 function darken(hex: string, k: number): string {

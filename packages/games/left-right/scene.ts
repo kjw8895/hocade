@@ -66,19 +66,23 @@ const BTN_X = [150, W - 150, W / 2];
 const FLASH_MS = 90;
 
 const COLORS = {
-  bg: 0x2f3647,
+  /** 밝은 바탕 (docs/ART.md "무대 색"). 캐릭터 흰 테두리가 살아나는 중간 밝기 */
+  bg: 0xe8e2d2,
+  /** 버튼은 앱 UI와 같은 어두운 톤이라 밝은 바탕에서 또렷하다 (SPEC Q50) */
   panel: 0x3f4860,
   panelDown: 0x535e7c,
   /** 맨 앞 캐릭터 발밑 강조 */
-  spot: 0xe8b030,
-  /** 오답 ✕ (palette red). 어두운 바탕에서 묻히지 않게 흰 테두리를 깐다 */
+  spot: 0xc79a2a,
+  /** 오답 ✕ (palette red). 밝은 바탕이라 흰색 대신 먹색을 깐다 */
   cross: 0xff5a5f,
-  crossRim: 0xffffff,
+  crossRim: 0x1f2433,
 };
 
 const TEXT = {
-  normal: "#ffffff",
-  dim: "#7f8aa3",
+  button: "#ffffff",
+  buttonDim: "#aeb6c8",
+  /** 밝은 바탕 위 글자 (편 본보기의 방향 표시) */
+  onLight: "#3a4150",
 };
 
 interface DirButton {
@@ -129,7 +133,7 @@ export const scene: GameScene = {
           .slice(0, this.cfg.teams);
 
         const spot = this.add.graphics().setDepth(-2);
-        spot.fillStyle(COLORS.spot, 0.22);
+        spot.fillStyle(COLORS.spot, 0.3);
         spot.fillEllipse(QUEUE_FRONT.x, QUEUE_FRONT.y, 190, 54);
 
         this.buildSamples();
@@ -311,7 +315,7 @@ export const scene: GameScene = {
               fontFamily: "sans-serif",
               fontSize: "56px",
               fontStyle: "bold",
-              color: TEXT.normal,
+              color: TEXT.onLight,
             })
             .setOrigin(0.5);
         }
@@ -372,7 +376,7 @@ export const scene: GameScene = {
               fontFamily: "sans-serif",
               fontSize: "64px",
               fontStyle: "bold",
-              color: TEXT.normal,
+              color: TEXT.button,
             })
             .setOrigin(0.5)
             .setDepth(31);
@@ -404,7 +408,7 @@ export const scene: GameScene = {
           button.box.clear();
           button.box.fillStyle(pressed ? COLORS.panelDown : COLORS.panel, 1);
           button.box.fillRoundedRect(button.x - BTN.w / 2, BTN.y, BTN.w, BTN.h, 20);
-          button.text.setColor(pressed ? TEXT.normal : TEXT.dim);
+          button.text.setColor(pressed ? TEXT.button : TEXT.buttonDim);
         }
       }
     },
