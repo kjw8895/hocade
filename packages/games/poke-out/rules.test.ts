@@ -8,7 +8,8 @@ import {
   type PokeOutInput,
   type PokeOutState,
   rules,
-  stageRadius,
+  stageTiles,
+  onStage,
 } from "./rules";
 
 const DT = 1000 / manifest.tickRate; // 50ms
@@ -29,7 +30,7 @@ function setup(
     b.fx = p.fx ?? 1;
     b.fy = p.fy ?? 0;
   });
-  return { ...s, startRadius: radius, radius };
+  return { ...s, startRadius: radius };
 }
 
 type Script = (tick: number) => InputFrame<PokeOutInput>;
@@ -130,7 +131,7 @@ describe("여의봉", () => {
     const s = run(
       setup([
         { x: 0, y: 0 },
-        { x: C.bodyRadius + C.staffLength + C.hurtHalfWidth + 0.05, y: 0 },
+        { x: C.bodyRadius + C.staffLength + C.hurtHalfWidth + C.staffHalfWidth + 0.05, y: 0 },
       ]),
       1 + HIT_DELAY,
       press("p0", 1),
@@ -188,8 +189,10 @@ describe("여의봉", () => {
     expect(body(s, "p0").attackMs).toBe(0);
   });
 
-  describe("맞는 범위 = 보이는 캐릭터 (머리 꼭대기 ~ 발밑 그림자)", () => {
-    // 오른쪽으로 찌르면 여의봉은 손 높이(y = -handHeight)를 지난다. 상대 발 위치(y)를 바꿔 가며 본다
+  describe("맞는 범위 = 보이는 캐릭터 (머리 꼭대기 ~ 발밑 그림자) + 여의봉 굵기", () => {
+    // 오른쪽으로 찌르면 여의봉은 손 높이(y = -handHeight)를 지난다. 상대 발 위치(y)를 바꿔 가며 본다.
+    // 여의봉 판정은 반폭 staffHalfWidth만큼 굵다 (W). 경계 밖 상대는 조준 보정 각도(20°)보다 바깥에 있다
+    const W = C.staffHalfWidth;
     const at = (y: number) => {
       const s = run(
         setup([
@@ -204,26 +207,88 @@ describe("여의봉", () => {
     const H = C.handHeight;
 
     it("몸통 높이로 지나가면 맞는다", () => expect(at(0)).toBe(true));
-    it("머리 꼭대기에 닿으면 맞는다", () => expect(at(-H + C.hurtTop - 0.02)).toBe(true));
-    it("머리 위로 지나가면 안 맞는다", () => expect(at(-H + C.hurtTop + 0.05)).toBe(false));
+    it("머리 꼭대기에 여의봉 가장자리가 닿으면 맞는다", () =>
+      expect(at(-H + C.hurtTop + W - 0.02)).toBe(true));
+    it("머리 위로 지나가면 안 맞는다", () => expect(at(-H + C.hurtTop + W + 0.05)).toBe(false));
     it("발밑 그림자에 닿으면 맞는다 (화면에서 그림자를 지나는 경우)", () =>
-      expect(at(-H - C.hurtBottom + 0.02)).toBe(true));
-    it("그림자 아래로 지나가면 안 맞는다", () => expect(at(-H - C.hurtBottom - 0.05)).toBe(false));
+      expect(at(-H - C.hurtBottom - W + 0.02)).toBe(true));
+    it("그림자 아래로 지나가면 안 맞는다", () =>
+      expect(at(-H - C.hurtBottom - W - 0.05)).toBe(false));
 
-    it("옆으로는 몸 반폭까지", () => {
+    it("옆으로는 몸 반폭 + 여의봉 반폭까지", () => {
+      // y = 1.2: 경계 밖(x 0.6)도 아래 방향과 약 27° 벌어져 조준 보정(20°) 대상이 아니다
       const hit = (x: number) => {
         const s = run(
           setup([
             { x: 0, y: 0, fx: 0, fy: 1 },
-            { x, y: 2 },
+            { x, y: 1.2 },
           ]),
           1 + HIT_DELAY,
           press("p0", 1),
         );
         return body(s, "p1").stunMs > 0;
       };
-      expect(hit(C.hurtHalfWidth - 0.02)).toBe(true);
-      expect(hit(C.hurtHalfWidth + 0.05)).toBe(false);
+      expect(hit(C.hurtHalfWidth + W - 0.02)).toBe(true);
+      expect(hit(C.hurtHalfWidth + W + 0.05)).toBe(false);
+    });
+  });
+
+  describe("조준 보정 (±aimAssistDeg)", () => {
+    /** 공격자 기준 각도(도, 바라보는 방향에서 시계 방향 +)와 거리로 상대 위치 */
+    const polar = (facingDeg: number, offsetDeg: number, dist: number) => {
+      const a = ((facingDeg + offsetDeg) * Math.PI) / 180;
+      return { x: dist * Math.cos(a), y: dist * Math.sin(a) };
+    };
+    const attack = (placements: { x: number; y: number; fx?: number; fy?: number }[]) =>
+      run(setup(placements), 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
+
+    it("8방향 사이(오른쪽에서 아래로 14°, 거리 4.2)의 상대도 그쪽으로 꺾어 맞히고, 넉백도 꺾은 방향", () => {
+      // 정면(오른쪽)으로는 안 맞는 위치 (아래 "정면에 누군가 맞으면" 테스트에서 확인)
+      const p = polar(0, 14, 4.2);
+      const s = attack([{ x: 0, y: 0 }, p]);
+      const b = body(s, "p1");
+      expect(b.stunMs).toBeGreaterThan(0);
+      // 넉백 방향 = 공격자 → 상대 방향
+      expect(Math.atan2(b.y - p.y, b.x - p.x)).toBeCloseTo((14 * Math.PI) / 180);
+      expect(Math.hypot(b.x - p.x, b.y - p.y)).toBeCloseTo(C.knockbackDistance);
+    });
+
+    it("허용 각도 밖(위로 찌를 때 25° 옆)은 꺾지 않아 안 맞는다", () => {
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 25, 3)]);
+      expect(body(s, "p1").stunMs).toBe(0);
+    });
+
+    it("꺾어도 사거리 밖이면 꺾지 않는다", () => {
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 10, 6.5)]);
+      expect(body(s, "p0").ax).toBe(0);
+      expect(body(s, "p0").ay).toBe(-1);
+      expect(body(s, "p1").stunMs).toBe(0);
+    });
+
+    it("바라보는 방향으로 누군가 맞으면 꺾지 않는다 (일직선 명중 우선)", () => {
+      // p2는 꺾으면 맞는 위치지만, 정면의 p1이 맞으므로 정면으로 찌른다
+      const s = attack([{ x: 0, y: 0 }, { x: 3, y: 0 }, polar(0, 14, 4.2)]);
+      expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
+      expect([body(s, "p0").ax, body(s, "p0").ay]).toEqual([1, 0]);
+    });
+
+    it("후보가 여럿이면 각도 차가 가장 작은 상대 쪽", () => {
+      // 위로 찌를 때: p1은 오른쪽 10°, p2는 왼쪽 13° (둘 다 정면으로는 안 맞음)
+      const s = attack([{ x: 0, y: 0, fx: 0, fy: -1 }, polar(-90, 10, 3.5), polar(-90, -13, 3.6)]);
+      expect([body(s, "p1").stunMs > 0, body(s, "p2").stunMs > 0]).toEqual([true, false]);
+    });
+
+    it("허수아비도 보정 대상", () => {
+      const s = rules.init(slots(1), rng, C);
+      const me = s.bodies[0]!;
+      Object.assign(me, { x: 0, y: 0, fx: 1, fy: 0 });
+      const dummy = s.bodies[1]!;
+      Object.assign(dummy, polar(0, 14, 4.2));
+      // 나머지 허수아비는 멀리
+      s.bodies[2]!.x = -10;
+      s.bodies[3]!.x = -12;
+      const out = run({ ...s, startRadius: 20 }, 1 + HIT_DELAY, press("p0", 1));
+      expect(body(out, "dummy-0").stunMs).toBe(C.stunMs);
     });
   });
 
@@ -283,12 +348,129 @@ describe("여의봉", () => {
     const p = s0.bodies[0]!;
     // 허수아비 바로 왼쪽에서 오른쪽을 보고 선다
     Object.assign(p, { x: d.x - 2, y: d.y, fx: 1, fy: 0 });
-    const s = run(
-      { ...s0, startRadius: 20, radius: 20 },
-      1 + HIT_DELAY + KNOCK_TICKS,
-      press("p0", 1),
-    );
+    const s = run({ ...s0, startRadius: 20 }, 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
     expect(body(s, "dummy-0").x).toBeCloseTo(d.x + C.knockbackDistance);
+  });
+});
+
+describe("달리기 (input.run)", () => {
+  const WALK = (C.moveSpeed * DT) / 1000;
+  const RUN = WALK * C.runSpeedMul;
+  const right = (extra: Partial<PokeOutInput> = {}): PokeOutInput => ({
+    move: { x: 1, y: 0 },
+    run: true,
+    ...extra,
+  });
+  const SLIDE_TICKS = C.attackMs / DT; // 6
+  /** 혼자면 허수아비가 생기므로(오른쪽 3.6에도 있음) 멀리 떨어진 상대 한 명을 함께 둔다 */
+  const alone = (x = 0, radius = 20) =>
+    setup(
+      [
+        { x, y: 0 },
+        { x: 0, y: -10 },
+      ],
+      radius,
+    );
+  /** 1틱 달리기 → 2틱에 찌르기, 그 뒤로는 입력 없음 (공격이 끝난 틱에 걷지 않게) */
+  const runPoke =
+    (extra: Partial<PokeOutInput> = {}): Script =>
+    (t): InputFrame<PokeOutInput> =>
+      t <= 2 ? { p0: right({ action1: t === 2, ...extra }) } : {};
+
+  it("run이면 runSpeedMul배 속도, run 없이 움직이면 걷기", () => {
+    const s = run(alone(), 1, () => ({ p0: right() }));
+    expect(body(s, "p0").x).toBeCloseTo(RUN);
+    expect(body(s, "p0").running).toBe(true);
+    const w = run(alone(), 1, () => ({ p0: right({ run: false }) }));
+    expect(body(w, "p0").x).toBeCloseTo(WALK);
+    expect(body(w, "p0").running).toBe(false);
+  });
+
+  it("달리다 찌르면 공격 시간 동안 slideDistance만큼 미끄러지고, 빗나가면 쿨타임이 미끄러진 시간(공격 시간 전체)만큼 길다", () => {
+    // 1틱 달리기 → 2틱에 찌르기 → 3~8틱 미끄러짐 (주변에 아무도 없음)
+    const s = run(alone(), 2 + SLIDE_TICKS, runPoke());
+    const b = body(s, "p0");
+    expect(b.x).toBeCloseTo(RUN + C.slideDistance);
+    expect(b.sliding).toBe(false);
+    // 공격 시작 후 attackMs 경과: 일반이면 cooldownMs - attackMs 남음, 달리기 찌르기는 + attackMs
+    expect(b.cooldownMs).toBe(C.cooldownMs + C.attackMs - C.attackMs);
+  });
+
+  it("걸으며 찌르면 미끄러지지 않고 쿨타임도 일반", () => {
+    const s = run(alone(), 2 + SLIDE_TICKS, runPoke({ run: false }));
+    expect(body(s, "p0").x).toBeCloseTo(WALK);
+    expect(body(s, "p0").cooldownMs).toBe(C.cooldownMs - C.attackMs);
+  });
+
+  it("달리기 찌르기가 맞으면 그 순간 미끄러짐이 멈추고(쿨타임 = 기본 + 미끄러진 시간), 상대 넉백은 runKnockbackMul배", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 3, y: 0, fx: -1 },
+    ]);
+    const script = runPoke();
+    // 2틱에 찌르기 → 명중은 2 + HIT_DELAY틱 (여의봉이 다 늘어난 순간)
+    const hit = run(start, 2 + HIT_DELAY, script);
+    const a = body(hit, "p0");
+    const slid = HIT_DELAY * DT; // 명중까지 미끄러진 시간
+    expect(a.sliding).toBe(false);
+    // 공격 시작 후 slid ms 경과 → 남은 쿨타임 = (기본 + 미끄러진 시간) - 경과
+    expect(a.cooldownMs).toBe(C.cooldownMs + slid - slid);
+    // 이후로는 더 미끄러지지 않는다
+    const later = run(hit, SLIDE_TICKS, script);
+    expect(body(later, "p0").x).toBeCloseTo(a.x);
+    // 상대 넉백
+    const p1 = body(later, "p1");
+    expect(p1.x).toBeCloseTo(3 + C.knockbackDistance * C.runKnockbackMul);
+  });
+
+  it("찌른 뒤에는 run을 놓았다 다시 켜야(2연타) 달린다", () => {
+    // 1틱 달리기, 2틱 찌르기, 이동·run을 계속 유지 → 공격이 끝난 틱(2 + SLIDE_TICKS)부터 걷기
+    const after = run(alone(), 2 + SLIDE_TICKS, (t) => ({
+      p0: right({ action1: t === 2 }),
+    }));
+    expect(body(after, "p0").running).toBe(false);
+    const x = body(after, "p0").x;
+    expect(x).toBeCloseTo(RUN + C.slideDistance + WALK);
+    // run을 한 틱 놓았다가 다시 켜면 달린다
+    let s = run(after, 1, () => ({ p0: right({ run: false }) }));
+    s = run(s, 1, () => ({ p0: right() }));
+    expect(body(s, "p0").running).toBe(true);
+    expect(body(s, "p0").x).toBeCloseTo(x + WALK + RUN);
+  });
+
+  it("맞으면 달리기가 풀리고, run을 유지해도 다시 2연타하기 전까지 걷는다", () => {
+    // p1이 오른쪽으로 달리는 중에 p0에게 맞는다
+    const s0 = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0 },
+    ]);
+    const script: Script = (t) => ({ p0: { action1: t === 1 }, p1: right() });
+    let s = run(s0, 1 + HIT_DELAY, script);
+    expect(body(s, "p1").running).toBe(false);
+    expect(body(s, "p1").runBlocked).toBe(true);
+    // 스턴이 끝난 뒤에도 run을 계속 누르고 있으면 걷기
+    s = run(s, C.stunMs / DT, script);
+    const x = body(s, "p1").x;
+    s = run(s, 1, script);
+    expect(body(s, "p1").x).toBeCloseTo(x + WALK);
+  });
+
+  it("미끄러지다 무대 밖으로 나가면 탈락", () => {
+    // 무대 반지름 3: 1.5에서 1틱 달리고 찌르면 1.5 + RUN + 1.2 > 3
+    const s = run(
+      setup(
+        [
+          { x: 1.5, y: 0 },
+          { x: -2.5, y: 0 },
+        ],
+        3,
+      ),
+      2 + SLIDE_TICKS,
+      (t) => ({
+        p0: right({ action1: t === 2 }),
+      }),
+    );
+    expect(body(s, "p0").outAt).not.toBeNull();
   });
 });
 
@@ -318,10 +500,74 @@ describe("겹침 방지", () => {
 });
 
 describe("무대·탈락·순위", () => {
-  it("무대 축소: 10초까지 그대로, 50초에 최소 반지름", () => {
-    expect([0, 10_000, 30_000, 50_000, 60_000].map((t) => stageRadius(C, 6, t))).toEqual([
-      6, 6, 4.25, 2.5, 2.5,
-    ]);
+  describe("타일 무대 (stageTiles)", () => {
+    const stage = stageTiles(C, 6, 12345);
+    const dist = (t: { i: number; j: number }) =>
+      Math.hypot((t.i + 0.5) * C.tileSize, (t.j + 0.5) * C.tileSize);
+    const removable = stage.tiles.filter((t) => t.goneAt !== Infinity);
+
+    it("중심이 시작 반지름 안인 칸만 무대, 중심이 minRadius 안인 칸은 끝까지 남는다", () => {
+      expect(stage.tiles.every((t) => dist(t) <= 6)).toBe(true);
+      expect(
+        stage.tiles.filter((t) => dist(t) <= C.minRadius).every((t) => t.goneAt === Infinity),
+      ).toBe(true);
+      expect(removable.every((t) => dist(t) > C.minRadius)).toBe(true);
+      // 반지름 6 안의 칸 수 (격자 계산) — 원 넓이 π·36 ≈ 113 근처
+      expect(stage.tiles.length).toBe(112);
+    });
+
+    it("shrinkStartMs에 첫 타일이 빨개지고, tileWarnMs 뒤 사라지며, 마지막 타일은 shrinkEndMs에 사라진다", () => {
+      const warns = removable.map((t) => t.warnAt).sort((a, b) => a - b);
+      expect(warns[0]).toBe(C.shrinkStartMs);
+      expect(Math.max(...removable.map((t) => t.goneAt))).toBe(C.shrinkEndMs);
+      expect(removable.every((t) => t.goneAt - t.warnAt === C.tileWarnMs)).toBe(true);
+    });
+
+    it("바깥부터 사라진다: 중심 거리가 tileSize 넘게 더 먼 타일이 먼저", () => {
+      for (const a of removable)
+        for (const b of removable)
+          if (dist(a) > dist(b) + C.tileSize) expect(a.warnAt).toBeLessThanOrEqual(b.warnAt);
+    });
+
+    it("같은 시드면 같은 순서, 다른 시드면 순서가 달라진다", () => {
+      const order = (seed: number) =>
+        stageTiles(C, 6, seed)
+          .tiles.filter((t) => t.goneAt !== Infinity)
+          .sort((a, b) => a.warnAt - b.warnAt)
+          .map((t) => `${t.i},${t.j}`);
+      expect(order(1)).toEqual(order(1));
+      expect(order(1)).not.toEqual(order(2));
+    });
+
+    it("빨간 동안은 서 있을 수 있고, 사라지는 순간부터 낙사 칸", () => {
+      const t = removable[0]!;
+      const x = (t.i + 0.5) * C.tileSize;
+      const y = (t.j + 0.5) * C.tileSize;
+      expect(onStage(stage, C, x, y, t.warnAt)).toBe(true);
+      expect(onStage(stage, C, x, y, t.goneAt - 1)).toBe(true);
+      expect(onStage(stage, C, x, y, t.goneAt)).toBe(false);
+    });
+  });
+
+  it("발 밑 타일이 사라지면 그 틱에 낙사", () => {
+    const s0 = setup(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 0.5 },
+      ],
+      6,
+    );
+    const stage = stageTiles(C, 6, s0.tileSeed);
+    // 가장 먼저 사라지는 타일 위에 p0을 세운다
+    const first = stage.tiles.reduce((a, b) => (b.goneAt < a.goneAt ? b : a));
+    s0.bodies[0]!.x = (first.i + 0.5) * C.tileSize;
+    s0.bodies[0]!.y = (first.j + 0.5) * C.tileSize;
+    const ticks = first.goneAt / DT;
+    const before = run(s0, ticks - 1);
+    expect(body(before, "p0").outAt).toBeNull();
+    const after = run(before, 1);
+    expect(body(after, "p0").outAt).toBe(first.goneAt);
+    expect(body(after, "p1").outAt).toBeNull(); // 중앙은 끝까지 남는다
   });
 
   it("중심이 무대 밖으로 나가면 탈락, 2명 중 1명 남으면 종료", () => {
@@ -382,11 +628,10 @@ describe("무대·탈락·순위", () => {
       { x: 0, y: 0 },
       { x: 0.8, y: 0 },
     ]);
-    s = { ...s, startRadius: 6, radius: 6 };
+    s = { ...s, startRadius: 6 };
     const ticks = (manifest.durationSec * 1000) / DT;
     s = run(s, ticks);
     expect(rules.isOver(s, s.t)).toBe(true);
-    expect(s.radius).toBe(C.minRadius);
     expect(rules.ranking(s).map((r) => r.rank)).toEqual([1, 1, 1]);
   });
 

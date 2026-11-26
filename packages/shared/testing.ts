@@ -316,6 +316,7 @@ function randomStandardInput(rng: Rng, actions: readonly string[]): StandardInpu
   if (actions.includes("action1")) input.action1 = rng.next() < 0.3;
   if (actions.includes("action2")) input.action2 = rng.next() < 0.3;
   if (actions.includes("number")) input.number = rng.int(0, 99);
+  if (actions.includes("run")) input.run = rng.next() < 0.5;
   return input;
 }
 

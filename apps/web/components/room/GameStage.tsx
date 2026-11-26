@@ -3,9 +3,8 @@
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RoomView } from "@hocade/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createKeyboardInput } from "../../lib/input/keyboard";
-import { mergeInputs } from "../../lib/input/merge";
-import { createTouchState, touchToInput } from "../../lib/input/touch";
+import { createGameInput } from "../../lib/input/game";
+import { createTouchState } from "../../lib/input/touch";
 import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -54,8 +53,8 @@ export function GameStage({
   // 라운드마다 한 번. 키보드 리스너를 여기서 달고 cleanup에서 뗀다 (렌더마다 쌓이면 안 된다)
   useEffect(() => {
     if (!game) return;
-    const actions = game.manifest.input.actions;
-    const keyboard = createKeyboardInput(actions);
+    // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
+    const input = createGameInput(game.manifest.input.actions, touch);
     setCtx({
       me,
       players: latest.current.players.map((p) => ({
@@ -65,7 +64,14 @@ export function GameStage({
       })),
       difficulty: round.difficulty,
       seed: round.seed,
-      input: { read: () => mergeInputs(keyboard.read(), touchToInput(touch, actions)) },
+      input: { read: () => input.read() },
+      hud: {
+        // 손가락이 주 입력인 기기 → 터치 버튼에 쿨타임 표시, 아니면 씬이 직접 그린다
+        touch: window.matchMedia("(pointer: coarse)").matches,
+        setCooldown: (action, remaining) => {
+          touch.cooldown[action] = remaining;
+        },
+      },
       net: {
         /**
          * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
@@ -84,7 +90,7 @@ export function GameStage({
       t: (key) => key,
     });
     return () => {
-      keyboard.dispose();
+      input.dispose();
       setCtx(null);
     };
   }, [game, me, round.round, round.seed, round.difficulty, touch]);

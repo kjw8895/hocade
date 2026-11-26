@@ -5,7 +5,14 @@ import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
-import { type Body, DEFAULT_CONFIG as C, type PokeOutState, rules } from "./rules";
+import {
+  type Body,
+  DEFAULT_CONFIG as C,
+  type PokeOutState,
+  rules,
+  stageTiles,
+  type Tile,
+} from "./rules";
 
 const ATLAS = "poke-out";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
@@ -14,14 +21,33 @@ const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
 const COLORS = {
   void: 0x2f3647,
   floor: 0xb8c4a0,
+  /** 바둑판처럼 한 칸 건너 조금 어둡게 (타일이 구분되게) */
+  floorAlt: 0xafbb96,
   floorEdge: 0x8e9a76,
+  /** 타일 옆면 (두께) */
+  floorSide: 0x6f7a5a,
   danger: 0xe05d5d,
+  dust: 0xf2efe4,
+  hit: 0xffffff,
+  heavyHit: 0xffb347,
+  /** 내 캐릭터 표시 (발밑 링·방향 화살표) */
+  me: 0xffd84d,
 };
 
 const W = 640;
 const H = 480;
-/** 걷기 프레임 전환 간격 (ms) */
+/** 걷기 프레임 전환 간격 (ms). 달리면 절반 */
 const WALK_MS = 140;
+/** 달리기·미끄러짐·강한 넉백 중 발밑 먼지를 뿌리는 간격 (ms) */
+const DUST_MS = 60;
+/** 내 발밑 링 반지름 (무대 단위, 가로·세로). 그림자보다 조금 크게 */
+const MARK_RX = 0.6;
+const MARK_RY = 0.3;
+/** 방향 화살표: 발에서의 거리, 크기 (무대 단위) */
+const AIM_DIST = 1.0;
+const AIM_SIZE = 0.32;
+/** 달리기·미끄러짐 중 앞으로 기울이는 각도 (rad) */
+const LEAN = 0.18;
 
 interface View {
   body: Body;
@@ -32,6 +58,26 @@ interface View {
   label: Phaser.GameObjects.Text;
   flip: boolean;
   falling: boolean;
+  /** 마지막으로 먼지를 뿌린 시각 */
+  dustAt: number;
+  /** 지금 넉백이 달리기 찌르기에 맞은 강한 넉백인지 (먼지 자국을 남긴다) */
+  heavy: boolean;
+}
+
+/** 단위 벡터 */
+const norm = (x: number, y: number) => {
+  const len = Math.hypot(x, y) || 1;
+  return { x: x / len, y: y / len };
+};
+
+/**
+ * 이번 스냅샷에서 막 맞았는가. 맞은 틱에는 stunMs·knockMs가 갓 설정된 값 그대로다 (넉백 이동은 다음 틱부터, rules.ts 4단계).
+ * 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다
+ */
+function hitKind(b: Body): "none" | "normal" | "heavy" {
+  if (b.outAt !== null || b.stunMs !== C.stunMs || b.knockMs !== C.knockbackMs) return "none";
+  const distance = Math.hypot(b.kvx, b.kvy) * C.knockbackMs;
+  return distance > C.knockbackDistance * 1.01 ? "heavy" : "normal";
 }
 
 export const scene: GameScene = {
@@ -47,6 +93,16 @@ export const scene: GameScene = {
       private ppu = 1;
       private lastSent = "";
       private unsubscribe?: () => void;
+      /** 내 캐릭터 표시: 발밑 링(키보드에서는 쿨타임 게이지 겸용)과 방향 화살표 */
+      private gauge!: Phaser.GameObjects.Graphics;
+      /** 이번 쿨타임 전체 길이 (일반·달리기 찌르기마다 다름), 지난 스냅샷의 남은 쿨타임 */
+      private cdTotal = 0;
+      private cdLast = 0;
+      private cdShown = 0;
+      /** 내 캐릭터 화면 위치 (발, 이번 프레임 보간 위치) */
+      private mePos?: { x: number; y: number };
+      /** 떨어지는 효과를 이미 낸 타일 */
+      private dropped = new Set<string>();
 
       constructor() {
         super("poke-out");
@@ -59,16 +115,30 @@ export const scene: GameScene = {
 
       create() {
         this.cameras.main.setBackgroundColor(COLORS.void);
-        this.stage = this.add.graphics();
+        this.stage = this.add.graphics().setDepth(-2);
+        this.gauge = this.add.graphics();
+        // 남은 시간: 무대(원)와 겹치지 않는 왼쪽 위 모서리. 마지막 10초는 빨갛게
         this.timer = this.add
-          .text(W / 2, 16, "", { fontFamily: "sans-serif", fontSize: "22px", color: "#ffffff" })
-          .setOrigin(0.5, 0)
+          .text(14, 12, "", {
+            fontFamily: "sans-serif",
+            fontSize: "26px",
+            fontStyle: "bold",
+            color: "#ffffff",
+            backgroundColor: "#1f2433cc",
+            padding: { x: 10, y: 4 },
+          })
+          .setOrigin(0, 0)
           .setDepth(10_000);
 
         this.unsubscribe = ctx.net.onSnapshot((snap) => {
           this.prev = this.curr;
           this.curr = rules.decode(snap);
           this.recvAt = this.time.now;
+          // 맞은 순간 효과는 스냅샷마다 한 번만 (프레임마다 그리는 drawBody가 아니라 여기서)
+          for (const b of this.curr.bodies) {
+            const kind = hitKind(b);
+            if (kind !== "none") this.hitEffect(b, kind);
+          }
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
         this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
@@ -89,8 +159,9 @@ export const scene: GameScene = {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
           this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p);
         }
-        const left = Math.max(0, manifest.durationSec - s.t / 1000);
-        this.timer.setText(String(Math.ceil(left)));
+        const left = Math.ceil(Math.max(0, manifest.durationSec - s.t / 1000));
+        this.timer.setText(String(left)).setColor(left <= 10 ? "#ff8a80" : "#ffffff");
+        this.drawMe(s);
       }
 
       /** 입력은 바뀌었을 때만 보낸다 (ARCHITECTURE §7) */
@@ -105,16 +176,74 @@ export const scene: GameScene = {
         return { x: W / 2 + x * this.ppu, y: H / 2 + y * this.ppu };
       }
 
+      /**
+       * 타일 무대 (rules.ts stageTiles). 판정과 같은 시간표로 그린다.
+       * - 타일마다 옆면(두께)을 먼저 그리고 윗면을 바둑판 두 색으로
+       * - 빨간 표시: 사라질 때가 가까울수록 빠르게 깜빡인다
+       * - 사라지는 순간 그 자리에서 타일이 아래로 떨어지며 사라진다 (한 번만)
+       */
       private drawStage(s: PokeOutState) {
-        const g = this.stage;
-        const c = this.toScreen(0, 0);
-        g.clear();
-        g.fillStyle(COLORS.floorEdge).fillCircle(c.x, c.y, s.radius * this.ppu + 6);
-        g.fillStyle(COLORS.floor).fillCircle(c.x, c.y, s.radius * this.ppu);
-        if (s.radius < s.startRadius) {
-          // 무대가 줄어드는 중: 원래 크기를 흐리게 보여준다
-          g.lineStyle(2, COLORS.danger, 0.5).strokeCircle(c.x, c.y, s.startRadius * this.ppu);
+        const g = this.stage.clear();
+        const stage = stageTiles(C, s.startRadius, s.tileSeed);
+        const size = C.tileSize * this.ppu;
+        const side = Math.max(4, size * 0.16);
+        const gap = 1;
+        const live: Tile[] = [];
+        for (const tile of stage.tiles) {
+          if (s.t >= tile.goneAt) {
+            this.dropTile(tile, size, side);
+            continue;
+          }
+          live.push(tile);
         }
+        // 옆면을 먼저 모두 그려야 아래 줄 타일 윗면이 위 줄 옆면을 덮는다
+        g.fillStyle(COLORS.floorSide);
+        for (const tile of live) {
+          const p = this.tileScreen(tile);
+          g.fillRect(p.x + gap, p.y + gap, size - gap * 2, size - gap * 2 + side);
+        }
+        for (const tile of live) {
+          const p = this.tileScreen(tile);
+          const base = (tile.i + tile.j) % 2 === 0 ? COLORS.floor : COLORS.floorAlt;
+          g.fillStyle(base).fillRect(p.x + gap, p.y + gap, size - gap * 2, size - gap * 2);
+          if (s.t >= tile.warnAt) {
+            // 남은 시간이 줄수록 빠르게 깜빡 (주기 300ms → 100ms)
+            const left = (tile.goneAt - s.t) / C.tileWarnMs;
+            const period = 100 + 200 * left;
+            const blink = 0.5 + 0.5 * Math.sin((this.time.now / period) * Math.PI * 2);
+            g.fillStyle(COLORS.danger, 0.45 + 0.45 * blink).fillRect(
+              p.x + gap,
+              p.y + gap,
+              size - gap * 2,
+              size - gap * 2,
+            );
+          }
+        }
+      }
+
+      /** 타일 왼쪽 위 모서리의 화면 좌표 */
+      private tileScreen(tile: Tile) {
+        return this.toScreen(tile.i * C.tileSize, tile.j * C.tileSize);
+      }
+
+      /** 사라진 타일: 그 자리에서 아래로 떨어지며 작아지고 흐려진다 (타일마다 한 번) */
+      private dropTile(tile: Tile, size: number, side: number) {
+        const key = `${tile.i},${tile.j}`;
+        if (this.dropped.has(key)) return;
+        this.dropped.add(key);
+        const p = this.tileScreen(tile);
+        const piece = this.add
+          .rectangle(p.x + size / 2, p.y + size / 2, size - 2, size - 2 + side, COLORS.danger)
+          .setDepth(-1);
+        this.tweens.add({
+          targets: piece,
+          y: `+=${size * 1.2}`,
+          scale: 0.6,
+          alpha: 0,
+          duration: 450,
+          ease: "Quad.easeIn",
+          onComplete: () => piece.destroy(),
+        });
       }
 
       private view(b: Body): View {
@@ -144,6 +273,8 @@ export const scene: GameScene = {
             .setOrigin(0.5, 1),
           flip: b.fx < 0,
           falling: false,
+          dustAt: 0,
+          heavy: false,
         };
         this.views.set(b.id, v);
         return v;
@@ -162,6 +293,7 @@ export const scene: GameScene = {
           return;
         }
         const s = this.toScreen(x, y);
+        if (b.id === ctx.me) this.mePos = s;
         const scale = v.sprite.scaleX;
         const depth = s.y; // 아래쪽 캐릭터가 앞에 보이게
 
@@ -176,14 +308,27 @@ export const scene: GameScene = {
           ? "stun"
           : attacking
             ? "poke"
-            : moving && Math.floor(this.time.now / WALK_MS) % 2 === 1
+            : moving && Math.floor(this.time.now / (b.running ? WALK_MS / 2 : WALK_MS)) % 2 === 1
               ? "walk"
               : "idle";
+
+        // 달리기 표시: 앞으로 기울이고 발밑에 먼지. 달리기 찌르기로 미끄러질 때도 같다.
+        // 강한 넉백(달리기 찌르기에 맞음)으로 밀려날 때도 먼지 자국을 남긴다
+        if (b.knockMs === 0) v.heavy = false;
+        const dashing = (b.running && moving) || b.sliding;
+        if ((dashing || (v.heavy && b.knockMs > 0)) && this.time.now - v.dustAt >= DUST_MS) {
+          v.dustAt = this.time.now;
+          // 움직이는 반대쪽(몸 뒤)에 뿌린다. 넉백은 밀려나는 방향의 반대, 달리기·미끄러짐은 바라보는 방향의 반대
+          const back = v.heavy && b.knockMs > 0 ? norm(-b.kvx, -b.kvy) : { x: -b.fx, y: -b.fy };
+          const off = 0.3 * this.ppu;
+          this.dust(s.x + back.x * off, s.y + back.y * off, depth - 2, v.heavy ? 1.5 : 1);
+        }
 
         v.shadow.setPosition(s.x, s.y).setDepth(depth - 1);
         v.sprite
           .setFrame(this.frame(b, pose))
           .setFlipX(v.flip)
+          .setRotation(dashing ? (v.flip ? -LEAN : LEAN) : 0)
           .setPosition(s.x, s.y)
           .setDepth(depth);
         const top = s.y - FIGURE_ORIGIN.y * v.sprite.height * scale;
@@ -194,7 +339,8 @@ export const scene: GameScene = {
           .setDepth(depth + 1);
 
         if (attacking) {
-          // 여의봉: 판정 선분(몸 가장자리 → staffLength)을 그대로 그린다 (rules.ts staffHits).
+          // 여의봉: 판정 선분(몸 가장자리 → staffLength, 조준 보정 후 방향 ax·ay)을 그대로 그린다 (rules.ts staffHits).
+          // 판정 굵기(staffHalfWidth)는 그림 굵기와 비슷하다.
           // 모든 캐릭터를 같은 높이(손 높이)만큼 올려 그리므로, 어느 방향이든 화면과 판정이 맞는다
           const elapsed = C.attackMs - b.attackMs;
           const half = C.attackMs / 2;
@@ -212,16 +358,156 @@ export const scene: GameScene = {
         }
       }
 
+      /**
+       * 내 캐릭터 표시 (내 화면에만):
+       * - 발밑 노란 타원 링: 여러 명 사이에서 나를 바로 찾게 한다
+       * - 링 앞 화살표: 지금 찌르면 나갈 방향(바라보는 방향 fx·fy). 조준 보정으로 실제 방향이 조금 꺾일 수 있다
+       * - 찌르기 쿨타임: 남은 비율 = 남은 쿨타임 ÷ 이번 쿨타임 전체 (스냅샷 사이는 경과 시간만큼 줄여 부드럽게).
+       *   터치는 찌르기 버튼에 표시(hud), 키보드는 링이 어두워졌다가 12시부터 시계 방향으로 다시 밝아지고 다 차면 한 번 반짝
+       */
+      private drawMe(s: PokeOutState) {
+        const me = s.bodies.find((b) => b.id === ctx.me);
+        const g = this.gauge.clear();
+        if (!me || me.outAt !== null || !this.mePos) {
+          ctx.hud?.setCooldown("action1", 0);
+          return;
+        }
+        if (me.cooldownMs > this.cdLast) this.cdTotal = me.cooldownMs; // 새 공격 시작
+        this.cdLast = me.cooldownMs;
+        const left = Math.max(0, me.cooldownMs - (this.time.now - this.recvAt));
+        const remaining = this.cdTotal > 0 ? Math.min(1, left / this.cdTotal) : 0;
+        ctx.hud?.setCooldown("action1", remaining);
+        const wasCharging = this.cdShown > 0;
+        this.cdShown = remaining;
+
+        const { x, y } = this.mePos;
+        const rx = MARK_RX * this.ppu;
+        const ry = MARK_RY * this.ppu;
+        g.setDepth(y - 1.5);
+        // 링: 키보드에서 쿨타임 중이면 어두운 링 위로 찬 만큼만 밝게
+        const filled = ctx.hud?.touch ? 1 : 1 - remaining;
+        if (filled < 1) g.lineStyle(4, COLORS.void, 0.4).strokeEllipse(x, y, rx * 2, ry * 2);
+        if (filled > 0) {
+          g.lineStyle(4, COLORS.me, 1).beginPath();
+          const steps = Math.max(2, Math.ceil(48 * filled));
+          for (let i = 0; i <= steps; i++) {
+            const a = -Math.PI / 2 + 2 * Math.PI * filled * (i / steps);
+            const px = x + rx * Math.cos(a);
+            const py = y + ry * Math.sin(a);
+            if (i === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.strokePath();
+        }
+        if (remaining === 0 && wasCharging && !ctx.hud?.touch) {
+          // 다 찼다: 한 번 반짝
+          const ring = this.add
+            .ellipse(x, y, rx * 2, ry * 2)
+            .setStrokeStyle(4, COLORS.me, 1)
+            .setDepth(y - 1.5);
+          this.tweens.add({
+            targets: ring,
+            scale: 1.4,
+            alpha: 0,
+            duration: 220,
+            ease: "Quad.easeOut",
+            onComplete: () => ring.destroy(),
+          });
+        }
+
+        // 방향 화살표: 스턴·공격 중에는 숨김 (공격 중에는 여의봉이 방향을 보여준다)
+        if (me.stunMs > 0 || me.knockMs > 0 || me.attackMs > 0) return;
+        const d = AIM_DIST * this.ppu;
+        const len = AIM_SIZE * this.ppu;
+        const ax = x + me.fx * d;
+        const ay = y + me.fy * d;
+        const ang = Math.atan2(me.fy, me.fx);
+        const pt = (r: number, t: number) => ({
+          x: ax + r * Math.cos(ang + t),
+          y: ay + r * Math.sin(ang + t),
+        });
+        const tip = pt(len, 0);
+        const l = pt(len * 0.8, (Math.PI * 3) / 4);
+        const r = pt(len * 0.8, (-Math.PI * 3) / 4);
+        g.fillStyle(COLORS.me, 1).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y);
+      }
+
+      /** 발밑 먼지 한 점: 퍼지면서 사라진다. size는 배율 */
+      private dust(x: number, y: number, depth: number, size: number) {
+        const r = 0.26 * this.ppu * size;
+        const puff = this.add
+          .ellipse(
+            x + Phaser.Math.Between(-3, 3),
+            y + Phaser.Math.Between(-2, 2),
+            r * 2,
+            r * 1.2,
+            COLORS.dust,
+            0.9,
+          )
+          .setDepth(depth);
+        this.tweens.add({
+          targets: puff,
+          scale: 2,
+          alpha: 0,
+          duration: 320,
+          ease: "Quad.easeOut",
+          onComplete: () => puff.destroy(),
+        });
+      }
+
+      /**
+       * 맞은 순간 효과. 일반: 하얗게 번쩍 + 작은 충격 고리.
+       * 강한 넉백(달리기 찌르기): 더 길게 번쩍 + 주황 고리 두 겹 + 화면 흔들림 + 밀려나는 동안 먼지 자국
+       */
+      private hitEffect(b: Body, kind: "normal" | "heavy") {
+        const v = this.view(b);
+        const heavy = kind === "heavy";
+        v.heavy = heavy;
+        const s = this.toScreen(b.x, b.y);
+        const cy = s.y - C.handHeight * this.ppu;
+
+        v.sprite.setTint(COLORS.hit).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(heavy ? 140 : 100, () =>
+          v.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY),
+        );
+
+        const rings = heavy ? [0, 70] : [0];
+        for (const delay of rings) {
+          const ring = this.add
+            .circle(s.x, cy, (heavy ? 0.6 : 0.42) * this.ppu)
+            .setStrokeStyle(heavy ? 6 : 4, heavy ? COLORS.heavyHit : COLORS.hit, 1)
+            .setDepth(10_000 + 1); // 이름표·별보다 위
+          this.tweens.add({
+            targets: ring,
+            scale: heavy ? 2.6 : 1.8,
+            alpha: 0,
+            delay,
+            duration: heavy ? 320 : 240,
+            ease: "Quad.easeOut",
+            onComplete: () => ring.destroy(),
+          });
+        }
+        if (heavy) this.cameras.main.shake(160, 0.008);
+      }
+
+      /**
+       * 낙사: 그림자가 먼저 사라지고, 캐릭터는 아래로 떨어지며 작아지고(멀어짐) 살짝 돌며 흐려진다.
+       * 떨어진 자리에 먼지 한 번
+       */
       private fall(v: View) {
         if (v.falling) return;
         v.falling = true;
         v.staff.setVisible(false);
         v.stars.setVisible(false);
+        this.dust(v.sprite.x, v.sprite.y, v.sprite.depth - 2, 1.4);
+        this.tweens.add({ targets: [v.shadow, v.label], alpha: 0, duration: 150 });
         this.tweens.add({
-          targets: [v.sprite, v.shadow, v.label],
+          targets: v.sprite,
+          y: `+=${0.9 * this.ppu}`,
+          scale: v.sprite.scaleX * 0.35,
+          angle: v.flip ? -25 : 25,
           alpha: 0,
-          y: "+=24",
-          duration: 400,
+          duration: 600,
           ease: "Quad.easeIn",
         });
       }

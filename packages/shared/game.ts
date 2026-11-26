@@ -9,8 +9,11 @@ export type PlayerId = string;
 /** A형(parallel): 같은 문제를 각자 푼다 · B형(realtime): 한 무대에서 실시간으로 겨룬다 */
 export type GameKind = "parallel" | "realtime";
 
-/** 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다 */
-export type InputAction = "move" | "action1" | "action2" | "number";
+/**
+ * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
+ * run은 버튼이 아니라 이동 2연타 동작이라 터치 버튼이 생기지 않는다 (move와 함께 선언)
+ */
+export type InputAction = "move" | "action1" | "action2" | "number" | "run";
 
 /** lib/input이 키보드·터치를 바꿔 만드는 표준 입력 */
 export interface StandardInput {
@@ -25,6 +28,8 @@ export interface StandardInput {
    * 한 번 읽는 사이에 "7 제출 8 제출"이 들어올 수 있으므로 종류별 플래그로는 표현할 수 없다
    */
   keys?: readonly NumberKey[];
+  /** 달리기 중: 이동 2연타로 켜지고 이동을 멈추면 꺼진다. 달리면 무엇이 달라지는지는 게임 규칙이 정한다 */
+  run?: boolean;
 }
 
 /** number 액션의 에지 입력 한 건 */
@@ -139,6 +144,13 @@ export interface GameSceneContext {
   };
   /** 씬 → React 알림 (점수 변화, 결과) */
   events: { emit(type: string, payload?: unknown): void };
+  /** 화면 조작 UI 연결 (없으면 씬이 알아서 표시). 프레임마다 불러도 된다 (React state를 거치지 않는다) */
+  hud?: {
+    /** 터치 조작 기기인지. 아니면(키보드) 화면에 버튼이 없으므로 씬이 쿨타임 등을 직접 그린다 */
+    touch: boolean;
+    /** 터치 버튼의 쿨타임 남은 비율: 1 = 방금 사용, 0 = 사용 가능 */
+    setCooldown(action: "action1" | "action2", remaining: number): void;
+  };
   /** 게임 i18n 문구 */
   t(key: string): string;
 }

@@ -5,14 +5,15 @@ import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
 import { useEffect, useRef, useState } from "react";
 import { GameCanvas } from "../../../components/GameCanvas";
 import { TouchControls } from "../../../components/TouchControls";
-import { createKeyboardInput } from "../../../lib/input/keyboard";
-import { mergeInputs } from "../../../lib/input/merge";
-import { createTouchState, touchToInput } from "../../../lib/input/touch";
+import { createGameInput } from "../../../lib/input/game";
+import { createTouchState } from "../../../lib/input/touch";
 import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
 
 // M1-9 데모: 서버 없이 혼자 여의봉 게임 (허수아비 3개 상대)
 const { manifest, rules } = games["poke-out"];
 const ME = "p0";
+/** 경기가 끝난 뒤 결과를 띄우기까지 (낙사 연출 시간) */
+const RESULT_DELAY_MS = 900;
 
 export default function PokeOutDemoPage() {
   const [scene, setScene] = useState<GameScene | null>(null);
@@ -27,22 +28,34 @@ export default function PokeOutDemoPage() {
   }, []);
 
   useEffect(() => {
-    const keyboard = createKeyboardInput(manifest.input.actions);
+    let resultTimer: ReturnType<typeof setTimeout> | undefined;
+    const input = createGameInput(manifest.input.actions, touch);
     const loop = createLocalLoop({
       manifest,
       rules,
       players: [{ id: ME, index: 0 }],
       me: ME,
       seed: round + 1,
-      onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+      // 낙사 연출(약 0.6초)이 보이도록 결과는 조금 늦게 띄운다
+      onEnd: (ranking) => {
+        resultTimer = setTimeout(
+          () => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+          RESULT_DELAY_MS,
+        );
+      },
     });
     const ctx: GameSceneContext = {
       me: ME,
       players: [{ id: ME, index: 0, nickname: "나" }],
       difficulty: manifest.defaultDifficulty,
       seed: round + 1,
-      input: {
-        read: () => mergeInputs(keyboard.read(), touchToInput(touch, manifest.input.actions)),
+      input: { read: () => input.read() },
+      hud: {
+        // 손가락이 주 입력인 기기 → 터치 버튼에 쿨타임 표시, 아니면 씬이 캐릭터 발밑에 그린다
+        touch: window.matchMedia("(pointer: coarse)").matches,
+        setCooldown: (action, remaining) => {
+          touch.cooldown[action] = remaining;
+        },
       },
       net: loop.net,
       events: { emit: () => {} },
@@ -54,8 +67,9 @@ export default function PokeOutDemoPage() {
     setResult(null);
     loop.start();
     return () => {
+      clearTimeout(resultTimer);
       loop.stop();
-      keyboard.dispose();
+      input.dispose();
     };
   }, [round, touch]);
 

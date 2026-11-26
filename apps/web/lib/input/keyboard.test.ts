@@ -21,11 +21,14 @@ describe("keysToInput", () => {
     expect(keysToInput(["KeyS"], ["move"]).move).toEqual({ x: 0, y: 1 });
   });
 
-  it("반대 방향을 함께 누르면 그 축은 0", () => {
+  it("반대 방향을 함께 누르면 나중에 누른 쪽 (좌우·상하 모두)", () => {
     expect(keysToInput(["ArrowLeft", "ArrowRight", "ArrowDown"], ["move"]).move).toEqual({
-      x: 0,
+      x: 1,
       y: 1,
     });
+    expect(keysToInput(["ArrowRight", "ArrowLeft"], ["move"]).move).toEqual({ x: -1, y: 0 });
+    expect(keysToInput(["ArrowDown", "ArrowUp"], ["move"]).move).toEqual({ x: 0, y: -1 });
+    expect(keysToInput(["KeyW", "ArrowDown"], ["move"]).move).toEqual({ x: 0, y: 1 });
   });
 
   it("버튼 액션", () => {
