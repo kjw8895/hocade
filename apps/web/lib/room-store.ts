@@ -84,6 +84,8 @@ interface RoomStore {
   pendingSettings: RoomSettings | null;
   /** 받은 반응. REACTION_SHOW_MS 뒤 사라진다 */
   reactions: ShownReaction[];
+  /** 경기 중에 와서 자리를 받지 못했다 (SPEC Q7). 경기가 끝나 welcome을 받으면 풀린다 */
+  waiting: boolean;
   receive(msg: ServerMsg): void;
   proposeSettings(settings: RoomSettings): void;
   setStatus(status: ConnectionStatus, reason?: CloseReason): void;
@@ -102,6 +104,7 @@ const initial = {
   rejected: null,
   pendingSettings: null,
   reactions: [] as ShownReaction[],
+  waiting: false,
 };
 
 let reactionKey = 0;
@@ -191,6 +194,8 @@ export const useRoomStore = create<RoomStore>((set) => ({
             ? msg.code
             : s.rejected,
         pendingSettings: settlePending(s.pendingSettings, msg),
+        // 경기가 끝나 자리를 받으면(welcome) 대기가 풀린다
+        waiting: msg.t === "waiting" ? true : msg.t === "welcome" ? false : s.waiting,
       };
     });
   },

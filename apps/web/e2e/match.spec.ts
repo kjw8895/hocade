@@ -174,4 +174,41 @@ test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", asyn
   await expect(page.getByTestId("solo-records")).toContainText("4점");
   await page.screenshot({ path: info.outputPath("solo-final.png") });
 });
+// M3-8: 경기 중에 링크로 온 사람은 대기 화면을 보고, 로비로 돌아오면 자동으로 들어간다 (SPEC Q7)
+test("경기 중에 오면 기다렸다가 로비로 돌아올 때 자동 입장한다", async ({ browser }, info) => {
+  const host = await newPage(browser);
+  const code = await createRoomInUI(host);
+  await enter(host, "앨리스");
 
+  await host.getByLabel("라운드 수").selectOption("1");
+  await host.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await host.getByTestId("start").click();
+  await waitPhase([host], "countdown");
+
+  // 늦게 온 사람: 닉네임까지 넣어도 자리를 받지 못하고 기다린다
+  const latecomer = await newPage(browser);
+  await latecomer.goto(`/${code}`);
+  await latecomer.getByLabel("닉네임").fill("늦은이");
+  await latecomer.getByRole("button", { name: "입장" }).click();
+  await expect(latecomer.locator("[data-room-status=waiting]")).toBeVisible();
+  await expect(latecomer.getByText("지금 경기 중이에요")).toBeVisible();
+  await latecomer.screenshot({ path: info.outputPath("waiting.png") });
+
+  await waitPhase([host], "playing");
+  await expect(latecomer.locator("[data-room-status=waiting]")).toBeVisible();
+  await answerCorrectly(host, 2);
+
+  // 늦은이가 자리를 받지 않았다는 증거: 경기가 1인 경기로 치러진다 (SPEC Q17 — 순위표 대신 내 기록)
+  await waitPhase([host], "roundResult");
+  await expect(host.getByTestId("scoreboard")).toHaveCount(0);
+  await expect(host.getByTestId("round-result")).toContainText("2점");
+  await waitPhase([host], "final");
+  await expect(host.getByTestId("solo-records")).toBeVisible();
+  await host.getByRole("button", { name: "다시 하기" }).click();
+
+  // 로비로 돌아오면 서버가 들여보낸다
+  await expect(host.locator("[data-room-status=lobby]")).toBeVisible({ timeout: 20_000 });
+  await expect(latecomer.locator("[data-room-status=lobby]")).toBeVisible({ timeout: 20_000 });
+  await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
+  await expect(host.locator('[data-player="늦은이"]')).toBeVisible();
+});

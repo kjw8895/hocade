@@ -148,9 +148,14 @@ export class GameRoom extends DurableObject<Env> {
         for (const { ws, player } of this.players()) if (player.playerId === to) sendMsg(ws, msg);
       },
       broadcast: (msg: ServerMsg, except) => {
+        // 자리가 없는 대기자(경기 중 입장, SPEC Q7)는 빼고 보낸다. 관전이 아니므로 경기 내용을 흘리지 않는다
         for (const { ws, player } of this.players())
-          if (player.playerId !== except) sendMsg(ws, msg);
+          if (player.playerId !== except && this.isSeated(player)) sendMsg(ws, msg);
       },
+      waiting: () =>
+        this.players()
+          .filter(({ player }) => !this.isSeated(player))
+          .map(({ player }) => player),
       reject: (to, code) => this.rejectPlayer(to, code),
       closeRoom: () => this.closeRoom(),
       activateCode: async () => {
@@ -161,6 +166,10 @@ export class GameRoom extends DurableObject<Env> {
       cancel: (kind, key) => this.scheduler.cancel(kind, key),
       save: () => this.save(),
     };
+  }
+
+  private isSeated(player: Player): boolean {
+    return this.state.players.some((p) => p.id === player.playerId);
   }
 
   /** hello를 마친 연결 */

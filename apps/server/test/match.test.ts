@@ -168,16 +168,132 @@ describe("경기 진행", () => {
     expect(await events(roomId)).toEqual([]);
   });
 
-  it("새로 들어온 사람의 welcome에 지금 페이즈와 마감 시각이 담긴다", async () => {
+  it("경기 중 재접속한 사람의 welcome에 지금 페이즈와 마감 시각이 담긴다", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob();
     alice.send({ t: "start" });
     await everyone([alice, bob]);
     const countdownEnds = await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
-    const carol = await join(code, roomId, guest("g_carol"));
-    expect(await carol.next()).toMatchObject({
+    // 같은 참가자가 다시 붙으면 새 연결이 자리를 차지한다 (SPEC Q38)
+    const back = await join(code, roomId, BOB);
+    expect(await back.next()).toMatchObject({
       t: "welcome",
       state: { phase: "countdown", endsAt: countdownEnds },
     });
+  });
+});
+
+// M3-8: 경기 중(첫 카운트다운 ~ 최종 결과) 새로 온 사람은 자리를 받지 않고 기다린다 (SPEC Q7).
+// 이탈은 따로 처리하지 않는다 (SPEC Q19) — 입력 없는 참가자와 같고, 유예 만료는 grace.test.ts가 본다
+describe("경기 중 입장", () => {
+  const CAROL = guest("g_carol", "캐럴");
+
+  /** 앨리스·밥이 있는 방을 경기(카운트다운)에 들여보낸다 */
+  async function started() {
+    const room = await roomWithAliceAndBob(["poke-out", "poke-out"]);
+    room.alice.send({ t: "start" });
+    await everyone([room.alice, room.bob]);
+    await expectPhase([room.alice, room.bob], "countdown", COUNTDOWN_MS);
+    return room;
+  }
+
+  it("경기 중 새로 오면 waiting을 받고 자리는 늘지 않는다", async () => {
+    const { code, roomId, alice } = await started();
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
+
+    const seats = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.storage.get<{ players: unknown[] }>("state"),
+    );
+    expect(seats!.players).toHaveLength(2);
+    // 기다리는 사람이 생긴 것은 다른 사람에게 알리지 않는다
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" });
+  });
+
+  it("대기자에게는 경기 내용(round·result·페이즈)이 가지 않는다", async () => {
+    const { code, roomId, alice, bob } = await started();
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
+
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+
+    expect(carol.received).toEqual([{ t: "waiting", reason: "matchInProgress" }]);
+  });
+
+  it("경기가 끝나 로비로 돌아오면 기다리던 사람이 자동으로 들어온다", async () => {
+    const { code, roomId, alice, bob } = await started();
+    const carol = await join(code, roomId, CAROL);
+    await carol.next();
+
+    alice.send({ t: "rematch" }); // 최종 결과가 아니라 카운트다운이라 무시된다
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId); // 2라운드 카운트다운
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId); // final
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+
+    alice.send({ t: "rematch" });
+    expect(await everyone([alice, bob])).toEqual({
+      t: "state",
+      patch: { phase: "lobby", endsAt: null },
+    });
+
+    // 캐럴이 자리를 받고, 기존 참가자들은 늘어난 목록을 본다
+    expect(await carol.next()).toMatchObject({
+      t: "welcome",
+      you: CAROL.playerId,
+      state: { phase: "lobby", endsAt: null },
+    });
+    const patch = await everyone([alice, bob]);
+    expect((patch.patch as { players: { id: string }[] }).players.map((p) => p.id)).toEqual([
+      ALICE.playerId,
+      BOB.playerId,
+      CAROL.playerId,
+    ]);
+  });
+
+  it("기다리는 동안 정원이 차 있으면 로비로 돌아올 때 roomFull로 거부된다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    alice.send({
+      t: "settings",
+      settings: { ...DEFAULT_SETTINGS, rounds: ["poke-out"], capacity: 2 },
+    });
+    await everyone([alice, bob]);
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+
+    const carol = await join(code, roomId, CAROL);
+    expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
+
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId); // final
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    alice.send({ t: "rematch" });
+    await everyone([alice, bob]);
+
+    expect(await carol.next()).toEqual({ t: "error", code: "roomFull" });
+    expect(await carol.closed()).toMatchObject({ code: expect.any(Number) });
   });
 });
 

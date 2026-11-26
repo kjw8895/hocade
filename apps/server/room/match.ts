@@ -17,10 +17,11 @@ import {
 import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext } from "./context";
+import { admitWaiting } from "./lobby";
 import { parallelRound } from "./parallelRound";
 import { realtimeRound } from "./realtimeRound";
 
-/** 라운드 시작 전 카운트다운. 이 동안 게임 설명을 보여 준다 (SPEC Q43, M3-10) */
+/** 라운드 시작 전 카운트다운. 이 동안 웹이 게임 설명(이름·목표·조작법)을 보여 준다 (SPEC Q43) */
 export const COUNTDOWN_MS = 5_000;
 /** 라운드 결과 화면 뒤 자동 진행 (SPEC Q18) */
 export const ROUND_RESULT_MS = 6_000;
@@ -104,7 +105,7 @@ export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): P
  * 다음 라운드로 (로비에서 시작할 때는 state.match가 없어 1라운드부터): 지금 인원으로 할 수 있는 게임이 있는
  * 첫 라운드의 카운트다운에 들어간다. 그런 라운드가 남아 있지 않으면 최종 결과로 (건너뛴 라운드는 결과 없음, SPEC Q19).
  * 시작 때는 blockedRounds로 1라운드를 확인했으므로 늘 카운트다운으로 간다.
- * 인원은 자리 수(재접속 유예 중 포함)다. 경기 중 이탈자 제외는 M3-8
+ * 인원은 자리 수(재접속 유예 중 포함)다 — 끊긴 사람도 유예 동안은 참가자로 센다 (SPEC Q19)
  */
 async function nextRound(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
@@ -183,7 +184,10 @@ async function enterFinal(ctx: RoomContext): Promise<void> {
   await enterPhase(ctx, { t: "result", ...finalRanking(state.match!.results) });
 }
 
-/** 다시하기 또는 최종 결과 시간 끝: 로비로 돌아간다. 설정은 그대로 둔다 */
+/**
+ * 다시하기 또는 최종 결과 시간 끝: 로비로 돌아간다. 설정은 그대로 둔다.
+ * 로비가 된 뒤에 경기 동안 기다리던 사람들을 들여보낸다 (SPEC Q7) — 페이즈가 lobby여야 join이 자리를 준다
+ */
 async function backToLobby(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   state.phase = "lobby";
@@ -192,6 +196,7 @@ async function backToLobby(ctx: RoomContext): Promise<void> {
   await ctx.save();
   await ctx.cancel(PHASE_EVENT);
   ctx.broadcast({ t: "state", patch: { phase: "lobby", endsAt: null } });
+  await admitWaiting(ctx);
 }
 
 /** 바뀐 페이즈를 저장하고 마감을 예약한 뒤, data(있으면)와 페이즈 patch를 보낸다 */

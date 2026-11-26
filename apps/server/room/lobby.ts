@@ -1,5 +1,6 @@
 // 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 반응 (ARCHITECTURE §6.1, §6.5).
-// 경기 중 입장·이탈은 M3-8
+// 경기 중 이탈은 따로 처리하지 않는다 — 입력 없는 참가자와 같고, 유예가 지나 자리가 빠지면
+// 그 뒤 라운드의 참가자에 들어가지 않는다 (SPEC Q19). 경기 중 신규 입장은 대기시킨다 (SPEC Q7)
 import {
   MAX_PLAYERS,
   RANDOM_GAME,
@@ -75,7 +76,8 @@ export function toView(state: RoomState): RoomView {
 /**
  * hello 티켓이 확인된 연결. 이미 자리가 있으면(재접속·다른 창) 그 자리로 돌아오고, 없으면 정원 안에서 새 자리를 받는다.
  * 같은 참가자의 이전 연결은 GameRoom이 먼저 replaced로 닫는다 (SPEC Q38). 강퇴된 참가자는 다시 들어오지 못한다.
- * 경기 중 신규 입장 대기는 M3-8
+ * 경기 중(첫 카운트다운~최종 결과)에 처음 온 사람은 자리를 받지 않고 waiting으로 기다린다 (SPEC Q7).
+ * 연결은 끊지 않고 그대로 두었다가 로비로 돌아올 때 {@link admitWaiting}이 들여보낸다
  */
 export async function join(ctx: RoomContext, player: Player): Promise<void> {
   const state = ctx.state;
@@ -90,6 +92,11 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
     seat.nickname = player.nickname;
     await ctx.cancel(GRACE_EVENT, id);
   } else {
+    if (state.phase !== "lobby") {
+      // 자리를 만들지 않으므로 저장할 것도, 다른 사람에게 알릴 것도 없다
+      ctx.send(id, { t: "waiting", reason: "matchInProgress" });
+      return;
+    }
     if (state.players.length >= state.settings.capacity) {
       ctx.reject(id, "roomFull"); // SPEC Q32: 대기 없이 거부
       return;
@@ -104,6 +111,14 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
   ctx.broadcast({ t: "state", patch: { players: state.players } }, id);
   // RoomHub 호출은 다른 DO로 가는 요청이라 기다리는 동안 다른 메시지가 처리될 수 있다. welcome을 먼저 보내 순서를 지킨다
   if (firstJoin) await ctx.activateCode();
+}
+
+/**
+ * 로비로 돌아왔을 때, 경기 동안 기다리던 사람들을 들여보낸다 (SPEC Q7). match가 부른다.
+ * 기다린 순서대로 넣고 정원이 차면 그 뒤는 거부한다 (SPEC Q32). 들어온 사람에게는 join과 같은 welcome이 간다
+ */
+export async function admitWaiting(ctx: RoomContext): Promise<void> {
+  for (const player of ctx.waiting()) await join(ctx, player);
 }
 
 /** 확인된 연결이 끊김. 자리는 남겨 두고 연결 표시만 끈 뒤, 30초 뒤 유예 만료를 예약한다 */
@@ -175,7 +190,7 @@ async function removeSeat(ctx: RoomContext, playerId: string): Promise<void> {
 
 export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): Promise<void> {
   const state = ctx.state;
-  // 자리가 없는 연결(정원 초과로 거부되는 중)과 경기 중 로비 메시지는 무시한다. 경기 중 강퇴는 M3-8과 함께 정한다
+  // 자리가 없는 연결(경기 중 대기자, 정원 초과로 거부되는 중)과 경기 중 로비 메시지는 무시한다 — 설정·강퇴는 로비에서만
   if (state.phase !== "lobby" || !state.players.some((p) => p.id === player.playerId)) return;
   switch (msg.t) {
     case "settings":

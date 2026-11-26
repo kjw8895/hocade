@@ -25,6 +25,7 @@ export function RoomSession({
   const status = useRoomStore((s) => s.status);
   const reason = useRoomStore((s) => s.reason);
   const view = useRoomStore((s) => s.view);
+  const waiting = useRoomStore((s) => s.waiting);
 
   useEffect(() => {
     const store = useRoomStore.getState();
@@ -64,6 +65,20 @@ export function RoomSession({
         >
           홈으로
         </Link>
+      </main>
+    );
+  }
+
+  // 경기 중에 와서 아직 자리가 없다 (SPEC Q7). 연결은 그대로 두고, 경기가 끝나면 서버가 welcome을 보낸다
+  if (waiting && !view) {
+    return (
+      <main
+        className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 p-6 text-center"
+        data-room-status="waiting"
+      >
+        <h1 className="text-4xl font-bold tracking-widest">{code}</h1>
+        <p className="text-xl font-bold">지금 경기 중이에요</p>
+        <p className="text-chalk-dim">경기가 끝나면 자동으로 들어가요. 이 화면을 열어 두세요.</p>
       </main>
     );
   }

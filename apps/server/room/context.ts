@@ -87,9 +87,12 @@ export type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<v
 
 export interface RoomContext {
   readonly state: RoomState;
-  /** hello를 마친 연결에만 보낸다 */
+  /** hello를 마친 연결에만 보낸다 (자리가 없는 대기자에게도 간다 — welcome·waiting이 이 경로다) */
   send(to: PlayerId, msg: ServerMsg): void;
+  /** 자리가 있는 참가자에게만 보낸다. 경기 중 대기자는 방 상태·경기 내용을 받지 않는다 (SPEC Q7) */
   broadcast(msg: ServerMsg, except?: PlayerId): void;
+  /** hello를 마쳤지만 자리가 없는 연결 (경기가 끝나기를 기다리는 사람), 들어온 순서대로 */
+  waiting(): Player[];
   /** to의 연결에 error를 보내고 닫는다 (정원 초과, 강퇴) */
   reject(to: PlayerId, code: ErrorCode): void;
   /** 첫 입장 때 RoomHub에 알려 코드의 10분 만료를 푼다 (SPEC Q27) */

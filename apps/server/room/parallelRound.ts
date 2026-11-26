@@ -121,7 +121,8 @@ export const parallelRound: RoundRunner = {
     saveSoon(ctx, round.round);
   },
 
-  onDisconnect() {}, // 경기 중 이탈 처리는 M3-8
+  // 경기 중 이탈은 따로 처리하지 않는다: 입력이 없는 참가자와 같아 그 라운드는 그대로 집계된다 (SPEC Q19)
+  onDisconnect() {},
 
   /**
    * 제한시간 끝: 참가자마다 score(답안)를 매기고 manifest.scoring.order로 순위를 정한다.
