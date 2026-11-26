@@ -78,6 +78,11 @@ interface RoomStore {
   /** 마지막으로 받은 동작 거부 (notHost·badSettings). 화면에 잠깐 보여 준다 */
   rejected: ErrorCode | null;
   /**
+   * badSettings로 거부된 설정. 서버는 코드 하나만 보내므로, 무엇이 걸렸는지는
+   * 화면이 이 값과 지금 인원으로 가린다 (lib/lobby.ts badSettingsReason)
+   */
+  rejectedSettings: RoomSettings | null;
+  /**
    * 방장이 보냈지만 서버 반영(patch)을 아직 못 받은 설정. 방장이 연달아 바꿀 때 다음 변경을 이 값에서 만들어야
    * 앞의 변경이 되돌아가지 않는다. 보낸 설정과 같은 patch가 오거나 badSettings를 받으면 지운다
    */
@@ -102,6 +107,7 @@ const initial = {
   result: null,
   history: [] as RoundRecord[],
   rejected: null,
+  rejectedSettings: null,
   pendingSettings: null,
   reactions: [] as ShownReaction[],
   waiting: false,
@@ -193,14 +199,20 @@ export const useRoomStore = create<RoomStore>((set) => ({
           msg.t === "error" && (msg.code === "notHost" || msg.code === "badSettings")
             ? msg.code
             : s.rejected,
+        // 거부된 설정은 pendingSettings가 지워지기 전에 챙겨 둔다
+        rejectedSettings:
+          msg.t === "error" && msg.code === "badSettings"
+            ? s.pendingSettings
+            : s.rejectedSettings,
         pendingSettings: settlePending(s.pendingSettings, msg),
         // 경기가 끝나 자리를 받으면(welcome) 대기가 풀린다
         waiting: msg.t === "waiting" ? true : msg.t === "welcome" ? false : s.waiting,
       };
     });
   },
-  proposeSettings: (settings) => set({ pendingSettings: settings, rejected: null }),
+  proposeSettings: (settings) =>
+    set({ pendingSettings: settings, rejected: null, rejectedSettings: null }),
   setStatus: (status, reason) => set({ status, reason: reason ?? null }),
-  clearRejected: () => set({ rejected: null }),
+  clearRejected: () => set({ rejected: null, rejectedSettings: null }),
   reset: () => set(initial),
 }));

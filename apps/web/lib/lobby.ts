@@ -16,10 +16,33 @@ export const GAME_OPTIONS: { id: string; name: string }[] = [
 
 const DIFFICULTY_NAMES: Record<string, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
 
-/** 난이도 선택지: 등록된 게임들이 가진 값 (대체 규칙·"난이도 고정" 표시는 M5-1) */
+/** 난이도 선택지: 등록된 게임들이 가진 값 */
 export const DIFFICULTY_OPTIONS: { id: string; name: string }[] = [
   ...new Set(Object.values(games).flatMap((g) => g.manifest.difficulties)),
 ].map((id) => ({ id, name: DIFFICULTY_NAMES[id] ?? id }));
+
+/**
+ * 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
+ * 무작위 라운드는 어느 게임이 나올지 라운드 시작 때 정해지므로 알 수 없다 → false
+ */
+export function isDifficultyFixed(gameId: string): boolean {
+  const game = games[gameId as keyof typeof games];
+  return game !== undefined && game.manifest.difficulties.length === 1;
+}
+
+/**
+ * badSettings를 받은 설정에서 무엇이 걸렸는지. 서버 settingsAllowed와 같은 것을 같은 순서로 본다
+ * (정원 → 라운드 게임 → 난이도). 셋 다 맞는데 거부됐으면 null (서버가 더 아는 경우)
+ */
+export function badSettingsReason(
+  settings: RoomSettings,
+  playerCount: number,
+): "capacity" | "rounds" | "difficulty" | null {
+  if (settings.capacity < playerCount) return "capacity";
+  if (!settings.rounds.every((id) => GAME_OPTIONS.some((o) => o.id === id))) return "rounds";
+  if (!DIFFICULTY_OPTIONS.some((o) => o.id === settings.difficulty)) return "difficulty";
+  return null;
+}
 
 /** 정원 선택지 2~12. 현재 인원보다 작은 값은 고를 수 없다 (SPEC Q12) */
 export function capacityOptions(playerCount: number): { value: number; disabled: boolean }[] {

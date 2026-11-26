@@ -48,7 +48,7 @@ export const GRACE_MS = 30_000;
 const GRACE_EVENT = "graceExpired";
 const GraceDataSchema = z.object({ playerId: z.string() });
 
-/** 등록된 게임 id + random만, 난이도는 등록된 게임들이 가진 값만 받는다 (SPEC Q37). 대체 규칙은 M5-1 */
+/** 등록된 게임 id + random만, 난이도는 등록된 게임들이 가진 값만 받는다 (SPEC Q37) */
 const GAME_IDS = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
 const DIFFICULTIES = new Set<string>(Object.values(games).flatMap((g) => g.manifest.difficulties));
 
