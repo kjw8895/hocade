@@ -1,13 +1,10 @@
 // M2-12: 네트워크가 끊겼다 돌아오면 같은 방·같은 자리로 자동 복귀한다
 // 방 생성은 Cloudflare Turnstile 공개 테스트 키로 실제 확인 서버를 부른다 (SPEC Q41)
-import { expect, test, type WebSocketRoute } from "@playwright/test";
+import type { WebSocketRoute } from "@playwright/test";
+import { createRoom, expect, test } from "./helpers";
 
 test("네트워크 끊김 → 다시 연결되면 자동 복귀 (같은 자리)", async ({ page }) => {
-  const created = await page.request.post("/api/rooms", {
-    data: { turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" },
-  });
-  expect(created.status()).toBe(201);
-  const { code } = (await created.json()) as { code: string };
+  const code = await createRoom(page.request);
 
   // WebSocket을 가운데에서 이어 주다가, 테스트가 양쪽을 끊어 네트워크 끊김을 흉내 낸다
   const links: { page: WebSocketRoute; server: WebSocketRoute }[] = [];

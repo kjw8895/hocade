@@ -1,33 +1,23 @@
 // M2-11: 홈에서 방을 만들고, 다른 브라우저가 코드로 들어와 같은 로비를 실시간으로 본다
 // 방 생성은 Turnstile 공개 테스트 키(항상 통과)로 실제 위젯·확인 서버를 쓴다 (SPEC Q41)
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-async function newPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext();
-  return context.newPage();
-}
-
-async function submitNickname(page: Page, nickname: string) {
-  await page.getByLabel("닉네임").fill(nickname);
-  await page.getByRole("button", { name: "입장" }).click();
-}
-
-/** 닉네임을 넣고 입장해 로비가 보일 때까지 */
-async function enterWithNickname(page: Page, nickname: string) {
-  await submitNickname(page, nickname);
-  await expect(page.locator("[data-room-status=lobby]")).toBeVisible();
-}
+import type { Page } from "@playwright/test";
+import {
+  createRoom,
+  createRoomInUI,
+  enter,
+  expect,
+  newPage,
+  submitNickname,
+  test,
+} from "./helpers";
 
 const players = (page: Page) => page.locator("[data-players]");
 
 test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, 정원 초과·강퇴", async ({ browser }) => {
   // 앨리스: 홈에서 방 만들기 → 짧은 주소 → 닉네임 → 로비 (방장)
   const alice = await newPage(browser);
-  await alice.goto("/");
-  await alice.getByRole("button", { name: "방 만들기" }).click();
-  await expect(alice).toHaveURL(/\/[A-Z2-9]{4}$/);
-  const code = new URL(alice.url()).pathname.slice(1);
-  await enterWithNickname(alice, "앨리스");
+  const code = await createRoomInUI(alice);
+  await enter(alice, "앨리스");
   await expect(alice.locator("[data-room-code]")).toHaveText(code);
   await expect(players(alice)).toHaveAttribute("data-players", "1");
   await expect(alice.locator("[data-settings=host]")).toBeVisible();
@@ -40,7 +30,7 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
   await bob.getByLabel("방 코드로 들어가기").fill(code.toLowerCase());
   await bob.getByRole("button", { name: "입장" }).click();
   await expect(bob).toHaveURL(new RegExp(`/${code}$`));
-  await enterWithNickname(bob, "밥");
+  await enter(bob, "밥");
   await expect(players(bob)).toHaveAttribute("data-players", "2");
   await expect(bob.locator("[data-settings=readonly]")).toBeVisible();
 
@@ -73,10 +63,7 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
 });
 
 test("닉네임 규칙에 맞지 않으면 입장하지 않고 안내", async ({ page, request }) => {
-  const created = await request.post("/api/rooms", {
-    data: { turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" },
-  });
-  const { code } = (await created.json()) as { code: string };
+  const code = await createRoom(request);
   await page.goto(`/${code}`);
   await expect(page.getByLabel("닉네임")).not.toHaveValue(""); // 무작위 닉네임이 채워져 있다
   await page.getByLabel("닉네임").fill("   ");

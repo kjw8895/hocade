@@ -97,12 +97,60 @@ test("여의봉 게임: 대각선으로 찔러도 맞는다", async ({ page }, i
 
 test("여의봉 게임: 방향키 2연타로 달린다", async ({ page }) => {
   await ready(page);
-  // 아래로 한 번 짧게 누르고 떼기 → 프레임이 '멈춤'을 읽을 틈(80ms, 2연타 인정 0.25초 안)을 두고 다시 누르기
-  await page.keyboard.down("ArrowDown");
-  await page.waitForTimeout(50);
-  await page.keyboard.up("ArrowDown");
-  await page.waitForTimeout(80);
-  await holdUntil(page, ["ArrowDown"], "me.running === true");
+  // 누르고 떼고 다시 누르기를 페이지 안에서 루프 틱에 맞춰 한다.
+  // 시간(waitForTimeout)으로 하면 부하가 걸린 CI에서 틱이 드물어져, 루프가 '움직임'이나 '멈춤'을
+  // 한 번도 읽지 못한 채 2연타 인정 시간(0.25초)이 지나간다
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const peek = () => window.__hocade?.pokeOut?.() as { t: number; bodies: Body[] };
+        const me = () => peek().bodies.find((b) => b.id === "p0")!;
+        const key = (type: "keydown" | "keyup") =>
+          window.dispatchEvent(new KeyboardEvent(type, { code: "ArrowDown" }));
+        const deadline = performance.now() + 15_000;
+        /** move: 움직임이 반영될 때까지 누른다 → stop: 멈춤을 읽은 틱을 본다 → run: 다시 눌러 달리기 */
+        let phase: "move" | "stop" | "run" = "move";
+        let prev = { t: peek().t, y: me().y };
+        key("keydown");
+        const step = () => {
+          const now = peek().t;
+          const m = me();
+          if (performance.now() > deadline) {
+            reject(new Error(`2연타가 달리기로 이어지지 않음 (${phase}): ${JSON.stringify(m)}`));
+            return;
+          }
+          if (phase === "move") {
+            if (m.y > prev.y + 0.05) {
+              key("keyup");
+              phase = "stop";
+              prev = { t: now, y: m.y };
+            }
+          } else if (phase === "stop") {
+            // 틱이 지났는데 자리가 그대로면 그 틱이 '이동 없음'을 읽은 것이다 (rAF가 틱보다 잦을 수 있어 t로 구분)
+            if (now > prev.t) {
+              if (m.y === prev.y) {
+                key("keydown");
+                phase = "run";
+                prev = { t: now, y: m.y };
+              } else prev = { t: now, y: m.y };
+            }
+          } else if (m.running) {
+            key("keyup");
+            resolve();
+            return;
+          } else if (now - prev.t > 600) {
+            // 프레임이 드물면 두 번째 누름이 2연타 인정 시간(0.25초)을 넘겨 평범한 걷기가 된다.
+            // 사람이 그러듯 손을 떼고 다시 시도한다 (한 번 시도에 조금씩만 움직여 무대 밖으로 나가지 않는다)
+            key("keyup");
+            phase = "move";
+            prev = { t: now, y: m.y };
+            key("keydown");
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
   expect((await body(page, "p0"))?.running).toBe(true);
 });
 
@@ -113,8 +161,9 @@ test("여의봉 게임: 찌르면 찌르기 버튼에 쿨타임이 표시되고,
   await expect
     .poll(async () => Number(await gauge.getAttribute("data-cooldown")))
     .toBeGreaterThan(0);
-  // 쿨타임(1초)이 끝나면 0
+  // 쿨타임(1초)이 끝나면 0. 게이지는 벽시계가 아니라 씬 프레임이 갱신하므로,
+  // 부하가 걸려 프레임이 드물면 1초보다 오래 걸린다 — 시간을 재지 말고 0에 닿을 때까지 기다린다
   await expect
-    .poll(async () => Number(await gauge.getAttribute("data-cooldown")), { timeout: 3000 })
+    .poll(async () => Number(await gauge.getAttribute("data-cooldown")), { timeout: 20_000 })
     .toBe(0);
 });

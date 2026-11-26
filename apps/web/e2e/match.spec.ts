@@ -3,32 +3,19 @@
 import { games } from "@hocade/games";
 import type { ParallelRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
+import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./helpers";
 
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
 
 // 한 판이 라운드마다 카운트다운 5초 + 플레이 20초 + 결과 6초라 3라운드에 약 100초 걸린다
 test.setTimeout(240_000);
 
-async function newPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext();
-  // 결과 복사(M3-7)를 확인하려면 클립보드 권한이 필요하다
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  return context.newPage();
-}
+/** 게임 캔버스가 뜰 때까지. 씬 청크(Phaser) 동적 import라 부하가 걸리면 기본 5초로는 모자란다 */
+const CANVAS_TIMEOUT = 30_000;
 
-async function enter(page: Page, nickname: string) {
-  await page.getByLabel("닉네임").fill(nickname);
-  await page.getByRole("button", { name: "입장" }).click();
-  await expect(page.locator("[data-room-status=lobby]")).toBeVisible();
-}
-
-async function createRoom(page: Page): Promise<string> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "방 만들기" }).click();
-  await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/);
-  return new URL(page.url()).pathname.slice(1);
-}
+/** 결과 복사(M3-7)를 확인하므로 클립보드 권한을 켠 창을 쓴다 */
+const newPage = (browser: Browser): Promise<Page> => freshPage(browser, { clipboard: true });
 
 const match = (page: Page) => page.locator("[data-phase]");
 
@@ -45,22 +32,46 @@ async function waitPhase(pages: Page[], phase: string) {
  */
 async function answerCorrectly(page: Page, n: number) {
   // 캔버스가 뜬 뒤에 친다: 씬과 키보드 리스너가 같은 effect에서 만들어지므로,
-  // 캔버스가 있으면 입력을 받을 준비가 끝난 것이다 (먼저 치면 초반 키가 버려진다)
-  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  // 캔버스가 있으면 입력을 받을 준비가 끝난 것이다 (먼저 치면 초반 키가 버려진다).
+  // 씬은 Phaser를 담은 청크를 동적 import하므로, 창이 여럿인 부하 상황에서는 뜨는 데 5초를 넘긴다
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
+    timeout: CANVAS_TIMEOUT,
+  });
   const seed = Number(await match(page).getAttribute("data-seed"));
   expect(Number.isFinite(seed)).toBe(true);
   const rng = createRng(seed);
   const cfg = rules.config("normal");
-  for (let i = 0; i < n; i++) {
+  const answers = Array.from({ length: n }, (_, i) => {
     const p = rules.generate(rng, cfg, i);
-    await page.keyboard.type(String(p.a * p.b));
-    await page.keyboard.press("Enter");
-  }
+    return String(p.a * p.b);
+  });
+  // 키를 페이지 안에서 바로 쏜다. 키 하나마다 왕복하면 창이 여럿인 부하 상황에서
+  // 제한시간(20초) 안에 다 치지 못해 사람마다 맞힌 수가 흐트러지고 순위가 뒤집힌다.
+  // 창구는 운영과 같다 — window의 keydown·keyup을 createGameInput이 읽는다
+  await page.evaluate(
+    (answers) =>
+      new Promise<void>((resolve) => {
+        const tap = (code: string) => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { code }));
+          window.dispatchEvent(new KeyboardEvent("keyup", { code }));
+        };
+        let i = 0;
+        const step = () => {
+          if (i >= answers.length) return resolve();
+          for (const ch of answers[i]!) tap(`Digit${ch}`);
+          tap("Enter");
+          i++;
+          requestAnimationFrame(step); // 씬이 한 프레임 읽을 틈을 준다
+        };
+        requestAnimationFrame(step);
+      }),
+    answers,
+  );
 }
 
 test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async ({ browser }, info) => {
   const host = await newPage(browser);
-  const code = await createRoom(host);
+  const code = await createRoomInUI(host);
   await enter(host, "앨리스");
 
   const others = await Promise.all([newPage(browser), newPage(browser), newPage(browser)]);
@@ -88,7 +99,9 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
     if (round === 1) await host.screenshot({ path: info.outputPath("2-countdown.png") });
 
     await waitPhase(all, "playing");
-    await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+    await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
+      timeout: CANVAS_TIMEOUT,
+    });
     if (round === 1) await host.screenshot({ path: info.outputPath("3-playing.png") });
 
     // 사람마다 맞히는 개수를 달리해 순위가 갈리게 한다 (3·2·1·0)
@@ -141,7 +154,7 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
 
 test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", async ({ browser }, info) => {
   const page = await newPage(browser);
-  await createRoom(page);
+  await createRoomInUI(page);
   await enter(page, "혼자");
 
   await page.getByLabel("라운드 수").selectOption("1");
@@ -161,3 +174,4 @@ test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", asyn
   await expect(page.getByTestId("solo-records")).toContainText("4점");
   await page.screenshot({ path: info.outputPath("solo-final.png") });
 });
+
