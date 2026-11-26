@@ -194,7 +194,8 @@ export const scene: GameScene = {
           .setDepth(depth + 1);
 
         if (attacking) {
-          // 여의봉: 판정 선분(몸 가장자리 → staffLength)을 그대로 그린다 (rules.ts staffHits).
+          // 여의봉: 판정 선분(몸 가장자리 → staffLength, 조준 보정 후 방향 ax·ay)을 그대로 그린다 (rules.ts staffHits).
+          // 판정 굵기(staffHalfWidth)는 그림보다 조금 굵다.
           // 모든 캐릭터를 같은 높이(손 높이)만큼 올려 그리므로, 어느 방향이든 화면과 판정이 맞는다
           const elapsed = C.attackMs - b.attackMs;
           const half = C.attackMs / 2;
