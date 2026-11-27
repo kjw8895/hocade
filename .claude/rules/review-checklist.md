@@ -81,6 +81,10 @@ grep -rn "{이름}" --include='*.ts' --include='*.tsx' --include='*.md' apps pac
 pnpm typecheck   # 전체 타입 검사
 pnpm lint        # 의존 규칙 포함
 pnpm test        # 게임 계약 테스트, shared 단위 테스트, room 모듈 테스트, DO 시나리오 테스트
+
+# E2E는 빌드가 먼저다. webServer가 띄우는 wrangler dev는 apps/web/out을 정적 자산으로
+# 서빙하므로, 빌드하지 않으면 예전 번들로 돌아 멀쩡한 코드가 실패한다 (M5-20에서 겪음)
+pnpm --filter @hocade/web build
 pnpm test:e2e    # 방 흐름을 건드렸을 때 (Playwright 다인원 접속)
 ```
 
