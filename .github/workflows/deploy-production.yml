@@ -37,7 +37,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm build
         env:
-          # Turnstile 사이트 키(공개값). GitHub 환경 production의 변수
+          # Turnstile 사이트 키(공개값). GitHub 환경 prod의 변수
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           # 데모 페이지(app/dev/*) 제외 (SPEC Q23)
           HOCADE_DEV_PAGES: "false"
