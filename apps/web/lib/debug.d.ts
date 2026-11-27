@@ -14,6 +14,7 @@ declare global {
       /** B형 라운드에서 마지막으로 씬에 넘긴 스냅샷 (M4-5). 라운드가 끝나면 지워진다 */
       lastSnap?: () => unknown;
       flags?: () => unknown;
+      numberOrder?: () => unknown;
     };
   }
 }
