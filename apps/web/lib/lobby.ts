@@ -69,6 +69,15 @@ export function gameName(id: string): string {
   return GAME_OPTIONS.find((g) => g.id === id)?.name ?? id;
 }
 
+/**
+ * 씬 문구 함수 (GameSceneContext.t): 게임 i18n의 한국어 문구, 없으면 키 그대로.
+ * 영어·일본어는 M6-2에서 언어를 받아 고른다
+ */
+export function gameT(id: string): (key: string) => string {
+  const ko = texts[id as keyof typeof texts]?.ko as Record<string, string> | undefined;
+  return (key) => ko?.[key] ?? key;
+}
+
 /** 라운드 시작 전 설명 (M3-10). 무작위·미등록 id면 null */
 export function gameIntro(id: string): { goal: string; howTo: string } | null {
   const text = texts[id as keyof typeof texts];

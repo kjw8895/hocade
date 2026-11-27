@@ -6,6 +6,7 @@ import {
   badSettingsReason,
   capacityOptions,
   gameName,
+  gameT,
   isDifficultyFixed,
   withRoundCount,
   withRoundGame,
@@ -88,5 +89,13 @@ describe("설정 거부 사유", () => {
 
   it("셋 다 맞으면 null (서버가 더 아는 경우)", () => {
     expect(badSettingsReason(SETTINGS, 2)).toBeNull();
+  });
+});
+
+describe("gameT (씬 문구)", () => {
+  it("게임 i18n의 한국어 문구를 쓰고, 없는 키·모르는 게임은 키 그대로", () => {
+    expect(gameT("poke-out")("dummy")).toBe("허수아비");
+    expect(gameT("poke-out")("no-such-key")).toBe("no-such-key");
+    expect(gameT("no-such-game")("dummy")).toBe("dummy");
   });
 });

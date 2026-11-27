@@ -151,7 +151,7 @@ export const scene: GameScene = {
         this.sendInput(ctx.input.read());
         const s = this.curr;
         if (!s) return;
-        // 캔버스 크기는 쓰는 쪽이 정한다 (데모는 가로 640×480, 방 화면은 세로 720×1280):
+        // 캔버스 크기는 쓰는 쪽이 정한다 (데모는 가로 640×480, 방 화면은 세로 720×1280 또는 가로 창에서 1280×720, SPEC Q57):
         // 짧은 변의 STAGE_FILL만큼이 무대 지름이 되게 맞춘다
         const { width, height } = this.scale;
         this.ppu = (Math.min(width, height) * (STAGE_FILL / 2)) / s.startRadius;

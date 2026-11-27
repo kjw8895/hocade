@@ -1,12 +1,12 @@
 "use client";
 
 import type { RoomView } from "@hocade/shared";
-import type { RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import { gameIntro, gameName } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
-import { GameStage } from "./GameStage";
+import { GameStage, wideStage } from "./GameStage";
 import { ReactionBar } from "./Reactions";
 import { FinalResult, RoundResult } from "./Results";
 
@@ -27,10 +27,15 @@ export function MatchScreen({
 }) {
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);
+  // B형을 가로 창에서 할 때는 가로 캔버스로, 화면 폭 제한(max-w-md)도 푼다. 라운드마다 한 번 정한다 (SPEC Q57)
+  const gameId = round?.gameId;
+  const roundNo = round?.round;
+  const wide = useMemo(() => (gameId ? wideStage(gameId) : false), [gameId, roundNo]);
+  const wideNow = wide && view.phase === "playing";
 
   return (
     <main
-      className="mx-auto flex h-dvh max-w-md flex-col gap-4 overflow-hidden p-5"
+      className={`mx-auto flex h-dvh flex-col gap-4 overflow-hidden p-5 ${wideNow ? "max-w-none" : "max-w-md"}`}
       data-room-status="match"
       data-phase={view.phase}
       data-round={round?.round ?? ""}
@@ -62,6 +67,7 @@ export function MatchScreen({
             send={send}
             serverNow={serverNow}
             snapSink={snapSink}
+            wide={wide}
           />
         ) : (
           // 재접속하면 서버가 round를 다시 보내므로(room/match.ts resendRound) 보통은 바로 지나간다.

@@ -7,16 +7,31 @@ import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
 import { createRealtimeNet, type RealtimeNet } from "../../lib/netcode";
 import type { RoundInfo } from "../../lib/room-store";
+import { gameT } from "../../lib/lobby";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameCanvas } from "../GameCanvas";
 import { TouchControls } from "../TouchControls";
 
 // 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
-// 세로 720×1280 기준 한 벌로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다
+// 세로 720×1280 기준으로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다.
+// 단 B형(여의봉 등 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
+// 세로 캔버스를 가로 창에 넣으면 높이에 맞춰 폭이 좁아져 무대가 작게 보이기 때문이다. 씬은 this.scale로 크기를 읽는다
 
-const W = 720;
-const H = 1280;
+/** 세로 캔버스 (A형 전부, 세로 창의 B형) */
+const PORTRAIT = { w: 720, h: 1280 };
+/** 가로 캔버스 (가로 창의 B형) */
+const LANDSCAPE = { w: 1280, h: 720 };
+
+/**
+ * 이 게임을 가로로 그릴지. B형이고 창이 가로로 길 때. 라운드 중에 캔버스를 다시 만들지 않도록
+ * 라운드 시작 때 한 번 정한다 (MatchScreen이 정해 넘긴다)
+ */
+export function wideStage(gameId: string): boolean {
+  const game = games[gameId as keyof typeof games];
+  if (game?.manifest.kind !== "realtime" || typeof window === "undefined") return false;
+  return window.matchMedia("(orientation: landscape)").matches;
+}
 
 export function GameStage({
   view,
@@ -25,6 +40,7 @@ export function GameStage({
   send,
   serverNow,
   snapSink,
+  wide = false,
 }: {
   view: RoomView;
   round: RoundInfo;
@@ -33,8 +49,11 @@ export function GameStage({
   serverNow: () => number;
   /** B형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
   snapSink: RefObject<((tick: number, s: unknown) => void) | null>;
+  /** 가로 캔버스로 그린다 (wideStage) */
+  wide?: boolean;
 }) {
   const game = games[round.gameId as keyof typeof games];
+  const size = wide ? LANDSCAPE : PORTRAIT;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [ctx, setCtx] = useState<GameSceneContext | null>(null);
   const touch = useMemo(createTouchState, []);
@@ -110,7 +129,8 @@ export function GameStage({
             onSnapshot: () => () => {},
           },
       events: { emit: () => {} },
-      t: (key) => key,
+      // 게임 문구 (여의봉 허수아비 이름표 등). 키 그대로 내보내면 "dummy"가 보인다
+      t: gameT(round.gameId),
     });
     return () => {
       input.dispose();
@@ -132,12 +152,16 @@ export function GameStage({
       <TimerBar endsAt={round.endsAt} total={game.manifest.durationSec * 1000} now={serverNow} />
       {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="relative aspect-[9/16] h-full max-w-full">
+        {/* 가로 캔버스는 남는 공간을 다 쓰고 Scale.FIT이 16:9로 맞춘다 */}
+        <div
+          className={wide ? "relative h-full w-full" : "relative aspect-[9/16] h-full max-w-full"}
+          data-stage={wide ? "landscape" : "portrait"}
+        >
           {scene && ctx && (
             <GameCanvas
-              key={`${ctx.seed}-${ctx.difficulty}`}
-              width={W}
-              height={H}
+              key={`${ctx.seed}-${ctx.difficulty}-${size.w}`}
+              width={size.w}
+              height={size.h}
               className="h-full w-full overflow-hidden rounded-2xl"
               scenes={() => [scene.create(ctx)]}
             />
