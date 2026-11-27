@@ -6,15 +6,20 @@ import type { Rng } from "./rng";
 
 export type PlayerId = string;
 
-/** A형(parallel): 같은 문제를 각자 푼다 · B형(realtime): 한 무대에서 실시간으로 겨룬다 */
-export type GameKind = "parallel" | "realtime";
+/**
+ * A형(parallel): 같은 문제열을 각자 푼다 · A형 판형(board): 라운드에 판 하나를 모두 같이 받고 각자 수를 둔다 ·
+ * B형(realtime): 한 무대에서 실시간으로 겨룬다
+ */
+export type GameKind = "parallel" | "board" | "realtime";
 
 /**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
  * run은 버튼이 아니라 이동 2연타 동작이라 터치 버튼이 생기지 않는다 (move와 함께 선언).
- * direction·number는 터치 UI를 자동 배치하지 않는다 — 씬이 직접 그린다
+ * direction·number는 터치 UI를 자동 배치하지 않는다 — 씬이 직접 그린다.
+ * pointer는 캔버스 안을 누르는(클릭·탭) 게임이 선언한다. 표준 입력 값은 없고 씬이 Phaser 포인터 이벤트로 받는다 (만국기·카드 짝맞추기)
  */
-export type InputAction = "move" | "action1" | "action2" | "number" | "run" | "direction";
+export type InputAction =
+  "move" | "action1" | "action2" | "number" | "run" | "direction" | "pointer";
 
 /** direction 액션이 내는 방향 하나 */
 export type Dir = "left" | "right" | "up" | "down";
@@ -124,6 +129,37 @@ export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown
   record?(results: readonly AnswerResult[], cfg: Cfg): number | undefined;
 }
 
+// ── 5.2b 규칙 — A형 판형 ────────────────────────────────
+
+/** 판형 채점 결과. value는 manifest.scoring.metric 값 */
+export interface BoardResult {
+  value: number;
+  /** tieBreak earliest의 기준 시각(라운드 시작 기준 ms). 없으면 가장 뒤 */
+  atMs?: number;
+  /** 순위표에 함께 실을 기록 (RankEntry.record) */
+  record?: number;
+}
+
+/**
+ * A형 판형 (ARCHITECTURE §5.2b, ADR-21): 라운드에 판 하나를 모두 같이 받고, 각자 수(move)를 순서대로 보낸다.
+ * 선택을 바꾸고 제출하는 게임(만국기), 카드를 뒤집어 짝을 맞추는 게임(카드 짝맞추기)이 쓴다.
+ * 수는 A형과 같은 answer 메시지로 오고(q = 그 사람이 보낸 수의 순번), 서버는 참가자별 Play를 저장한다
+ */
+export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
+  config(difficulty: string): Cfg;
+  /** 같은 시드 → 같은 판 */
+  board(rng: Rng, cfg: Cfg): Board;
+  /** 참가자별 시작 상태. DO Storage에 그대로 저장하므로 JSON으로 왕복해도 같아야 한다 */
+  start(board: Board, cfg: Cfg): Play;
+  /**
+   * 수 하나 반영. 클라이언트가 보낸 값이라 모양을 믿지 않는다.
+   * 받을 수 없는 수(시간 전, 제출 뒤, 잘못된 카드)는 play를 그대로 돌려준다. atMs는 라운드 시작 기준 받은 시각
+   */
+  move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play;
+  /** 라운드 끝 채점. endMs = 제한시간(ms) */
+  result(board: Board, play: Play, cfg: Cfg, endMs: number): BoardResult;
+}
+
 // ── 5.3 규칙 — B형 ─────────────────────────────────────
 
 export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> {
@@ -143,6 +179,7 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
 export type GameModule =
   | { manifest: GameManifest & { kind: "parallel" }; rules: ParallelRules }
+  | { manifest: GameManifest & { kind: "board" }; rules: BoardRules }
   | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules };
 
 // ── 5.4 씬 ─────────────────────────────────────────────

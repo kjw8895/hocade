@@ -10,7 +10,8 @@ import { games } from "@hocade/games";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RoomStateSchema, type RoomContext, type RoomState } from "../room/context";
 import { initialState } from "../room/lobby";
-import { ANSWER_SAVE_DELAY_MS, parallelRound } from "../room/parallelRound";
+import { ANSWER_SAVE_DELAY_MS } from "../room/answerSave";
+import { parallelRound } from "../room/parallelRound";
 
 // ── 더미 A형 게임: 덧셈. 정답 수가 점수 ───────────────────
 

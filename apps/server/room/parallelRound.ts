@@ -9,14 +9,9 @@ import {
   type ParallelRules,
   type Rng,
 } from "@hocade/shared";
+import { cancelSave, saveSoon } from "./answerSave";
 import type { RoomContext } from "./context";
 import type { RoundRunner } from "./match";
-
-/**
- * 답안은 메모리에 바로 반영하고 Storage에는 이 간격으로 묶어 저장한다 (SPEC Q48, ADR-13).
- * 저장을 기다리는 타이머가 있는 동안 DO는 Hibernation에 들지 않으므로, 잃을 수 있는 것은 배포·장애로 끊긴 순간의 이 시간만큼뿐이다
- */
-export const ANSWER_SAVE_DELAY_MS = 2_000;
 
 /** 방마다 만든 문제 목록. rng를 이어 쓰며 필요한 번호까지 늘린다 (generate는 index 순서대로 같은 rng를 쓴다) */
 interface PuzzleCache {
@@ -25,7 +20,6 @@ interface PuzzleCache {
   puzzles: unknown[];
 }
 const puzzleCaches = new WeakMap<RoomContext, PuzzleCache>();
-const pendingSaves = new WeakMap<RoomContext, ReturnType<typeof setTimeout>>();
 
 function parallelRules(game: GameModule): ParallelRules | null {
   return game.manifest.kind === "parallel" ? (game.rules as ParallelRules) : null;
@@ -92,22 +86,6 @@ export function safeRecord(
   }
 }
 
-/** 저장을 기다리는 타이머가 없으면 하나 건다. 그 사이 라운드가 끝나거나 방이 정리됐으면 저장하지 않는다 */
-function saveSoon(ctx: RoomContext, round: number): void {
-  if (pendingSaves.has(ctx)) return;
-  const timer = setTimeout(() => {
-    pendingSaves.delete(ctx);
-    if (ctx.state.phase !== "playing" || ctx.state.parallel?.round !== round) return;
-    ctx.save().catch((err: unknown) => console.error("answer save failed", err));
-  }, ANSWER_SAVE_DELAY_MS);
-  pendingSaves.set(ctx, timer);
-}
-
-function cancelSave(ctx: RoomContext): void {
-  clearTimeout(pendingSaves.get(ctx));
-  pendingSaves.delete(ctx);
-}
-
 export const parallelRound: RoundRunner = {
   /** 플레이 시작: 지금 자리에 있는 사람을 참가자로 정하고 빈 답안지를 만든다 */
   async start(ctx, game) {
@@ -156,7 +134,7 @@ export const parallelRound: RoundRunner = {
     const value = safeValue(rules, puzzle, msg.a);
     if (value !== undefined) result.value = value;
     answers.push(result);
-    saveSoon(ctx, round.round);
+    saveSoon(ctx, () => ctx.state.parallel?.round === round.round);
   },
 
   // 경기 중 이탈은 따로 처리하지 않는다: 입력이 없는 참가자와 같아 그 라운드는 그대로 집계된다 (SPEC Q19)

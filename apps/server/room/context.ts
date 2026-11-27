@@ -75,6 +75,22 @@ export const RoomStateSchema = z.object({
     })
     .nullable()
     .default(null),
+  /** 진행 중인 A형 판형 라운드 (room/boardRound.ts). 그 밖에는 null */
+  board: z
+    .object({
+      /** 이 상태를 만든 라운드 번호 (match.round와 같을 때만 쓴다) */
+      round: z.number().int().min(1),
+      /** 게임에 실제로 쓰는 난이도 */
+      difficulty: z.string(),
+      /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
+      participants: z.array(z.string()),
+      /** 참가자별 상태 (게임 rules.move가 만든 JSON 값) */
+      plays: z.record(z.string(), z.unknown()),
+      /** 참가자별로 받은 수의 개수 = 다음에 받을 q (SPEC Q46) */
+      moves: z.record(z.string(), z.number().int().min(0)),
+    })
+    .nullable()
+    .default(null),
 });
 export type RoomState = z.infer<typeof RoomStateSchema>;
 

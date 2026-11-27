@@ -70,6 +70,7 @@ docs/GAMES.md에 규칙 절을 먼저 쓰고 뼈대를 만든다 (자세한 절�
 
 ```bash
 pnpm new:game rock-paper-scissors                # A형 (동시 진행형)
+pnpm new:game flags --kind board                 # A형 판형 (판 하나에 수를 둔다)
 pnpm new:game sumo --kind realtime               # B형 (실시간)
 pnpm new:game rock-paper-scissors --dry-run      # 만들 파일만 보기
 ```

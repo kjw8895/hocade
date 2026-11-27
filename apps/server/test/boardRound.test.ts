@@ -1,0 +1,246 @@
+// M5-17: A형 판형 라운드 — 모두 같은 판, 수는 순서대로 한 번씩(Q46), 받을지는 게임 move가 정함,
+// earliest 동점은 result.atMs, Storage 왕복에도 play 유지, 2초 묶음 저장(Q48)
+import {
+  createRng,
+  type BoardRules,
+  type GameManifest,
+  type GameModule,
+  type ServerMsg,
+} from "@hocade/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANSWER_SAVE_DELAY_MS } from "../room/answerSave";
+import { boardRound } from "../room/boardRound";
+import { RoomStateSchema, type RoomContext, type RoomState } from "../room/context";
+import { initialState } from "../room/lobby";
+
+// ── 더미 판형: 카드 6장 중 정답 2장. 3초 전에는 고를 수 없고, 제출하면 확정 ─────────
+
+type Board = { cards: number[]; answers: number[] };
+type Play = { picked: number[]; submittedAt: number | null };
+const MEMORIZE_MS = 3_000;
+const rules: BoardRules<{ size: number }, Board, Play> = {
+  config: (d) => ({ size: d === "hard" ? 8 : 6 }),
+  board(rng, cfg) {
+    const cards = rng.shuffle(Array.from({ length: cfg.size }, (_, i) => i));
+    return { cards, answers: [cards[0]!, cards[1]!] };
+  },
+  start: () => ({ picked: [], submittedAt: null }),
+  move(_b, play, move, atMs, cfg) {
+    if (atMs < MEMORIZE_MS || play.submittedAt !== null) return play;
+    const m = move as { cards: number[]; submit?: boolean };
+    if (m.cards.some((c) => !Number.isInteger(c) || c < 0 || c >= cfg.size)) return play;
+    return { picked: [...m.cards], submittedAt: m.submit === true ? atMs : null };
+  },
+  result: (b, play, _cfg, endMs) => ({
+    value: play.picked.filter((c) => b.answers.includes(c)).length,
+    atMs: play.submittedAt ?? endMs,
+  }),
+};
+const manifest: GameManifest = {
+  id: "dummy-board",
+  version: 1,
+  kind: "board",
+  players: { min: 1, max: 12 },
+  difficulties: ["normal", "hard"],
+  defaultDifficulty: "normal",
+  durationSec: 20,
+  scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
+  input: { actions: ["pointer"] },
+  platforms: { keyboard: true, touch: true },
+  tags: [],
+  status: "hidden",
+};
+const GAME = { manifest, rules } as unknown as GameModule;
+const SEED = 20261127;
+const answersOf = (difficulty = "normal") =>
+  rules.board(createRng(SEED), rules.config(difficulty)).answers;
+
+// ── 가짜 RoomContext (parallelRound.test.ts와 같은 모양) ─────────────────
+
+function fakeRoom(players: string[], difficulty = "normal") {
+  const state: RoomState = {
+    ...initialState(),
+    code: "K7QM",
+    phase: "playing",
+    hostId: players[0]!,
+    players: players.map((id, index) => ({ id, nickname: id, index, connected: true })),
+    endsAt: Date.now() + manifest.durationSec * 1000,
+    match: { round: 1, gameId: manifest.id, seed: SEED, played: [manifest.id], results: [] },
+  };
+  state.settings.difficulty = difficulty;
+  const sent: ServerMsg[] = [];
+  const ctx: RoomContext = {
+    state,
+    send: (_to, msg) => sent.push(msg),
+    broadcast: (msg) => sent.push(msg),
+    reject: () => {},
+    waiting: () => [],
+    activateCode: async () => {},
+    closeRoom: async () => {},
+    schedule: async () => {},
+    cancel: async () => {},
+    save: vi.fn(async () => {}),
+  };
+  return { ctx, state };
+}
+
+const as = (playerId: string) => ({ playerId, kind: "guest" as const, nickname: playerId });
+const answer = (q: number, a: unknown, round = 1) => ({ t: "answer" as const, round, q, a });
+
+async function started(players: string[], difficulty?: string) {
+  const room = fakeRoom(players, difficulty);
+  await boardRound.start(room.ctx, GAME, SEED);
+  return room;
+}
+
+/** 플레이 시작 + ms 시각에 수를 보낸다 */
+function at(state: RoomState, ms: number) {
+  const playStart = state.endsAt! - manifest.durationSec * 1000;
+  vi.spyOn(Date, "now").mockReturnValue(playStart + ms);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("시작", () => {
+  it("참가자마다 시작 play를 만들고, 난이도는 게임에 맞춰 정한다", async () => {
+    const { state } = await started(["g_alice", "g_bob"], "easy");
+    expect(state.board).toEqual({
+      round: 1,
+      difficulty: "normal",
+      participants: ["g_alice", "g_bob"],
+      plays: {
+        g_alice: { picked: [], submittedAt: null },
+        g_bob: { picked: [], submittedAt: null },
+      },
+      moves: {},
+    });
+  });
+});
+
+describe("수 받기", () => {
+  it("서버가 같은 시드로 만든 판으로 채점한다 (클라이언트와 같은 판)", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: answersOf(), submit: true }));
+    expect(boardRound.end(ctx, GAME)).toEqual([{ playerId: "g_alice", rank: 1, value: 2 }]);
+  });
+
+  it("q는 순서대로 한 번씩: 같은 번호·건너뛴 번호는 무시한다 (Q46)", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [2] })); // 같은 번호
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(2, { cards: [3] })); // 건너뜀
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [1], submittedAt: null });
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(1, { cards: [4] }));
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [4], submittedAt: null });
+    expect(state.board!.moves["g_alice"]).toBe(2);
+  });
+
+  it("받을지는 게임이 정한다: 외우기 시간 전 수는 play가 그대로지만 순번은 넘어간다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    at(state, 1_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [], submittedAt: null });
+    at(state, 4_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(1, { cards: [1] }));
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [1], submittedAt: null });
+  });
+
+  it("move가 던지는 모양 이상한 수는 반영하지 않는다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    at(state, 5_000);
+    for (const [q, bad] of [
+      [0, null],
+      [1, "x"],
+      [2, { cards: "1" }],
+    ] as const) {
+      expect(() => boardRound.onMessage(ctx, GAME, as("g_alice"), answer(q, bad))).not.toThrow();
+    }
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [], submittedAt: null });
+  });
+
+  it("다른 라운드·참가자가 아닌 사람·제한시간 뒤·input 메시지는 무시한다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }, 2));
+    boardRound.onMessage(ctx, GAME, as("g_carol"), answer(0, { cards: [1] }));
+    boardRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: {} });
+    at(state, manifest.durationSec * 1000); // endsAt에 도달
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    expect(state.board!.moves).toEqual({});
+    expect(state.board!.plays["g_alice"]).toEqual({ picked: [], submittedAt: null });
+  });
+});
+
+describe("순위", () => {
+  it("earliest: 같은 값이면 result.atMs(제출 시각, 미제출은 끝)가 이른 쪽이 위, 수 없는 참가자도 집계", async () => {
+    const { ctx, state } = await started(["g_alice", "g_bob", "g_carol", "g_dave"]);
+    const [a0, a1] = answersOf();
+    at(state, 9_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [a0, a1], submit: true }));
+    at(state, 6_000);
+    boardRound.onMessage(ctx, GAME, as("g_bob"), answer(0, { cards: [a0, a1], submit: true }));
+    at(state, 4_000); // 고르기만 하고 제출하지 않음 → 끝(20초)에 낸 것으로
+    boardRound.onMessage(ctx, GAME, as("g_carol"), answer(0, { cards: [a0, a1] }));
+    expect(boardRound.end(ctx, GAME)).toEqual([
+      { playerId: "g_bob", rank: 1, value: 2 },
+      { playerId: "g_alice", rank: 2, value: 2 },
+      { playerId: "g_carol", rank: 3, value: 2 },
+      { playerId: "g_dave", rank: 4, value: 0 },
+    ]);
+    expect(state.board).toBeNull();
+  });
+
+  it("제출 뒤 수는 게임이 받지 않는다", async () => {
+    const { ctx, state } = await started(["g_alice"]);
+    const [a0] = answersOf();
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [a0], submit: true }));
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(1, { cards: answersOf() }));
+    expect(boardRound.end(ctx, GAME)[0]!.value).toBe(1);
+  });
+
+  it("어려움은 판이 다르다 (난이도에 맞는 판으로 채점)", async () => {
+    const { ctx, state } = await started(["g_alice"], "hard");
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: answersOf("hard") }));
+    expect(boardRound.end(ctx, GAME)[0]!.value).toBe(2);
+  });
+});
+
+describe("저장·복구", () => {
+  it("Storage에서 다시 읽어도(RoomStateSchema) play·순번이 남고, 메모리가 지워져도 같은 판으로 이어 받는다", async () => {
+    const first = await started(["g_alice"]);
+    const [a0, a1] = answersOf();
+    at(first.state, 5_000);
+    boardRound.onMessage(first.ctx, GAME, as("g_alice"), answer(0, { cards: [a0] }));
+    const again = fakeRoom(["g_alice"]);
+    Object.assign(again.state, RoomStateSchema.parse(JSON.parse(JSON.stringify(first.state))));
+    expect(again.state.board!.plays["g_alice"]).toEqual({ picked: [a0], submittedAt: null });
+    boardRound.onMessage(again.ctx, GAME, as("g_alice"), answer(1, { cards: [a0, a1] }));
+    expect(boardRound.end(again.ctx, GAME)[0]!.value).toBe(2);
+  });
+
+  it("2초 안의 수는 한 번에 저장하고, 라운드가 끝나면 기다리던 저장은 취소된다 (Q48)", async () => {
+    const { ctx, state } = await started(["g_alice", "g_bob"]);
+    const save = vi.mocked(ctx.save);
+    save.mockClear();
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    boardRound.onMessage(ctx, GAME, as("g_bob"), answer(0, { cards: [2] }));
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(1, { cards: [3] }));
+    boardRound.end(ctx, GAME);
+    vi.advanceTimersByTime(ANSWER_SAVE_DELAY_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});

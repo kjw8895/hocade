@@ -26,7 +26,7 @@
 |---|---|---|
 | 레포 | **pnpm 모노레포** (앱 2개 + 패키지 2개) | 서버·웹이 게임 규칙과 메시지 타입을 공유해야 함. 그 이상 쪼개지 않음 |
 | 게임 | **게임 계약 + 순수 함수 규칙** (boardgame.io 설계 아이디어 차용) | 게임 추가가 쉽고, 같은 규칙을 서버·브라우저에서 실행. 테스트 쉬움 |
-| 서버 | **GameRoom DO + `room/` 모듈** (로비·경기·A형 라운드·B형 라운드 파일 분리) + 계산 로직은 순수 함수 | 방 하나 = DO 하나라는 모델이 이미 단순함. 인터페이스 계층 없이 파일만 역할별로 나누고, A형·B형 분기는 한 곳에 모음 |
+| 서버 | **GameRoom DO + `room/` 모듈** (로비·경기·A형·A형 판형·B형 라운드 파일 분리) + 계산 로직은 순수 함수 | 방 하나 = DO 하나라는 모델이 이미 단순함. 인터페이스 계층 없이 파일만 역할별로 나누고, 게임 형태 분기는 한 곳에 모음 |
 | 웹 | **일반적인 Next.js 구조** (`app/`, `components/`, `lib/`) | 화면은 홈·게임 소개·방·프로필 정도라 별도 레이어 규칙 불필요 |
 
 ### 채택하지 않은 것
@@ -95,6 +95,8 @@ hocade/
 │  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지
 │  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
 │  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
+│  │     ├ boardRound.ts     A형 판형: 판 하나, 참가자별 play에 수 반영, 시간 종료
+│  │     ├ answerSave.ts     A형·판형 답안 2초 묶음 저장
 │  │     └ realtimeRound.ts  B형: 틱 루프, 입력, 스냅샷
 │  └ mobile/                 Capacitor (M9)
 └ packages/
@@ -111,6 +113,7 @@ hocade/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
       ├ _ui/numpad.ts        공용 씬 UI: 입력칸 + 숫자패드 (구구단·큐브세기, ADR-19)
       ├ _template-parallel/  `pnpm new:game` 원본 (A형). 등록하지 않지만 typecheck·lint·계약 테스트를 탄다
+      ├ _template-board/     `pnpm new:game --kind board` 원본 (A형 판형)
       ├ _template-realtime/  `pnpm new:game --kind realtime` 원본 (B형)
       ├ gugudan/             manifest.ts, rules.ts, scene.ts, i18n.ts, assets/
       ├ poke-out/
@@ -185,6 +188,25 @@ export interface ParallelRules<Cfg, Puzzle, Answer> {
 
 `value`·`record`는 답의 정오만으로 순위를 낼 수 없는 게임용이다 (10초세기: 브라우저가 잰 기록, ADR-18). 없는 게임은 지금처럼 `check`·`score`만 쓴다.
 
+### 5.2b 규칙 — A형 판형 (board)
+
+라운드에 **판 하나**를 모두 같이 받고, 각자 선택을 바꾸거나 카드를 뒤집는 **수(move)**를 순서대로 둔다 (만국기, 카드 짝맞추기). 문제를 하나씩 푸는 A형(`parallel`)과 달리 문제열이 없고, 참가자별 상태(`Play`)가 있다 (ADR-21).
+
+```ts
+export interface BoardRules<Cfg, Board, Play> {
+  config(difficulty: string): Cfg;
+  board(rng: Rng, cfg: Cfg): Board;                        // 같은 시드 → 같은 판
+  start(board: Board, cfg: Cfg): Play;                     // 참가자별 시작 상태 (JSON 값만)
+  move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play; // 받을 수 없는 수는 play 그대로
+  result(board: Board, play: Play, cfg: Cfg, endMs: number): { value: number; atMs?: number; record?: number };
+}
+```
+
+- 수는 A형과 같은 `answer { round, q, a }` 메시지로 보낸다. `q`는 그 사람이 보낸 수의 순번이고 순서대로 한 번씩만 받는다 (SPEC Q46). 프로토콜 모양은 A형과 같다
+- 받을지(시간 전, 제출 뒤, 잘못된 카드)는 게임 `move`가 정한다. 던지면 반영하지 않는다
+- `Play`는 DO Storage에 그대로 저장된다. Date·Map·undefined 필드·NaN 없이 JSON 값만 담는다 (`checkBoardContract`가 확인)
+- `result.atMs`가 `tieBreak: earliest`의 기준 시각이다 (만국기: 제출 시각, 미제출은 고르기 끝)
+
 ### 5.3 규칙 — B형 (realtime)
 
 ```ts
@@ -221,7 +243,7 @@ export interface GameScene {
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
-- `GameModule`은 `manifest.kind`로 `rules`가 A형·B형 중 무엇인지 정해진다
+- `GameModule`은 `manifest.kind`로 `rules`가 A형(`parallel`)·A형 판형(`board`)·B형(`realtime`) 중 무엇인지 정해진다
 
 ### 5.5 게임 목록
 
@@ -260,6 +282,8 @@ export const scenes = {
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
+| `room/boardRound.ts` | A형 판형 라운드: 시드로 판을 만들고, 참가자별 `play`에 수를 반영(`rules.move`), 2초 묶음 저장, 시간 종료 시 `rules.result`로 순위 (§5.2b) |
+| `room/answerSave.ts` | A형·판형 답안 2초 묶음 저장 (SPEC Q48) |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프(`playing` 동안만), 입력 저장, 틱마다 스냅샷 전송. 라운드 상태는 메모리에만 둔다 (§7) |
 | `packages/shared/scoring.ts`, `selection.ts` | 방 모듈이 호출하는 순수 계산 (점수, 순위, 게임 선택, 시작 가능 여부) |
 
@@ -439,6 +463,12 @@ A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`
 - 게임에 `value` 훅이 있으면 답에서 뽑은 숫자를 `AnswerResult.value`로 함께 저장한다. 훅이 던지거나 유한한 수가 아니면 저장하지 않는다. 10초세기는 이 값(브라우저가 잰 기록)을 쓰되, `atMs`와 2초(임시값) 넘게 다르면 `atMs`를 쓴다 — "서버 시각 기준"의 예외이고 검증은 게임 `score`가 한다 (ADR-18)
 - 답안은 메모리에 바로 반영하고 Storage에는 **2초마다 묶어 저장**한다 (SPEC Q48, ADR-13). 저장을 기다리는 타이머가 있는 동안 DO는 Hibernation에 들지 않으므로, 잃을 수 있는 것은 배포·장애로 끊긴 순간의 최대 2초분이다
 - 제한시간이 끝나면 참가자마다 `score(답안)`을 매겨 `manifest.scoring.order`로 순위를 정한다. 같은 점수는 게임의 `tieBreak`대로 가른다 — `earliest`면 마지막 답을 낸 시각(`atMs`)이 이른 쪽이 위다 (SPEC Q47). 게임에 `record` 훅이 있으면 순위표에 기록을 함께 싣는다
+
+A형 판형(`room/boardRound.ts`)도 같은 시드·같은 `answer` 메시지를 쓴다.
+
+- 판은 `rules.board(createRng(seed), cfg)` 하나다. 서버는 메모리에 두고, 지워지면 저장된 seed로 다시 만든다
+- 참가자별 `play`와 받은 수의 개수를 방 상태(`state.board`)에 두고 2초 묶음으로 저장한다. `q`가 그 개수와 같을 때만 받고, 받을지는 `rules.move`가 정한다
+- 제한시간이 끝나면 `rules.result`로 값·기준 시각·기록을 받아 순위를 정한다. `earliest`는 `result.atMs`로 가른다
 
 ---
 
@@ -632,6 +662,7 @@ apps/web/
    ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ localParallelLoop.ts         혼자 플레이(A형): 같은 시드로 문제를 만들고 서버와 같은 규칙으로 채점 (dev 데모용)
+   ├ localBoardLoop.ts            혼자 플레이(A형 판형): 같은 판·같은 move·result (dev 데모용)
    ├ resultText.ts                결과 값 글: metric별 단위, 기록(record)이 있으면 "9.77초 · 오차 0.23초"
    ├ shareCard.ts                 결과 공유 (M3-7): 순위 → Canvas 2D 카드 PNG와 붙여넣기용 글. 계산은 순수 함수
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
@@ -658,6 +689,7 @@ apps/web/
 
 `lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action1At, action2, number, keys, dirs, run }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
 
+- `pointer`는 캔버스 안을 누르는(클릭·탭) 게임이 선언한다. 표준 입력 값은 없고 씬이 Phaser 포인터 이벤트로 받는다 (만국기·카드 짝맞추기)
 - `move`·`action1`·`action2`는 **상태**(지금 눌려 있는가)다. 읽기 사이에 눌렀다 뗀 버튼도 한 번은 눌린 것으로 읽힌다
 - `action1At`은 **에지**: 지난 읽기 이후 `action1`을 처음 누른 순간의 DOM 이벤트 시각(`performance.now()` 기준, 키 반복 제외)이다. 키보드·터치 A 버튼 둘 다 내고, 둘 다 있으면 이른 쪽이다. 화면 갱신 주기와 상관없는 시각이 필요한 게임(10초세기)이 쓴다
 - `number` 액션은 둘을 함께 낸다: `number`(지금 눌려 있는 숫자 키 중 마지막 것, 상태)와 `keys`(**에지**: 지난 읽기 이후 누른 숫자·제출·지우기를 **누른 순서 그대로** 담은 목록). 눌린 키를 Set이 아니라 순서를 지키는 큐로 모으므로 `77`처럼 같은 숫자를 연달아 눌러도 유실되지 않는다
@@ -691,7 +723,7 @@ apps/web/
 |---|---|---|---|
 | ADR-01 | pnpm 모노레포, 앱 2개 + 패키지 2개 | 패키지 세분화 + Turborepo, 폴리레포 | 공유 코드는 필요하지만 패키지 관리 부담은 최소화 |
 | ADR-02 | 게임 = 폴더 하나 + 계약 | 방 로직 안 switch 분기 | 게임 추가 시 방 로직 수정 없음 |
-| ADR-03 | 방 로직은 `room/` 모듈로 분리(로비·경기·라운드 형태별), DO 클래스는 분배만. 계산은 순수 함수 | 헥사고날, 순수 함수 코어 + Effect, GameRoom 한 파일 | A형·B형 분기를 한 곳으로 모으고, 새 게임 형태는 runner 파일 추가로 처리. 인터페이스·어댑터 계층 없이 파일 분리만이라 개발량 증가 적음 |
+| ADR-03 | 방 로직은 `room/` 모듈로 분리(로비·경기·라운드 형태별), DO 클래스는 분배만. 계산은 순수 함수 | 헥사고날, 순수 함수 코어 + Effect, GameRoom 한 파일 | 게임 형태 분기(A형·A형 판형·B형)를 한 곳으로 모으고, 새 게임 형태는 runner 파일 추가로 처리. 인터페이스·어댑터 계층 없이 파일 분리만이라 개발량 증가 적음 |
 | ADR-04 | 게임 규칙 결정적 순수 함수 | 클래스·가변 상태 | 서버·브라우저 공유, 리플레이, 테스트 |
 | ADR-05 | Durable Objects | Colyseus, Socket.IO | 방 모델 일치, 무운영, 글로벌 근접 배치 |
 | ADR-06 | Next.js 정적 내보내기 | SSR (OpenNext/vinext) | SSR 불필요, Capacitor 호환 |
@@ -709,6 +741,7 @@ apps/web/
 | ADR-18 | 답에 실린 숫자(10초세기의 브라우저 기록)는 `ParallelRules`의 선택 훅 `value`로 `AnswerResult.value`에 싣고, 보여 줄 기록은 선택 훅 `record`로 `RankEntry.record`에 싣는다 | 답 원본(`a`)을 답안에 그대로 저장, 결과 화면에 오차만 표시 | 원본을 저장하면 모든 A형 게임의 DO 답안에 검증 안 된 값이 실린다. 선택 훅이라 기존 게임·runner 분기는 그대로이고, 검증(받은 시각과 2초 비교)은 게임 `score`가 한다. 선택 필드라 `PROTOCOL_VERSION`을 올리지 않아도 이전 클라이언트는 `record`를 버리고 오차만 보여 준다 |
 | ADR-19 | 숫자 입력 UI(입력칸 + 숫자패드)는 `packages/games/_ui/numpad.ts` 공용 씬 모듈로 두고 구구단·큐브세기 `scene.ts`가 쓴다 | 게임마다 복사, `packages/shared`에 두기 | 같은 화면·조작을 두 게임이 쓰므로 한쪽만 고쳐 어긋나는 일을 막는다. `packages/shared`는 Phaser를 import할 수 없다(서버 번들). 게임 폴더끼리 import하지 않는 규칙은 지키고, 게임이 아닌 `_ui/`만 예외로 둔다 |
 | ADR-20 | 큐브세기의 생성 조건(보임 판정)은 **보는 방향을 숫자 상수 표로 박고 사칙연산·비교만** 쓴다 (SPEC Q55) | `Math.sin`·`cos`로 방향을 계산, 판정 없이 생성 | 판정 결과가 다시 뽑는 횟수(= rng 소비)를 정하므로 서버와 모든 브라우저에서 비트 단위로 같아야 한다. 사칙연산은 IEEE 754가 결과를 정하지만 `Math.sin`·`cos`는 엔진마다 끝자리가 다를 수 있어, 경계에 걸린 배치에서 문제열이 갈라지면 채점이 틀린다. 판정 없이 만들면 보이지 않는 칸이 생겨 정답이 둘 이상이 된다 |
+| ADR-21 | 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)은 새 게임 형태 `kind: "board"`(`BoardRules`, `room/boardRound.ts`)로 둔다. 수는 기존 `answer` 메시지 | `ParallelRules`에 훅을 더 붙여(같은 판을 내는 generate, 동점 시각 훅, check를 "제출"로 쓰기) 맞추기 | 문제열·문제당 답 하나라는 A형의 뜻과 맞지 않아 훅마다 의미를 비틀어야 한다. 새 형태는 ADR-03대로 runner 파일 하나와 `match.ts` runners 한 줄이고, 메시지 모양이 같아 `PROTOCOL_VERSION`을 올리지 않는다 |
 
 ---
 
