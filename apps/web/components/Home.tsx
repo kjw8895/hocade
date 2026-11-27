@@ -2,7 +2,7 @@
 
 import { normalizeRoomCode } from "@hocade/shared";
 import Image from "next/image";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTurnstile } from "./Turnstile";
 
 /** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
@@ -35,20 +35,26 @@ export function Home() {
   );
 }
 
+/**
+ * 방 만들기. 버튼은 처음부터 누를 수 있다: Turnstile 확인(토큰)은 백그라운드에서 1~2초 걸리는데,
+ * 그 전에 누르면 "확인 중…"을 보여 주고 토큰이 오는 즉시 이어서 만든다. 토큰 검증은 서버가 하므로 봇 방지는 그대로다
+ */
 function CreateRoom() {
   const turnstile = useTurnstile();
+  /** 눌렀지만 토큰을 기다리는 중 */
+  const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function create() {
-    if (!turnstile.token) return;
+  async function create(token: string) {
+    setWaiting(false);
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turnstileToken: turnstile.token }),
+        body: JSON.stringify({ turnstileToken: token }),
       });
       if (res.ok) {
         const { code } = (await res.json()) as { code: string };
@@ -63,16 +69,36 @@ function CreateRoom() {
     setBusy(false);
   }
 
-  const ready = turnstile.token !== null && !busy;
+  // 기다리던 중 토큰이 오면 바로 만든다
+  const { token, failed } = turnstile;
+  useEffect(() => {
+    if (waiting && token) void create(token);
+    // create는 렌더마다 새로 만들어지지만 token·waiting이 바뀔 때만 부르면 된다
+  }, [waiting, token]);
+  // 확인이 실패하면 기다리기를 멈춘다 (실패 안내는 아래에 나온다)
+  useEffect(() => {
+    if (failed) setWaiting(false);
+  }, [failed]);
+
+  function onClick() {
+    if (busy || waiting) return;
+    if (token) void create(token);
+    else setWaiting(true);
+  }
+
+  const label = busy ? "만드는 중…" : waiting ? "확인 중…" : "방 만들기";
   return (
     <section className="flex flex-col gap-3">
       <button
         type="button"
+        // 이름은 늘 "방 만들기"(보조 기술·E2E가 찾는 이름), 보이는 글은 진행 상태
+        aria-label="방 만들기"
+        aria-busy={busy || waiting}
         className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none disabled:opacity-40"
-        disabled={!ready}
-        onClick={create}
+        disabled={busy}
+        onClick={onClick}
       >
-        방 만들기
+        {label}
       </button>
       {turnstile.widget}
       {turnstile.failed && (

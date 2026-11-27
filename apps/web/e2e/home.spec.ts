@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+// test는 helpers의 것: 테스트마다 다른 IP로 /api를 불러 방 생성 제한(429)에 걸리지 않는다
+import { expect, test } from "./helpers";
 
 test("홈 페이지가 열린다", async ({ page }) => {
   await page.goto("/");
@@ -10,4 +11,20 @@ test("홈 페이지가 열린다", async ({ page }) => {
   await expect
     .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
+});
+
+test("방 만들기는 처음부터 누를 수 있고, 봇 확인 전에 누르면 확인 뒤 이어서 만든다", async ({
+  page,
+}) => {
+  // Turnstile 스크립트를 늦게 준다: 확인(토큰)이 오기 전에 누르는 상황을 만든다
+  await page.route("https://challenges.cloudflare.com/turnstile/**", async (route) => {
+    await new Promise((r) => setTimeout(r, 1_500));
+    await route.continue();
+  });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "방 만들기" });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(button).toHaveText("확인 중…");
+  await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/, { timeout: 15_000 });
 });
