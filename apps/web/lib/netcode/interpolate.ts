@@ -25,11 +25,6 @@ export interface Pending {
 export interface SnapshotBuffer {
   /** 서버 스냅샷 한 건. 이미 지나간 tick(재정렬·중복)은 버린다 */
   push(tick: number, s: unknown, now: number, ack?: Readonly<Record<string, number>>): void;
-  /**
-   * 내 시계로 local에 보낸 입력이 적용돼야 하는 첫 틱 = 만들어진 시각이 local보다 뒤인 첫 틱.
-   * 브라우저 예측(replayInput: 걸음이 끝나기 직전의 입력)과 같은 기준이다. 아직 스냅샷이 없으면 undefined
-   */
-  tickAfter(local: number): number | undefined;
   /** now까지 내보낼 것들을 순서대로 꺼낸다 (꺼낸 것은 버퍼에서 사라진다) */
   due(now: number): Pending[];
   /** 쌓여 있는 개수 (테스트·디버그용) */
@@ -81,10 +76,6 @@ export function createSnapshotBuffer(
       queue = queue.filter((p) => p.dueAt > now);
       lastEmitted = ready[ready.length - 1]!.tick;
       return ready;
-    },
-    tickAfter(local) {
-      if (!tickMs || samples.length === 0) return undefined;
-      return Math.max(0, Math.floor((local - Math.min(...samples)) / tickMs) + 1);
     },
     size: () => queue.length,
     clear() {

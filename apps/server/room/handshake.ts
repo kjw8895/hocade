@@ -1,5 +1,5 @@
 // hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 함께 써서, 응답만 보고 방 코드가 있는지 알 수 없게 한다
-import { parseClientMsg, type ErrorCode, type ServerMsg } from "@hocade/shared";
+import { PROTOCOL_VERSION, parseClientMsg, type ErrorCode, type ServerMsg } from "@hocade/shared";
 
 /** 거부할 때 닫는 코드 (RFC 6455 policy violation) */
 export const REJECT_CLOSE_CODE = 1008;
@@ -14,6 +14,19 @@ export function sendMsg(ws: WebSocket, msg: ServerMsg): void {
     ws.send(JSON.stringify(msg));
   } catch {
     // 이미 닫히는 중인 연결
+  }
+}
+
+/**
+ * 프로토콜 버전이 다른 클라이언트: 새로고침을 안내하고 닫는다. 메시지 모양이 바뀐 배포 직후 열려 있던
+ * 예전 탭이 조용히 못 움직이지 않게 한다 (ADR-23에서 입력 모양이 바뀜)
+ */
+export function rejectOldClient(ws: WebSocket): void {
+  sendMsg(ws, { t: "upgradeRequired", minBuild: String(PROTOCOL_VERSION) });
+  try {
+    ws.close(REJECT_CLOSE_CODE, "upgradeRequired");
+  } catch {
+    // 이미 닫힌 연결
   }
 }
 

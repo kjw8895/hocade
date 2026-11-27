@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -76,13 +76,10 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
   }),
   z.object({
     t: z.literal("input"),
+    /** i[0]의 번호. 틱마다 1씩 늘고, 서버는 받은 순서대로 틱마다 하나씩 쓴다 (ADR-23) */
     seq: z.number().int().min(0),
-    i: z.unknown(),
-    /**
-     * 이 입력이 적용돼야 하는 첫 틱 (브라우저가 누른 순간을 서버 틱으로 옮긴 값). 늦게 도착하면 서버가
-     * 그 틱부터 적용한 것처럼 이동을 되감아 맞춘다 (ARCHITECTURE §7, ADR-22). 없으면 다음 틱부터
-     */
-    tick: z.number().int().min(0).optional(),
+    /** 연속된 틱의 입력 (보통 2개씩 묶어 초당 10회, INPUT_BATCH). 한 메시지에 최대 4틱 */
+    i: z.array(z.unknown()).min(1).max(4),
   }),
   z.object({ t: z.literal("ping"), c: z.number() }),
   z.object({ t: z.literal("kick"), target: PlayerIdSchema }),

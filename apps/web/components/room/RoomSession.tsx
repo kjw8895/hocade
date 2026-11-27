@@ -129,6 +129,7 @@ const CLOSED: Record<Exclude<CloseReason, "closedByClient">, string> = {
   kicked: "방장이 내보냈어요.",
   replaced: "다른 창에서 이 방을 열었어요.",
   roomFull: "방이 가득 찼어요.",
+  upgradeRequired: "새 버전이 나왔어요. 새로고침해 주세요.",
   roomNotFound: "방이 닫혔어요.",
   badNickname: "닉네임을 다시 입력해 주세요.",
   badGuest: "잠시 후 다시 시도해 주세요.",

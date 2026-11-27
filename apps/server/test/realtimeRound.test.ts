@@ -1,7 +1,8 @@
 // M4-1: B형 라운드 — playing에서만 틱이 돌고(INFRA §5), 최신 입력으로 step, 틱마다 스냅샷,
 // isOver면 제한시간 전에 마감을 당긴다 (SPEC Q53: 라운드 상태는 메모리에만)
 import {
-  MAX_LATE_TICKS,
+  JITTER_TARGET,
+  MAX_QUEUE,
   type GameManifest,
   type GameModule,
   type RankEntry,
@@ -67,16 +68,6 @@ const rules: RealtimeRules<{ speed: number }, DummyState, DummyInput> = {
   },
   encode: (state) => ({ ...state }),
   decode: (data) => data as DummyState,
-  // 늦게 온 입력 보정: 지난 dtMs 동안 before로 간 만큼 빼고 after로 간 만큼 더한다 (틱당 move.x칸)
-  compensate: (state, me, before, after, dtMs) => ({
-    ...state,
-    pos: {
-      ...state.pos,
-      [me]:
-        (state.pos[me] ?? 0) +
-        ((after?.move?.x ?? 0) - (before?.move?.x ?? 0)) * (dtMs / (1000 / DEFAULT_TICK_RATE)),
-    },
-  }),
 };
 
 const manifest: GameManifest = {
@@ -131,12 +122,11 @@ function fakeRoom(players: string[], difficulty = "normal") {
 }
 
 const as = (playerId: string) => ({ playerId, kind: "guest" as const, nickname: playerId });
-const input = (seq: number, i: DummyInput, tick?: number) => ({
-  t: "input" as const,
-  seq,
-  i,
-  ...(tick === undefined ? {} : { tick }),
-});
+/** 틱마다 하나씩, 연속된 입력 묶음 (ADR-23) */
+const input = (seq: number, ...ticks: DummyInput[]) => ({ t: "input" as const, seq, i: ticks });
+/** 같은 입력을 n틱 동안 */
+const hold = (seq: number, i: DummyInput, n: number) =>
+  input(seq, ...Array.from({ length: n }, () => i));
 const snaps = (sent: ServerMsg[]) =>
   sent.filter((m): m is Extract<ServerMsg, { t: "snap" }> => m.t === "snap");
 const lastState = (sent: ServerMsg[]) => snaps(sent).at(-1)!.s as DummyState;
@@ -197,38 +187,84 @@ describe("틱 타이머", () => {
   });
 });
 
-describe("입력", () => {
-  it("최신 입력으로 step을 돌린다", async () => {
+describe("입력 줄 (ADR-23)", () => {
+  it("틱마다 줄에서 하나씩, 받은 순서대로 쓴다", async () => {
     const { ctx, sent } = started(["g_alice", "g_bob"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    realtimeRound.onMessage(
+      ctx,
+      GAME,
+      as("g_alice"),
+      input(1, { move: { x: 1 } }, { move: { x: 1 } }, { move: { x: -1 } }),
+    );
     await ticks(2);
-    // 앨리스(index 0)는 2틱 동안 2칸, 밥(index 1)은 입력이 없어 제자리
+    // 앨리스(index 0)는 2틱 동안 +2, 밥(index 1)은 입력이 없어 제자리
     expect(lastState(sent).pos).toEqual({ g_alice: 2, g_bob: 1 });
-  });
-
-  it("틱 사이에 눌렸다 떼어진 버튼도 다음 틱에 한 번 눌린 것으로 본다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { action1: true }));
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { action1: false }));
-    await ticks(1);
-    expect(lastState(sent).pokes["g_alice"]).toBe(1);
-    // 다음 틱에는 떼어진 상태 그대로라 늘지 않는다
-    await ticks(1);
-    expect(lastState(sent).pokes["g_alice"]).toBe(1);
-  });
-
-  it("뒤처져 도착한 seq는 무시한다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(5, { move: { x: 1 } }));
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(4, { move: { x: -1 } }));
     await ticks(1);
     expect(lastState(sent).pos["g_alice"]).toBe(1);
   });
 
+  it("스냅샷 ack는 사람마다 쓴 마지막 seq다 (받은 것이 아니라)", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(10, { move: { x: 1 } }, 4));
+    await ticks(1);
+    expect(snaps(sent).at(-1)!.ack).toEqual({ g_alice: 10 });
+    await ticks(2);
+    expect(snaps(sent).at(-1)!.ack).toEqual({ g_alice: 12 });
+  });
+
+  it("줄이 마르면 그 틱은 제자리, 다시 JITTER_TARGET개가 쌓일 때까지 기다렸다 쓴다", async () => {
+    expect(JITTER_TARGET).toBe(2);
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
+    await ticks(3); // +1 +1, 세 번째 틱은 마름
+    expect(lastState(sent).pos["g_alice"]).toBe(2);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(3, { move: { x: 1 } }));
+    await ticks(1); // 하나뿐이라 아직 기다린다
+    expect(lastState(sent).pos["g_alice"]).toBe(2);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(4, { move: { x: 1 } }));
+    await ticks(2); // 2개가 쌓였으니 순서대로
+    expect(lastState(sent).pos["g_alice"]).toBe(4);
+  });
+
+  it("이미 받은 번호(재전송·뒤처짐)는 버린다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(5, { move: { x: 1 } }, 2)); // 5, 6
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(4, { move: { x: -1 } }, 3)); // 4, 5, 6 → 버림
+    realtimeRound.onMessage(
+      ctx,
+      GAME,
+      as("g_alice"),
+      input(6, { move: { x: -1 } }, { move: { x: 1 } }),
+    ); // 6 버림, 7 받음
+    await ticks(3);
+    expect(lastState(sent).pos["g_alice"]).toBe(3);
+  });
+
+  it("줄은 MAX_QUEUE까지: 넘치면 오래된 것부터 버린다 (빨리 보내도 틱마다 하나만 쓴다)", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(
+      ctx,
+      GAME,
+      as("g_alice"),
+      input(1, ...Array.from({ length: 4 }, () => ({ move: { x: -1 } }))),
+    );
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(5, { move: { x: 1 } }, 4));
+    // 8개 중 오래된 2개(-1)가 버려져 -1 두 개, +1 네 개가 남는다
+    await ticks(MAX_QUEUE + 2);
+    expect(lastState(sent).pos["g_alice"]).toBe(-2 + 4);
+  });
+
+  it("버튼도 그 틱 입력 그대로 쓴다 (탭은 브라우저가 그 틱 입력에 담아 보낸다)", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { action1: true }, {}));
+    await ticks(2);
+    expect(lastState(sent).pokes["g_alice"]).toBe(1);
+  });
+
   it("참가자가 아닌 사람의 입력은 무시한다", async () => {
     const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_eve"), input(1, { move: { x: 1 } }));
-    await ticks(1);
+    realtimeRound.onMessage(ctx, GAME, as("g_eve"), hold(1, { move: { x: 1 } }, 2));
+    await ticks(2);
     expect(lastState(sent).pos).toEqual({ g_alice: 0 });
   });
 
@@ -236,77 +272,7 @@ describe("입력", () => {
     const { ctx, sent } = started(["g_alice"]);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), { t: "answer", round: 1, q: 0, a: 1 });
     await ticks(1);
-    expect(lastState(sent).pos["g_alice"]).toBe(0);
-  });
-});
-
-describe("늦게 도착한 입력 보정 (ADR-22)", () => {
-  it("정해 둔 첫 틱부터 적용한 것처럼 이동을 되감는다: 방향을 바꿔도 이전 방향으로 더 가 있지 않다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
-    await ticks(4); // 0 → 4
-    // 3번 틱부터 왼쪽으로 바꿨는데 4번 틱이 지난 뒤에 도착 (3·4번 틱은 오른쪽으로 갔다)
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: -1 } }, 3));
-    await ticks(1);
-    // 1·2번 틱 +2, 3·4·5번 틱 -3 → -1 (3번 틱부터 바로 바꾼 것과 같다)
-    expect(lastState(sent).pos["g_alice"]).toBe(-1);
-  });
-
-  it("되감기는 최대 MAX_LATE_TICKS까지 (너무 늦은 입력은 넘친 만큼 이전 입력으로 간 채 남는다)", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
-    await ticks(10);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: 0 } }, 1));
-    await ticks(1);
-    // 10칸 간 뒤 3틱만 되감는다 → 7
-    expect(MAX_LATE_TICKS).toBe(3);
-    expect(lastState(sent).pos["g_alice"]).toBe(10 - MAX_LATE_TICKS);
-  });
-
-  it("직전 입력이 시작된 틱보다 앞으로는 되감지 않는다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    await ticks(4);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 4)); // 4번 틱부터 → +1
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: -1 } }, 3)); // 3이라 해도 4부터
-    await ticks(1);
-    // 4번 틱은 결국 -1(나중 입력이 덮음), 5번 틱 -1 → 0(index) - 2. 3번 틱까지 되감았다면 -3이 됐을 것이다
-    expect(lastState(sent).pos["g_alice"]).toBe(-2);
-  });
-
-  it("아직 오지 않은 틱이 적혀 오면 그 틱까지 기다렸다 쓰고, ack도 그때 올라간다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    await ticks(2);
-    // 지금 다음 틱은 3인데 4번 틱부터라고 한다 (브라우저 시계 추정이 조금 앞섰다)
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 4));
-    await ticks(1); // 3번 틱: 아직 안 씀
-    expect(lastState(sent).pos["g_alice"]).toBe(0);
-    expect(snaps(sent).at(-1)!.ack).not.toHaveProperty("g_alice");
-    await ticks(1); // 4번 틱부터
-    expect(lastState(sent).pos["g_alice"]).toBe(1);
-    expect(snaps(sent).at(-1)).toMatchObject({ ack: { g_alice: 1 } });
-  });
-
-  it("미루기도 최대 MAX_LATE_TICKS까지 (시계가 크게 어긋난 입력이 오래 묶이지 않게)", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 100));
-    await ticks(1 + MAX_LATE_TICKS); // 1+3번 틱부터 쓴다 → 4번 틱 끝에 1칸
-    expect(lastState(sent).pos["g_alice"]).toBe(1);
-  });
-
-  it("tick이 없는 입력(스냅샷을 받기 전)은 다음 틱부터 쓴다", async () => {
-    const { ctx, sent } = started(["g_alice"]);
-    await ticks(3);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
-    await ticks(1);
-    expect(lastState(sent).pos["g_alice"]).toBe(1);
-  });
-
-  it("스냅샷에 참가자별로 반영한 마지막 입력 seq(ack)를 싣는다", async () => {
-    const { ctx, sent } = started(["g_alice", "g_bob"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(7, { move: { x: 1 } }));
-    await ticks(1);
-    expect(snaps(sent).at(-1)).toMatchObject({ ack: { g_alice: 7 } });
-    expect(snaps(sent).at(-1)!.ack).not.toHaveProperty("g_bob");
+    expect(lastState(sent).pos).toEqual({ g_alice: 0 });
   });
 });
 
@@ -314,7 +280,7 @@ describe("라운드 종료", () => {
   it("isOver가 되면 틱을 멈추고 마감을 지금으로 당긴다", async () => {
     const { ctx, sent, scheduled } = started(["g_alice", "g_bob"]);
     // 앨리스를 무대 밖으로: 11칸 이동하면 탈락 → 생존자 1명 → isOver
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 2 } }));
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 2 } }, 6));
     await ticks(6);
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0]!.event).toEqual({
@@ -329,7 +295,7 @@ describe("라운드 종료", () => {
 
   it("끝난 순간의 순위를 end()가 돌려준다 (먼저 떨어진 사람이 아래)", async () => {
     const { ctx } = started(["g_alice", "g_bob"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 2 } }));
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 2 } }, 6));
     await ticks(6);
     const ranking = realtimeRound.end(ctx, GAME);
     expect(ranking.map((r) => [r.playerId, r.rank])).toEqual([
@@ -363,7 +329,7 @@ describe("라운드 종료", () => {
 describe("인원 경계", () => {
   it("1명이어도 라운드가 돈다", async () => {
     const { ctx, sent } = started(["g_alice"]);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
     await ticks(2);
     expect(lastState(sent).pos).toEqual({ g_alice: 2 });
   });
@@ -387,7 +353,7 @@ describe("인원 경계", () => {
 describe("난이도", () => {
   it("게임에 없는 난이도는 기본 난이도로 config를 만든다", async () => {
     const { ctx, sent } = started(["g_alice"], "easy");
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
     await ticks(1);
     expect(lastState(sent).pos["g_alice"]).toBe(1);
     expect(peekRound(ctx)).toBeDefined();
