@@ -69,8 +69,8 @@
         },
       ],
     },
-    // Worker 이름 hocade-production → https://hocade-production.hocade.workers.dev (도메인은 M0-10)
-    "production": {
+    // Worker 이름 hocade-prod → https://hocade-prod.hocade.workers.dev (도메인은 M0-10)
+    "prod": {
       "durable_objects": {
         "bindings": [
           { "name": "GAME_ROOM", "class_name": "GameRoom" },
