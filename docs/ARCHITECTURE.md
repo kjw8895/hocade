@@ -296,6 +296,7 @@ export interface RoomContext {
   readonly state: RoomState;                    // 참가자, 페이즈, 라운드, 점수
   send(to: PlayerId, msg: ServerMsg): void;     // hello를 마친 연결에만
   broadcast(msg: ServerMsg, except?: PlayerId): void;
+  live(): ReadonlySet<PlayerId>;                // 지금 살아 있는 연결의 참가자 (연결 점검, SPEC Q59)
   reject(to: PlayerId, code: ErrorCode): void;  // error 후 연결 종료 (정원 초과, 강퇴)
   activateCode(): Promise<void>;                // 첫 입장 때 RoomHub 코드 만료 해제 (SPEC Q27)
   closeRoom(): Promise<void>;                   // 마지막 참가자가 빠지면 코드 해제 + Storage 삭제
@@ -428,9 +429,9 @@ stateDiagram-v2
 
 | 상황 | 처리 |
 |---|---|
-| 일시 끊김 | 30초 유예 (`graceExpired` 예약, key = playerId). 같은 `playerId`로 재접속하면 자리 복구·예약 취소, 유예가 지나면 자리가 빠지고 다시 오면 새 참가자. DO가 다시 시작하면 끊김 이벤트를 못 받은 자리도 유예를 시작한다 |
+| 일시 끊김 | 30초 유예 (`graceExpired` 예약, key = playerId). 같은 `playerId`로 재접속하면 자리 복구·예약 취소, 유예가 지나면 자리가 빠지고 다시 오면 새 참가자. DO가 다시 시작하면 끊김 이벤트를 못 받은 자리도 유예를 시작한다. 배포 뒤 아무도 다시 오지 않아 DO가 깨어나지 않는 방은 **연결 점검**(`connectionCheck`, 자리가 있는 동안 페이즈와 상관없이 10분마다, 입장할 때마다 다시 건다)이 깨워 같은 처리를 한다 (SPEC Q59) |
 | 방장 이탈 | 유예 만료 시 연결된 참가자 중 가장 먼저 들어온 사람에게 방장 위임, 연결된 사람이 없으면 남은 사람 중 가장 먼저 들어온 사람 (SPEC Q39) |
-| 마지막 참가자 이탈 | 유예가 끝나면 RoomHub 코드 해제 + DO Storage 전부 삭제 (SPEC Q27). hello 전 연결은 Storage에 쓰지 않으므로 아무도 들어오지 않은 방은 남는 데이터가 없다 |
+| 마지막 참가자 이탈 | 유예가 끝나면 RoomHub 코드 해제 + DO Storage 전부 삭제 (SPEC Q27). 배포로 끊긴 뒤 아무도 오지 않은 방은 연결 점검 + 유예로 늦어도 10분 30초 뒤 정리된다 (SPEC Q59). hello 전 연결은 Storage에 쓰지 않으므로 아무도 들어오지 않은 방은 남는 데이터가 없다 |
 | 게임 중 이탈 | 따로 처리하지 않는다. 입력이 없는 참가자와 같아 그 라운드는 그대로 집계된다. 유예(30초)가 지나 자리가 빠지면 그 뒤 라운드의 참가자에 들어가지 않는다 (라운드 시작 때 자리로 참가자를 정하기 때문) |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 자리를 받지 못하고 `waiting{matchInProgress}`만 받는다 (연결은 유지). 방이 로비로 돌아올 때 `lobby.admitWaiting`이 들어온 순서대로 들여보내고, 정원이 찼으면 그때 `roomFull`로 거부한다. 대기자는 자리가 없으므로 **broadcast를 받지 않는다** (경기 내용을 흘리지 않는다). 관전 모드는 필요해지면 추후 개발 |
 | 강퇴 | 방장 권한, **로비에서만** (경기 중 `kick`·`settings`는 `lobby.handle`이 무시한다). 유예 중인 사람도 가능. 같은 방 재입장 차단 (방 상태의 `kicked` 목록, guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |

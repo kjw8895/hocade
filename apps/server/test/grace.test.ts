@@ -4,7 +4,8 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
-import { GRACE_MS } from "../room/lobby";
+import type { RoomState } from "../room/context";
+import { GRACE_MS, WATCH_MS } from "../room/lobby";
 import { guest, hello, join, newRoom, roomStub, ticketFor, connect, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
@@ -20,10 +21,33 @@ const seat = (id: string, nickname: string, index: number, connected = true) => 
   connected,
 });
 
+/** 재접속 유예 예약. 입장마다 걸리는 연결 점검(connectionCheck)은 {@link checks}로 따로 본다 */
 function events(roomId: string): Promise<Row[]> {
+  return rowsOf(roomId, "graceExpired");
+}
+
+function checks(roomId: string): Promise<Row[]> {
+  return rowsOf(roomId, "connectionCheck");
+}
+
+function rowsOf(roomId: string, kind: string): Promise<Row[]> {
   return runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
-    state.storage.sql.exec<Row>("SELECT at, kind, key FROM room_events ORDER BY id").toArray(),
+    state.storage.sql
+      .exec<Row>("SELECT at, kind, key FROM room_events WHERE kind = ? ORDER BY id", kind)
+      .toArray(),
   );
+}
+
+/** 연결 점검 시각이 된 것처럼 만들고 alarm을 실행한다 */
+async function runCheck(roomId: string) {
+  const stub = roomStub(roomId);
+  await runInDurableObject(stub, (_room: GameRoom, state) => {
+    state.storage.sql.exec(
+      "UPDATE room_events SET at = ? WHERE kind = 'connectionCheck'",
+      Date.now() - 1,
+    );
+  });
+  await runDurableObjectAlarm(stub);
 }
 
 /**
@@ -250,5 +274,71 @@ describe("DO 재시작", () => {
       t: "state",
       patch: { players: [seat("g_alice", "앨리스", 0)] },
     });
+  });
+});
+
+describe("연결 점검 (Q59)", () => {
+  it("입장하면 10분 뒤 점검이 하나 예약되고, 다음 입장마다 다시 걸린다", async () => {
+    const before = Date.now();
+    const { roomId } = await roomWith(ALICE);
+    const first = await checks(roomId);
+    expect(first.map((r) => [r.kind, r.key])).toEqual([["connectionCheck", ""]]);
+    expect(first[0]!.at - before).toBeGreaterThanOrEqual(WATCH_MS);
+    expect(first[0]!.at - Date.now()).toBeLessThanOrEqual(WATCH_MS);
+
+    const { code } = await runInDurableObject(roomStub(roomId), (room: GameRoom) => ({
+      code: (room as unknown as { state: RoomState }).state.code!,
+    }));
+    const bob = await join(code, roomId, BOB);
+    await bob.next();
+    const second = await checks(roomId);
+    expect(second).toHaveLength(1);
+    expect(second[0]!.at).toBeGreaterThanOrEqual(first[0]!.at);
+  });
+
+  it("연결이 살아 있으면 점검이 아무것도 바꾸지 않고 다음 점검을 건다", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice] = clients as [Client, Client];
+    const before = Date.now();
+    await runCheck(roomId);
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" }); // 목록 patch 없음
+    expect(await events(roomId)).toEqual([]);
+    const next = await checks(roomId);
+    expect(next).toHaveLength(1);
+    expect(next[0]!.at - before).toBeGreaterThanOrEqual(WATCH_MS);
+  });
+
+  it("연결된 줄 알았는데 연결이 없는 자리는 점검이 유예를 시작한다", async () => {
+    const { roomId } = await roomWith(ALICE);
+    // close 이벤트를 받지 못한 자리와 같다: 소켓 없이 connected = true인 자리
+    await runInDurableObject(roomStub(roomId), async (room: GameRoom, state) => {
+      const roomState = (room as unknown as { state: RoomState }).state;
+      roomState.players.push({ id: "g_ghost", nickname: "유령", index: 1, connected: true });
+      await state.storage.put("state", roomState);
+    });
+    await runCheck(roomId);
+    expect((await events(roomId)).map((r) => r.key)).toEqual(["g_ghost"]);
+    expect(await checks(roomId)).toHaveLength(1);
+  });
+
+  it("다시 시작한 뒤 아무도 오지 않아도 점검이 끊긴 자리를 정리해 방과 코드가 사라진다", async () => {
+    const { code, roomId, clients } = await roomWith(ALICE, BOB);
+    await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.abort("restart"),
+    ).catch(() => {});
+    for (const c of clients) await c.closed();
+
+    await runCheck(roomId);
+    expect((await events(roomId)).map((r) => r.key).sort()).toEqual(["g_alice", "g_bob"]);
+    await expireGrace(roomId);
+
+    expect(await env.ROOM_HUB.getByName(ROOM_HUB_NAME).resolve(code)).toBeNull();
+    const stored = await runInDurableObject(roomStub(roomId), async (_room: GameRoom, state) => ({
+      keys: [...(await state.storage.list()).keys()],
+      events: state.storage.sql.exec("SELECT COUNT(*) AS n FROM room_events").one().n,
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(stored).toEqual({ keys: [], events: 0, alarm: null });
   });
 });

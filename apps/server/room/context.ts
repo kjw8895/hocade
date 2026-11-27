@@ -119,6 +119,8 @@ export interface RoomContext {
   broadcast(msg: ServerMsg, except?: PlayerId): void;
   /** hello를 마쳤지만 자리가 없는 연결 (경기가 끝나기를 기다리는 사람), 들어온 순서대로 */
   waiting(): Player[];
+  /** 지금 살아 있는, hello를 마친 연결의 참가자 (자리가 없는 대기자 포함) */
+  live(): ReadonlySet<PlayerId>;
   /** to의 연결에 error를 보내고 닫는다 (정원 초과, 강퇴) */
   reject(to: PlayerId, code: ErrorCode): void;
   /** 첫 입장 때 RoomHub에 알려 코드의 10분 만료를 푼다 (SPEC Q27) */
