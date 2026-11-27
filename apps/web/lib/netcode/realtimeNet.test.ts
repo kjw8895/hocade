@@ -127,6 +127,32 @@ describe("예측 (M4-3)", () => {
     expect(got.at(-1)!.pos["me"]).toBe(5);
   });
 
+  it("스냅샷 도착이 들쭉날쭉해도 내 캐릭터는 일정한 속도로 그려진다 (방에서 달리기가 멈칫·튀던 문제)", () => {
+    const { net, got, at } = setup();
+    // 1000부터 오른쪽으로 누른 채. 서버는 1000 + 50×tick에 그때까지 움직인 위치를 만들어 보내고,
+    // 전달은 0~40ms씩 들쭉날쭉 늦는다
+    at(1000);
+    net.net.send({ move: { x: 1 } });
+    const jitter = [0, 30, 5, 40, 10, 35, 0, 25, 15, 40, 5, 20, 0, 35, 10, 30, 0, 40, 20, 5];
+    const arrivals = jitter.map((j, tick) => ({ tick, at: 1000 + 50 * tick + j }));
+    /** flush 때마다 씬에 마지막으로 나간 내 위치와 그 시각 (한 flush에 여러 개가 나갈 수 있다) */
+    const shown: { t: number; me: number }[] = [];
+    for (let t = 1000; t <= 2100; t += 25) {
+      for (const a of arrivals.filter((x) => x.at <= t && x.at > t - 25)) {
+        at(a.at); // 받은 시각
+        net.receive(a.tick, snap({ me: (SPEED * 50 * a.tick) / 1000 }));
+      }
+      at(t);
+      const before = got.length;
+      net.flush();
+      if (got.length > before) shown.push({ t, me: got.at(-1)!.pos["me"]! });
+    }
+    // 씬에 나간 내 위치 = 지금까지 누른 시간만큼 (서버 값 + 그 뒤 입력 재적용). 도착 흔들림이 섞이지 않는다
+    const errors = shown.map(({ t, me }) => Math.abs(me - (SPEED * (t - 1000)) / 1000));
+    expect(shown.length).toBeGreaterThan(10);
+    expect(Math.max(...errors)).toBeLessThan(1e-9);
+  });
+
   it("키를 떼면 예측도 멈춘다", () => {
     const { net, got, at } = setup();
     at(1000);

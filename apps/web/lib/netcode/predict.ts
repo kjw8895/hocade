@@ -39,8 +39,12 @@ export function createInputLog(maxEntries = 120): InputLog {
 }
 
 /**
- * from(스냅샷이 만들어진 시각)부터 to(지금)까지 내 입력을 stepMs 단위로 다시 적용한다.
- * rules.predict가 없는 게임은 서버 상태를 그대로 쓴다 (예측 없음)
+ * from(스냅샷이 만들어진 시각)부터 to까지 내 입력을 stepMs 단위로 다시 적용한다.
+ * rules.predict가 없는 게임은 서버 상태를 그대로 쓴다 (예측 없음).
+ *
+ * 한 걸음에 쓰는 입력은 **그 걸음이 끝나기 직전에 눌려 있던 것**이다. 서버는 틱마다 그때까지 받은 마지막 입력으로
+ * 한 틱을 통째로 움직이므로(room/realtimeRound.ts), 걸음 시작의 입력을 쓰면 누른 직후엔 한 틱 늦고
+ * 뗀 직후엔 한 틱 앞서 나가 스냅샷이 올 때 덜컥 따라잡거나 되돌아간다
  */
 export function replayInput(
   rules: RealtimeRules,
@@ -53,11 +57,11 @@ export function replayInput(
 ): unknown {
   if (!rules.predict || !(stepMs > 0) || to <= from) return state;
   let s = state;
-  /** 그 시각에 눌려 있던 입력 = 그 시각 이전의 마지막 입력 */
-  const inputAt = (t: number): unknown => {
+  /** 그 시각 직전에 눌려 있던 입력 = 그 시각보다 앞선 마지막 입력 (딱 그 시각에 보낸 것은 아직 서버에 없다) */
+  const inputBefore = (t: number): unknown => {
     let found: unknown;
     for (const e of log) {
-      if (e.at > t) break;
+      if (e.at >= t) break;
       found = e.input;
     }
     return found;
@@ -65,7 +69,7 @@ export function replayInput(
   // 남은 시간이 한 틱보다 짧으면 그만큼만 (움직임이 틱 간격에 묶이지 않게)
   for (let t = from; t < to; t += stepMs) {
     const dt = Math.min(stepMs, to - t);
-    const input = inputAt(t);
+    const input = inputBefore(t + dt);
     if (input === undefined) continue;
     s = rules.predict(s, me, input, dt);
   }

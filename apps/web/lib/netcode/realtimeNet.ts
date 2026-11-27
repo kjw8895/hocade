@@ -35,7 +35,12 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   const { rules, manifest, me, send } = opts;
   const now = opts.now ?? (() => Date.now());
   const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
-  const buffer: SnapshotBuffer = createSnapshotBuffer(opts.renderDelayMs ?? RENDER_DELAY_MS);
+  // 틱 간격을 넘겨 스냅샷이 만들어진 시각을 틱 번호로 잡는다 (도착 흔들림이 예측에 섞이지 않게)
+  const buffer: SnapshotBuffer = createSnapshotBuffer(
+    opts.renderDelayMs ?? RENDER_DELAY_MS,
+    undefined,
+    tickMs,
+  );
   const log = createInputLog();
   const listeners = new Set<(s: unknown) => void>();
 
@@ -47,15 +52,17 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   const flush = () => {
     const at = now();
     for (const pending of buffer.due(at)) {
-      // 이 스냅샷이 서버에서 만들어진 시각 ≈ 내보낼 시각 - 렌더 지연. 그 뒤의 내 입력을 다시 적용한다
-      const madeAt = pending.dueAt - (opts.renderDelayMs ?? RENDER_DELAY_MS);
+      // 이 스냅샷이 서버에서 만들어진 시각(틱 번호로 잡음)부터 내보낼 예정 시각(dueAt)까지 내 입력을 다시 적용한다.
+      // flush가 도는 순간(at)까지 예측하면 flush 타이머의 들쭉날쭉함만큼 예측량이 흔들리므로,
+      // 틱 간격으로 고르게 놓인 dueAt까지만 한다 (늦어도 flush 간격 한 번)
+      const madeAt = pending.madeAt;
       const predicted = replayInput(
         rules,
         rules.decode(pending.s),
         me,
         log.entries(),
         madeAt,
-        at,
+        pending.dueAt,
         tickMs,
       );
       log.prune(madeAt);

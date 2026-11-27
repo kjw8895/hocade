@@ -73,4 +73,12 @@ describe("replayInput", () => {
     log.add(1000, 1);
     expect(replayInput(rules, 7, "me", log.entries(), 1100, 1100, 50)).toBe(7);
   });
+
+  it("서버처럼 한 걸음은 그 걸음이 끝나기 직전의 입력으로 움직인다 (누른 직후 늦거나 뗀 직후 앞서지 않게)", () => {
+    const log = createInputLog();
+    log.add(1020, 1); // 틱 중간에 누름: 서버는 1050 틱에서 이 입력으로 한 틱(50ms)을 통째로 움직인다
+    log.add(1060, 0); // 틱 중간에 뗌: 서버는 1100 틱에서 멈춘다
+    expect(replayInput(rules, 0, "me", log.entries(), 1000, 1100, 50)).toBe(50);
+    expect(replayInput(rules, 0, "me", log.entries(), 1000, 1050, 50)).toBe(50);
+  });
 });
