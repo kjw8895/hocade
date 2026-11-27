@@ -15,8 +15,6 @@ import { rules } from "./rules";
 const W = 720;
 const H = 1280;
 
-/** 외우기: 정답 국기를 한 장씩 순서대로 보여 주는 것을 이만큼 되풀이한다 (임시값) */
-const MEMORIZE_LAPS = 3;
 /**
  * 고르기 화면을 외우기 끝보다 조금 늦게 연다. 서버는 받은 시각으로 외우기 전 수를 버리므로
  * 시계 차이로 첫 선택이 버려지지 않게 한다
@@ -34,7 +32,9 @@ const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
   bg: 0xe8e2d2,
   edge: 0x3f4860,
-  picked: 0xe8b030,
+  /** 고른 카드: 빨간 동그라미 (빨간 국기 위에서도 보이게 흰 테두리를 깐다) */
+  picked: 0xe53935,
+  pickedRim: 0xffffff,
   dot: 0xc9c1ad,
   dotOn: 0x3f4860,
   button: 0x3f4860,
@@ -50,8 +50,6 @@ export const scene: GameScene = {
       private board = rules.board(createRng(ctx.seed), this.cfg);
       /** 플레이 시작 (performance.now 기준). 없으면 씬이 만들어진 순간 */
       private start = ctx.startedAt ?? performance.now();
-      /** 정답 한 장을 보여 주는 시간 */
-      private showMs = this.cfg.memorizeMs / (this.board.answers.length * MEMORIZE_LAPS);
       private picked: number[] = [];
       private submitted = false;
       /** 보낸 수의 순번 */
@@ -104,9 +102,12 @@ export const scene: GameScene = {
           if (t >= this.cfg.memorizeMs + PICK_MARGIN_MS) {
             this.setPhase("pick");
           } else {
-            // 1번 → 2번 → … → 5번을 MEMORIZE_LAPS번. 마지막 장은 고르기가 열릴 때까지 남겨 둔다
+            // 1번 → 2번 → … → 5번을 cfg.laps번 (한 장 cfg.showMs). 마지막 장은 고르기가 열릴 때까지 남겨 둔다
             const n = this.board.answers.length;
-            const step = Math.min(Math.floor(Math.max(0, t) / this.showMs), n * MEMORIZE_LAPS - 1);
+            const step = Math.min(
+              Math.floor(Math.max(0, t) / this.cfg.showMs),
+              n * this.cfg.laps - 1,
+            );
             this.showAnswer(step % n);
           }
         }
@@ -221,9 +222,14 @@ export const scene: GameScene = {
         this.cardEdges.forEach((g, i) => {
           const { x, y } = this.cardPos(i);
           const on = this.picked.includes(i);
-          g.clear()
-            .lineStyle(on ? 10 : 3, on ? COLORS.picked : COLORS.edge, 1)
-            .strokeRect(x, y, CARD.w, CARD.h);
+          g.clear().lineStyle(3, COLORS.edge, 1).strokeRect(x, y, CARD.w, CARD.h);
+          if (on) {
+            const cx = x + CARD.w / 2;
+            const cy = y + CARD.h / 2;
+            const r = CARD.h / 2 - 4;
+            g.lineStyle(16, COLORS.pickedRim, 1).strokeCircle(cx, cy, r);
+            g.lineStyle(9, COLORS.picked, 1).strokeCircle(cx, cy, r);
+          }
         });
         this.submitBox
           .clear()

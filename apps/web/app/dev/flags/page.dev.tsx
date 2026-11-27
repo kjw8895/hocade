@@ -8,7 +8,7 @@ import { createKeyboardInput } from "../../../lib/input/keyboard";
 import { createLocalBoardLoop, type LocalBoardLoop } from "../../../lib/localBoardLoop";
 import { formatValue } from "../../../lib/resultText";
 
-// M5-12 데모: 서버 없이 혼자 만국기. 외우기 10초(정답 국기를 한 장씩 3번) → 고르기 20초.
+// M5-12 데모: 서버 없이 혼자 만국기. 외우기 18초(정답 국기를 한 장씩 1.2초 × 3번) → 고르기 20초.
 const { manifest, rules } = games["flags"];
 const ME = "p0";
 /** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1) */
@@ -72,8 +72,8 @@ export default function FlagsDemoPage() {
     <>
       <h1 className="mb-2 text-xl font-bold">만국기 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
-        처음 10초 동안 정답 국기 5개를 한 장씩 보여 줍니다. 그다음 카드에서 본 국기를 5장까지 골라
-        제출하세요. 같은 개수면 먼저 제출한 사람이 위입니다.
+        처음 18초 동안 정답 국기 5개를 한 장씩 세 번 보여 줍니다. 그다음 카드에서 본 국기를 5장까지
+        골라 제출하세요. 같은 개수면 먼저 제출한 사람이 위입니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>
