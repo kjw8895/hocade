@@ -64,6 +64,18 @@ pnpm test          # 단위·계약·room 모듈·DO 시나리오 테스트
 pnpm build && pnpm test:e2e   # Playwright (8787 서버를 알아서 띄운다)
 ```
 
+## 새 게임 추가
+
+docs/GAMES.md에 규칙 절을 먼저 쓰고 뼈대를 만든다 (자세한 절차는 [ARCHITECTURE §5.6](docs/ARCHITECTURE.md)):
+
+```bash
+pnpm new:game rock-paper-scissors                # A형 (동시 진행형)
+pnpm new:game sumo --kind realtime               # B형 (실시간)
+pnpm new:game rock-paper-scissors --dry-run      # 만들 파일만 보기
+```
+
+게임 폴더·등록·데모 페이지(`/dev/<id>`)·E2E 뼈대가 만들어지고, 그 상태로 검사가 모두 통과한다. 그다음 규칙·화면·문구를 채운다.
+
 ## 배포
 
 staging·production 배포와 원격 D1·KV·비밀값 변경은 직접 실행한다 → [docs/INFRA.md](docs/INFRA.md), [.claude/rules/cloudflare-safety.md](.claude/rules/cloudflare-safety.md)

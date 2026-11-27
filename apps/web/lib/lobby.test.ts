@@ -1,3 +1,4 @@
+import { games, texts } from "@hocade/games";
 import { describe, expect, it } from "vitest";
 import {
   DIFFICULTY_OPTIONS,
@@ -37,15 +38,13 @@ describe("로비 설정 계산", () => {
   });
 
   it("선택지: 무작위 + 등록된 게임, 난이도는 게임들이 가진 값", () => {
+    // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서와 이름 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
     expect(GAME_OPTIONS).toEqual([
       { id: "random", name: "무작위" },
-      { id: "gugudan", name: "구구단" },
-      { id: "cube-count", name: "큐브세기" },
-      { id: "left-right", name: "편 가르기" },
-      { id: "poke-out", name: "여의봉 게임" },
-      { id: "ten-seconds", name: "10초세기" },
+      ...Object.keys(games).map((id) => ({ id, name: texts[id as keyof typeof texts].ko.name })),
     ]);
-    // 구구단·큐브세기·편 가르기·10초세기가 normal·hard, 여의봉이 normal. 어느 게임도 easy를 갖지 않아 "쉬움"은 생기지 않는다
+    expect(GAME_OPTIONS.length).toBeGreaterThan(1);
+    // 게임들의 난이도는 normal·hard뿐이라(여의봉은 normal만) "쉬움"은 생기지 않는다
     expect(DIFFICULTY_OPTIONS).toEqual([
       { id: "normal", name: "보통" },
       { id: "hard", name: "어려움" },
