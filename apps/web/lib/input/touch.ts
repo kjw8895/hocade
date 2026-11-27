@@ -44,6 +44,11 @@ export function touchLayout(actions: readonly InputAction[]): TouchLayout {
 export interface TouchState {
   move: { x: number; y: number };
   action1: boolean;
+  /**
+   * 지난 읽기 이후 action1 버튼을 처음 누른 순간 (pointerdown의 timeStamp, performance.now 기준).
+   * createGameInput이 읽고 비운다 (에지)
+   */
+  action1At: number | null;
   action2: boolean;
   /** 버튼 쿨타임 남은 비율 (1 = 방금 사용, 0 = 사용 가능). 게임 씬이 GameSceneContext.hud로 적고 버튼이 읽어 그린다 */
   cooldown: { action1: number; action2: number };
@@ -52,6 +57,7 @@ export interface TouchState {
 export const createTouchState = (): TouchState => ({
   move: { x: 0, y: 0 },
   action1: false,
+  action1At: null,
   action2: false,
   cooldown: { action1: 0, action2: 0 },
 });
@@ -59,7 +65,10 @@ export const createTouchState = (): TouchState => ({
 export function touchToInput(state: TouchState, actions: readonly InputAction[]): StandardInput {
   const input: StandardInput = {};
   if (actions.includes("move")) input.move = { ...state.move };
-  if (actions.includes("action1")) input.action1 = state.action1;
+  if (actions.includes("action1")) {
+    input.action1 = state.action1;
+    if (state.action1At !== null) input.action1At = state.action1At;
+  }
   if (actions.includes("action2")) input.action2 = state.action2;
   return input;
 }

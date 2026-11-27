@@ -192,6 +192,29 @@ describe("checkParallelContract", () => {
     const rules = { ...goodParallel, score: () => Number.NaN };
     expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("score");
   });
+
+  it("value 훅이 이상한 답에 던지면 잡는다", () => {
+    const rules = {
+      ...goodParallel,
+      value: (_p: unknown, a: unknown) => (a as { ms: number }).ms,
+    };
+    expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("score");
+  });
+
+  it("value가 숫자 아닌 답에 undefined를 내면 통과", () => {
+    const rules = {
+      ...goodParallel,
+      value: (_p: unknown, a: unknown) =>
+        typeof a === "number" && Number.isFinite(a) ? a : undefined,
+      record: () => undefined,
+    };
+    expect(checkParallelContract(parallelManifest, rules)).toEqual([]);
+  });
+
+  it("record([])가 NaN이면 잡는다", () => {
+    const rules = { ...goodParallel, record: () => Number.NaN };
+    expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("score");
+  });
 });
 
 describe("checkManifest", () => {

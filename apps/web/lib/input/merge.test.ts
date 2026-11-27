@@ -21,4 +21,12 @@ describe("mergeInputs", () => {
     expect(mergeInputs({ action1: false }, { action1: true })).toEqual({ action1: true });
     expect(mergeInputs({ action1: true }, { action1: false })).toEqual({ action1: true });
   });
+
+  it("action1At은 키보드·터치 중 먼저 누른 쪽, 한쪽만 있으면 그 값", () => {
+    expect(mergeInputs({ action1At: 300 }, { action1At: 200 }).action1At).toBe(200);
+    expect(mergeInputs({ action1At: 100 }, { action1At: 200 }).action1At).toBe(100);
+    expect(mergeInputs({}, { action1At: 200 }).action1At).toBe(200);
+    expect(mergeInputs({ action1At: 100 }, {}).action1At).toBe(100);
+    expect("action1At" in mergeInputs({}, {})).toBe(false);
+  });
 });

@@ -78,7 +78,15 @@ export function createLocalParallelLoop<Cfg, Puzzle>(
     over = true;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    opts.onEnd([{ playerId: me, rank: 1, value: rules.score(results, cfg) }]);
+    const record = safeRecord(rules, results, cfg);
+    opts.onEnd([
+      {
+        playerId: me,
+        rank: 1,
+        value: rules.score(results, cfg),
+        ...(record === undefined ? {} : { record }),
+      },
+    ]);
   };
 
   return {
@@ -94,11 +102,15 @@ export function createLocalParallelLoop<Cfg, Puzzle>(
         if (typeof msg !== "object" || msg === null) return;
         const m = msg as { q?: unknown; a?: unknown };
         if (typeof m.q !== "number" || m.q !== results.length) return;
-        results.push({
+        const puzzle = puzzleAt(m.q);
+        const result: AnswerResult = {
           q: m.q,
-          correct: safeCheck(rules, puzzleAt(m.q), m.a),
+          correct: safeCheck(rules, puzzle, m.a),
           atMs: Date.now() - startedAt,
-        });
+        };
+        const value = safeValue(rules, puzzle, m.a);
+        if (value !== undefined) result.value = value;
+        results.push(result);
         broadcast();
       },
       onSnapshot(cb) {
@@ -135,5 +147,35 @@ function safeCheck<Cfg, Puzzle>(
     return rules.check(puzzle, answer) === true;
   } catch {
     return false;
+  }
+}
+
+/** 답에서 채점에 쓸 숫자 (서버 safeValue와 같다). 훅이 없거나 던지거나 유한한 수가 아니면 undefined */
+function safeValue<Cfg, Puzzle>(
+  rules: ParallelRules<Cfg, Puzzle, unknown>,
+  puzzle: Puzzle,
+  answer: unknown,
+): number | undefined {
+  if (!rules.value) return undefined;
+  try {
+    const v = rules.value(puzzle, answer);
+    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 순위표에 함께 실을 기록 (서버 safeRecord와 같다) */
+function safeRecord<Cfg, Puzzle>(
+  rules: ParallelRules<Cfg, Puzzle, unknown>,
+  results: readonly AnswerResult[],
+  cfg: Cfg,
+): number | undefined {
+  if (!rules.record) return undefined;
+  try {
+    const r = rules.record(results, cfg);
+    return typeof r === "number" && Number.isFinite(r) ? r : undefined;
+  } catch {
+    return undefined;
   }
 }

@@ -9,11 +9,15 @@ import { rules as leftRightRules } from "./left-right/rules";
 import { i18n as pokeOutI18n } from "./poke-out/i18n";
 import { manifest as pokeOutManifest } from "./poke-out/manifest";
 import { rules as pokeOutRules } from "./poke-out/rules";
+import { i18n as tenSecondsI18n } from "./ten-seconds/i18n";
+import { manifest as tenSecondsManifest } from "./ten-seconds/manifest";
+import { rules as tenSecondsRules } from "./ten-seconds/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
   "left-right": { manifest: leftRightManifest, rules: leftRightRules },
   "poke-out": { manifest: pokeOutManifest, rules: pokeOutRules },
+  "ten-seconds": { manifest: tenSecondsManifest, rules: tenSecondsRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -24,6 +28,7 @@ export const texts = {
   gugudan: gugudanI18n,
   "left-right": leftRightI18n,
   "poke-out": pokeOutI18n,
+  "ten-seconds": tenSecondsI18n,
 } satisfies Record<keyof typeof games, { ko: { name: string; goal: string; howTo: string } }>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -31,4 +36,5 @@ export const scenes = {
   gugudan: () => import("./gugudan/scene"),
   "left-right": () => import("./left-right/scene"),
   "poke-out": () => import("./poke-out/scene"),
+  "ten-seconds": () => import("./ten-seconds/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

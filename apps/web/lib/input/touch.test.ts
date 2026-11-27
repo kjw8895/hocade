@@ -55,6 +55,14 @@ describe("touchToInput", () => {
     });
   });
 
+  it("action1At은 action1을 선언했고 누른 시각이 있을 때만 싣는다", () => {
+    const s = createTouchState();
+    expect("action1At" in touchToInput(s, ["action1"])).toBe(false);
+    s.action1At = 500;
+    expect(touchToInput(s, ["action1"])).toEqual({ action1: false, action1At: 500 });
+    expect("action1At" in touchToInput(s, ["move"])).toBe(false);
+  });
+
   it("반환값은 내부 상태와 분리된 복사본", () => {
     const s = createTouchState();
     const input = touchToInput(s, ["move"]);

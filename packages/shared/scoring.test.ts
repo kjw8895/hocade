@@ -66,6 +66,12 @@ describe("finalRanking", () => {
     });
   });
 
+  it("라운드 기록(record)은 최종 순위에 싣지 않는다 (value는 총점)", () => {
+    const result = finalRanking([[{ playerId: "a", rank: 1, value: 230, record: 9770 }]]);
+    expect(result.ranking).toEqual([{ playerId: "a", rank: 1, value: 0 }]);
+    expect("record" in result.ranking[0]!).toBe(false);
+  });
+
   it("총점이 같으면 1위 횟수가 많은 쪽이 앞", () => {
     const result = finalRanking([
       ranks(["a", 1], ["b", 2], ["c", 3]), // a2 b1 c0
@@ -223,6 +229,25 @@ describe("rankByValue", () => {
         "desc",
       ).map((e) => e.rank),
     ).toEqual([1, 1]);
+  });
+
+  it("record는 순서에 쓰지 않고 순위표에 그대로 싣는다 (10초세기: value 오차, record 기록)", () => {
+    expect(
+      rankByValue(
+        [
+          { playerId: "a", value: 230, record: 9770 },
+          { playerId: "b", value: 50, record: 10050 },
+          { playerId: "c", value: 10000 }, // 멈추지 않아 기록이 없다
+        ],
+        "asc",
+      ),
+    ).toEqual([
+      { playerId: "b", rank: 1, value: 50, record: 10050 },
+      { playerId: "a", rank: 2, value: 230, record: 9770 },
+      { playerId: "c", rank: 3, value: 10000 },
+    ]);
+    // 기록이 없으면 키 자체가 없다 (undefined 필드를 순위표에 싣지 않는다)
+    expect("record" in rankByValue([{ playerId: "c", value: 1 }], "asc")[0]!).toBe(false);
   });
 
   it("1명이면 1위, 빈 목록은 빈 순위", () => {

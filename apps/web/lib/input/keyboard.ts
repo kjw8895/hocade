@@ -105,7 +105,8 @@ export interface KeyboardInput {
 
 /**
  * window에 키 리스너를 달고, read() 때마다 표준 입력을 계산한다. 창이 포커스를 잃으면 모두 뗀 것으로 본다.
- * 지난 read() 이후 눌렀다 뗀 키는 이번 read()에 한 번 눌린 것으로 포함한다 (짧은 탭이 씹히지 않게)
+ * 지난 read() 이후 눌렀다 뗀 키는 이번 read()에 한 번 눌린 것으로 포함한다 (짧은 탭이 씹히지 않게).
+ * action1을 선언했으면 지난 read() 이후 처음 누른 순간의 이벤트 시각을 action1At으로 낸다 (에지, 반복 키 제외)
  */
 export function createKeyboardInput(
   actions: readonly InputAction[],
@@ -117,10 +118,16 @@ export function createKeyboardInput(
   const tapped = new Set<string>();
   // 지난 읽기 이후 새로 눌린 키를 누른 순서 그대로. Set과 달리 같은 키 연속을 보존한다 (keysToInput의 digits)
   const downs: string[] = [];
+  // 지난 읽기 이후 action1을 처음 누른 순간 (DOM 이벤트 시각, performance.now 기준). 프레임과 상관없는 시각이 필요한 게임용
+  let action1At: number | undefined;
+  const wantsAction1At = actions.includes("action1");
   const handled = new Set([...Object.values(bindings).flat()]);
 
   const onDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
+    if (wantsAction1At && action1At === undefined && bindings.action1.includes(e.code)) {
+      action1At = e.timeStamp;
+    }
     pressed.delete(e.code); // 순서를 맨 뒤로
     pressed.add(e.code);
     tapped.add(e.code);
@@ -144,6 +151,8 @@ export function createKeyboardInput(
       tapped.clear();
       const input = keysToInput(keys, actions, bindings, downs);
       downs.length = 0;
+      if (action1At !== undefined) input.action1At = action1At;
+      action1At = undefined;
       return input;
     },
     dispose() {
@@ -153,6 +162,7 @@ export function createKeyboardInput(
       pressed.clear();
       tapped.clear();
       downs.length = 0;
+      action1At = undefined;
     },
   };
 }

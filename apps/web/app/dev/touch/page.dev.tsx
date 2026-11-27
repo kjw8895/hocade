@@ -21,7 +21,11 @@ export default function TouchDemoPage() {
   useEffect(() => {
     let raf = 0;
     const tick = () => {
-      if (out.current) out.current.textContent = JSON.stringify(touchToInput(state, actions));
+      // 누른 시각(action1At)은 에지라 createGameInput처럼 읽고 비운다. 시각은 매번 달라 화면에서는 뺀다
+      const input = touchToInput(state, actions);
+      delete input.action1At;
+      state.action1At = null;
+      if (out.current) out.current.textContent = JSON.stringify(input);
       raf = requestAnimationFrame(tick);
     };
     tick();

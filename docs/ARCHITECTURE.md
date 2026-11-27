@@ -175,8 +175,12 @@ export interface ParallelRules<Cfg, Puzzle, Answer> {
   generate(rng: Rng, cfg: Cfg, index: number): Puzzle;   // 같은 시드 → 같은 문제
   check(puzzle: Puzzle, answer: Answer): boolean;
   score(results: AnswerResult[], cfg: Cfg): number;      // 정답 수·오답 감점·시간
+  value?(puzzle: Puzzle, answer: unknown): number | undefined;          // 선택: 답에서 채점에 쓸 숫자 → AnswerResult.value
+  record?(results: AnswerResult[], cfg: Cfg): number | undefined;       // 선택: 순위표에 함께 실을 기록 → RankEntry.record
 }
 ```
+
+`value`·`record`는 답의 정오만으로 순위를 낼 수 없는 게임용이다 (10초세기: 브라우저가 잰 기록, ADR-18). 없는 게임은 지금처럼 `check`·`score`만 쓴다.
 
 ### 5.3 규칙 — B형 (realtime)
 
@@ -200,17 +204,19 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, input, net, events, t, hud? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, t, hud? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
 
 보조 타입은 `packages/shared/game.ts`에 있다. 모르고 쓰면 틀리기 쉬운 약속만 적는다.
 
-- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값
+- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록)
+- `AnswerResult.value`는 게임의 `value` 훅이 답에서 뽑은 숫자다. 서버·로컬 루프가 채점할 때 함께 저장한다 (Storage 스키마에도 있다)
 - `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
+- `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 A형·B형 중 무엇인지 정해진다
 
@@ -388,6 +394,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·여의봉·10초세기), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. A형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. B형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 최종 순위에는 `record`를 싣지 않는다
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다
 
 ### 6.5 연결·이탈
@@ -426,8 +433,9 @@ A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`
 - **문제당 한 번, 순서대로** (SPEC Q46): `answer.q`가 그 사람이 지금까지 낸 답 수와 같을 때만 받는다. 오답이어도 다음 문제로 가므로 찍기(연타)로 점수를 얻을 수 없다. 다른 라운드 번호, 플레이 시작 때 자리에 없던 사람, `endsAt`이 지난 답은 무시한다
 - 정답 여부는 클라이언트도 같은 `check`로 알 수 있어 따로 보내지 않는다. 서버 기록이 권위다. 답의 모양은 믿지 않고, `check`가 던지면 오답이다
 - `AnswerResult.atMs`는 서버가 받은 시각 − 플레이 시작(`endsAt` − 제한시간)
+- 게임에 `value` 훅이 있으면 답에서 뽑은 숫자를 `AnswerResult.value`로 함께 저장한다. 훅이 던지거나 유한한 수가 아니면 저장하지 않는다. 10초세기는 이 값(브라우저가 잰 기록)을 쓰되, `atMs`와 2초(임시값) 넘게 다르면 `atMs`를 쓴다 — "서버 시각 기준"의 예외이고 검증은 게임 `score`가 한다 (ADR-18)
 - 답안은 메모리에 바로 반영하고 Storage에는 **2초마다 묶어 저장**한다 (SPEC Q48, ADR-13). 저장을 기다리는 타이머가 있는 동안 DO는 Hibernation에 들지 않으므로, 잃을 수 있는 것은 배포·장애로 끊긴 순간의 최대 2초분이다
-- 제한시간이 끝나면 참가자마다 `score(답안)`을 매겨 `manifest.scoring.order`로 순위를 정한다. 같은 점수는 게임의 `tieBreak`대로 가른다 — `earliest`면 마지막 답을 낸 시각(`atMs`)이 이른 쪽이 위다 (SPEC Q47)
+- 제한시간이 끝나면 참가자마다 `score(답안)`을 매겨 `manifest.scoring.order`로 순위를 정한다. 같은 점수는 게임의 `tieBreak`대로 가른다 — `earliest`면 마지막 답을 낸 시각(`atMs`)이 이른 쪽이 위다 (SPEC Q47). 게임에 `record` 훅이 있으면 순위표에 기록을 함께 싣는다
 
 ---
 
@@ -621,6 +629,7 @@ apps/web/
    ├ events.ts                    React ↔ Phaser 이벤트 버스
    ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ localParallelLoop.ts         혼자 플레이(A형): 같은 시드로 문제를 만들고 서버와 같은 규칙으로 채점 (dev 데모용)
+   ├ resultText.ts                결과 값 글: metric별 단위, 기록(record)이 있으면 "9.77초 · 오차 0.23초"
    ├ shareCard.ts                 결과 공유 (M3-7): 순위 → Canvas 2D 카드 PNG와 붙여넣기용 글. 계산은 순수 함수
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
@@ -644,9 +653,10 @@ apps/web/
 
 ### 11.3 입력
 
-`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action2, number, keys, run }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
+`lib/input`이 키보드·터치(가상 조이스틱·버튼)를 `{ move: {x, y}, action1, action1At, action2, number, keys, dirs, run }`로 통일한다. 게임은 매니페스트의 `input.actions`에 필요한 액션만 선언하고, 터치 UI는 그 선언에 맞춰 자동 배치된다.
 
 - `move`·`action1`·`action2`는 **상태**(지금 눌려 있는가)다. 읽기 사이에 눌렀다 뗀 버튼도 한 번은 눌린 것으로 읽힌다
+- `action1At`은 **에지**: 지난 읽기 이후 `action1`을 처음 누른 순간의 DOM 이벤트 시각(`performance.now()` 기준, 키 반복 제외)이다. 키보드·터치 A 버튼 둘 다 내고, 둘 다 있으면 이른 쪽이다. 화면 갱신 주기와 상관없는 시각이 필요한 게임(10초세기)이 쓴다
 - `number` 액션은 둘을 함께 낸다: `number`(지금 눌려 있는 숫자 키 중 마지막 것, 상태)와 `keys`(**에지**: 지난 읽기 이후 누른 숫자·제출·지우기를 **누른 순서 그대로** 담은 목록). 눌린 키를 Set이 아니라 순서를 지키는 큐로 모으므로 `77`처럼 같은 숫자를 연달아 눌러도 유실되지 않는다
 - `keys`가 종류별 플래그가 아니라 **목록**인 이유: 한 번 읽는 사이에 `7 제출 8 제출`이 들어올 수 있다. 플래그로 두면 `78`에 제출 한 번으로 뭉개진다 (프레임이 길어지는 느린 기기에서 실제로 일어난다)
 - `direction` 액션은 `dirs`(**에지**: 지난 읽기 이후 누른 방향을 누른 순서 그대로)만 낸다. `move`와 달리 누르고 있어도 한 번만 들어오므로, A형 공통 규칙("키는 누르는 순간 한 번만")을 쓰는 게임이 이쪽을 선언한다 (편 가르기·가위바위보·정사각형 채우기)
@@ -693,6 +703,7 @@ apps/web/
 | ADR-15 | B형 라운드 상태는 DO 메모리에만 두고, 재시작하면 그 라운드를 점수 없이 넘긴다 | 틱마다·2초마다 Storage 저장, 라운드 시작 상태만 저장하고 되돌리기 | 20Hz 저장은 rows written 비용이 크고, 2초 묶음 저장도 B형에는 복구 경로(인코딩 상태 검증·틱 재개)를 새로 만들어야 한다. 배포 순간에는 WebSocket이 모두 끊겨 어차피 라운드가 깨진다. 잃는 것은 "그 라운드 점수" 하나뿐이고, `match.ts`가 이미 같은 처리(순위 빈 라운드)를 한다 |
 | ADR-16 | A형의 라운드 단위 배치(편 가르기의 편↔방향)는 **씬이 라운드 시드로 정한다** | `ParallelRules`에 라운드 초기화 훅(`init`)을 더해 배치를 문제에 실어 보낸다 | 배치는 화면에만 걸린 값이라 서버 채점에 필요 없다. 계약에 훅을 더하면 모든 A형 게임·서버 runner·계약 테스트가 같이 커진다. 씬은 문제 생성용과 **다른 Rng**를 써서 서버와 문제열이 어긋나지 않게 한다 |
 | ADR-17 | 캐릭터 도형·포즈는 `@hocade/shared/art` 공용, 아틀라스 파일은 게임마다 생성 | 게임마다 도형 코드를 복사, 아틀라스 한 장을 모든 게임이 공유 | 게임 폴더끼리는 import하지 않는다는 규칙을 지키면서 같은 캐릭터를 여러 게임(여의봉·편 가르기·카드 짝맞추기)이 쓸 수 있다. 아틀라스를 공유하면 게임마다 쓰지 않는 프레임까지 받게 된다 |
+| ADR-18 | 답에 실린 숫자(10초세기의 브라우저 기록)는 `ParallelRules`의 선택 훅 `value`로 `AnswerResult.value`에 싣고, 보여 줄 기록은 선택 훅 `record`로 `RankEntry.record`에 싣는다 | 답 원본(`a`)을 답안에 그대로 저장, 결과 화면에 오차만 표시 | 원본을 저장하면 모든 A형 게임의 DO 답안에 검증 안 된 값이 실린다. 선택 훅이라 기존 게임·runner 분기는 그대로이고, 검증(받은 시각과 2초 비교)은 게임 `score`가 한다. 선택 필드라 `PROTOCOL_VERSION`을 올리지 않아도 이전 클라이언트는 `record`를 버리고 오차만 보여 준다 |
 
 ---
 

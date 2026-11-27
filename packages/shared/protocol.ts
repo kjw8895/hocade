@@ -132,6 +132,8 @@ export const RankEntrySchema = z.object({
   playerId: PlayerIdSchema,
   rank: z.number().int().min(1),
   value: z.number(),
+  /** 순위와 함께 보여 줄 기록(ms). 선택 필드라 이전 클라이언트는 버리고 value만 보여 준다 */
+  record: z.number().optional(),
 });
 
 export const ServerMsgSchema = z.discriminatedUnion("t", [

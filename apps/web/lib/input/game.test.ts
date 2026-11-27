@@ -45,4 +45,12 @@ describe("createGameInput", () => {
     at(200);
     expect(input.read().run).toBe(true);
   });
+
+  it("터치 action1At은 한 번 읽으면 비워진다 (에지)", () => {
+    const { input, touch } = setup(["action1"]);
+    touch.action1At = 1500;
+    expect(input.read().action1At).toBe(1500);
+    expect(touch.action1At).toBeNull();
+    expect("action1At" in input.read()).toBe(false);
+  });
 });

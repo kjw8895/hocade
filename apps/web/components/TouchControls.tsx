@@ -96,6 +96,8 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               state[action] = true;
+              // 누른 순간의 시각 (10초세기처럼 프레임과 상관없는 시각이 필요한 게임용). 읽기 전에 또 누르면 처음 것
+              if (action === "action1" && state.action1At === null) state.action1At = e.timeStamp;
             }}
             onPointerUp={() => {
               state[action] = false;

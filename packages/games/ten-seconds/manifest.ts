@@ -1,0 +1,24 @@
+// 10초세기 (docs/GAMES.md)
+import type { GameManifest } from "@hocade/shared";
+
+export const manifest = {
+  id: "ten-seconds",
+  // 규칙(목표 시각·허용 차이·가림 시각)이 바뀌면 올린다
+  version: 1,
+  kind: "parallel",
+  // 혼자서도 할 수 있다 (1인 경기는 순위 대신 자기 기록을 보여 준다, SPEC Q17)
+  players: { min: 1, max: 12 },
+  // 보통은 숫자가 끝까지 보이고, 어려움은 3초부터 가려진다 — docs/GAMES.md
+  difficulties: ["normal", "hard"],
+  defaultDifficulty: "normal",
+  durationSec: 20,
+  // 오차(ms)가 작은 순, 같으면 공동 순위 (SPEC Q47). 멈춘 기록은 순위표의 record로 함께 싣는다
+  scoring: { metric: "time", order: "asc", tieBreak: "shared" },
+  // 스페이스(키보드)·A 버튼(터치)으로 멈춘다. 누른 순간의 시각은 action1At으로 받는다
+  input: { actions: ["action1"] },
+  platforms: { keyboard: true, touch: true },
+  tags: ["timing"],
+  status: "beta",
+} as const satisfies GameManifest;
+
+export type TenSecondsDifficulty = (typeof manifest.difficulties)[number];

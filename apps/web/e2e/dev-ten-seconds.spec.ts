@@ -1,0 +1,112 @@
+import type { AnswerResult } from "@hocade/shared";
+import { expect, type Page, test } from "@playwright/test";
+
+// M5-11: 서버 없이 혼자 10초세기. 스페이스(또는 A 버튼)로 한 번 멈추면 브라우저가 잰 기록이 답으로 간다.
+// 캔버스 글자는 읽을 수 없으므로 로컬 루프 진행(results)과 씬이 알린 일(stopped·hidden)로 확인한다
+
+interface Progress {
+  q: number;
+  results: AnswerResult[];
+  score: number;
+  endsAt: number | null;
+  over: boolean;
+  /** 씬이 보낸 기록(ms). 멈추기 전에는 null */
+  stopped: number | null;
+  /** 어려움에서 숫자가 가려졌는지 */
+  hidden: boolean;
+}
+
+const DURATION_MS = 20_000;
+
+const state = (page: Page) =>
+  page.evaluate(() => window.__hocade?.tenSeconds?.() as Progress | undefined);
+
+async function ready(page: Page) {
+  await page.goto("/dev/ten-seconds");
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  // 루프가 실제로 시작됐는지로 판단한다 (시간이 아니라 상태 도달)
+  await expect.poll(async () => (await state(page))?.endsAt).not.toBeNull();
+}
+
+/** 플레이 시작 뒤 ms만큼 흘렀는지 (로컬 루프의 endsAt 기준) */
+async function elapsedAtLeast(page: Page, ms: number) {
+  await expect
+    .poll(
+      async () => {
+        const s = await state(page);
+        return s?.endsAt ? Date.now() - (s.endsAt - DURATION_MS) : 0;
+      },
+      { timeout: ms + 5_000 },
+    )
+    .toBeGreaterThanOrEqual(ms);
+}
+
+test("10초세기 혼자 플레이: 스페이스로 멈추면 누른 순간의 기록을 한 번만 보낸다", async ({
+  page,
+}, info) => {
+  await ready(page);
+  await elapsedAtLeast(page, 1_000);
+  await page.keyboard.press("Space");
+
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  const s = (await state(page))!;
+  const [first] = s.results;
+  // 브라우저가 잰 기록이 실리고, 루프가 받은 시각과 거의 같다 (같은 브라우저라 차이는 프레임 몇 개 이내)
+  expect(first!.value).toBeGreaterThanOrEqual(1_000);
+  expect(Math.abs(first!.value! - first!.atMs)).toBeLessThan(500);
+  expect(s.stopped).toBe(first!.value);
+  await page.screenshot({ path: info.outputPath("stopped.png") });
+
+  // 기회는 한 번: 다시 눌러도 더 보내지 않는다
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.q, { timeout: 1_500 }).toBe(1);
+});
+
+test("10초세기: 누르고 있어도 한 번만 들어간다", async ({ page }) => {
+  await ready(page);
+  await elapsedAtLeast(page, 500);
+  await page.keyboard.down("Space");
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  await expect.poll(async () => (await state(page))?.q, { timeout: 1_500 }).toBe(1);
+  await page.keyboard.up("Space");
+});
+
+test("10초세기: 화면 A 버튼으로도 멈춘다", async ({ page }) => {
+  await ready(page);
+  await elapsedAtLeast(page, 500);
+  await page.getByTestId("touch-action1").click();
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(500);
+});
+
+test("10초세기: 어려움은 3초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {
+  await ready(page);
+  await page.getByTestId("difficulty-hard").click();
+  // 난이도를 바꾸면 루프를 새로 만든다. 새 루프가 아직 가리기 전인지 본다
+  await expect.poll(async () => (await state(page))?.q).toBe(0);
+  expect((await state(page))!.hidden).toBe(false);
+
+  await expect.poll(async () => (await state(page))?.hidden, { timeout: 8_000 }).toBe(true);
+  await page.screenshot({ path: info.outputPath("hidden.png") });
+
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(3_000);
+});
+
+test("10초세기: 제한시간이 끝나면 결과에 기록과 오차를 함께 보여 준다", async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await elapsedAtLeast(page, 1_000);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
+  const record = (await state(page))!.stopped!;
+
+  const shown = page.getByTestId("result-value");
+  await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
+  // 기록은 1/100초로 반올림, 오차 = |기록 − 10.00|
+  const rounded = Math.round(record / 10) * 10;
+  const sec = (ms: number) => (ms / 1000).toFixed(2);
+  await expect(shown).toHaveText(`${sec(rounded)}초 · 오차 ${sec(Math.abs(rounded - 10_000))}초`);
+  await page.screenshot({ path: info.outputPath("result.png") });
+});

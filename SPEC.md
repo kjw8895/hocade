@@ -140,7 +140,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [ ] M5-8 | 게임 추가 템플릿 스크립트 `pnpm new:game <id>` (게임이 3개를 넘은 시점에 작성) | M5-2 | 생성 직후 계약 테스트·빌드 통과 |
 | [ ] M5-9 | 게임 규칙 독창성 검토 (텐텐 규칙과 다른 선택·배열인지 체크리스트) | 각 게임 | 게임별 체크리스트 기록 |
 | [ ] M5-10 | `packages/games/rock-paper-scissors` (A형, 가위바위보) | M1-3 | 계약 테스트 |
-| [ ] M5-11 | `packages/games/ten-seconds` (A형, 10초세기) | M1-3 | 계약 테스트 |
+| [x] M5-11 | `packages/games/ten-seconds` (A형, 10초세기). 브라우저가 잰 기록을 넘기려고 A형 계약에 선택 훅 `value`·`record`, 표준 입력에 `action1At`을 더한다 (ARCHITECTURE ADR-18) | M1-3 | 계약 테스트 + 데모 페이지에서 혼자 플레이 + E2E (M5-3 편 가르기와 같은 범위), 라운드 결과에 기록과 오차 함께 표시 |
 | [ ] M5-12 | `packages/games/flags` (A형, 만국기) | M1-3 | 계약 테스트 |
 | [ ] M5-13 | `packages/games/square-fill` (A형, 정사각형 채우기) | M1-3 | 계약 테스트 |
 | [ ] M5-14 | `packages/games/number-order` (A형, 순서대로 콕) | M1-3 | 계약 테스트 |
