@@ -19,6 +19,7 @@ export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "closed"
  */
 export type CloseReason =
   | Extract<ErrorCode, "kicked" | "replaced" | "roomFull">
+  | "upgradeRequired"
   | "roomNotFound"
   | "badNickname"
   | "badGuest"
@@ -222,6 +223,11 @@ export function connectRoom(options: RoomConnectionOptions): RoomConnection {
       }
       case "error":
         if (TERMINAL_ERRORS.has(msg.code)) terminal ??= msg.code as CloseReason;
+        onMessage(msg);
+        return;
+      case "upgradeRequired":
+        // 서버와 프로토콜 버전이 다르다: 다시 붙어도 같으므로 멈추고 새로고침을 안내한다
+        terminal ??= "upgradeRequired";
         onMessage(msg);
         return;
       default:

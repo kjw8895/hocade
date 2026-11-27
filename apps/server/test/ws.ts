@@ -1,5 +1,6 @@
 // 테스트용 WebSocket 클라이언트: /ws/:code 접속, 받은 메시지를 순서대로 읽기, 닫힘 기다리기
 import { env, exports } from "cloudflare:workers";
+import { PROTOCOL_VERSION } from "@hocade/shared";
 import { expect } from "vitest";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import { issueTicket, type TicketIdentity } from "../token";
@@ -25,7 +26,12 @@ export async function ticketFor(roomId: string, identity = guest("g_alice"), now
   return (await issueTicket(TEST_SECRET, identity, roomId, now)).ticket;
 }
 
-export const hello = (ticket: string) => ({ t: "hello", v: 1, ticket, client: CLIENT });
+export const hello = (ticket: string, v: number = PROTOCOL_VERSION) => ({
+  t: "hello",
+  v,
+  ticket,
+  client: CLIENT,
+});
 
 export type Client = Awaited<ReturnType<typeof connect>>;
 

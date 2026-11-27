@@ -1,4 +1,10 @@
-import { normalizeRoomCode, parseClientMsg, type ErrorCode, type ServerMsg } from "@hocade/shared";
+import {
+  PROTOCOL_VERSION,
+  normalizeRoomCode,
+  parseClientMsg,
+  type ErrorCode,
+  type ServerMsg,
+} from "@hocade/shared";
 import { DurableObject } from "cloudflare:workers";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import { verifyTicket } from "../token";
@@ -9,7 +15,7 @@ import {
   type RoomContext,
   type RoomState,
 } from "./context";
-import { reject, rejectionFor, sendMsg } from "./handshake";
+import { reject, rejectOldClient, rejectionFor, sendMsg } from "./handshake";
 import * as lobby from "./lobby";
 import * as match from "./match";
 import { Scheduler } from "./schedule";
@@ -121,6 +127,7 @@ export class GameRoom extends DurableObject<Env> {
   private async authenticate(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const msg = parseClientMsg(raw);
     if (msg?.t !== "hello") return reject(ws, rejectionFor(raw));
+    if (msg.v !== PROTOCOL_VERSION) return rejectOldClient(ws);
     const secret = this.env.AUTH_SECRET;
     const player = await this.ctx.blockConcurrencyWhile(async () => {
       if (!secret) return null;

@@ -1,20 +1,23 @@
-// B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4).
+// B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4, ADR-23).
 // 씬은 GameSceneContext.net만 본다 — 혼자 플레이의 로컬 루프(lib/localLoop.ts)와 모양이 같아 씬 코드는 그대로다.
-//   서버 snap → 버퍼(100ms 지연) → 내 입력 재적용(예측) → 씬
-//   씬 입력    → 바뀌었을 때만 {seq, input} 전송
-import { DEFAULT_TICK_RATE, MAX_LATE_TICKS, RENDER_DELAY_MS } from "@hocade/shared";
+//   서버 snap → 버퍼(100ms 지연) → ack 이후 내 입력을 한 틱씩 재적용(예측) → 씬
+//   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 2개씩 묶어 전송 (가만히 있으면 안 만든다)
+import { DEFAULT_TICK_RATE, INPUT_BATCH, RENDER_DELAY_MS } from "@hocade/shared";
 import type { GameManifest, GameSceneContext, RealtimeRules } from "@hocade/shared";
 import { createSnapshotBuffer, type SnapshotBuffer } from "./interpolate";
-import { createInputLog, replayInput } from "./predict";
+import { isIdle, latchButtons, replayUnacked, type TickInput } from "./predict";
+
+/** ack 안 된 입력을 이만큼만 들고 있는다 (서버가 오래 안 쓰면 오래된 것부터 버린다, 6초) */
+const MAX_UNACKED = 120;
 
 export interface RealtimeNetOptions {
   rules: RealtimeRules;
   manifest: GameManifest;
   me: string;
   /** 서버로 input 메시지 보내기. 연결이 없으면 false를 돌려줘도 된다 */
-  send(msg: { t: "input"; seq: number; i: unknown; tick?: number }): unknown;
+  send(msg: { t: "input"; seq: number; i: unknown[] }): unknown;
   now?: () => number;
-  /** 버퍼에서 꺼낼 때마다 부르는 타이머 걸기 (기본 setInterval). 테스트는 수동으로 flush한다 */
+  /** 타이머(버퍼 꺼내기·틱마다 입력 만들기)를 건다. null이면 걸지 않는다 — 테스트는 flush·tick을 직접 부른다 */
   autoFlushMs?: number | null;
   renderDelayMs?: number;
 }
@@ -26,6 +29,8 @@ export interface RealtimeNet {
   receive(tick: number, s: unknown, ack?: Readonly<Record<string, number>>): void;
   /** 버퍼에서 지금 내보낼 것을 꺼내 씬에 전달한다 (autoFlushMs가 null이면 직접 부른다) */
   flush(): void;
+  /** 틱 하나: 지금 입력으로 입력 하나를 만들고 묶음이 차면 보낸다 (autoFlushMs가 null이면 직접 부른다) */
+  tick(): void;
   /** 마지막으로 씬에 넘긴 스냅샷 (E2E·디버그용) */
   lastSnapshot(): unknown;
   dispose(): void;
@@ -35,91 +40,88 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   const { rules, manifest, me, send } = opts;
   const now = opts.now ?? (() => Date.now());
   const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
-  // 틱 간격을 넘겨 스냅샷이 만들어진 시각을 틱 번호로 잡는다 (도착 흔들림이 예측에 섞이지 않게)
+  // 틱 간격을 넘겨 스냅샷이 만들어진 시각을 틱 번호로 잡는다 (상대 보간이 도착 흔들림에 덜 흔들리게)
   const buffer: SnapshotBuffer = createSnapshotBuffer(
     opts.renderDelayMs ?? RENDER_DELAY_MS,
     undefined,
     tickMs,
   );
-  const log = createInputLog();
   const listeners = new Set<(s: unknown) => void>();
 
+  /** 씬이 마지막으로 알려 준 입력 */
+  let current: unknown = {};
+  /** 지난 틱 이후 한 번이라도 눌린 버튼 */
+  const pressed = new Set<string>();
   let seq = 0;
-  let lastSentKey: string | null = null;
+  /** 아직 보내지 않은 입력 */
+  let outbox: TickInput[] = [];
+  /** 보냈지만 서버가 아직 쓰지 않은(ack 전) 입력 */
+  let unacked: TickInput[] = [];
+  /** 직전 틱 입력이 가만히 있는 것이었나 (처음은 가만히) */
+  let lastIdle = true;
+  /** 예측의 바탕: 마지막으로 꺼낸 서버 스냅샷과 그 ack */
+  let base: { state: unknown; ack: number | undefined } | null = null;
   let last: unknown;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timers: ReturnType<typeof setInterval>[] = [];
 
-  const flush = () => {
-    const at = now();
-    for (const pending of buffer.due(at)) {
-      // 이 스냅샷이 서버에서 만들어진 시각(틱 번호로 잡음)부터 내보낼 예정 시각(dueAt)까지 내 입력을 다시 적용한다.
-      // flush가 도는 순간(at)까지 예측하면 flush 타이머의 들쭉날쭉함만큼 예측량이 흔들리므로,
-      // 틱 간격으로 고르게 놓인 dueAt까지만 한다 (늦어도 flush 간격 한 번)
-      const madeAt = pending.madeAt;
-      const entries = log.entries();
-      const predicted = replayInput(
-        rules,
-        compensateUnacked(pending.tick, rules.decode(pending.s), pending.ack?.[me], entries),
-        me,
-        entries,
-        madeAt,
-        pending.dueAt,
-        tickMs,
-        pending.tick,
-      );
-      // 서버가 아직 반영하지 않은 입력과 반영된 마지막 입력은 남긴다: 다음 스냅샷의 보정에서
-      // "아직 반영 안 된 입력"과 "그때까지 쓰던 입력"으로 쓴다. 시각만 보고 버리면 늦게 반영될 입력을 잃는다
-      const ack = pending.ack?.[me];
-      const acked = ack === undefined ? undefined : entries.findLast((e) => (e.seq ?? 0) <= ack);
-      const unacked = ack === undefined ? undefined : entries.find((e) => (e.seq ?? 0) > ack);
-      log.prune(Math.min(madeAt, acked?.at ?? madeAt, unacked?.at ?? madeAt));
-      last = rules.encode(predicted);
-      for (const cb of listeners) cb(last);
-    }
+  const sendOutbox = () => {
+    if (outbox.length === 0) return;
+    send({ t: "input", seq: outbox[0]!.seq, i: outbox.map((e) => e.input) });
+    outbox = [];
   };
 
-  /**
-   * 서버가 아직 받지 못한(seq > ack) 내 입력을 이 스냅샷에 미리 반영한다. 서버는 그 입력이 도착하면
-   * 정해 둔 첫 틱(from)부터 적용한 것처럼 이동을 되감아 맞추므로(room/realtimeRound.ts), 같은 보정을 해 두면
-   * 나중에 온 스냅샷과 어긋나지 않는다 — 방향을 바꿀 때 "이전 방향으로 가다가 꺾이는" 모양이 없어진다 (ADR-22).
-   * ack를 모르거나 게임에 compensate가 없으면 그대로
-   */
-  const compensateUnacked = (
-    tick: number,
-    state: unknown,
-    ack: number | undefined,
-    entries: readonly { input: unknown; seq?: number; from?: number }[],
-  ): unknown => {
-    if (ack === undefined || !rules.compensate) return state;
-    let s = state;
-    let before = entries.findLast((e) => (e.seq ?? 0) <= ack)?.input;
-    for (const e of entries) {
-      if (e.seq === undefined || e.seq <= ack) continue;
-      if (e.from !== undefined && e.from <= tick) {
-        const late = Math.min(tick - e.from + 1, MAX_LATE_TICKS);
-        s = rules.compensate(s, me, before, e.input, late * tickMs);
-      }
-      before = e.input;
+  /** 서버 상태 위에 ack 이후 내 입력을 한 틱씩 다시 적용해 씬에 보낸다 */
+  const emit = () => {
+    if (!base) return;
+    const predicted = replayUnacked(rules, base.state, me, unacked, base.ack, tickMs);
+    last = rules.encode(predicted);
+    for (const cb of listeners) cb(last);
+  };
+
+  const flush = () => {
+    const due = buffer.due(now());
+    const latest = due.at(-1);
+    if (!latest) return;
+    const ack = latest.ack?.[me];
+    base = { state: rules.decode(latest.s), ack };
+    // 서버가 쓴 입력은 더 들고 있을 필요가 없다
+    if (ack !== undefined) unacked = unacked.filter((e) => e.seq > ack);
+    emit();
+  };
+
+  const tick = () => {
+    const input = latchButtons(current, pressed);
+    pressed.clear();
+    const idle = isIdle(input);
+    if (idle && lastIdle) {
+      sendOutbox(); // 남은 묶음은 바로
+      return;
     }
-    return s;
+    lastIdle = idle;
+    const entry = { seq: ++seq, input };
+    outbox.push(entry);
+    unacked.push(entry);
+    if (unacked.length > MAX_UNACKED) unacked = unacked.slice(-MAX_UNACKED);
+    // 묶음이 찼거나 멈췄으면 보낸다 (멈춘 입력을 오래 들고 있지 않게)
+    if (outbox.length >= INPUT_BATCH || idle) sendOutbox();
+    emit(); // 내 캐릭터는 입력 틱마다 움직인다
   };
 
   if (opts.autoFlushMs !== null) {
-    timer = setInterval(flush, opts.autoFlushMs ?? Math.round(tickMs / 2));
+    timers = [
+      setInterval(flush, opts.autoFlushMs ?? Math.round(tickMs / 2)),
+      setInterval(tick, tickMs),
+    ];
   }
 
   return {
     net: {
-      /** 입력은 **바뀌었을 때만** 보낸다 (ARCHITECTURE §7, 비용: 수신 메시지가 요청으로 과금된다) */
+      /** 씬은 입력이 바뀔 때 알려 준다. 보내는 것은 틱마다 (tick) */
       send(input) {
-        const key = JSON.stringify(input ?? null);
-        if (key === lastSentKey) return;
-        lastSentKey = key;
-        const at = now();
-        // 이 입력이 적용돼야 하는 첫 틱: 서버가 늦게 받아도 그 틱부터 적용한 것처럼 맞춘다 (ADR-22)
-        const from = buffer.tickAfter(at);
-        log.add(at, input, ++seq, from);
-        send({ t: "input", seq, i: input, ...(from === undefined ? {} : { tick: from }) });
+        current = input ?? {};
+        if (input && typeof input === "object") {
+          for (const [k, v] of Object.entries(input)) if (v === true) pressed.add(k);
+        }
       },
       onSnapshot(cb) {
         listeners.add(cb);
@@ -129,13 +131,16 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     },
     receive: (tick, s, ack) => buffer.push(tick, s, now(), ack),
     flush,
+    tick,
     lastSnapshot: () => last,
     dispose() {
-      if (timer !== undefined) clearInterval(timer);
-      timer = undefined;
+      for (const t of timers) clearInterval(t);
+      timers = [];
       listeners.clear();
       buffer.clear();
-      log.clear();
+      outbox = [];
+      unacked = [];
+      base = null;
     },
   };
 }

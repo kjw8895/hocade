@@ -1,6 +1,7 @@
 // M2-7: /ws/:code 접속과 hello 티켓 확인. 티켓 없는 접속은 거부하고, 없는 방도 같은 방식으로 거부한다
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
+import { PROTOCOL_VERSION } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { TICKET_TTL_MS } from "../token";
@@ -43,6 +44,17 @@ describe("/ws/:code 접속 거부 (티켓 없음·틀림)", () => {
     c.send(hello(await makeTicket(roomId)));
     expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
     expect(await c.closed()).toEqual({ code: 1008, reason: "badTicket" });
+  });
+
+  it("프로토콜 버전이 다른 클라이언트는 upgradeRequired 후 연결 종료 (배포 직후 열려 있던 예전 탭)", async () => {
+    const { code, roomId } = await newRoom();
+    const c = await connect(code);
+    c.send(hello(await ticketFor(roomId), PROTOCOL_VERSION - 1));
+    expect(await c.message(0)).toEqual({
+      t: "upgradeRequired",
+      minBuild: String(PROTOCOL_VERSION),
+    });
+    expect(await c.closed()).toEqual({ code: 1008, reason: "upgradeRequired" });
   });
 
   it("없는 방 코드도 접속은 받고, 있는 방과 똑같이 거부한다 (코드가 있는지 드러나지 않음)", async () => {

@@ -28,7 +28,10 @@ const DEFAULTS = {
   join: "",
 };
 
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 2;
+/** 서버 틱 간격과 묶음 크기 (packages/shared/netcode.ts INPUT_BATCH, ADR-23) */
+const TICK_MS = 50;
+const INPUT_BATCH = 2;
 /** 이 반지름(무대 단위)보다 멀어지면 가운데로 돌아온다. 무대는 4 + 0.5×인원으로 시작한다 */
 const SAFE_RADIUS = 2;
 const MOVES = [
@@ -171,26 +174,34 @@ class Bot {
 
   setPhase(phase) {
     this.phase = phase;
-    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 입력은 변화가 있을 때만)
+    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 움직이는 동안 틱마다 입력, 2개씩 묶어 초당 10회)
     if (phase === "playing") this.startInput();
     else this.stopInput();
   }
 
   startInput() {
     this.stopInput();
+    this.current = { move: { x: 0, y: 0 } };
+    this.outbox = [];
     this.inputTimer = setInterval(() => {
-      // 방향을 바꾸고 가끔 찌른다 — 바뀐 값만 보내므로 이 주기가 곧 메시지 빈도다.
+      // inputHz마다 방향을 바꾸고 가끔 찌른다 (사람이 바쁘게 조작할 때의 어림값).
       // 무대 바깥쪽에 있으면 가운데로 돌아온다: 무작위로만 움직이면 몇 초 만에 다 떨어져
       // 한 판이 끝나 버려서 측정이 되지 않는다 (사람은 떨어지지 않으려 한다)
       this.move = this.outward() ?? MOVES[Math.floor(Math.random() * MOVES.length)];
-      this.attacking = Math.random() < 0.25;
-      this.seq = (this.seq ?? 0) + 1;
-      this.send({
-        t: "input",
-        seq: this.seq,
-        i: { move: this.move, action1: this.attacking, run: Math.random() < 0.3 },
-      });
+      this.current = {
+        move: this.move,
+        action1: Math.random() < 0.25,
+        run: Math.random() < 0.3,
+      };
     }, 1000 / this.opts.inputHz);
+    // 틱마다 지금 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다 (봇은 늘 움직이므로 쉬지 않는다 = 최악의 메시지 수)
+    this.streamTimer = setInterval(() => {
+      this.seq = (this.seq ?? 0) + 1;
+      this.outbox.push(this.current);
+      if (this.outbox.length < INPUT_BATCH) return;
+      this.send({ t: "input", seq: this.seq - this.outbox.length + 1, i: this.outbox });
+      this.outbox = [];
+    }, TICK_MS);
   }
 
   /** 가운데에서 멀면 안쪽을 향하는 방향, 아니면 null (무작위로 둔다) */
@@ -203,7 +214,9 @@ class Bot {
 
   stopInput() {
     clearInterval(this.inputTimer);
+    clearInterval(this.streamTimer);
     this.inputTimer = undefined;
+    this.streamTimer = undefined;
   }
 
   close() {

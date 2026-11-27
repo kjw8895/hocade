@@ -648,64 +648,6 @@ describe("무대·탈락·순위", () => {
 });
 
 // M4-3: 내 캐릭터 예측 (SPEC Q54). 이동만 미리 반영하고, 그 결과가 서버 step과 같아야 한다
-describe("늦게 도착한 입력 보정 (compensate, ADR-22)", () => {
-  const right: PokeOutInput = { move: { x: 1, y: 0 } };
-  const left: PokeOutInput = { move: { x: -1, y: 0 } };
-  const start = () =>
-    setup([
-      { x: 0, y: 0 },
-      { x: 9, y: 9 },
-    ]);
-
-  it("오른쪽으로 2틱 간 상태를 '처음부터 왼쪽'으로 고치면 왼쪽으로 2틱 간 것과 같다", () => {
-    let wentRight = start();
-    let wentLeft = start();
-    for (let i = 0; i < 2; i++) {
-      wentRight = rules.step(wentRight, { p0: right }, DT, rng);
-      wentLeft = rules.step(wentLeft, { p0: left }, DT, rng);
-    }
-    const fixed = body(rules.compensate!(wentRight, "p0", right, left, 2 * DT), "p0");
-    expect(fixed.x).toBeCloseTo(body(wentLeft, "p0").x, 9);
-    expect(fixed.y).toBeCloseTo(body(wentLeft, "p0").y, 9);
-    expect(fixed.fx).toBe(-1); // 바라보는 방향도 새 입력 쪽
-  });
-
-  it("달리기 속도도 같은 함수로 계산한다 (걷다가 늦게 온 달리기)", () => {
-    const s = start();
-    const fixed = body(rules.compensate!(s, "p0", right, { ...right, run: true }, DT), "p0");
-    const walked = body(rules.predict!(s, "p0", right, DT), "p0").x;
-    expect(fixed.x - body(s, "p0").x).toBeCloseTo(walked * (C.runSpeedMul - 1), 9);
-    expect(fixed.running).toBe(true);
-  });
-
-  it("멈춤으로 고치면 그동안 간 만큼 되돌리고 바라보는 방향은 그대로", () => {
-    const moved = rules.step(start(), { p0: right }, DT, rng);
-    const fixed = body(rules.compensate!(moved, "p0", right, { move: { x: 0, y: 0 } }, DT), "p0");
-    expect(fixed.x).toBeCloseTo(0, 9);
-    expect(fixed.fx).toBe(1);
-    expect(fixed.running).toBe(false);
-  });
-
-  it("스턴·공격 중·떨어진 뒤에는 고치지 않는다 (그동안은 입력과 상관없이 움직였다)", () => {
-    for (const set of [
-      (b: ReturnType<typeof body>) => (b.stunMs = C.stunMs),
-      (b: ReturnType<typeof body>) => (b.attackMs = C.attackMs),
-      (b: ReturnType<typeof body>) => (b.outAt = 1000),
-    ]) {
-      const s = start();
-      set(body(s, "p0"));
-      expect(rules.compensate!(s, "p0", right, left, DT)).toBe(s);
-    }
-  });
-
-  it("다른 사람은 그대로, 범위 밖 입력은 잘라낸다", () => {
-    const s = start();
-    const fixed = rules.compensate!(s, "p0", undefined, { move: { x: 99, y: Number.NaN } }, DT);
-    expect(body(fixed, "p1")).toEqual(body(s, "p1"));
-    expect(body(fixed, "p0").x).toBeCloseTo(body(rules.predict!(s, "p0", right, DT), "p0").x, 9);
-  });
-});
-
 describe("예측 (predict)", () => {
   const right: PokeOutInput = { move: { x: 1, y: 0 } };
   const predict = (s: PokeOutState, input: PokeOutInput, id = "p0") =>

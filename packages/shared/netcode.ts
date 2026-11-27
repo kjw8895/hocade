@@ -9,10 +9,14 @@ export const RENDER_DELAY_MS = 100;
 export const DEFAULT_TICK_RATE = 20;
 
 /**
- * 늦게 도착한 입력을 되감아 맞출 수 있는 최대 틱 수 (ARCHITECTURE §7, ADR-22, SPEC Q58 임시값: 20Hz에서 150ms).
- * 서버(room/realtimeRound.ts)와 브라우저 예측(lib/netcode)이 같은 값을 쓴다. 이보다 늦으면 넘친 만큼은 이전 입력으로 움직인 채 남는다
+ * B형 입력 흐름 (ARCHITECTURE §7, ADR-23, SPEC Q58 임시값).
+ * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(20Hz 틱이면 초당 10회).
+ * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다.
+ * 줄이 MAX_QUEUE를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다)
  */
-export const MAX_LATE_TICKS = 3;
+export const INPUT_BATCH = 2;
+export const JITTER_TARGET = 2;
+export const MAX_QUEUE = 6;
 
 /**
  * 두 스냅샷 사이 보간 계수 0~1.

@@ -193,7 +193,7 @@ describe("받지 않는 답 (문제당 한 번·순서대로, Q46)", () => {
 
   it("input 메시지나 라운드 상태가 없을 때는 무시한다", async () => {
     const { ctx, state } = await started(["g_alice"]);
-    parallelRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: {} });
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: [{}] });
     expect(state.parallel!.answers).toEqual({});
     state.parallel = null;
     expect(() => parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0))).not.toThrow();

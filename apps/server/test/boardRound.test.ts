@@ -171,7 +171,7 @@ describe("수 받기", () => {
     at(state, 5_000);
     boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }, 2));
     boardRound.onMessage(ctx, GAME, as("g_carol"), answer(0, { cards: [1] }));
-    boardRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: {} });
+    boardRound.onMessage(ctx, GAME, as("g_alice"), { t: "input", seq: 0, i: [{}] });
     at(state, manifest.durationSec * 1000); // endsAt에 도달
     boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
     expect(state.board!.moves).toEqual({});

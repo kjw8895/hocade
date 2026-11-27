@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "@hocade/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
   CLOCK_SYNC_PINGS,
@@ -144,7 +145,7 @@ describe("connectRoom", () => {
 
     ws.open();
     expect(ws.sent).toEqual([
-      { t: "hello", v: 1, ticket: "t1", client: { platform: "web", build: "test" } },
+      { t: "hello", v: PROTOCOL_VERSION, ticket: "t1", client: { platform: "web", build: "test" } },
     ]);
 
     ws.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: t.now() + 5000 });
@@ -214,6 +215,17 @@ describe("connectRoom", () => {
       expect(FakeSocket.instances).toHaveLength(1);
     },
   );
+
+  it("upgradeRequired(프로토콜 버전이 다름)를 받으면 다시 붙지 않고 새로고침 안내로 끝낸다", async () => {
+    const t = setup();
+    const ws = await t.socket(0);
+    ws.open();
+    ws.receive({ t: "upgradeRequired", minBuild: "2" });
+    ws.close(1008, "upgradeRequired");
+    expect(status(t)).toEqual(["closed", "upgradeRequired"]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
 
   it("badTicket은 다시 붙어 새 티켓을 받는다", async () => {
     const t = setup();
