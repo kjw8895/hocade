@@ -244,44 +244,12 @@ export function createRules(
       const bodies = state.bodies.map((b) => ({ ...b }));
 
       // 1. 타이머 감소
-      for (const b of bodies) {
-        b.stunMs = Math.max(0, b.stunMs - dtMs);
-        b.cooldownMs = Math.max(0, b.cooldownMs - dtMs);
-        b.attackMs = Math.max(0, b.attackMs - dtMs);
-      }
+      for (const b of bodies) tickTimers(b, dtMs);
 
-      // 2. 미끄러짐, 입력: 공격 시작, 이동(걷기·달리기), 방향
+      // 2. 미끄러짐, 입력: 공격 시작, 이동(걷기·달리기), 방향 (predict와 같은 함수)
       for (const b of bodies) {
         if (!alive(b)) continue;
-        if (b.sliding) slide(b, dtMs, cfg);
-        if (b.dummy) continue;
-        const input = sanitize(inputs[b.id]);
-        const pressed = input.action1 && !b.held;
-        b.held = input.action1;
-        if (!input.run) b.runBlocked = false; // run을 놓았다 → 다시 2연타하면 달릴 수 있다
-        const wasRunning = b.running;
-        b.running = false;
-        const canAct = b.stunMs === 0 && b.knockMs === 0;
-        if (!canAct) continue;
-
-        if (pressed && b.cooldownMs === 0 && b.attackMs === 0) {
-          b.attackMs = cfg.attackMs;
-          // 달리기 찌르기: 다음 틱부터 미끄러진다. 쿨타임은 끝까지 미끄러진다고 보고 잡고,
-          // 일찍 멈추면(명중·피격) 남은 미끄러짐 시간만큼 줄인다 (stopSlide) → 쿨타임 = 기본 + 실제로 미끄러진 시간
-          b.runAttack = wasRunning;
-          b.sliding = wasRunning;
-          b.cooldownMs = cfg.cooldownMs + (wasRunning ? cfg.attackMs : 0);
-          if (wasRunning) b.runBlocked = true; // 찌른 뒤에는 다시 2연타해야 달린다
-          // 대상 위치는 이번 틱에 움직이기 전(state.bodies) 기준 → 처리 순서와 상관없이 같은 결과
-          const aim = aimDirection(b, state.bodies, cfg);
-          b.ax = aim.x;
-          b.ay = aim.y;
-          b.attackResolved = false;
-          continue;
-        }
-        if (b.attackMs > 0) continue; // 공격 중에는 못 움직인다
-
-        moveBody(b, input, dtMs, cfg);
+        act(b, inputs[b.id], dtMs, cfg, state.bodies);
       }
 
       // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용
@@ -355,19 +323,24 @@ export function createRules(
     },
 
     /**
-     * 내 캐릭터 예측 (SPEC Q54, ARCHITECTURE §7): **이동만** 미리 반영한다.
-     * 공격·스턴·넉백·낙사는 상대 위치와 같은 틱의 다른 입력에 달려 있어 서버와 어긋나기 쉬우므로
-     * 서버 스냅샷을 기다린다. 이동은 step의 2단계와 **같은 함수**(moveBody)를 써서 판정과 어긋나지 않는다.
-     * 움직일 수 없는 상태(스턴·넉백·공격 중·탈락)이면 상태를 그대로 돌려준다
+     * 내 캐릭터 예측 (SPEC Q54, ARCHITECTURE §7): **내 몸의 한 틱**을 step과 **같은 함수**로 미리 반영한다 —
+     * 타이머 감소, 달리기 찌르기 미끄러짐, 찌르기 시작(누르는 즉시 그 자리에서), 공격 중 멈춤, 걷기·달리기, 넉백으로 밀려나는 중이면 그 이동.
+     * 명중 판정·상대 넉백·스턴 시작·겹침 밀어내기·낙사는 상대 위치와 같은 틱의 다른 입력에 달려 있어 서버 스냅샷을 기다린다.
+     * 조준 보정은 지금 보이는 상대 위치로 계산하므로 서버와 방향이 조금 다를 수 있다 (스냅샷이 오면 맞춰진다)
      */
     predict(state, me, input, dtMs) {
       const i = state.bodies.findIndex((b) => b.id === me);
       const body = state.bodies[i];
-      if (!body || !alive(body) || body.stunMs > 0 || body.knockMs > 0 || body.attackMs > 0) {
-        return state;
-      }
+      if (!body || !alive(body)) return state;
       const next = { ...body };
-      moveBody(next, sanitize(input), dtMs, cfg);
+      tickTimers(next, dtMs);
+      act(next, input, dtMs, cfg, state.bodies);
+      if (next.knockMs > 0) {
+        const dt = Math.min(dtMs, next.knockMs);
+        next.x += next.kvx * dt;
+        next.y += next.kvy * dt;
+        next.knockMs -= dt;
+      }
       const bodies = [...state.bodies];
       bodies[i] = next;
       return { ...state, bodies };
@@ -383,6 +356,55 @@ export function createRules(
 }
 
 export const rules = createRules();
+
+/** 한 틱의 타이머 감소 (step 1단계, predict) */
+function tickTimers(b: Body, dtMs: number) {
+  b.stunMs = Math.max(0, b.stunMs - dtMs);
+  b.cooldownMs = Math.max(0, b.cooldownMs - dtMs);
+  b.attackMs = Math.max(0, b.attackMs - dtMs);
+}
+
+/**
+ * 한 사람의 한 틱 행동: 미끄러짐, 입력(찌르기 시작·이동·방향). step 2단계와 predict가 같이 쓴다 —
+ * 서버 판정과 브라우저 예측이 갈라지지 않게 한 곳에 둔다. others는 이번 틱에 움직이기 전 몸들(조준 보정 대상)
+ */
+function act(
+  b: Body,
+  raw: PokeOutInput | undefined,
+  dtMs: number,
+  cfg: PokeOutConfig,
+  others: Body[],
+) {
+  if (b.sliding) slide(b, dtMs, cfg);
+  if (b.dummy) return;
+  const input = sanitize(raw);
+  const pressed = input.action1 && !b.held;
+  b.held = input.action1;
+  if (!input.run) b.runBlocked = false; // run을 놓았다 → 다시 2연타하면 달릴 수 있다
+  const wasRunning = b.running;
+  b.running = false;
+  const canAct = b.stunMs === 0 && b.knockMs === 0;
+  if (!canAct) return;
+
+  if (pressed && b.cooldownMs === 0 && b.attackMs === 0) {
+    b.attackMs = cfg.attackMs;
+    // 달리기 찌르기: 다음 틱부터 미끄러진다. 쿨타임은 끝까지 미끄러진다고 보고 잡고,
+    // 일찍 멈추면(명중·피격) 남은 미끄러짐 시간만큼 줄인다 (stopSlide) → 쿨타임 = 기본 + 실제로 미끄러진 시간
+    b.runAttack = wasRunning;
+    b.sliding = wasRunning;
+    b.cooldownMs = cfg.cooldownMs + (wasRunning ? cfg.attackMs : 0);
+    if (wasRunning) b.runBlocked = true; // 찌른 뒤에는 다시 2연타해야 달린다
+    // 대상 위치는 이번 틱에 움직이기 전 기준 → 처리 순서와 상관없이 같은 결과
+    const aim = aimDirection(b, others, cfg);
+    b.ax = aim.x;
+    b.ay = aim.y;
+    b.attackResolved = false;
+    return;
+  }
+  if (b.attackMs > 0) return; // 공격 중에는 못 움직인다
+
+  moveBody(b, input, dtMs, cfg);
+}
 
 /**
  * 걷기·달리기 한 틱. step(2단계)과 predict가 같이 쓴다 — 서버 판정과 브라우저 예측이 갈라지지 않게 한 곳에 둔다.

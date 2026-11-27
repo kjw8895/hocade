@@ -685,22 +685,92 @@ describe("예측 (predict)", () => {
     expect(next.t).toBe(start.t);
   });
 
-  it("스턴·넉백 중에는 예측하지 않는다 (서버가 밀어낸 위치를 그대로 그린다)", () => {
+  it("스턴 중에는 제자리이고 스턴 시간만 준다 (step과 같다)", () => {
     const start = setup([
       { x: 0, y: 0 },
       { x: 9, y: 9 },
     ]);
     body(start, "p0").stunMs = C.stunMs;
-    expect(predict(start, right)).toBe(start);
+    const p = body(predict(start, right), "p0");
+    expect([p.x, p.y]).toEqual([0, 0]);
+    expect(p.stunMs).toBe(C.stunMs - DT);
   });
 
-  it("공격 중에는 예측하지 않는다 (찌르는 동안 못 움직인다)", () => {
+  it("넉백으로 밀려나는 중이면 그 이동을 같이 그린다 (서버 4단계와 같은 식)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    const b = body(start, "p0");
+    b.knockMs = C.knockbackMs;
+    b.kvx = 0.01;
+    b.kvy = 0;
+    const p = body(predict(start, right), "p0");
+    expect(p.x).toBeCloseTo(0.01 * DT, 9);
+    expect(p.knockMs).toBe(C.knockbackMs - DT);
+  });
+
+  it("찌르기를 누르면 그 자리에서 바로 찌른다 (공격 시간·쿨타임·조준이 step과 같다)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 9, y: 9 },
+    ]);
+    const poke: PokeOutInput = { ...right, action1: true };
+    const p = body(predict(start, poke), "p0");
+    const s = body(rules.step(start, { p0: poke }, DT, rng), "p0");
+    expect(p.attackMs).toBe(C.attackMs);
+    for (const k of [
+      "x",
+      "y",
+      "attackMs",
+      "cooldownMs",
+      "ax",
+      "ay",
+      "held",
+      "runAttack",
+    ] as const) {
+      expect(p[k], k).toEqual(s[k]);
+    }
+  });
+
+  it("공격 중에는 못 움직이고 공격 시간이 준다 (찌르는 동안 걸어 나가지 않는다)", () => {
     const start = setup([
       { x: 0, y: 0 },
       { x: 9, y: 9 },
     ]);
     body(start, "p0").attackMs = C.attackMs;
-    expect(predict(start, right)).toBe(start);
+    const p = body(predict(start, right), "p0");
+    expect([p.x, p.y]).toEqual([0, 0]);
+    expect(p.attackMs).toBe(C.attackMs - DT);
+  });
+
+  it("걷기·달리기·찌르기·달리기 찌르기 미끄러짐을 섞어 40틱 돌려도 내 몸이 step과 같다", () => {
+    // 상대가 멀리 있어 명중·겹침이 없을 때 (그건 서버 몫) 내 몸은 예측과 판정이 똑같아야 한다
+    const r = createRng(42);
+    const inputs: PokeOutInput[] = Array.from({ length: 40 }, () => ({
+      move: { x: r.int(-1, 1), y: r.int(-1, 1) },
+      action1: r.next() < 0.2,
+      run: r.next() < 0.5,
+    }));
+    let predicted = setup([
+      { x: 0, y: 0 },
+      { x: 15, y: 15 },
+    ]);
+    let stepped = predicted;
+    for (const input of inputs) {
+      predicted = predict(predicted, input);
+      stepped = rules.step(stepped, { p0: input }, DT, rng);
+    }
+    const p = body(predicted, "p0");
+    const s = body(stepped, "p0");
+    for (const k of ["x", "y", "fx", "fy", "attackMs", "cooldownMs"] as const) {
+      expect(p[k], k).toBeCloseTo(s[k], 9);
+    }
+    for (const k of ["running", "sliding", "held", "runBlocked"] as const) {
+      expect(p[k], k).toBe(s[k]);
+    }
+    // 실제로 찌르기·달리기가 섞였는지 (의미 없는 단언이 되지 않게)
+    expect(inputs.some((i) => i.action1)).toBe(true);
   });
 
   it("떨어진 뒤에는 예측하지 않는다", () => {
