@@ -1,12 +1,9 @@
-# M0-11: prod에 push된 커밋의 CI가 통과하면 승인을 받아 production에 배포한다
-# 흐름: CI 성공 → GitHub 환경 production 승인 대기 → 빌드(데모 페이지 제외) → wrangler deploy --env production → /api/health 확인
+# M0-11: production 배포는 Actions 탭에서 prod 브랜치로 Run workflow를 눌러 수동 실행한다 (버튼이 승인 역할)
+# 흐름: prod 브랜치 확인 → 그 커밋의 CI 성공 확인 → 빌드(데모 페이지 제외) → wrangler deploy --env production → /api/health 확인
 name: Deploy production
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [prod]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-production
@@ -14,6 +11,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   WRANGLER_SEND_METRICS: "false"
@@ -21,16 +19,21 @@ env:
 
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: github.ref == 'refs/heads/prod'
     runs-on: ubuntu-latest
-    # 수동 승인은 GitHub 환경 production의 Required reviewers로 건다
+    # GitHub 환경 prod (배포 가능 브랜치 prod, 변수 TURNSTILE_SITE_KEY)
     environment:
-      name: production
+      name: prod
       url: https://hocade-production.hocade.workers.dev
     steps:
+      - name: 이 커밋의 CI 성공 확인
+        run: |
+          conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch prod --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion')
+          echo "CI: ${conclusion:-없음}"
+          test "$conclusion" = "success"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: ./.github/actions/setup
       - run: pnpm build
         env:
