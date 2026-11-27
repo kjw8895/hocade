@@ -1,6 +1,7 @@
 // M1-3: 하네스가 정상 게임은 통과시키고, 계약을 어긴 게임은 잡아내는지 확인한다
 import { describe, expect, it } from "vitest";
 import type { BoardRules, GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
+import type { Rng } from "./rng";
 import {
   checkBoardContract,
   checkManifest,
@@ -40,13 +41,13 @@ const goodRealtime: RealtimeRules<DotCfg, DotState, StandardInput> = {
     t: 0,
     dots: players.map((p) => ({ id: p.id, x: rng.int(5, 10), out: false, outAt: 0 })),
   }),
-  step(state, inputs, dtMs, rng) {
+  step(state, inputs, dtMs) {
     const t = state.t + dtMs;
     return {
       t,
       dots: state.dots.map((d) => {
         if (d.out) return d;
-        const x = d.x + (inputs[d.id]?.move?.x ?? 0) * 0.5 + (rng.next() - 0.5);
+        const x = d.x + (inputs[d.id]?.move?.x ?? 0) * 0.5 - 0.05;
         return x < 0 ? { ...d, x, out: true, outAt: t } : { ...d, x };
       }),
     };
@@ -125,6 +126,18 @@ describe("checkRealtimeContract", () => {
     const issues = checkRealtimeContract(realtimeManifest, rules);
     expect(issues.length).toBeGreaterThan(0);
     expect(issues.every((i) => i.check === "roundtrip")).toBe(true);
+  });
+
+  it("step이 rng를 쓰면 step-rng 실패 (브라우저가 판 전체를 미리 계산한다, ADR-24)", () => {
+    const rules = {
+      ...goodRealtime,
+      step: (s: DotState, _i: unknown, dtMs: number, rng: Rng) => ({
+        ...s,
+        t: s.t + dtMs + rng.next(),
+      }),
+    };
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.map((i) => i.check)).toEqual(["step-rng", "step-rng", "step-rng", "step-rng"]);
   });
 
   it("특정 난이도의 config 오류를 잡는다", () => {

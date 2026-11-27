@@ -3,6 +3,7 @@
 import type { RoomView } from "@hocade/shared";
 import { useMemo, type RefObject } from "react";
 import { gameIntro, gameName } from "../../lib/lobby";
+import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -23,9 +24,7 @@ export function MatchScreen({
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
   /** B형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
-  snapSink: RefObject<
-    ((tick: number, s: unknown, ack?: Readonly<Record<string, number>>) => void) | null
-  >;
+  snapSink: RefObject<((snap: SnapIn) => void) | null>;
 }) {
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);

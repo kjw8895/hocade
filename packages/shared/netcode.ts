@@ -2,8 +2,11 @@
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
 
-/** 상대 캐릭터를 몇 ms 과거 시점으로 그릴지 (ARCHITECTURE §7) */
-export const RENDER_DELAY_MS = 100;
+/**
+ * 예측이 고쳐질 때(상대가 방향을 바꾸거나 찔렀을 때) 상대 캐릭터가 보이던 자리에서 새 자리로 옮겨 가는 시간 (ms).
+ * 한 번에 옮기지 않고 이만큼에 걸쳐 차이를 줄인다 (ARCHITECTURE §7, ADR-24, SPEC Q60 임시값)
+ */
+export const CORRECTION_MS = 100;
 
 /** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;
@@ -30,4 +33,23 @@ export const MAX_QUEUE = 6;
 export function lerpFactor(emittedAt: number, now: number, tickMs: number): number {
   if (!(tickMs > 0)) return 1;
   return Math.max(0, Math.min(1, (now - emittedAt) / tickMs));
+}
+
+/**
+ * 가만히 있는 입력인지: 움직임(move·dirs·keys)도 눌린 버튼(값이 true인 키)도 없다.
+ * 가만히 있는 동안에는 입력을 만들지 않는다 — 서버는 입력이 없으면 제자리라 결과가 같고 메시지가 0이다
+ */
+export function isIdle(input: unknown): boolean {
+  if (input === null || typeof input !== "object") return true;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (value === true) return false;
+    if (key === "move") {
+      const m = value as { x?: unknown; y?: unknown } | undefined;
+      if ((typeof m?.x === "number" && m.x !== 0) || (typeof m?.y === "number" && m.y !== 0)) {
+        return false;
+      }
+    }
+    if (Array.isArray(value) && value.length > 0) return false;
+  }
+  return true;
 }

@@ -5,7 +5,7 @@ import type { GameScene, GameSceneContext, RealtimeRules, RoomView } from "@hoca
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
-import { createRealtimeNet, type RealtimeNet } from "../../lib/netcode";
+import { createRealtimeNet, type RealtimeNet, type SnapIn } from "../../lib/netcode";
 import type { RoundInfo } from "../../lib/room-store";
 import { gameT } from "../../lib/lobby";
 import { useRemainingMs } from "../../lib/useRemaining";
@@ -48,9 +48,7 @@ export function GameStage({
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
   /** B형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
-  snapSink: RefObject<
-    ((tick: number, s: unknown, ack?: Readonly<Record<string, number>>) => void) | null
-  >;
+  snapSink: RefObject<((snap: SnapIn) => void) | null>;
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
 }) {
@@ -89,7 +87,7 @@ export function GameStage({
         me,
         send: (msg) => latest.current.send(msg),
       });
-      snapSink.current = (tick, s, ack) => realtime?.receive(tick, s, ack);
+      snapSink.current = (snap) => realtime?.receive(snap);
       // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
       window.__hocade = { ...window.__hocade, lastSnap: () => realtime?.lastSnapshot() };
     }

@@ -19,6 +19,7 @@ export type ContractCheck =
   | "forbidden-api"
   | "determinism"
   | "roundtrip"
+  | "step-rng"
   | "ranking"
   | "generate"
   | "score";
@@ -116,6 +117,9 @@ export function checkRealtimeContract<Cfg, State, Input>(
       const rt = checkRoundtrip(rules, runA, dtMs);
       if (rt) issues.push({ check: "roundtrip", message: `${label}: ${rt}` });
 
+      const sr = checkStepIgnoresRng(rules, runA, dtMs);
+      if (sr) issues.push({ check: "step-rng", message: `${label}: ${sr}` });
+
       const rk = checkRanking(rules, runA.state, players);
       if (rk) issues.push({ check: "ranking", message: `${label}: ${rk}` });
     }
@@ -190,6 +194,28 @@ function checkRoundtrip<Cfg, State, Input>(
     }
   } catch (e) {
     return `encode/decode 중 오류: ${errorMessage(e)}`;
+  }
+  return undefined;
+}
+
+/**
+ * B형 step은 넘겨받은 rng를 쓰지 않는다: 브라우저는 서버의 rng 상태를 모르고 같은 step으로 판 전체를 미리 계산한다 (ADR-24).
+ * 난수가 필요하면 시드를 상태에 담는다 (예: 여의봉 tileSeed)
+ */
+function checkStepIgnoresRng<Cfg, State, Input>(
+  rules: RealtimeRules<Cfg, State, Input>,
+  run: SimResult<State>,
+  dtMs: number,
+): string | undefined {
+  try {
+    const inputs = run.mid.inputs as InputFrame<Input>;
+    const a = rules.step(run.mid.state, inputs, dtMs, createRng(1));
+    const b = rules.step(run.mid.state, inputs, dtMs, createRng(987654321));
+    if (JSON.stringify(rules.encode(a)) !== JSON.stringify(rules.encode(b))) {
+      return "rng가 다르면 step 결과가 다름 (B형 step은 rng를 쓰지 않는다, 시드는 상태에 담는다)";
+    }
+  } catch (e) {
+    return `step 중 오류: ${errorMessage(e)}`;
   }
   return undefined;
 }
