@@ -11,7 +11,10 @@ export interface FlagsConfig {
   answers: number;
   /** 정답마다 같은 묶음에서 넣는 미끼 수 (임시값) */
   decoys: number;
-  /** 외우기에서 정답 국기 한 장을 보여 주는 시간 (임시값, SPEC Q56) */
+  /**
+   * 외우기에서 정답 국기 한 장을 보여 주는 시간 (임시값, SPEC Q56).
+   * 씬 로딩이 늦으면 씬이 남은 외우기 시간을 모든 장에 똑같이 나눠 조금 짧아진다
+   */
   showMs: number;
   /** 외우기에서 정답 5장을 1→5 순서로 보여 주는 것을 되풀이하는 횟수 (임시값) */
   laps: number;

@@ -56,6 +56,8 @@ export const scene: GameScene = {
       private q = 0;
       private phase: "memorize" | "pick" = "memorize";
       private shown = -1;
+      /** 외우기를 처음 그린 시각(플레이 시작 기준 ms). 씬 로딩에 걸린 시간만큼 0보다 크다 */
+      private memoFrom: number | null = null;
       private bigFlag!: Phaser.GameObjects.Image;
       private bigEdge!: Phaser.GameObjects.Graphics;
       private dots!: Phaser.GameObjects.Graphics;
@@ -102,13 +104,16 @@ export const scene: GameScene = {
           if (t >= this.cfg.memorizeMs + PICK_MARGIN_MS) {
             this.setPhase("pick");
           } else {
-            // 1번 → 2번 → … → 5번을 cfg.laps번 (한 장 cfg.showMs). 마지막 장은 고르기가 열릴 때까지 남겨 둔다
+            // 1번 → 2번 → … → 5번을 cfg.laps번. 씬이 뜬 뒤 남은 외우기 시간을 똑같이 나눈다
+            // (로딩이 늦어도 첫 장만 짧아지지 않게, 로딩이 없으면 한 장 cfg.showMs).
+            // 마지막 장은 고르기가 열릴 때까지 남겨 둔다
+            this.memoFrom ??= Math.max(0, t);
             const n = this.board.answers.length;
-            const step = Math.min(
-              Math.floor(Math.max(0, t) / this.cfg.showMs),
-              n * this.cfg.laps - 1,
-            );
-            this.showAnswer(step % n);
+            const slots = n * this.cfg.laps;
+            const slot = (this.cfg.memorizeMs - this.memoFrom) / slots;
+            const step =
+              slot > 0 ? Math.min(Math.floor((t - this.memoFrom) / slot), slots - 1) : slots - 1;
+            this.showAnswer(Math.max(0, step) % n);
           }
         }
       }
