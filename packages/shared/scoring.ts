@@ -18,11 +18,11 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
  * - `earliest`: 먼저 도달한 사람이 위 (카드 짝맞추기·만국기). 기준 시각은 `atMs`이고, 없으면 가장 뒤다.
  *   atMs까지 같으면 그때는 공동 순위다
  *
- * value는 순위표에 그대로 실린다 (atMs는 순서를 가르는 데만 쓰고 내보내지 않는다).
- * 같은 순위 안에서는 entries 순서를 지킨다
+ * value·record는 순위표에 그대로 실린다 (atMs는 순서를 가르는 데만 쓰고 내보내지 않는다).
+ * record는 보여 주기만 하는 기록이라 순서에 쓰지 않는다. 같은 순위 안에서는 entries 순서를 지킨다
  */
 export function rankByValue(
-  entries: readonly { playerId: PlayerId; value: number; atMs?: number }[],
+  entries: readonly { playerId: PlayerId; value: number; atMs?: number; record?: number }[],
   order: "desc" | "asc",
   tieBreak: "shared" | "earliest" = "shared",
 ): RankEntry[] {
@@ -36,6 +36,7 @@ export function rankByValue(
       playerId: e.playerId,
       rank: 1 + entries.filter((o) => ahead(o, e)).length,
       value: e.value,
+      ...(e.record === undefined ? {} : { record: e.record }),
     }))
     .sort((a, b) => a.rank - b.rank);
 }

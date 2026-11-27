@@ -24,6 +24,11 @@ export interface StandardInput {
   /** 이동 방향, 각 축 -1 ~ 1 */
   move?: { x: number; y: number };
   action1?: boolean;
+  /**
+   * 지난 read() 이후 action1을 처음 누른 순간의 `performance.now()` 기준 시각 (에지, DOM 이벤트의 timeStamp).
+   * 화면 갱신 주기와 상관없이 누른 시각이 필요한 게임(10초세기)이 쓴다. 누르지 않았으면 없다
+   */
+  action1At?: number;
   action2?: boolean;
   /**
    * 지난 read() 이후 누른 방향을 **누른 순서 그대로** (에지).
@@ -58,6 +63,11 @@ export interface RankEntry {
   playerId: PlayerId;
   rank: number;
   value: number;
+  /**
+   * 순위와 함께 보여 줄 게임 기록(ms). 순위·점수 계산에는 쓰지 않는다.
+   * 10초세기는 value가 오차, record가 멈춘 기록이다 (ParallelRules.record)
+   */
+  record?: number;
 }
 
 /** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
@@ -65,6 +75,8 @@ export interface AnswerResult {
   q: number;
   correct: boolean;
   atMs: number;
+  /** 게임이 답에서 뽑은 값 (ParallelRules.value). 10초세기는 브라우저가 잰 기록(ms) */
+  value?: number;
 }
 
 // ── 5.1 매니페스트 ─────────────────────────────────────
@@ -103,6 +115,13 @@ export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown
   check(puzzle: Puzzle, answer: Answer): boolean;
   /** 정답 수·오답 감점·시간 */
   score(results: readonly AnswerResult[], cfg: Cfg): number;
+  /**
+   * 선택: 답에서 채점에 쓸 숫자를 뽑는다 (AnswerResult.value). 클라이언트가 보낸 값이라 모양을 믿지 않고,
+   * 쓸 수 없으면 undefined. 10초세기가 브라우저가 잰 기록을 score까지 넘기는 데 쓴다 (ADR-18)
+   */
+  value?(puzzle: Puzzle, answer: unknown): number | undefined;
+  /** 선택: 순위표에 함께 실을 기록 (RankEntry.record). 없으면 undefined */
+  record?(results: readonly AnswerResult[], cfg: Cfg): number | undefined;
 }
 
 // ── 5.3 규칙 — B형 ─────────────────────────────────────
@@ -143,6 +162,11 @@ export interface GameSceneContext {
    * A형 씬은 이것으로 createRng(seed)를 만들어 서버와 같은 문제를 같은 순서로 생성한다
    */
   seed: number;
+  /**
+   * 플레이 시작 시각(서버 endsAt − 제한시간)을 이 브라우저의 `performance.now()` 기준으로 바꾼 값.
+   * 씬 로딩이 늦어도 모두 같은 순간부터 잴 수 있다 (10초세기). 없으면 씬이 만들어진 시각을 쓴다
+   */
+  startedAt?: number;
   /** 현재 표준 입력 읽기 */
   input: { read(): StandardInput };
   /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */

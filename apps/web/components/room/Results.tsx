@@ -1,8 +1,8 @@
 "use client";
 
-import { games } from "@hocade/games";
 import { PLAYER_COLORS, type RankEntry, type RoomView } from "@hocade/shared";
 import { gameName } from "../../lib/lobby";
+import { describeValue, formatValue } from "../../lib/resultText";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
@@ -11,16 +11,6 @@ import { ShareButtons } from "./ShareButtons";
 
 // 라운드 결과와 최종 결과 (SPEC Q17·Q18·Q43).
 // 라운드 결과는 이번 라운드 순위만, 최종 결과는 누적 점수. 1인 경기는 순위 대신 자기 기록.
-
-/**
- * 순위표의 value를 게임에 맞는 글로 바꾼다.
- * manifest.scoring.metric이 points면 점수, time·survival이면 ms라 초로 보여 준다
- */
-export function formatValue(gameId: string | null, value: number): string {
-  const metric = gameId ? games[gameId as keyof typeof games]?.manifest.scoring.metric : "points";
-  if (metric === "points" || metric === undefined) return `${value}점`;
-  return `${(value / 1000).toFixed(1)}초`;
-}
 
 function nicknameOf(view: RoomView, playerId: string): string {
   return view.players.find((p) => p.id === playerId)?.nickname ?? "나간 사람";
@@ -67,7 +57,7 @@ export function Scoreboard({
           <span className="truncate">{nicknameOf(view, e.playerId)}</span>
           {e.playerId === me && <span className="shrink-0 text-xs opacity-70">(나)</span>}
           <span className="ml-auto shrink-0 font-bold tabular-nums">
-            {formatValue(gameId, e.value)}
+            {formatValue(gameId, e.value, e.record)}
           </span>
         </li>
       ))}
@@ -83,6 +73,7 @@ export function RoundResult({ view, me }: { view: RoomView; me: string | null })
   if (!result) return null;
 
   const mine = result.ranking.find((e) => e.playerId === me);
+  const shown = describeValue(round?.gameId ?? null, mine?.value ?? 0, mine?.record);
   const last = round !== null && round.round >= view.settings.rounds.length;
 
   return (
@@ -94,9 +85,12 @@ export function RoundResult({ view, me }: { view: RoomView; me: string | null })
 
       {solo ? (
         <p className="py-6 text-center">
-          <span className="text-gold block text-5xl font-bold tabular-nums">
-            {formatValue(round?.gameId ?? null, mine?.value ?? 0)}
-          </span>
+          <span className="text-gold block text-5xl font-bold tabular-nums">{shown.main}</span>
+          {shown.sub && (
+            <span className="block text-lg font-bold tabular-nums" data-testid="record-sub">
+              {shown.sub}
+            </span>
+          )}
           <span className="text-chalk-dim text-sm">내 기록</span>
         </p>
       ) : (
@@ -146,7 +140,7 @@ export function FinalResult({
               </span>
               <span className="truncate">{gameName(r.gameId)}</span>
               <span className="ml-auto shrink-0 font-bold tabular-nums">
-                {formatValue(r.gameId, r.ranking.find((e) => e.playerId === me)?.value ?? 0)}
+                {formatMine(r.gameId, r.ranking, me)}
               </span>
             </li>
           ))}
@@ -189,7 +183,13 @@ function soloRows(
   return history.map((r) => ({
     rank: r.round,
     nickname: gameName(r.gameId),
-    value: formatValue(r.gameId, r.ranking.find((e) => e.playerId === me)?.value ?? 0),
+    value: formatMine(r.gameId, r.ranking, me),
     color,
   }));
+}
+
+/** 라운드 순위표에서 내 줄을 글로 (1인 경기의 라운드별 기록) */
+function formatMine(gameId: string, ranking: readonly RankEntry[], me: string | null): string {
+  const mine = ranking.find((e) => e.playerId === me);
+  return formatValue(gameId, mine?.value ?? 0, mine?.record);
 }

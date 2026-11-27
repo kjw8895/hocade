@@ -132,8 +132,14 @@ function fakeTarget() {
     removeEventListener(type: string, h: (e: unknown) => void) {
       handlers[type] = (handlers[type] ?? []).filter((x) => x !== h);
     },
-    down(code: string, preventDefault = vi.fn()) {
-      handlers.keydown?.forEach((h) => h({ code, repeat: false, preventDefault }));
+    down(
+      code: string,
+      preventDefault = vi.fn(),
+      extra: { timeStamp?: number; repeat?: boolean } = {},
+    ) {
+      handlers.keydown?.forEach((h) =>
+        h({ code, repeat: extra.repeat ?? false, timeStamp: extra.timeStamp ?? 0, preventDefault }),
+      );
       return preventDefault;
     },
     up(code: string) {
@@ -179,6 +185,37 @@ describe("createKeyboardInput", () => {
     expect(target.down("Enter")).toHaveBeenCalledOnce();
     // 바인딩에 없는 키는 그대로 둔다
     expect(target.down("Digit7")).not.toHaveBeenCalled();
+    input.dispose();
+  });
+
+  it("action1At은 지난 읽기 이후 action1을 처음 누른 이벤트 시각이고, 읽으면 비워진다", () => {
+    const target = fakeTarget();
+    const input = createKeyboardInput(["action1"], DEFAULT_BINDINGS, target as unknown as Window);
+
+    expect("action1At" in input.read()).toBe(false);
+    target.down("Space", vi.fn(), { timeStamp: 1234.5 });
+    target.up("Space");
+    target.down("KeyJ", vi.fn(), { timeStamp: 1300 }); // 같은 읽기 사이 두 번째는 버린다
+    expect(input.read()).toEqual({ action1: true, action1At: 1234.5 });
+    expect("action1At" in input.read()).toBe(false);
+    input.dispose();
+  });
+
+  it("action1At: 키 반복(누르고 있기)과 다른 키는 세지 않는다", () => {
+    const target = fakeTarget();
+    const input = createKeyboardInput(["action1"], DEFAULT_BINDINGS, target as unknown as Window);
+
+    target.down("Space", vi.fn(), { timeStamp: 10, repeat: true });
+    target.down("KeyA", vi.fn(), { timeStamp: 20 });
+    expect("action1At" in input.read()).toBe(false);
+    input.dispose();
+  });
+
+  it("action1을 선언하지 않으면 action1At이 없다", () => {
+    const target = fakeTarget();
+    const input = createKeyboardInput(["move"], DEFAULT_BINDINGS, target as unknown as Window);
+    target.down("Space", vi.fn(), { timeStamp: 10 });
+    expect("action1At" in input.read()).toBe(false);
     input.dispose();
   });
 

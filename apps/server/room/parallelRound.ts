@@ -62,6 +62,36 @@ function safeCheck(rules: ParallelRules, puzzle: unknown, answer: unknown): bool
   }
 }
 
+/** 답에서 채점에 쓸 숫자 (ParallelRules.value). 훅이 없거나 던지거나 유한한 수가 아니면 undefined */
+export function safeValue(
+  rules: ParallelRules,
+  puzzle: unknown,
+  answer: unknown,
+): number | undefined {
+  if (!rules.value) return undefined;
+  try {
+    const v = rules.value(puzzle, answer);
+    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 순위표에 함께 실을 기록 (ParallelRules.record). 훅이 없거나 던지거나 유한한 수가 아니면 undefined */
+export function safeRecord(
+  rules: ParallelRules,
+  results: readonly AnswerResult[],
+  cfg: unknown,
+): number | undefined {
+  if (!rules.record) return undefined;
+  try {
+    const r = rules.record(results, cfg);
+    return typeof r === "number" && Number.isFinite(r) ? r : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 저장을 기다리는 타이머가 없으면 하나 건다. 그 사이 라운드가 끝나거나 방이 정리됐으면 저장하지 않는다 */
 function saveSoon(ctx: RoomContext, round: number): void {
   if (pendingSaves.has(ctx)) return;
@@ -117,7 +147,15 @@ export const parallelRound: RoundRunner = {
       msg.q,
     );
     const playStart = state.endsAt - game.manifest.durationSec * 1000;
-    answers.push({ q: msg.q, correct: safeCheck(rules, puzzle, msg.a), atMs: now - playStart });
+    const result: AnswerResult = {
+      q: msg.q,
+      correct: safeCheck(rules, puzzle, msg.a),
+      atMs: now - playStart,
+    };
+    // 게임이 답에서 뽑는 값 (10초세기: 브라우저가 잰 기록). 검증은 게임 score가 atMs와 비교해 한다
+    const value = safeValue(rules, puzzle, msg.a);
+    if (value !== undefined) result.value = value;
+    answers.push(result);
     saveSoon(ctx, round.round);
   },
 
@@ -129,6 +167,7 @@ export const parallelRound: RoundRunner = {
    * 같은 점수의 처리는 게임의 tieBreak이 정한다 (SPEC Q47). earliest 게임은 "먼저 도달한 사람"을
    * 마지막 답을 낸 시각(atMs)으로 가른다 — 같은 점수라면 더 일찍 끝낸 쪽이 위다.
    * 답을 하나도 내지 않은 참가자는 atMs가 없어 가장 뒤가 된다.
+   * 게임에 record 훅이 있으면 순위표에 기록을 함께 싣는다 (10초세기: value 오차, record 기록).
    * B형은 rules.ranking()이 순위를 직접 내므로 이 경로를 타지 않는다.
    * 방 상태 저장은 match가 이어서 한다
    */
@@ -144,7 +183,13 @@ export const parallelRound: RoundRunner = {
     const entries = round.participants.map((playerId) => {
       const answers = round.answers[playerId] ?? ([] as AnswerResult[]);
       const value = rules.score(answers, cfg);
-      return { playerId, value: Number.isFinite(value) ? value : 0, atMs: answers.at(-1)?.atMs };
+      const record = safeRecord(rules, answers, cfg);
+      return {
+        playerId,
+        value: Number.isFinite(value) ? value : 0,
+        atMs: answers.at(-1)?.atMs,
+        ...(record === undefined ? {} : { record }),
+      };
     });
     return rankByValue(entries, game.manifest.scoring.order, game.manifest.scoring.tieBreak);
   },

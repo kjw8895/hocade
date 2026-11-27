@@ -8,6 +8,9 @@ export function mergeInputs(keyboard: StandardInput, touch: StandardInput): Stan
   const tm = touch.move;
   if (tm && (tm.x !== 0 || tm.y !== 0)) out.move = { ...tm };
   if (touch.action1) out.action1 = true;
+  // 누른 시각(에지)은 둘 다 있으면 먼저 누른 쪽
+  const ta = touch.action1At;
+  if (ta !== undefined && (out.action1At === undefined || ta < out.action1At)) out.action1At = ta;
   if (touch.action2) out.action2 = true;
   return out;
 }

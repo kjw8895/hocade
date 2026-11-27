@@ -57,10 +57,20 @@ export const RoomStateSchema = z.object({
       difficulty: z.string(),
       /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
       participants: z.array(z.string()),
-      /** 참가자별 채점 결과. i번째가 i번 문제의 답 (문제당 한 번, 순서대로, SPEC Q46) */
+      /**
+       * 참가자별 채점 결과. i번째가 i번 문제의 답 (문제당 한 번, 순서대로, SPEC Q46).
+       * value는 게임이 답에서 뽑은 값(10초세기의 브라우저 기록)이라 빠뜨리면 복구 때 사라진다
+       */
       answers: z.record(
         z.string(),
-        z.array(z.object({ q: z.number().int().min(0), correct: z.boolean(), atMs: z.number() })),
+        z.array(
+          z.object({
+            q: z.number().int().min(0),
+            correct: z.boolean(),
+            atMs: z.number(),
+            value: z.number().optional(),
+          }),
+        ),
       ),
     })
     .nullable()

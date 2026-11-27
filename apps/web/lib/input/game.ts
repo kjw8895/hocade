@@ -23,6 +23,7 @@ export function createGameInput(
   return {
     read() {
       const input = mergeInputs(keyboard.read(), touchToInput(touch, actions));
+      touch.action1At = null; // 에지: 한 번 읽으면 비운다
       if (run) input.run = run.update(input.move, now());
       return input;
     },

@@ -281,11 +281,40 @@ export function checkParallelContract<Cfg, Puzzle, Answer>(
         message: `난이도 ${difficulty}: score([])가 유한한 수가 아님`,
       });
     }
+
+    // 선택 훅: 클라이언트가 보낸 이상한 답에 던지지 않고 숫자 아니면 undefined를 낸다
+    if (rules.value && a.length > 0) {
+      for (const bad of BAD_ANSWERS) {
+        const v = guard(issues, "score", `난이도 ${difficulty}: value(이상한 답)`, () =>
+          rules.value!(a[0]!, bad),
+        );
+        if (v !== FAILED && v !== undefined && !Number.isFinite(v)) {
+          issues.push({
+            check: "score",
+            message: `난이도 ${difficulty}: value가 유한한 수도 undefined도 아님 (${String(v)})`,
+          });
+        }
+      }
+    }
+    if (rules.record) {
+      const r = guard(issues, "score", `난이도 ${difficulty}: record([])`, () =>
+        rules.record!([], cfg),
+      );
+      if (r !== FAILED && r !== undefined && !Number.isFinite(r)) {
+        issues.push({
+          check: "score",
+          message: `난이도 ${difficulty}: record([])가 유한한 수도 undefined도 아님`,
+        });
+      }
+    }
   }
   return issues;
 }
 
 // ── 도우미 ─────────────────────────────────────────────
+
+/** value 훅에 넣어 볼 이상한 답 (클라이언트가 보낸 값은 모양을 믿을 수 없다) */
+const BAD_ANSWERS: readonly unknown[] = [undefined, null, "10", Number.NaN, Infinity, {}, [1]];
 
 const FAILED = Symbol("failed");
 

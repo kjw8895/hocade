@@ -121,6 +121,14 @@ describe("parseServerMsg", () => {
       "result",
       { t: "result", ranking: [{ playerId: "g_a", rank: 1, value: 10 }], scores: { g_a: 3 } },
     ],
+    [
+      "result: 기록(record)이 있는 순위 (10초세기)",
+      {
+        t: "result",
+        ranking: [{ playerId: "g_a", rank: 1, value: 230, record: 9770 }],
+        scores: { g_a: 0 },
+      },
+    ],
     ["pong", { t: "pong", c: 1, s: 2 }],
     ["error", { t: "error", code: "roomFull" }],
     ["upgradeRequired", { t: "upgradeRequired", minBuild: "2" }],
@@ -144,6 +152,14 @@ describe("parseServerMsg", () => {
     ],
     ["state: 모르는 phase", { t: "state", patch: { phase: "paused" } }],
     ["state: endsAt 문자열", { t: "state", patch: { endsAt: "soon" } }],
+    [
+      "result: record 문자열",
+      {
+        t: "result",
+        ranking: [{ playerId: "g_a", rank: 1, value: 1, record: "9.77" }],
+        scores: {},
+      },
+    ],
     [
       "result: rank 0",
       { t: "result", ranking: [{ playerId: "g_a", rank: 0, value: 1 }], scores: {} },

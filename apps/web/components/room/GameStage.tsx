@@ -39,8 +39,8 @@ export function GameStage({
   const [ctx, setCtx] = useState<GameSceneContext | null>(null);
   const touch = useMemo(createTouchState, []);
   // 라운드 중에 바뀌어도 씬을 다시 만들지 않아야 하는 것들
-  const latest = useRef({ send, players: view.players });
-  latest.current = { send, players: view.players };
+  const latest = useRef({ send, players: view.players, serverNow });
+  latest.current = { send, players: view.players, serverNow };
 
   useEffect(() => {
     let alive = true;
@@ -81,6 +81,11 @@ export function GameStage({
       })),
       difficulty: round.difficulty,
       seed: round.seed,
+      // 플레이 시작(서버 endsAt − 제한시간)을 이 브라우저의 performance.now 기준으로 바꾼다.
+      // 씬이 늦게 떠도 모두 같은 순간부터 잰다 (10초세기, 시간 동기화 오프셋은 serverNow가 반영)
+      startedAt:
+        performance.now() -
+        (latest.current.serverNow() - (round.endsAt - game.manifest.durationSec * 1000)),
       input: { read: () => input.read() },
       hud: {
         // 손가락이 주 입력인 기기 → 터치 버튼에 쿨타임 표시, 아니면 씬이 직접 그린다
@@ -117,7 +122,7 @@ export function GameStage({
       }
       setCtx(null);
     };
-  }, [game, me, round.round, round.seed, round.difficulty, touch, snapSink]);
+  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, snapSink]);
 
   if (!game) {
     return <Notice>이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.</Notice>;

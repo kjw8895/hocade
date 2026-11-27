@@ -194,4 +194,35 @@ describe("createLocalParallelLoop", () => {
 
     expect(loop.peek().results).toEqual([{ q: 0, correct: false, atMs: 0 }]);
   });
+
+  it("value·record 훅: 서버처럼 답의 숫자를 value로 싣고, 끝나면 순위에 record를 싣는다", () => {
+    const valued = {
+      config: () => ({}),
+      generate: () => ({}),
+      check: () => true,
+      value: (_p: object, a: unknown) => (typeof a === "number" ? a : undefined),
+      score: (results: readonly { value?: number }[]) => results[0]?.value ?? 10_000,
+      record: (results: readonly { value?: number }[]) => results[0]?.value,
+    } satisfies ParallelRules<object, object, unknown>;
+    const ended: RankEntry[][] = [];
+    const loop = createLocalParallelLoop({
+      manifest: { ...manifest, id: "valued" },
+      rules: valued,
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    loop.net.send({ q: 0, a: 9770 });
+    loop.net.send({ q: 1, a: "x" }); // 숫자가 아니면 value 없음
+
+    expect(loop.peek().results).toEqual([
+      { q: 0, correct: true, atMs: 0, value: 9770 },
+      { q: 1, correct: true, atMs: 0 },
+    ]);
+    expect("value" in loop.peek().results[1]!).toBe(false);
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 9770, record: 9770 }]]);
+  });
 });

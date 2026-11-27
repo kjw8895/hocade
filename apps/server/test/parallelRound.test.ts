@@ -6,8 +6,9 @@ import {
   type ParallelRules,
   type ServerMsg,
 } from "@hocade/shared";
+import { games } from "@hocade/games";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RoomContext, RoomState } from "../room/context";
+import { RoomStateSchema, type RoomContext, type RoomState } from "../room/context";
 import { initialState } from "../room/lobby";
 import { ANSWER_SAVE_DELAY_MS, parallelRound } from "../room/parallelRound";
 
@@ -287,6 +288,98 @@ describe("순위 (Q47)", () => {
     state.players.push({ id: "g_late", nickname: "late", index: 1, connected: true });
     parallelRound.onMessage(ctx, GAME, as("g_late"), answer(0, 0));
     expect(parallelRound.end(ctx, GAME).map((e) => e.playerId)).toEqual(["g_alice"]);
+  });
+});
+
+describe("value·record 훅 (10초세기처럼 답에 실린 숫자를 쓰는 게임, ADR-18)", () => {
+  // 답이 숫자면 그 값을 value로, score는 value 합, record는 첫 value
+  const valued = {
+    manifest: { ...manifest, scoring: { metric: "time", order: "asc", tieBreak: "shared" } },
+    rules: {
+      ...rules,
+      check: () => true,
+      value: (_p: unknown, a: unknown) => (typeof a === "number" ? a : undefined),
+      // 답이 없으면 가장 나쁜 값 (10초세기의 "멈추지 않음"과 같다)
+      score: (r: { value?: number }[]) =>
+        r.length === 0 ? 10_000 : r.reduce((s, x) => s + (x.value ?? 1000), 0),
+      record: (r: { value?: number }[]) => r[0]?.value,
+    },
+  } as unknown as GameModule;
+
+  it("value를 답안에 저장하고, 숫자가 아닌 답은 value 없이 저장한다", async () => {
+    const { ctx, state } = fakeRoom(["g_alice"]);
+    await parallelRound.start(ctx, valued, SEED);
+    parallelRound.onMessage(ctx, valued, as("g_alice"), answer(0, 9770));
+    parallelRound.onMessage(ctx, valued, as("g_alice"), answer(1, "9770"));
+    const [first, second] = state.parallel!.answers["g_alice"]!;
+    expect(first!.value).toBe(9770);
+    expect("value" in second!).toBe(false);
+  });
+
+  it("value 훅이 던지거나 NaN을 내면 value 없이 저장한다", async () => {
+    const bad = {
+      manifest: valued.manifest,
+      rules: {
+        ...valued.rules,
+        value: (_p: unknown, a: unknown) => {
+          if (a === "boom") throw new Error("x");
+          return Number.NaN;
+        },
+      },
+    } as unknown as GameModule;
+    const { ctx, state } = fakeRoom(["g_alice"]);
+    await parallelRound.start(ctx, bad, SEED);
+    parallelRound.onMessage(ctx, bad, as("g_alice"), answer(0, "boom"));
+    parallelRound.onMessage(ctx, bad, as("g_alice"), answer(1, 1));
+    expect(state.parallel!.answers["g_alice"]!.map((r) => "value" in r)).toEqual([false, false]);
+  });
+
+  it("Storage에서 다시 읽어도(RoomStateSchema) value가 남는다", async () => {
+    const { ctx, state } = fakeRoom(["g_alice"]);
+    await parallelRound.start(ctx, valued, SEED);
+    parallelRound.onMessage(ctx, valued, as("g_alice"), answer(0, 9770));
+    const restored = RoomStateSchema.parse(JSON.parse(JSON.stringify(state)));
+    expect(restored.parallel!.answers["g_alice"]![0]!.value).toBe(9770);
+  });
+
+  it("end는 record 훅 값을 순위표에 싣고, 기록이 없는 사람은 record 키가 없다", async () => {
+    const { ctx } = fakeRoom(["g_alice", "g_bob"]);
+    await parallelRound.start(ctx, valued, SEED);
+    parallelRound.onMessage(ctx, valued, as("g_alice"), answer(0, 230));
+    expect(parallelRound.end(ctx, valued)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 230, record: 230 },
+      { playerId: "g_bob", rank: 2, value: 10_000 },
+    ]);
+  });
+
+  it("record 훅이 없는 게임의 순위표에는 record가 없다", async () => {
+    const { ctx } = await started(["g_alice"]);
+    parallelRound.onMessage(ctx, GAME, as("g_alice"), answer(0, 0));
+    expect("record" in parallelRound.end(ctx, GAME)[0]!).toBe(false);
+  });
+});
+
+describe("10초세기 (M5-11): 브라우저 기록을 쓰고, 받은 시각과 2초 넘게 다르면 받은 시각", () => {
+  const TEN = games["ten-seconds"] as unknown as GameModule;
+
+  it("기록이 받은 시각과 가까우면 기록, 멀면 받은 시각. 순위표에 기록과 오차가 함께 실린다", async () => {
+    const { ctx, state } = fakeRoom(["g_alice", "g_bob", "g_carol"]);
+    state.endsAt = Date.now() + TEN.manifest.durationSec * 1000;
+    await parallelRound.start(ctx, TEN, SEED);
+    const playStart = state.endsAt - TEN.manifest.durationSec * 1000;
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(playStart + 10_100); // 통신 지연 0.1초
+    parallelRound.onMessage(ctx, TEN, as("g_alice"), answer(0, 9_994));
+    nowSpy.mockReturnValue(playStart + 13_000); // 3초 차이: 조작이나 시계 오류로 보고 받은 시각을 쓴다
+    parallelRound.onMessage(ctx, TEN, as("g_bob"), answer(0, 10_000));
+    parallelRound.onMessage(ctx, TEN, as("g_alice"), answer(1, 10_000)); // 기회는 한 번
+    nowSpy.mockRestore();
+
+    expect(parallelRound.end(ctx, TEN)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 10, record: 9_990 },
+      { playerId: "g_bob", rank: 2, value: 3_000, record: 13_000 },
+      { playerId: "g_carol", rank: 3, value: 10_000 },
+    ]);
   });
 });
 

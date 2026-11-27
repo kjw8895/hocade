@@ -12,6 +12,7 @@ const BOB = guest("g_bob", "밥");
 const POKE_OUT = games["poke-out"].manifest;
 const GUGUDAN = games.gugudan.manifest;
 const LEFT_RIGHT = games["left-right"].manifest;
+const TEN_SECONDS = games["ten-seconds"].manifest;
 
 type Row = { at: number; kind: string; data: string };
 
@@ -414,7 +415,12 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
   it("라운드마다 한 게임을 match.played에 쌓아 저장한다 (무작위가 겹치지 않게, Q14)", async () => {
     // 지정 라운드로 등록된 게임을 하나만 남겨 둬야 무작위 라운드의 결과가 하나로 정해진다
     // (후보가 여럿이면 rng.pick이 그중에서 고르므로 어느 게임인지 단언할 수 없다)
-    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out", "gugudan", "random"]);
+    const { roomId, alice, bob } = await roomWithAliceAndBob([
+      "poke-out",
+      "gugudan",
+      "left-right",
+      "random",
+    ]);
     alice.send({ t: "start" });
     await playRound(roomId, [alice, bob], 1);
     await elapse(roomId);
@@ -425,12 +431,22 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
     };
     await playRound(roomId, [alice, bob], 2, GUGUDAN, tied);
     await elapse(roomId);
-    // poke-out·구구단이 이미 나왔으므로 무작위 라운드는 아직 안 나온 편 가르기를 고른다 (Q14)
     await playRound(roomId, [alice, bob], 3, LEFT_RIGHT, tied);
+    await elapse(roomId);
+    // 앞 세 게임이 이미 나왔으므로 무작위 라운드는 아직 안 나온 10초세기를 고른다 (Q14).
+    // 아무도 멈추지 않으면 둘 다 오차 10초로 공동 1위이고, 기록(record)은 없다
+    const tenTied = {
+      ranking: [
+        { playerId: "g_alice", rank: 1, value: 10_000 },
+        { playerId: "g_bob", rank: 1, value: 10_000 },
+      ],
+      scores: { g_alice: 1, g_bob: 1 },
+    };
+    await playRound(roomId, [alice, bob], 4, TEN_SECONDS, tenTied);
     const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
       state.storage.get<{ match: { played: string[] } }>("state"),
     );
-    expect(saved?.match.played).toEqual(["poke-out", "gugudan", "left-right"]);
+    expect(saved?.match.played).toEqual(["poke-out", "gugudan", "left-right", "ten-seconds"]);
   });
 
   it("지정 게임으로 시작할 수 없는 설정이면 badSettings, 경기는 시작되지 않는다 (Q15)", async () => {
