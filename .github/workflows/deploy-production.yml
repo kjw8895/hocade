@@ -1,5 +1,5 @@
 # M0-11: production 배포는 Actions 탭에서 prod 브랜치로 Run workflow를 눌러 수동 실행한다 (버튼이 승인 역할)
-# 흐름: prod 브랜치 확인 → 그 커밋의 CI 성공 확인 → 빌드(데모 페이지 제외) → wrangler deploy --env production → /api/health 확인
+# 흐름: prod 브랜치 확인 → 그 커밋의 CI 성공 확인 → 빌드(데모 페이지 제외) → wrangler deploy --env prod → /api/health 확인
 name: Deploy production
 
 on:
@@ -24,7 +24,7 @@ jobs:
     # GitHub 환경 prod (배포 가능 브랜치 prod, 변수 TURNSTILE_SITE_KEY)
     environment:
       name: prod
-      url: https://hocade-production.hocade.workers.dev
+      url: https://hocade-prod.hocade.workers.dev
     steps:
       - name: 이 커밋의 CI 성공 확인
         run: |
@@ -41,14 +41,14 @@ jobs:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           # 데모 페이지(app/dev/*) 제외 (SPEC Q23)
           HOCADE_DEV_PAGES: "false"
-      - run: pnpm --filter @hocade/server exec wrangler deploy --env production
+      - run: pnpm --filter @hocade/server exec wrangler deploy --env prod
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: 헬스체크
         run: |
           for i in 1 2 3 4 5 6; do
-            curl -fsS https://hocade-production.hocade.workers.dev/api/health && exit 0
+            curl -fsS https://hocade-prod.hocade.workers.dev/api/health && exit 0
             sleep 10
           done
           exit 1

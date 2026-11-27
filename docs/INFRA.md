@@ -79,12 +79,12 @@ flowchart TB
 | local | `localhost:8787` | `wrangler dev` (DO·D1·KV 로컬 시뮬레이션) + `next dev` | 개발 |
 | preview | PR별 `*.workers.dev` | 스테이징 리소스 공유 | PR 확인 |
 | staging | `hocade-staging.hocade.workers.dev` (도메인 연결 후 `staging.<도메인>`) | 별도 D1·KV·DO 네임스페이스 | `develop` 머지 시 자동 배포. 출시 전 검증, 봇 부하 테스트 |
-| production | `hocade-production.hocade.workers.dev` (도메인 연결 후 `<도메인>`, M0-10) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
+| production (`prod`) | `hocade-prod.hocade.workers.dev` (도메인 연결 후 `<도메인>`, M0-10) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
 
-- `wrangler.jsonc`에는 `env.staging`과 `env.production`이 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
+- `wrangler.jsonc`에는 `env.staging`과 `env.prod`가 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
-- 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging`·`env.production` **모두** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다. Turnstile은 로컬·CI에서 Cloudflare가 공개한 "항상 통과" 테스트 키를 쓰고 (E2E의 방 생성은 실제 siteverify를 부르므로 네트워크가 필요하다, SPEC Q41), 사이트 키(공개값)는 GitHub 환경(`staging`·`prod`)별 변수 `TURNSTILE_SITE_KEY`를 빌드에 넘긴다 (`deploy.yml`, `deploy-production.yml`)
-- 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.production`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·production 3001, 방 조회 로컬 1002·staging 2002·production 3002)
+- 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging`·`env.prod` **모두** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다. Turnstile은 로컬·CI에서 Cloudflare가 공개한 "항상 통과" 테스트 키를 쓰고 (E2E의 방 생성은 실제 siteverify를 부르므로 네트워크가 필요하다, SPEC Q41), 사이트 키(공개값)는 GitHub 환경(`staging`·`prod`)별 변수 `TURNSTILE_SITE_KEY`를 빌드에 넘긴다 (`deploy.yml`, `deploy-production.yml`)
+- 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.prod`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·prod 3001, 방 조회 로컬 1002·staging 2002·prod 3002)
 
 ---
 
@@ -100,7 +100,7 @@ flowchart LR
   Health --> Promote["develop → prod 반영\n(push)"]
   Promote --> CI2["CI"]
   CI2 --> Approve["수동 실행\n(Run workflow, prod 브랜치)"]
-  Approve --> Prod["production 배포\nHOCADE_DEV_PAGES=false\nwrangler deploy --env production"]
+  Approve --> Prod["production 배포\nHOCADE_DEV_PAGES=false\nwrangler deploy --env prod"]
   Prod --> Health2["헬스체크"]
 ```
 
