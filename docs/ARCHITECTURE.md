@@ -92,7 +92,7 @@ hocade/
 │  │     ├ context.ts        RoomContext 타입 (방 상태 + 전송·예약 함수)
 │  │     ├ schedule.ts       예약 목록 (SQLite 행 + DO alarm 하나)
 │  │     ├ handshake.ts      hello 전 연결 거부 규칙 (GameRoom·없는 방 공용)
-│  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지
+│  │     ├ lobby.ts          입장·퇴장·강퇴·설정(정원 포함)·방장 위임·재접속·이모지(현재 꺼 둠)
 │  │     ├ match.ts          상태 머신, 라운드 전환, 점수 집계
 │  │     ├ parallelRound.ts  A형: 시드 배포, 답안 채점, 시간 종료
 │  │     ├ boardRound.ts     A형 판형: 판 하나, 참가자별 play에 수 반영, 시간 종료
@@ -108,6 +108,7 @@ hocade/
    │  ├ netcode.ts            보간 계수·예측 보정 시간·기본 틱·입력 줄 값·isIdle (씬·웹 넷코드·서버가 같이 쓴다)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산
    │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
+   │  ├ features.ts          기능 on/off 플래그 (서버·웹이 같은 값을 읽는다. 지금은 이모지 반응만)
    │  └ testing.ts           게임 계약 테스트 하네스
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
@@ -278,7 +279,7 @@ export const scenes = {
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
 | `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
-| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다 |
+| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다. **이모지 반응은 현재 `FEATURES.reactions`로 꺼 두었다 (M2-18)** — GameRoom이 `react`를 받는 자리에서 바로 버리므로 `lobby.react`까지 오지 않는다 |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
 | `room/boardRound.ts` | A형 판형 라운드: 시드로 판을 만들고, 참가자별 `play`에 수를 반영(`rules.move`), 2초 묶음 저장, 시간 종료 시 `rules.result`로 순위 (§5.2b) |
@@ -651,7 +652,7 @@ apps/web/
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
-│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)
+│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
@@ -670,7 +671,7 @@ apps/web/
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
-   ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수
+   ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수 (현재 꺼 둠 → FEATURES.reactions)
    └ i18n/
 ```
 
@@ -754,6 +755,7 @@ apps/web/
 | ADR-22 | **(ADR-23으로 대체됨)** 늦게 도착한 B형 입력은 브라우저가 붙인 "적용할 첫 틱"부터 적용한 것처럼 서버가 이동만 되감아 맞추고(`RealtimeRules.compensate`, 최대 3틱), 스냅샷의 `ack`로 브라우저도 같은 보정을 한다 | 틱마다 입력을 보내고 ack로 재적용(업계 표준), 화면 보정만 부드럽게 | 메시지 수가 그대로(바뀔 때만)라 DO 비용이 늘지 않는다. 틱마다 보내면 수신 메시지가 약 5배. 화면 보정만으로는 "이전 방향으로 밀리는" 느낌이 남는다. 한계: 되감는 동안의 충돌·낙사는 다시 계산하지 않고, 3틱보다 늦은 입력은 넘친 만큼 이전 입력으로 간 채 남는다. 부족하면 틱마다 입력 + ack로 바꾼다 (2026-11-27 사용자 결정) |
 | ADR-23 | B형 입력은 **틱마다 하나씩 만들어 2개 묶음(초당 10회)**으로 보내고, 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰며 스냅샷 `ack`로 쓴 번호를 알린다. 브라우저는 ack 이후 입력을 한 틱씩 재적용한다. 가만히 있으면 보내지 않는다. 메시지 모양이 바뀌어 `PROTOCOL_VERSION` 2, 서버는 버전이 다른 클라이언트에 `upgradeRequired` | ADR-22(바뀔 때만 보내고 늦은 입력을 되감기), 초당 20회 | ADR-22는 staging(왕복 약 140ms)에서 "조금 나아졌지만 덜컥거림이 확연함" (2026-11-27 사용자 확인): 시계 추정·되감기 상한·충돌 무시 같은 근사가 쌓였다. 줄 방식은 서버와 브라우저가 같은 입력·순서·틱 수를 써서 근사가 없다. 대가는 메시지 수: 움직이는 동안 사람당 초당 10회(봇 12인 1판 6,074건, 이전 2,474건). 20회 대신 10회는 사용자 결정(비용 절반, 서버 반영이 최대 한 틱 늦음) |
 | ADR-24 | B형 예측은 **판 전체**를 한다: 브라우저가 가장 최근 스냅샷에서 서버와 같은 `step`으로 나·상대·사물을 지금 시점까지 진행한다 (상대는 스냅샷 `in`의 마지막 입력을 계속 누른다고 본다). 입력 전송(ADR-23)은 그대로. `RealtimeRules.predict` 훅을 없애고 B형 `step`은 rng를 쓰지 않는다(계약 테스트 `step-rng`). `PROTOCOL_VERSION` 3 | 내 몸만 예측하고 상대는 100ms 늦춰 보간(이전 방식), 1-b 완전한 롤백(입력은 바뀔 때만 보내고 서버가 늦은 입력을 되감아 다시 계산), 타격 효과만 먼저 보여 주기 | 이전 방식은 내 찌르기에 맞은 상대가 (왕복 + 서버 줄 + 렌더 지연)만큼 늦게 밀려났다 (staging에서 약 0.5초 이상, 2026-11-27 사용자 확인). 판 전체 예측은 지연 시뮬레이션에서 허수아비 넉백이 편도 지연과 상관없이 누른 뒤 187ms(여의봉이 다 늘어나는 150ms 직후)에 보인다. 대가는 상대가 입력을 바꿀 때의 보정(씬이 100ms에 걸쳐 줄인다)과, 상대 예측이 틀리면 내 몸에도 생길 수 있는 보정. 1-b는 메시지 수를 약 1/2.5로 줄이지만 서버 시각 추정·되감기 상한이 다시 들어와 ADR-22와 같은 덜컥거림 위험이 있고 작업이 크다 — 비용이 문제가 되면 그때 옮긴다 (판 전체 예측 코드는 그대로 쓴다). 사용자 결정 |
+| ADR-25 | 기능을 끌 때는 `packages/shared/features.ts`의 플래그 하나로 서버·웹을 함께 끄고, **프로토콜 스키마와 `PROTOCOL_VERSION`은 그대로 둔다** (이모지 반응, SPEC M2-18) | 메시지 타입을 스키마에서 빼고 `PROTOCOL_VERSION`을 올리기, 웹에서만 숨기기 | 스키마에서 빼면 그 메시지를 보내는 구버전 클라이언트가 `badMessage`를 받고, 버전을 올리면 앱(M9)·캐시된 웹이 `upgradeRequired`로 끊긴다 — 잠깐 끄는 기능 때문에 치를 값이 아니다. 웹에서만 숨기면 직접 메시지를 보내는 클라이언트에는 그대로 전파된다. 서버가 받는 자리에서 버리면 둘 다 피하고, 다시 켤 때 플래그 한 줄이다 |
 
 ---
 

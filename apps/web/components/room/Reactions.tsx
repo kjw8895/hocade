@@ -1,12 +1,13 @@
 "use client";
 
-import { EMOJI_IDS, PLAYER_COLORS } from "@hocade/shared";
+import { EMOJI_IDS, FEATURES, PLAYER_COLORS } from "@hocade/shared";
 import { REACTION_EMOJI } from "../../lib/reactions";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 
 // 이모지 반응 (SPEC Q8·Q30). 정해진 8종만 보내고, 받은 반응은 화면 위쪽에 잠깐 띄운다.
-// 보내기 바도 받은 반응도 위쪽에 두는 것은, 게임 중 아래쪽을 TouchControls가 차지하기 때문이다 (M3-11)
+// 보내기 바도 받은 반응도 위쪽에 두는 것은, 게임 중 아래쪽을 TouchControls가 차지하기 때문이다 (M3-11).
+// FEATURES.reactions가 꺼져 있으면 둘 다 그리지 않는다 (M2-18). 호출부는 그대로 두어 다시 켜면 돌아온다
 
 /**
  * 받은 반응 표시. 모든 페이즈에서 RoomSession이 그린다. 누르는 것을 막지 않게 pointer-events-none.
@@ -15,6 +16,7 @@ import type { AppMsg } from "../../lib/ws";
 export function ReactionOverlay() {
   const reactions = useRoomStore((s) => s.reactions);
   const players = useRoomStore((s) => s.view?.players);
+  if (!FEATURES.reactions) return null;
   if (reactions.length === 0) return null;
   return (
     <div
@@ -52,6 +54,7 @@ export function ReactionOverlay() {
 
 /** 반응 보내기 버튼 8개. 횟수 제한은 서버가 한다 (넘는 것은 무시) */
 export function ReactionBar({ send }: { send: (msg: AppMsg) => boolean }) {
+  if (!FEATURES.reactions) return null;
   return (
     <div className="flex justify-between gap-1" role="group" aria-label="반응 보내기">
       {EMOJI_IDS.map((e) => (
