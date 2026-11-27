@@ -74,7 +74,16 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
     q: z.number().int().min(0).max(9999),
     a: z.unknown(),
   }),
-  z.object({ t: z.literal("input"), seq: z.number().int().min(0), i: z.unknown() }),
+  z.object({
+    t: z.literal("input"),
+    seq: z.number().int().min(0),
+    i: z.unknown(),
+    /**
+     * 이 입력이 적용돼야 하는 첫 틱 (브라우저가 누른 순간을 서버 틱으로 옮긴 값). 늦게 도착하면 서버가
+     * 그 틱부터 적용한 것처럼 이동을 되감아 맞춘다 (ARCHITECTURE §7, ADR-22). 없으면 다음 틱부터
+     */
+    tick: z.number().int().min(0).optional(),
+  }),
   z.object({ t: z.literal("ping"), c: z.number() }),
   z.object({ t: z.literal("kick"), target: PlayerIdSchema }),
   z.object({ t: z.literal("rematch") }),
@@ -153,7 +162,13 @@ export const ServerMsgSchema = z.discriminatedUnion("t", [
     difficulty: DifficultySchema,
     endsAt: z.number(),
   }),
-  z.object({ t: z.literal("snap"), tick: z.number().int().min(0), s: z.unknown() }),
+  z.object({
+    t: z.literal("snap"),
+    tick: z.number().int().min(0),
+    s: z.unknown(),
+    /** 참가자별로 이 스냅샷에 반영된 마지막 입력 seq. 브라우저 예측이 아직 반영 안 된 입력을 구분한다 (ADR-22) */
+    ack: z.record(PlayerIdSchema, z.number().int().min(0)).optional(),
+  }),
   z.object({
     t: z.literal("result"),
     ranking: z.array(RankEntrySchema),

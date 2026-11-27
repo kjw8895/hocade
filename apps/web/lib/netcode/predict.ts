@@ -8,11 +8,15 @@ import type { RealtimeRules } from "@hocade/shared";
 export interface SentInput {
   at: number;
   input: unknown;
+  /** 보낸 메시지의 seq (서버 snap.ack와 견준다) */
+  seq?: number;
+  /** 이 입력이 적용돼야 하는 첫 틱 (보낼 때 정해 서버에도 보낸다). 스냅샷이 오기 전에 보냈으면 없다 */
+  from?: number;
 }
 
 export interface InputLog {
   /** 입력을 보냈다 */
-  add(at: number, input: unknown): void;
+  add(at: number, input: unknown, seq?: number, from?: number): void;
   /** before 이전의 입력은 버린다 (이미 서버 스냅샷에 반영됨) */
   prune(before: number): void;
   entries(): readonly SentInput[];
@@ -22,8 +26,13 @@ export interface InputLog {
 export function createInputLog(maxEntries = 120): InputLog {
   let log: SentInput[] = [];
   return {
-    add(at, input) {
-      log.push({ at, input });
+    add(at, input, seq, from) {
+      log.push({
+        at,
+        input,
+        ...(seq === undefined ? {} : { seq }),
+        ...(from === undefined ? {} : { from }),
+      });
       if (log.length > maxEntries) log = log.slice(-maxEntries);
     },
     prune(before) {

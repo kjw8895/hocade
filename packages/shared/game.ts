@@ -174,6 +174,18 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   decode(data: unknown): State;
   /** 내 캐릭터 예측 */
   predict?(state: State, me: PlayerId, input: Input, dtMs: number): State;
+  /**
+   * 선택: 늦게 도착한 입력 보정 (ARCHITECTURE §7, ADR-22). 지난 dtMs 동안 before 입력으로 움직인 me를
+   * after 입력으로 움직였던 것처럼 고친다. **이동만** 다루고(공격·충돌·낙사는 다루지 않는다) 결정적이어야 한다.
+   * 서버는 입력이 늦게 도착했을 때, 브라우저는 아직 그 입력이 반영 안 된 스냅샷에 같은 보정을 한다
+   */
+  compensate?(
+    state: State,
+    me: PlayerId,
+    before: Input | undefined,
+    after: Input,
+    dtMs: number,
+  ): State;
 }
 
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */

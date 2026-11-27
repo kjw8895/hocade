@@ -48,7 +48,9 @@ export function GameStage({
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
   /** B형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
-  snapSink: RefObject<((tick: number, s: unknown) => void) | null>;
+  snapSink: RefObject<
+    ((tick: number, s: unknown, ack?: Readonly<Record<string, number>>) => void) | null
+  >;
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
 }) {
@@ -87,7 +89,7 @@ export function GameStage({
         me,
         send: (msg) => latest.current.send(msg),
       });
-      snapSink.current = (tick, s) => realtime?.receive(tick, s);
+      snapSink.current = (tick, s, ack) => realtime?.receive(tick, s, ack);
       // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
       window.__hocade = { ...window.__hocade, lastSnap: () => realtime?.lastSnapshot() };
     }

@@ -23,7 +23,9 @@ export function MatchScreen({
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
   /** B형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
-  snapSink: RefObject<((tick: number, s: unknown) => void) | null>;
+  snapSink: RefObject<
+    ((tick: number, s: unknown, ack?: Readonly<Record<string, number>>) => void) | null
+  >;
 }) {
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);

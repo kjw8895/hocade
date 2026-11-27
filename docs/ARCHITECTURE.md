@@ -445,7 +445,7 @@ stateDiagram-v2
 |---|---|
 | 권위 | 서버 권위. 클라이언트는 입력만 보냄 |
 | 서버 틱 | 기본 20Hz (`manifest.tickRate`로 게임별 조정). `playing` 페이즈에서만 동작 |
-| 입력 메시지 | 변화가 있을 때만 `{seq, input}` 전송. 서버는 틱마다 최신 입력 사용. 단 버튼(`action1`·`action2`)은 틱 사이에 눌렸다 떼어져도 다음 틱에 한 번 눌린 것으로 처리한다 (짧은 탭이 씹히지 않게. 로컬 루프 `apps/web/lib/localLoop.ts`와 서버 runner가 같은 규칙) |
+| 입력 메시지 | 변화가 있을 때만 `{seq, input, tick}` 전송 (`tick` = 이 입력이 적용돼야 하는 첫 틱, 아래 "늦게 도착한 입력"). 서버는 틱마다 최신 입력 사용. 단 버튼(`action1`·`action2`)은 틱 사이에 눌렸다 떼어져도 다음 틱에 한 번 눌린 것으로 처리한다 (짧은 탭이 씹히지 않게. 로컬 루프 `apps/web/lib/localLoop.ts`와 서버 runner가 같은 규칙) |
 | 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요) |
 | 내 캐릭터 | `predict()`로 즉시 반영한다. 무엇을 예측할지는 게임이 정하고, **여의봉은 이동만** 미리 반영한다 (SPEC Q54 — 공격·스턴·넉백·낙사는 서버 스냅샷을 기다린다). 스냅샷을 씬에 넘기기 직전에 그 뒤의 내 입력을 다시 적용해 지금까지 끌어오므로, 내 캐릭터에는 렌더 지연이 없다. 이때 세 가지를 서버와 맞춘다: ① 스냅샷이 만들어진 시각은 받은 시각이 아니라 **서버 틱 번호**로 잡는다(틱 × 틱 간격을 내 시계로 옮기는 차이는 최근 20개 중 가장 덜 늦게 온 것) ② 한 걸음은 **그 걸음이 끝나기 직전의 입력**으로 움직인다(서버는 틱마다 그때까지 받은 마지막 입력으로 한 틱을 통째로 움직인다) ③ 예측은 flush 순간이 아니라 틱 간격으로 고르게 놓인 **내보낼 예정 시각(dueAt)**까지 한다. 셋 중 하나라도 어긋나면 도착·타이머의 흔들림만큼 내 캐릭터가 멈칫하거나 튀고, 키를 뗄 때 한 틱 되돌아간다 (`lib/netcode/interpolate.ts`·`predict.ts`·`realtimeNet.ts`) |
 | 상대 캐릭터 | 약 100ms 과거 시점으로 스냅샷 두 개 사이 보간 |
@@ -453,6 +453,7 @@ stateDiagram-v2
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 | 라운드 상태 | **메모리에만 둔다** (SPEC Q53). 틱마다 저장하면 rows written이 커지고, 배포 때는 WebSocket이 어차피 모두 끊긴다. DO가 다시 시작해 상태를 잃으면 `end()`가 빈 순위를 돌려주고 그 라운드는 점수 없이 넘어간다 |
 | 조기 종료 | `isOver`면 제한시간을 기다리지 않고 `match.finishRoundNow`가 마감 예약(`phaseEnd`)을 지금으로 당긴다. 페이즈 전환 길은 `match.ts` 한 곳뿐이다 |
+| 늦게 도착한 입력 | 입력은 왕복 지연만큼 늦게 서버에 닿고, 그동안 서버는 이전 입력으로 움직인다. 그대로면 방향을 바꿀 때 내 캐릭터가 **이전 방향으로 가다가 꺾인다** (로컬은 지연이 0이라 안 보인다). 그래서 브라우저가 입력에 "적용돼야 하는 첫 틱"(예측과 같은 기준: 그 입력보다 뒤에 만들어진 첫 틱)을 붙여 보내고, 서버는 늦게 받았으면 그 틱부터 적용한 것처럼 `rules.compensate`로 **이동만** 되감아 맞춘다 (최대 `MAX_LATE_TICKS`, 직전 입력의 시작 틱보다 앞으로는 가지 않음). 스냅샷에는 참가자별 반영된 마지막 입력 seq(`ack`)를 실어, 브라우저는 아직 반영 안 된 입력에 같은 보정을 해 둔 상태 위에서 예측한다 (ADR-22, SPEC Q58) |
 
 A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다 (`room/parallelRound.ts`).
 
@@ -482,7 +483,7 @@ type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
   | { t: "settings"; settings: RoomSettings } | { t: "start" }   // 설정은 로비에서 방장이 바꿀 때마다 전송
   | { t: "answer"; round: number; q: number; a: unknown }
-  | { t: "input"; seq: number; i: unknown }
+  | { t: "input"; seq: number; i: unknown; tick?: number }    // tick: 이 입력이 적용돼야 하는 첫 틱 (ADR-22)
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
   | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음
 
@@ -501,7 +502,7 @@ type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
   | { t: "state"; patch: Partial<RoomView> }
   | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44)
-  | { t: "snap"; tick: number; s: unknown } | { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
+  | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number> } |  // ack: 참가자별 반영된 마지막 입력 seq { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }
   | { t: "waiting"; reason: "matchInProgress" };  // 경기 중 대기 안내. 정원 초과는 error{code:"roomFull"} 후 연결 종료 (SPEC Q32)
@@ -743,6 +744,7 @@ apps/web/
 | ADR-19 | 숫자 입력 UI(입력칸 + 숫자패드)는 `packages/games/_ui/numpad.ts` 공용 씬 모듈로 두고 구구단·큐브세기 `scene.ts`가 쓴다 | 게임마다 복사, `packages/shared`에 두기 | 같은 화면·조작을 두 게임이 쓰므로 한쪽만 고쳐 어긋나는 일을 막는다. `packages/shared`는 Phaser를 import할 수 없다(서버 번들). 게임 폴더끼리 import하지 않는 규칙은 지키고, 게임이 아닌 `_ui/`만 예외로 둔다 |
 | ADR-20 | 큐브세기의 생성 조건(보임 판정)은 **보는 방향을 숫자 상수 표로 박고 사칙연산·비교만** 쓴다 (SPEC Q55) | `Math.sin`·`cos`로 방향을 계산, 판정 없이 생성 | 판정 결과가 다시 뽑는 횟수(= rng 소비)를 정하므로 서버와 모든 브라우저에서 비트 단위로 같아야 한다. 사칙연산은 IEEE 754가 결과를 정하지만 `Math.sin`·`cos`는 엔진마다 끝자리가 다를 수 있어, 경계에 걸린 배치에서 문제열이 갈라지면 채점이 틀린다. 판정 없이 만들면 보이지 않는 칸이 생겨 정답이 둘 이상이 된다 |
 | ADR-21 | 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)은 새 게임 형태 `kind: "board"`(`BoardRules`, `room/boardRound.ts`)로 둔다. 수는 기존 `answer` 메시지 | `ParallelRules`에 훅을 더 붙여(같은 판을 내는 generate, 동점 시각 훅, check를 "제출"로 쓰기) 맞추기 | 문제열·문제당 답 하나라는 A형의 뜻과 맞지 않아 훅마다 의미를 비틀어야 한다. 새 형태는 ADR-03대로 runner 파일 하나와 `match.ts` runners 한 줄이고, 메시지 모양이 같아 `PROTOCOL_VERSION`을 올리지 않는다 |
+| ADR-22 | 늦게 도착한 B형 입력은 브라우저가 붙인 "적용할 첫 틱"부터 적용한 것처럼 서버가 이동만 되감아 맞추고(`RealtimeRules.compensate`, 최대 3틱), 스냅샷의 `ack`로 브라우저도 같은 보정을 한다 | 틱마다 입력을 보내고 ack로 재적용(업계 표준), 화면 보정만 부드럽게 | 메시지 수가 그대로(바뀔 때만)라 DO 비용이 늘지 않는다. 틱마다 보내면 수신 메시지가 약 5배. 화면 보정만으로는 "이전 방향으로 밀리는" 느낌이 남는다. 한계: 되감는 동안의 충돌·낙사는 다시 계산하지 않고, 3틱보다 늦은 입력은 넘친 만큼 이전 입력으로 간 채 남는다. 부족하면 틱마다 입력 + ack로 바꾼다 (2026-11-27 사용자 결정) |
 
 ---
 

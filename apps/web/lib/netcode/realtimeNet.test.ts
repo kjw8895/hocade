@@ -188,3 +188,90 @@ describe("예측 (M4-3)", () => {
     expect(got).toHaveLength(0);
   });
 });
+
+describe("늦게 도착한 입력 보정 (ADR-22): 실제 네트워크 지연에서 방향 전환", () => {
+  // 보정 훅이 있는 더미 (틱당 SPEED×dt만큼). 서버 쪽 규칙은 room/realtimeRound.ts와 같게 흉내 낸다
+  const comp: RealtimeRules<unknown, State, Input> = {
+    ...rules,
+    compensate: (state, me, before, after, dtMs) => ({
+      pos: {
+        ...state.pos,
+        [me]:
+          (state.pos[me] ?? 0) +
+          (((after?.move?.x ?? 0) - (before?.move?.x ?? 0)) * SPEED * dtMs) / 1000,
+      },
+    }),
+  };
+  const MAX_LATE = 3;
+
+  /** 편도 지연 oneWay로 서버·브라우저를 함께 돌리고, 씬에 나간 내 위치를 시각 순으로 돌려준다 */
+  function run(oneWay: number, withComp: boolean) {
+    const r = withComp ? comp : rules;
+    let clock = 0;
+    const toServer: { at: number; seq: number; i: Input; tick?: number }[] = [];
+    const net = createRealtimeNet({
+      rules: r,
+      manifest,
+      me: "me",
+      now: () => clock,
+      autoFlushMs: null,
+      renderDelayMs: DELAY,
+      send: (m) => toServer.push({ at: clock + oneWay, seq: m.seq, i: m.i as Input, tick: m.tick }),
+    });
+    const shown: { t: number; x: number }[] = [];
+    net.net.onSnapshot((s) => shown.push({ t: clock, x: (s as State).pos["me"] ?? 0 }));
+    // 서버 흉내: 틱마다 최신 입력으로 한 틱, 늦게 온 입력은 정해 둔 틱부터 되감아 맞춤, ack 실어 보냄
+    let server: State = { pos: { me: 0 } };
+    let latest: Input = {};
+    let from = 0;
+    let ack = 0;
+    let tick = 0;
+    const toClient: { at: number; tick: number; s: State; ack: number }[] = [];
+    for (clock = 0; clock <= 2500; clock += 5) {
+      for (const m of toServer.filter((m) => m.at === clock)) {
+        const next = tick + 1;
+        const f =
+          m.tick === undefined ? next : Math.min(next, Math.max(m.tick, next - MAX_LATE, from));
+        if (withComp && r.compensate && next > f) {
+          server = r.compensate(server, "me", latest, m.i, (next - f) * 50);
+        }
+        from = f;
+        latest = m.i;
+        ack = m.seq;
+      }
+      if (clock % 50 === 0 && clock > 0) {
+        server = r.step(server, { me: latest }, 50, null as never);
+        tick += 1;
+        toClient.push({ at: clock + oneWay, tick, s: { pos: { ...server.pos } }, ack });
+      }
+      for (const p of toClient.filter((p) => p.at === clock)) {
+        net.receive(p.tick, p.s, withComp ? { me: p.ack } : undefined);
+      }
+      if (clock === 1005) net.net.send({ move: { x: 1 } }); // 오른쪽으로 달리다가
+      if (clock === 1610) net.net.send({ move: { x: -1 } }); // 왼쪽으로 꺾고
+      if (clock === 2010) net.net.send({ move: { x: 0 } }); // 멈춘다
+      if (clock % 25 === 0) net.flush();
+    }
+    return { shown, server };
+  }
+
+  /** 왼쪽으로 꺾은 뒤 오른쪽으로 더 간 거리 (꺾은 순간 이후 최댓값 - 꺾은 순간 위치) */
+  const overshoot = (shown: { t: number; x: number }[]) => {
+    const after = shown.filter((s) => s.t >= 1610);
+    return Math.max(...after.map((s) => s.x)) - after[0]!.x;
+  };
+
+  it("왕복 140ms에서 방향을 바꿔도 이전 방향으로 더 가지 않고, 멈춘 뒤 서버 위치와 같다", () => {
+    const { shown, server } = run(70, true);
+    expect(overshoot(shown)).toBeLessThan(1e-9);
+    // 튀지도 않는다: 씬에 나가는 위치는 한 번에 한 틱 이동량을 넘지 않는다
+    const steps = shown.slice(1).map((s, i) => Math.abs(s.x - shown[i]!.x));
+    expect(Math.max(...steps)).toBeLessThanOrEqual((SPEED * 50) / 1000 + 1e-9);
+    expect(shown.at(-1)!.x).toBeCloseTo(server.pos["me"]!, 9);
+  });
+
+  it("보정이 없으면 왕복 지연만큼 이전 방향으로 더 간다 (고치기 전 모습)", () => {
+    const { shown } = run(70, false);
+    expect(overshoot(shown)).toBeGreaterThan(0.2);
+  });
+});
