@@ -100,7 +100,7 @@ export const scene: GameScene = {
         this.cover.fillStyle(COLORS.cover, 1);
         this.cover.fillRoundedRect(WATCH.x - 190, WATCH.y - 95, 380, 190, 40);
         this.coverText = this.add
-          .text(WATCH.x, WATCH.y, "?.??", {
+          .text(WATCH.x, WATCH.y, "?", {
             fontFamily: "sans-serif",
             fontSize: "120px",
             fontStyle: "bold",
