@@ -646,7 +646,8 @@ apps/web/
 │  └ dev/*/page.dev.tsx           개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
 ├ components/
 │  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
-│  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset)
+│  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
+│  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개)

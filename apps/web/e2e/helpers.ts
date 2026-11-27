@@ -26,7 +26,7 @@ export function freshIp(): string {
 /**
  * 브라우저가 보내는 /api 요청에만 테스트 IP를 붙인다.
  * 컨텍스트 전체(extraHTTPHeaders)에 붙이면 Turnstile 위젯(challenges.cloudflare.com)까지 이 헤더를 받아
- * 토큰이 나오지 않고 "방 만들기" 버튼이 비활성인 채로 남는다
+ * 토큰이 나오지 않고 "방 만들기"를 눌러도 "확인 중…"에서 멈춘다
  */
 async function routeApiWithIp(context: BrowserContext, ip: string): Promise<void> {
   await context.route("**/api/**", (route) =>
