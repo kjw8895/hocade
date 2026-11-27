@@ -38,6 +38,9 @@ export function GameCanvas({ scenes, width, height, className }: GameCanvasProps
         height,
         transparent: true,
         scale: { mode: P.Scale.FIT, autoCenter: P.Scale.CENTER_BOTH },
+        // 기본 터치 포인터는 1개라, 한 손가락이 닿아 있는 동안 다른 손가락 터치를 버린다.
+        // 씬이 그리는 버튼(방향·숫자패드)을 양손으로 번갈아 누를 수 있게 늘린다 (M5-19)
+        input: { activePointers: 3 },
         scene: scenesRef.current(P),
       });
       active++;

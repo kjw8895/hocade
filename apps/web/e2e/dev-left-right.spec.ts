@@ -159,3 +159,32 @@ test("편 가르기: 모바일 세로에서도 방향 버튼까지 보인다", a
   await expect.poll(async () => (await state(page))?.q).toBe(2);
   await page.screenshot({ path: info.outputPath("mobile.png") });
 });
+
+test.describe("터치 기기", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  // M5-19: Phaser 기본 터치 포인터는 1개라 첫 손가락이 닿아 있는 동안 두 번째 터치를 버렸다.
+  // 양손 엄지로 ←·→를 번갈아 누를 때 엄지가 겹치는 순간이다 (CDP로 손가락 둘을 직접 만든다)
+  test("편 가르기: 한 손가락을 떼기 전에 다른 손가락으로 눌러도 들어간다", async ({ page }) => {
+    await ready(page);
+    await sceneRunning(page);
+    const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
+    expect(box.y + (BTN.y + BTN.h) * (box.width / W), "방향 버튼이 화면 안").toBeLessThan(844);
+    const point = (team: number, id: number) => ({
+      x: box.x + BTN_X[team]! * (box.width / W),
+      y: box.y + (BTN.y + BTN.h / 2) * (box.width / W),
+      id,
+    });
+
+    const cdp = await page.context().newCDPSession(page);
+    const left = point(0, 1);
+    const right = point(1, 2);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [left] });
+    await expect.poll(async () => (await state(page))?.q).toBe(2);
+    // 왼쪽 엄지를 아직 떼지 않았다
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [left, right] });
+    await expect.poll(async () => (await state(page))?.q).toBe(3);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [right] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  });
+});
