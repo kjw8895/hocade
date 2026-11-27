@@ -152,6 +152,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M5-17 | A형 판형 계약 `kind: "board"` (`BoardRules`, `room/boardRound.ts`, `lib/localBoardLoop.ts`, `checkBoardContract`, `pnpm new:game --kind board` 템플릿, 입력 액션 `pointer`): 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)용 (ARCHITECTURE §5.2b, ADR-21) | M3-4, M5-8 | `checkBoardContract`·`boardRound`·`localBoardLoop` 단위 테스트, `pnpm new:game <id> --kind board`로 만든 게임이 그대로 검사·빌드·E2E 통과 |
 | [~] M5-18 | 만국기 외우기 첫 장이 짧게 보이는 문제 (2026-11-27 플레이 테스트). 씬 로딩(씬·Phaser import, 국기 SVG preload) 동안에도 서버 기준 시계가 흘러 첫 바퀴 1번 국기의 1.2초가 깎였다. 씬이 처음 그린 시각부터 남은 외우기 시간을 15칸에 똑같이 나눈다. 외우기 끝·고르기 전환 시각(서버 판정)은 그대로 | M5-12 | 기존 테스트·`dev-flags` E2E 통과 — **방에서 첫 장도 다른 장과 같은 길이로 보이는지 사용자 확인 전이라 `[~]`** |
 | [~] M5-19 | 씬이 그린 터치 버튼을 양손으로 번갈아 누르면 입력이 빠지는 문제 (2026-11-27, 편 가르기 모바일 딜레이). Phaser 기본 터치 포인터가 1개라 첫 손가락이 떨어지기 전 두 번째 터치를 버렸다. `GameCanvas`에서 `input.activePointers: 3`으로 늘린다 | M5-3 | 테스트·E2E 통과 (`dev-left-right` 두 손가락 터치: 수정 전 빌드에서 실패, 수정 후 통과) — **실기기 모바일에서 양손 번갈아 누르기가 빠짐없이 들어가는지 사용자 확인 전이라 `[~]`** |
+| [~] M5-20 | 모바일에서 게임 화면이 **프레임을 낮춘 것처럼 끊기는** 문제 (2026-11-27 플레이 테스트, 편 가르기·iPhone·staging). M5-19(터치 포인터)로는 해결되지 않았고, 원인이 둘로 나뉘었다. ① **iOS 저전력 모드** — WebKit이 `requestAnimationFrame`을 30fps 아래로 제한한다. Phaser·React 없는 빈 HTML에서도 같은 값이 나왔고 끄면 60fps가 된다. 코드로 고칠 수 없어 ARCHITECTURE §11.2에 적어 둔다 ② **캔버스에 `touch-action`이 없다** — Phaser 4가 걸어 주지 않으므로 `GameCanvas`가 감싼 요소에 `touch-none`을 건다 (§11.3). 저전력 모드를 끈 뒤에도 ②가 빠진 staging 빌드에서는 끊김이 남았다 | M5-19 | 이 커밋이 staging에 배포된 뒤, 저전력 모드를 끈 실기기에서 끊김이 사라지는 것을 사용자가 확인 — **배포 전이라 `[~]`** |
 
 ## M6. 공개 준비 (다국어·SEO·광고·정책)
 

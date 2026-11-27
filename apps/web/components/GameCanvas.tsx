@@ -55,5 +55,11 @@ export function GameCanvas({ scenes, width, height, className }: GameCanvasProps
     };
   }, [width, height]);
 
-  return <div ref={parent} className={className} data-testid="game-canvas" />;
+  /*
+    touch-none: Phaser 4는 캔버스에 touch-action을 걸지 않는다 (TouchAction 모듈이 있지만
+    호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있다.
+    touch-action은 터치 지점의 조상까지 함께 보므로 여기 걸면 캔버스에 적용된다 — 캔버스가
+    언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)
+  */
+  return <div ref={parent} className={`touch-none ${className ?? ""}`} data-testid="game-canvas" />;
 }
