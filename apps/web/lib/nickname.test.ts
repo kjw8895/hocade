@@ -22,7 +22,7 @@ describe("initialNickname", () => {
 
   it("없으면 브라우저 언어로 무작위 닉네임", () => {
     expect(initialNickname(memoryStorage(), "ko-KR", () => 0)).toEqual({
-      nickname: "빠른 수달",
+      nickname: "빠른수달",
       saved: false,
     });
     expect(initialNickname(memoryStorage(), "ja", () => 0)).toEqual({
@@ -30,14 +30,14 @@ describe("initialNickname", () => {
       saved: false,
     });
     expect(initialNickname(memoryStorage(), "de-DE", () => 0)).toEqual({
-      nickname: "Swift Otter",
+      nickname: "SwiftOtter",
       saved: false,
     });
   });
 
   it("저장된 값이 규칙에 어긋나면 무작위 닉네임으로 바꾼다", () => {
     expect(initialNickname(memoryStorage("가".repeat(13)), "en", () => 0)).toEqual({
-      nickname: "Swift Otter",
+      nickname: "SwiftOtter",
       saved: false,
     });
   });
