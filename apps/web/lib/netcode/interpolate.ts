@@ -37,8 +37,11 @@ export interface SnapshotBuffer {
   clear(): void;
 }
 
-/** offset을 고를 때 보는 최근 스냅샷 수 (20Hz면 1초) */
-export const CLOCK_WINDOW = 20;
+/**
+ * offset을 고를 때 보는 최근 스냅샷 수 (20Hz면 0.5초). 길면 도착 흔들림에 강하지만 서버 틱이 조금씩 밀릴 때
+ * 그만큼 늦게 따라간다 (밀림 × 창 길이만큼 틱 시각을 이르게 잡아 입력에 적는 틱이 어긋난다)
+ */
+export const CLOCK_WINDOW = 10;
 
 /**
  * maxQueued: 탭이 백그라운드로 갔다 오면 스냅샷이 잔뜩 밀려 있다. 그만큼 과거를 재생하면

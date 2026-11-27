@@ -205,7 +205,7 @@ describe("늦게 도착한 입력 보정 (ADR-22): 실제 네트워크 지연에
   const MAX_LATE = 3;
 
   /** 편도 지연 oneWay로 서버·브라우저를 함께 돌리고, 씬에 나간 내 위치를 시각 순으로 돌려준다 */
-  function run(oneWay: number, withComp: boolean) {
+  function run(oneWay: number, withComp: boolean, jitter = 0, rndSeed = 7) {
     const r = withComp ? comp : rules;
     let clock = 0;
     const toServer: { at: number; seq: number; i: Input; tick?: number }[] = [];
@@ -220,40 +220,82 @@ describe("늦게 도착한 입력 보정 (ADR-22): 실제 네트워크 지연에
     });
     const shown: { t: number; x: number }[] = [];
     net.net.onSnapshot((s) => shown.push({ t: clock, x: (s as State).pos["me"] ?? 0 }));
-    // 서버 흉내: 틱마다 최신 입력으로 한 틱, 늦게 온 입력은 정해 둔 틱부터 되감아 맞춤, ack 실어 보냄
+    // 서버 흉내 (room/realtimeRound.ts와 같은 규칙): 틱마다 최신 입력으로 한 틱. 입력은 적어 온 첫 틱부터 —
+    // 지나간 틱이면 되감아 맞추고, 아직 오지 않은 틱이면 기다렸다 쓴다. ack는 반영한 입력.
+    // 서버 타이머는 틱마다 0~jitter/15ms씩 늦고(흔들림 30이면 평균 1ms), 스냅샷 전달은 0~jitter ms 흔들린다
     let server: State = { pos: { me: 0 } };
     let latest: Input = {};
     let from = 0;
     let ack = 0;
     let tick = 0;
+    let nextTickAt = 50;
+    let seed = rndSeed;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const queued: { seq: number; i: Input; from: number }[] = [];
+    const apply = (seq: number, i: Input, late: number) => {
+      if (withComp && r.compensate && late > 0) {
+        server = r.compensate(server, "me", latest, i, late * 50);
+      }
+      latest = i;
+      ack = seq;
+    };
     const toClient: { at: number; tick: number; s: State; ack: number }[] = [];
-    for (clock = 0; clock <= 2500; clock += 5) {
+    for (clock = 0; clock <= 2500; clock += 1) {
       for (const m of toServer.filter((m) => m.at === clock)) {
         const next = tick + 1;
-        const f =
-          m.tick === undefined ? next : Math.min(next, Math.max(m.tick, next - MAX_LATE, from));
-        if (withComp && r.compensate && next > f) {
-          server = r.compensate(server, "me", latest, m.i, (next - f) * 50);
-        }
+        const f = !withComp
+          ? next
+          : Math.min(next + MAX_LATE, Math.max(m.tick ?? next, next - MAX_LATE, from));
         from = f;
-        latest = m.i;
-        ack = m.seq;
+        if (f > next) queued.push({ seq: m.seq, i: m.i, from: f });
+        else apply(m.seq, m.i, next - f);
       }
-      if (clock % 50 === 0 && clock > 0) {
+      if (clock === nextTickAt) {
+        while (queued.length > 0 && queued[0]!.from <= tick + 1) {
+          const e = queued.shift()!;
+          apply(e.seq, e.i, 0);
+        }
         server = r.step(server, { me: latest }, 50, null as never);
         tick += 1;
-        toClient.push({ at: clock + oneWay, tick, s: { pos: { ...server.pos } }, ack });
+        const at = clock + oneWay + Math.round(rnd() * jitter);
+        toClient.push({ at, tick, s: { pos: { ...server.pos } }, ack });
+        nextTickAt += 50 + Math.round((rnd() * jitter) / 15);
       }
       for (const p of toClient.filter((p) => p.at === clock)) {
         net.receive(p.tick, p.s, withComp ? { me: p.ack } : undefined);
       }
-      if (clock === 1005) net.net.send({ move: { x: 1 } }); // 오른쪽으로 달리다가
-      if (clock === 1610) net.net.send({ move: { x: -1 } }); // 왼쪽으로 꺾고
-      if (clock === 2010) net.net.send({ move: { x: 0 } }); // 멈춘다
+      for (const [t, i] of presses) if (clock === t) net.net.send(i);
       if (clock % 25 === 0) net.flush();
     }
     return { shown, server };
   }
+
+  /** 오른쪽으로 톡 친 뒤 다시 눌러 달리다가(2연타) 왼쪽으로 꺾고 멈춘다 */
+  const presses: [number, Input][] = [
+    [1005, { move: { x: 1 } }],
+    [1085, {}],
+    [1145, { move: { x: 1 } }],
+    [1610, { move: { x: -1 } }],
+    [2010, { move: { x: 0 } }],
+  ];
+
+  /** 오른쪽 구간(꺾기 전)엔 뒤로, 왼쪽 구간(꺾고 조금 뒤 ~ 멈추기 전)엔 앞으로 가는 걸음이 없다 */
+  const backtracks = (shown: { t: number; x: number }[]) =>
+    shown.slice(1).filter((s, i) => {
+      const d = s.x - shown[i]!.x;
+      return s.t < 1610 ? d < -1e-9 : s.t >= 1700 && s.t < 2010 ? d > 1e-9 : false;
+    }).length;
+
+  it.each([1, 40, 70])(
+    "편도 %ims·흔들림 30ms(서버 타이머도 밀림)에서도 앞뒤로 덜컥거리지 않고, 멈춘 뒤 서버 위치와 같다 (난수 20가지)",
+    (oneWay) => {
+      for (let rndSeed = 1; rndSeed <= 20; rndSeed++) {
+        const { shown, server } = run(oneWay, true, 30, rndSeed);
+        expect(backtracks(shown), `난수 ${rndSeed}`).toBe(0);
+        expect(shown.at(-1)!.x, `난수 ${rndSeed}`).toBeCloseTo(server.pos["me"]!, 9);
+      }
+    },
+  );
 
   /** 왼쪽으로 꺾은 뒤 오른쪽으로 더 간 거리 (꺾은 순간 이후 최댓값 - 꺾은 순간 위치) */
   const overshoot = (shown: { t: number; x: number }[]) => {

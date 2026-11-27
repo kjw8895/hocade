@@ -63,22 +63,32 @@ export function replayInput(
   from: number,
   to: number,
   stepMs: number,
+  /**
+   * from 시각의 스냅샷 틱 번호. 주면 입력에 적어 보낸 첫 틱(SentInput.from)으로 걸음마다 입력을 고른다 —
+   * 서버도 그 틱으로 적용하므로, 보낸 뒤 틱 시각 추정이 조금 바뀌어도 서버와 어긋나지 않는다 (ADR-22).
+   * 첫 틱이 없는 입력(스냅샷을 받기 전에 보낸 것)은 시각으로 고른다
+   */
+  baseTick?: number,
 ): unknown {
   if (!rules.predict || !(stepMs > 0) || to <= from) return state;
   let s = state;
-  /** 그 시각 직전에 눌려 있던 입력 = 그 시각보다 앞선 마지막 입력 (딱 그 시각에 보낸 것은 아직 서버에 없다) */
-  const inputBefore = (t: number): unknown => {
+  /** step번째 걸음(그 걸음이 끝나는 시각 end)에 쓸 입력: 그 걸음이 끝나기 직전에 눌려 있던 마지막 입력 */
+  const inputFor = (step: number, end: number): unknown => {
     let found: unknown;
     for (const e of log) {
-      if (e.at >= t) break;
+      const applies =
+        baseTick !== undefined && e.from !== undefined ? e.from <= baseTick + step : e.at < end;
+      if (!applies) break;
       found = e.input;
     }
     return found;
   };
   // 남은 시간이 한 틱보다 짧으면 그만큼만 (움직임이 틱 간격에 묶이지 않게)
+  let step = 0;
   for (let t = from; t < to; t += stepMs) {
+    step += 1;
     const dt = Math.min(stepMs, to - t);
-    const input = inputBefore(t + dt);
+    const input = inputFor(step, t + dt);
     if (input === undefined) continue;
     s = rules.predict(s, me, input, dt);
   }

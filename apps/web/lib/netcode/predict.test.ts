@@ -81,4 +81,14 @@ describe("replayInput", () => {
     expect(replayInput(rules, 0, "me", log.entries(), 1000, 1100, 50)).toBe(50);
     expect(replayInput(rules, 0, "me", log.entries(), 1000, 1050, 50)).toBe(50);
   });
+
+  it("스냅샷 틱을 주면 입력에 적어 보낸 첫 틱으로 고른다 (보낸 뒤 틱 시각 추정이 바뀌어도 서버와 같게)", () => {
+    const log = createInputLog();
+    // 1040에 보냈지만 "12번 틱부터"라고 적었다 (보낼 때 추정으로는 11번 틱이 1050에 끝났다)
+    log.add(1040, 1, 1, 12);
+    // 스냅샷은 10번 틱(1000). 시각으로만 보면 11번 틱(1000~1050) 걸음에 들어가지만, 적어 보낸 대로 12번 틱부터
+    expect(replayInput(rules, 0, "me", log.entries(), 1000, 1100, 50, 10)).toBe(50);
+    // 틱을 주지 않으면 시각으로 고른다 (예전 방식)
+    expect(replayInput(rules, 0, "me", log.entries(), 1000, 1100, 50)).toBe(100);
+  });
 });
