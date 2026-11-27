@@ -8,6 +8,7 @@ import { TouchControls } from "../../../components/TouchControls";
 import { createGameInput } from "../../../lib/input/game";
 import { createTouchState } from "../../../lib/input/touch";
 import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
+import { gameT } from "../../../lib/lobby";
 
 // M1-9 데모: 서버 없이 혼자 여의봉 게임 (허수아비 3개 상대)
 const { manifest, rules } = games["poke-out"];
@@ -59,7 +60,7 @@ export default function PokeOutDemoPage() {
       },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => (key === "dummy" ? "허수아비" : key),
+      t: gameT(manifest.id),
     };
     window.__hocade = { ...window.__hocade, pokeOut: loop.peek };
     // 라운드마다 루프를 새로 만든다

@@ -7,6 +7,7 @@ import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
 import { createRealtimeNet, type RealtimeNet } from "../../lib/netcode";
 import type { RoundInfo } from "../../lib/room-store";
+import { gameT } from "../../lib/lobby";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameCanvas } from "../GameCanvas";
@@ -128,7 +129,8 @@ export function GameStage({
             onSnapshot: () => () => {},
           },
       events: { emit: () => {} },
-      t: (key) => key,
+      // 게임 문구 (여의봉 허수아비 이름표 등). 키 그대로 내보내면 "dummy"가 보인다
+      t: gameT(round.gameId),
     });
     return () => {
       input.dispose();
