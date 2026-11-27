@@ -62,7 +62,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     this.state = parsed.data;
-    await lobby.reconcile(this.room, new Set(this.players().map(({ player }) => player.playerId)));
+    await lobby.reconcile(this.room, this.room.live());
   }
 
   /** Worker가 /ws/:code 업그레이드 요청을 넘긴다 (코드가 이 방으로 조회된 뒤) */
@@ -165,6 +165,7 @@ export class GameRoom extends DurableObject<Env> {
         this.players()
           .filter(({ player }) => !this.isSeated(player))
           .map(({ player }) => player),
+      live: () => new Set(this.players().map(({ player }) => player.playerId)),
       reject: (to, code) => this.rejectPlayer(to, code),
       closeRoom: () => this.closeRoom(),
       activateCode: async () => {

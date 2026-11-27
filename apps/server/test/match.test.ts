@@ -15,9 +15,14 @@ type Row = { at: number; kind: string; data: string };
 
 const entry = (playerId: string, rank: number) => ({ playerId, rank, value: 0 });
 
+/** 경기 예약. 입장마다 걸리는 연결 점검(connectionCheck, grace.test.ts)은 빼고 본다 */
 function events(roomId: string): Promise<Row[]> {
   return runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
-    state.storage.sql.exec<Row>("SELECT at, kind, data FROM room_events ORDER BY id").toArray(),
+    state.storage.sql
+      .exec<Row>(
+        "SELECT at, kind, data FROM room_events WHERE kind != 'connectionCheck' ORDER BY id",
+      )
+      .toArray(),
   );
 }
 

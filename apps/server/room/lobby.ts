@@ -48,6 +48,13 @@ export const GRACE_MS = 30_000;
 /** 재접속 유예 만료 예약. key = playerId라 같은 사람의 예약은 하나뿐이다 */
 const GRACE_EVENT = "graceExpired";
 const GraceDataSchema = z.object({ playerId: z.string() });
+/**
+ * 자리가 있는 방이 스스로 깨어나 연결을 점검하는 간격 (SPEC Q59). 배포로 다시 시작하면 끊김 이벤트가 오지 않아,
+ * 아무도 다시 오지 않는 방은 이 점검이 없으면 깨어날 일이 없다 (자리·코드가 영구히 남는다)
+ */
+export const WATCH_MS = 10 * 60 * 1000;
+/** 연결 점검 예약. key가 없어 방마다 하나뿐이다 */
+const WATCH_EVENT = "connectionCheck";
 
 /** 등록된 게임 id + random만, 난이도는 등록된 게임들이 가진 값만 받는다 (SPEC Q37) */
 const GAME_IDS = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
@@ -110,6 +117,8 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
   await ctx.save();
   ctx.send(id, { t: "welcome", you: id, state: toView(state), serverTime: Date.now() });
   ctx.broadcast({ t: "state", patch: { players: state.players } }, id);
+  // 입장마다 다시 걸어 둔다. 점검이 생기기 전 배포에서 만들어진 방도 다음 입장 때 예약을 받는다
+  await watchConnections(ctx);
   // RoomHub 호출은 다른 DO로 가는 요청이라 기다리는 동안 다른 메시지가 처리될 수 있다. welcome을 먼저 보내 순서를 지킨다
   if (firstJoin) await ctx.activateCode();
 }
@@ -150,6 +159,20 @@ function startGrace(ctx: RoomContext, playerId: string): Promise<void> {
     key: playerId,
     data: { playerId },
   });
+}
+
+function watchConnections(ctx: RoomContext): Promise<void> {
+  return ctx.schedule(Date.now() + WATCH_MS, { kind: WATCH_EVENT });
+}
+
+/**
+ * 연결 점검 (SPEC Q59). 연결된 줄 알았는데 끊긴 자리에 유예를 시작하고, 자리가 남아 있으면 다음 점검을 건다.
+ * 방이 정리되면 storage.deleteAll()로 이 예약도 사라진다
+ */
+async function connectionCheck(ctx: RoomContext): Promise<void> {
+  if (ctx.state.players.length === 0) return;
+  await reconcile(ctx, ctx.live());
+  await watchConnections(ctx);
 }
 
 /**
@@ -233,7 +256,10 @@ function freeIndex(state: RoomState): number {
 }
 
 /** 로비가 거는 예약의 처리 함수 (kind → 함수) */
-export const events: Record<string, EventHandler> = { [GRACE_EVENT]: graceExpired };
+export const events: Record<string, EventHandler> = {
+  [GRACE_EVENT]: graceExpired,
+  [WATCH_EVENT]: connectionCheck,
+};
 
 /**
  * 이모지 반응: 자리가 있는 참가자의 반응을 보낸 사람 포함 모두에게 알린다. 로비·경기 중 모두 받는다 (SPEC Q8·Q30).

@@ -64,6 +64,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     state,
     send: (_to, msg) => sent.push(msg),
     broadcast: (msg) => sent.push(msg),
+    live: () => new Set(),
     reject: () => {},
     waiting: () => [],
     activateCode: async () => {},
