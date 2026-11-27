@@ -46,7 +46,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M0-7 | Vitest 설정, `@cloudflare/vitest-plugin` 설정 (`apps/server`), Playwright 설정 (`apps/web`) | M0-3 | 샘플 테스트 각각 1개 통과 (DO 테스트 포함) |
 | [x] M0-8 | GitHub Actions: PR 시 lint·typecheck·test | M0-2, M0-7 | PR에서 체크 3종 표시 |
 | [x] M0-9 | Cloudflare 계정·staging 환경 구성, 배포 워크플로 (`*.workers.dev` 주소로 시작) | M0-6, M0-8 | develop 머지 시 staging 자동 배포, `hocade-staging.hocade.workers.dev/api/health` 응답 |
-| [ ] M0-10 | 도메인 구매·연결 (서비스 이름 hocade) | M0-11 | **M6 시작 전까지.** 운영 도메인에서 헬스체크 응답 |
+| [~] M0-10 | 도메인 구매·연결 (서비스 이름 hocade) | M0-11 | **M6 시작 전까지.** 운영 도메인에서 헬스체크 응답 — **`hocade.com` 연결·헬스체크 200 확인. `wrangler.jsonc`에 Custom Domain을 넣은 뒤 prod 배포 워크플로 헬스체크 통과 확인이 남았다** |
 | [x] M0-11 | production 환경 구성, 승인 후 production 배포 워크플로 (브랜치 흐름 포함). production 빌드는 `HOCADE_DEV_PAGES=false`로 데모 페이지 제외 (Q23) | M0-9 | **M0-10·M7-10 전까지.** 수동 승인 후 production 배포, production 주소에서 헬스체크 응답 |
 
 ## M1. 게임 런타임 기반
@@ -221,7 +221,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 
 | # | 질문 | 결정 | 반영 작업 |
 |---|---|---|---|
-| Q1 | 서비스 이름 | **hocade** (코드명과 같음). 도메인은 M0-10에서 구매 | M0-10 |
+| Q1 | 서비스 이름 | **hocade** (코드명과 같음). 도메인 `hocade.com` (M0-10) | M0-10 |
 | Q2 | 방 최대 인원 | **12명** | M2-8, M4-6 |
 | Q3 | 난이도 적용 범위 | **방 전체 1개** (개인 핸디캡 없음). 게임이 지원하지 않는 난이도는 **그 게임의 기본 난이도로 대체**한다(`difficultyFor`). 난이도가 하나뿐인 게임은 설정을 무시하고 로비의 그 라운드 줄에 "난이도 고정"으로 표시 | M5-1 |
 | Q4 | 회원 혜택 | **전적·최고 기록, 꾸미기, 고정 방 링크, 랭킹** | M8-7, M8-10~M8-13 |

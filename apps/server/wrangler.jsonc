@@ -69,8 +69,10 @@
         },
       ],
     },
-    // Worker 이름 hocade-prod → https://hocade-prod.hocade.workers.dev (도메인은 M0-10)
+    // Worker 이름 hocade-prod → https://hocade.com (workers.dev 주소 hocade-prod.hocade.workers.dev도 유지)
     "prod": {
+      // 운영 도메인 (Custom Domain). www.hocade.com은 대시보드 Redirect Rule로 루트에 보낸다
+      "routes": [{ "pattern": "hocade.com", "custom_domain": true }],
       "durable_objects": {
         "bindings": [
           { "name": "GAME_ROOM", "class_name": "GameRoom" },
