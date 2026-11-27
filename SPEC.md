@@ -150,6 +150,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M5-15 | 공용 `direction` 입력 액션: 방향키를 "누르는 순간 한 번"으로 받는 에지 큐 (`StandardInput.dirs`). `move`는 상태값이라 A형 공통 규칙("누르고 있어도 반복되지 않는다", docs/GAMES.md)을 만족하지 못한다. `number`의 `keys`와 같은 방식이고, 터치 버튼은 자동 배치하지 않고 씬이 그린다. 편 가르기·가위바위보·정사각형 채우기가 함께 쓴다 | M1-4 | 단위 테스트(누른 순서 보존, 다음 read에서 비워짐, 미선언 게임은 `dirs` 없음) + M5-3에서 실제 사용 |
 | [x] M5-16 | 캐릭터 도형을 공용 모듈 `@hocade/shared/art`로 추출 (게임 폴더끼리는 import하지 않으므로). 아틀라스 파일은 지금처럼 게임마다 `art.ts`가 만든다. 편 가르기(M5-3)·카드 짝맞추기(M5-4)가 같은 캐릭터를 쓴다 | M1-7 | `poke-out` 아틀라스가 바이트 단위로 그대로(재생성 없이 `art.test.ts` 통과), `pnpm lint`의 의존 규칙 통과 |
 | [x] M5-17 | A형 판형 계약 `kind: "board"` (`BoardRules`, `room/boardRound.ts`, `lib/localBoardLoop.ts`, `checkBoardContract`, `pnpm new:game --kind board` 템플릿, 입력 액션 `pointer`): 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)용 (ARCHITECTURE §5.2b, ADR-21) | M3-4, M5-8 | `checkBoardContract`·`boardRound`·`localBoardLoop` 단위 테스트, `pnpm new:game <id> --kind board`로 만든 게임이 그대로 검사·빌드·E2E 통과 |
+| [~] M5-18 | 만국기 외우기 첫 장이 짧게 보이는 문제 (2026-11-27 플레이 테스트). 씬 로딩(씬·Phaser import, 국기 SVG preload) 동안에도 서버 기준 시계가 흘러 첫 바퀴 1번 국기의 1.2초가 깎였다. 씬이 처음 그린 시각부터 남은 외우기 시간을 15칸에 똑같이 나눈다. 외우기 끝·고르기 전환 시각(서버 판정)은 그대로 | M5-12 | 기존 테스트·`dev-flags` E2E 통과 — **방에서 첫 장도 다른 장과 같은 길이로 보이는지 사용자 확인 전이라 `[~]`** |
 
 ## M6. 공개 준비 (다국어·SEO·광고·정책)
 
