@@ -69,5 +69,27 @@
         },
       ],
     },
+    // Worker 이름 hocade-production → https://hocade-production.hocade.workers.dev (도메인은 M0-10)
+    "production": {
+      "durable_objects": {
+        "bindings": [
+          { "name": "GAME_ROOM", "class_name": "GameRoom" },
+          { "name": "ROOM_HUB", "class_name": "RoomHub" },
+        ],
+      },
+      "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
+      "ratelimits": [
+        {
+          "name": "ROOM_CREATE_LIMITER",
+          "namespace_id": "3001",
+          "simple": { "limit": 10, "period": 60 },
+        },
+        {
+          "name": "ROOM_LOOKUP_LIMITER",
+          "namespace_id": "3002",
+          "simple": { "limit": 60, "period": 60 },
+        },
+      ],
+    },
   },
 }

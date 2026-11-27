@@ -1,0 +1,51 @@
+# M0-11: prod에 push된 커밋의 CI가 통과하면 승인을 받아 production에 배포한다
+# 흐름: CI 성공 → GitHub 환경 production 승인 대기 → 빌드(데모 페이지 제외) → wrangler deploy --env production → /api/health 확인
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [prod]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    # 수동 승인은 GitHub 환경 production의 Required reviewers로 건다
+    environment:
+      name: production
+      url: https://hocade-production.hocade.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+        env:
+          # Turnstile 사이트 키(공개값). GitHub 환경 production의 변수
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          # 데모 페이지(app/dev/*) 제외 (SPEC Q23)
+          HOCADE_DEV_PAGES: "false"
+      - run: pnpm --filter @hocade/server exec wrangler deploy --env production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: 헬스체크
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -fsS https://hocade-production.hocade.workers.dev/api/health && exit 0
+            sleep 10
+          done
+          exit 1
