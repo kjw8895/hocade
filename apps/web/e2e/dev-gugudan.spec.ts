@@ -27,7 +27,7 @@ function puzzles(difficulty: string, count: number) {
   return Array.from({ length: count }, (_, i) => rules.generate(rng, cfg, i));
 }
 
-// 씬의 디자인 해상도와 숫자패드 배치 (packages/games/gugudan/scene.ts)
+// 씬의 디자인 해상도와 숫자패드 배치 (packages/games/_ui/numpad.ts)
 const W = 720;
 const H = 1280;
 const KEY_W = 200;
