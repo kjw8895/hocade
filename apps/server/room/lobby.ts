@@ -39,6 +39,7 @@ export function initialState(): RoomState {
     endsAt: null,
     match: null,
     parallel: null,
+    board: null,
   };
 }
 

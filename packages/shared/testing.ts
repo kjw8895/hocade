@@ -2,6 +2,7 @@
 // 각 게임 테스트에서 `expect(checkRealtimeContract(...)).toEqual([])`처럼 쓴다.
 // 테스트 전용이라 index.ts에서 내보내지 않는다 (`@hocade/shared/testing`으로 import).
 import type {
+  BoardRules,
   GameManifest,
   InputFrame,
   ParallelRules,
@@ -311,7 +312,112 @@ export function checkParallelContract<Cfg, Puzzle, Answer>(
   return issues;
 }
 
+// ── A형 판형 ───────────────────────────────────────────
+
+export interface BoardContractOptions<Board> {
+  /** 판에 맞는 수 하나를 만든다 (선택·제출 등). 주면 무작위 수열을 두어 보고 result를 확인한다 */
+  randomMove?: (board: Board, rng: Rng) => unknown;
+  /** 두어 볼 수의 개수 (기본 30) */
+  moves?: number;
+}
+
+/**
+ * A형 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API, 이상한 수에 던지지 않음,
+ * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수
+ */
+export function checkBoardContract<Cfg, Board, Play>(
+  manifest: GameManifest,
+  rules: BoardRules<Cfg, Board, Play>,
+  options: BoardContractOptions<Board> = {},
+): ContractIssue[] {
+  const issues = checkManifest(manifest);
+  if (manifest.kind !== "board") {
+    issues.push({ check: "manifest", message: `kind가 board가 아님 (${manifest.kind})` });
+  }
+  if (issues.length > 0) return issues;
+  const endMs = manifest.durationSec * 1000;
+
+  for (const difficulty of manifest.difficulties) {
+    const label = `난이도 ${difficulty}`;
+    const cfg = guard(issues, "config", `config("${difficulty}")`, () => rules.config(difficulty));
+    if (cfg === FAILED) continue;
+
+    let a: Board;
+    let b: Board;
+    try {
+      a = withForbiddenApis(() => rules.board(createRng(SEED), cfg));
+      b = withForbiddenApis(() => rules.board(createRng(SEED), cfg));
+    } catch (e) {
+      const check: ContractCheck = e instanceof ForbiddenApiError ? "forbidden-api" : "generate";
+      issues.push({ check, message: `${label}: board: ${errorMessage(e)}` });
+      continue;
+    }
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      issues.push({ check: "determinism", message: `${label}: 같은 시드인데 다른 판이 생성됨` });
+      continue;
+    }
+
+    const play = guard(issues, "init", `${label}: start`, () => rules.start(a, cfg));
+    if (play === FAILED) continue;
+    if (!isJsonValue(play)) {
+      issues.push({ check: "roundtrip", message: `${label}: start의 play가 JSON 값이 아님` });
+      continue;
+    }
+
+    // 수열: 이상한 수 몇 개 + (주면) 판에 맞는 무작위 수. 시각은 0부터 제한시간까지 고르게
+    const rng = createRng(INPUT_SEED);
+    const count = options.moves ?? 30;
+    const seq: unknown[] = [...BAD_ANSWERS, -1, 9999, { cards: "x" }];
+    if (options.randomMove) {
+      for (let i = 0; i < count; i++) seq.push(options.randomMove(a, rng));
+    }
+    let p: Play = play;
+    const ok = guard(issues, "score", `${label}: move`, () => {
+      seq.forEach((m, i) => {
+        const next = rules.move(a, p, m, Math.round((endMs * i) / seq.length), cfg);
+        if (!isJsonValue(next)) throw new Error(`${i}번째 수 뒤 play가 JSON 값이 아님`);
+        p = JSON.parse(JSON.stringify(next)) as Play;
+      });
+      return true;
+    });
+    if (ok === FAILED) continue;
+
+    for (const [name, target] of [
+      ["start", play],
+      ["수를 둔 뒤", p],
+    ] as const) {
+      const r = guard(issues, "score", `${label}: result(${name})`, () =>
+        rules.result(a, target, cfg, endMs),
+      );
+      if (r === FAILED) continue;
+      if (!Number.isFinite(r.value) || (r.atMs !== undefined && !Number.isFinite(r.atMs))) {
+        issues.push({
+          check: "score",
+          message: `${label}: result(${name})가 유한한 수가 아님 (${JSON.stringify(r)})`,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 // ── 도우미 ─────────────────────────────────────────────
+
+/**
+ * JSON으로 왕복해도 그대로인 값인지: null·문자열·불리언·유한한 수, 그 배열, 평범한 객체(undefined 값 없음).
+ * Date·Map·NaN·Infinity·undefined 필드는 저장 뒤 모양이 바뀐다
+ */
+function isJsonValue(v: unknown): boolean {
+  if (v === null || typeof v === "string" || typeof v === "boolean") return true;
+  if (typeof v === "number") return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every(isJsonValue);
+  if (typeof v !== "object") return false;
+  const proto = Object.getPrototypeOf(v) as unknown;
+  if (proto !== Object.prototype && proto !== null) return false;
+  return Object.values(v as Record<string, unknown>).every(
+    (x) => x !== undefined && isJsonValue(x),
+  );
+}
 
 /** value 훅에 넣어 볼 이상한 답 (클라이언트가 보낸 값은 모양을 믿을 수 없다) */
 const BAD_ANSWERS: readonly unknown[] = [undefined, null, "10", Number.NaN, Infinity, {}, [1]];

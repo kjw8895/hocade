@@ -2,10 +2,11 @@
 //
 //   pnpm new:game rock-paper-scissors                 # A형 (기본)
 //   pnpm new:game sumo --kind realtime                # B형
+//   pnpm new:game flags --kind board                  # A형 판형 (판 하나에 수를 둔다)
 //   pnpm new:game rock-paper-scissors --dry-run       # 만들 파일·바꿀 곳만 출력
 //
 // 하는 일:
-//   1. packages/games/_template-{parallel,realtime}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
+//   1. packages/games/_template-{parallel,board,realtime}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
 //   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
@@ -29,6 +30,7 @@ const ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const KINDS = {
   parallel: { template: "template-parallel", title: "A형" },
+  board: { template: "template-board", title: "A형 판형" },
   realtime: { template: "template-realtime", title: "B형" },
 };
 
@@ -49,8 +51,10 @@ function parseArgs(argv) {
     else if (args.id === null) args.id = a;
     else fail(`id는 하나만 (${args.id}, ${a})`);
   }
-  if (args.id === null) fail("사용법: pnpm new:game <id> [--kind parallel|realtime] [--dry-run]");
-  if (!(args.kind in KINDS)) fail(`--kind는 parallel 또는 realtime (${args.kind})`);
+  if (args.id === null) {
+    fail("사용법: pnpm new:game <id> [--kind parallel|board|realtime] [--dry-run]");
+  }
+  if (!(args.kind in KINDS)) fail(`--kind는 parallel·board·realtime 중 하나 (${args.kind})`);
   if (args.id.length > 32 || !ID_RE.test(args.id)) {
     fail(`id는 소문자로 시작하는 케밥 표기, 32자 이하 (예: rock-paper-scissors): ${args.id}`);
   }
@@ -298,6 +302,110 @@ test("${id} 혼자 플레이: 정답을 내면 다음 문제로", async ({ page 
 `;
 }
 
+function boardDemo(id) {
+  return parallelDemo(id)
+    .replace(
+      'import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";',
+      'import { createLocalBoardLoop, type LocalBoardLoop } from "../../../lib/localBoardLoop";',
+    )
+    .replace("loop: LocalParallelLoop;", "loop: LocalBoardLoop;")
+    .replace("createLocalParallelLoop({", "createLocalBoardLoop({")
+    .replace("경기 중에는 점수·정오를 보여 주지 않는다.", "판형(A형): 판 하나에 수를 둔다.")
+    .replace(
+      "/** E2E가 같은 시드로 정답을 계산할 수 있게 고정한다 (라운드마다 +1) */",
+      "/** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1) */",
+    )
+    .replace(
+      "const keyboard = createKeyboardInput(manifest.input.actions);",
+      "// 판형은 캔버스 안을 누른다(pointer). 키보드 입력은 쓰지 않지만 ctx 모양을 맞춘다\n    const keyboard = createKeyboardInput(manifest.input.actions);",
+    );
+}
+
+function boardSpec(id) {
+  const c = camel(id);
+  return `import { games } from "@hocade/games";
+import type { BoardRules } from "@hocade/shared";
+import { createRng } from "@hocade/shared";
+import { expect, type Page, test } from "@playwright/test";
+
+// ${id}: 서버 없이 혼자 플레이 (pnpm new:game --kind board로 만든 뼈대). 게임에 맞게 배치·시나리오를 바꾼다.
+// 판은 테스트가 시드로 직접 계산한다 → 씬·로컬 루프가 서버와 같은 판을 쓰는지 바깥에서 확인하는 셈
+type Board = { answers: number[] };
+type Cfg = { memorizeMs: number };
+const rules = games[${JSON.stringify(id)}].rules as unknown as BoardRules<Cfg, Board, unknown>;
+/** 데모 페이지의 BASE_SEED + round(0) */
+const SEED = 1000;
+const cfg = rules.config("normal");
+const board = rules.board(createRng(SEED), cfg);
+const DURATION_MS = games[${JSON.stringify(id)}].manifest.durationSec * 1000;
+
+// 씬의 디자인 해상도와 카드·제출 버튼 배치 (packages/games/${id}/scene.ts)
+const W = 720;
+const H = 1280;
+const COLS = 3;
+const CARD = { w: 190, h: 130, gap: 24, top: 260 };
+const SUBMIT = { x: W / 2, y: H - 170 };
+
+interface Progress {
+  q: number;
+  play: { picked: number[]; submittedAt: number | null };
+  endsAt: number | null;
+  over: boolean;
+}
+
+const state = (page: Page) =>
+  page.evaluate(() => window.__hocade?.${c}?.() as Progress | undefined);
+
+/** 디자인 좌표를 캔버스 화면 좌표로 바꿔 누른다 (Scale.FIT, 9:16 상자라 가로세로 배율이 같다) */
+async function tapAt(page: Page, x: number, y: number) {
+  const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
+  const scale = box.width / W;
+  await page.mouse.click(box.x + x * scale, box.y + y * scale);
+}
+
+const cardCenter = (i: number) => {
+  const rowW = COLS * CARD.w + (COLS - 1) * CARD.gap;
+  return {
+    x: (W - rowW) / 2 + (i % COLS) * (CARD.w + CARD.gap) + CARD.w / 2,
+    y: CARD.top + Math.floor(i / COLS) * (CARD.h + CARD.gap) + CARD.h / 2,
+  };
+};
+
+async function ready(page: Page) {
+  await page.goto("/dev/${id}");
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  await expect.poll(async () => (await state(page))?.endsAt).not.toBeNull();
+}
+
+/** 외우기가 끝날 때까지 (로컬 루프 시작 시각 기준, 상태 도달로 판단) */
+async function pickPhase(page: Page) {
+  await expect
+    .poll(
+      async () => {
+        const s = await state(page);
+        return s?.endsAt ? Date.now() - (s.endsAt - DURATION_MS) : 0;
+      },
+      { timeout: cfg.memorizeMs + 5_000 },
+    )
+    .toBeGreaterThan(cfg.memorizeMs + 200);
+}
+
+test("${id} 혼자 플레이: 정답 카드를 골라 제출한다", async ({ page }, info) => {
+  await ready(page);
+  await pickPhase(page);
+  for (const [n, i] of board.answers.entries()) {
+    const c = cardCenter(i);
+    await tapAt(page, c.x, c.y);
+    await expect.poll(async () => (await state(page))?.q).toBe(n + 1);
+  }
+  await tapAt(page, SUBMIT.x, SUBMIT.y);
+  await expect.poll(async () => (await state(page))?.play.submittedAt).not.toBeNull();
+  expect((await state(page))!.play.picked.toSorted()).toEqual(board.answers.toSorted());
+  await page.screenshot({ path: info.outputPath("submitted.png") });
+});
+`;
+}
+
 function realtimeDemo(id) {
   const c = camel(id);
   return `"use client";
@@ -471,8 +579,13 @@ writes.set(
     "before",
   ),
 );
-writes.set(demoFile, kind === "parallel" ? parallelDemo(id) : realtimeDemo(id));
-writes.set(specFile, kind === "parallel" ? parallelSpec(id) : realtimeSpec(id));
+const MAKERS = {
+  parallel: [parallelDemo, parallelSpec],
+  board: [boardDemo, boardSpec],
+  realtime: [realtimeDemo, realtimeSpec],
+};
+writes.set(demoFile, MAKERS[kind][0](id));
+writes.set(specFile, MAKERS[kind][1](id));
 
 const rel = (p) => path.relative(ROOT, p);
 console.log(`${title} 게임 ${id} (템플릿 _${template})`);

@@ -17,6 +17,7 @@ import {
 import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext } from "./context";
+import { boardRound } from "./boardRound";
 import { admitWaiting } from "./lobby";
 import { parallelRound } from "./parallelRound";
 import { realtimeRound } from "./realtimeRound";
@@ -49,9 +50,10 @@ export interface RoundRunner {
   end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
 
-/** A형/B형 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
+/** 게임 형태(A형·A형 판형·B형) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
 export const runners: Record<GameKind, RoundRunner> = {
   parallel: parallelRound,
+  board: boardRound,
   realtime: realtimeRound,
 };
 
@@ -99,7 +101,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
  * welcome의 RoomView에는 페이즈와 endsAt만 있어(room/lobby.ts toView) 게임·시드를 알 수 없다.
  * 보내는 값은 카운트다운 때 모두에게 보낸 것과 같아야 한다:
  * - endsAt은 플레이 종료 시각이다. countdown이면 state.endsAt(카운트다운 마감) + 제한시간, playing이면 state.endsAt 그대로
- * - difficulty는 playing이면 라운드가 쓰는 값(state.parallel), countdown이면 아직 없으므로 설정에서 다시 구한다
+ * - difficulty는 playing이면 라운드가 쓰는 값(state.parallel·state.board), countdown이면 아직 없으므로 설정에서 다시 구한다
  * 자리가 없는 대기자(SPEC Q7)와 결과 화면(roundResult·final)에는 보내지 않는다
  */
 export function resendRound(ctx: RoomContext, player: Player): void {
@@ -116,7 +118,10 @@ export function resendRound(ctx: RoomContext, player: Player): void {
     gameId: game.manifest.id,
     gameVersion: game.manifest.version,
     seed: state.match.seed,
-    difficulty: state.parallel?.difficulty ?? difficultyFor(game, state.settings.difficulty),
+    difficulty:
+      state.parallel?.difficulty ??
+      state.board?.difficulty ??
+      difficultyFor(game, state.settings.difficulty),
     endsAt: playEndsAt,
   });
 }

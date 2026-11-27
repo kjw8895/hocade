@@ -1,7 +1,12 @@
 // M1-3: 하네스가 정상 게임은 통과시키고, 계약을 어긴 게임은 잡아내는지 확인한다
 import { describe, expect, it } from "vitest";
-import type { GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
-import { checkManifest, checkParallelContract, checkRealtimeContract } from "./testing";
+import type { BoardRules, GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
+import {
+  checkBoardContract,
+  checkManifest,
+  checkParallelContract,
+  checkRealtimeContract,
+} from "./testing";
 
 // ── 더미 B형: 1차원 위치를 움직이고, 0 미만으로 가면 탈락 ──────────────
 
@@ -214,6 +219,74 @@ describe("checkParallelContract", () => {
   it("record([])가 NaN이면 잡는다", () => {
     const rules = { ...goodParallel, record: () => Number.NaN };
     expect(checkParallelContract(parallelManifest, rules)[0]?.check).toBe("score");
+  });
+});
+
+// ── 더미 판형: 숫자 카드 6장 중 정답 2장을 골라 제출 ─────────────────
+
+type DBoard = { cards: number[]; answers: number[] };
+type DPlay = { picked: number[]; submittedAt: number | null };
+const boardManifest: GameManifest = {
+  ...parallelManifest,
+  id: "dummy-board",
+  kind: "board",
+  input: { actions: ["pointer"] },
+};
+const goodBoard: BoardRules<object, DBoard, DPlay> = {
+  config: () => ({}),
+  board: (rng) => ({ cards: rng.shuffle([1, 2, 3, 4, 5, 6]), answers: [0, 1] }),
+  start: () => ({ picked: [], submittedAt: null }),
+  move(_b, play, move, atMs) {
+    const m = move as { cards?: unknown; submit?: unknown } | null;
+    if (play.submittedAt !== null || !Array.isArray(m?.cards)) return play;
+    const cards = m.cards.filter((c): c is number => Number.isInteger(c) && c >= 0 && c < 6);
+    return { picked: cards.slice(0, 2), submittedAt: m.submit === true ? atMs : null };
+  },
+  result: (b, play, _cfg, endMs) => ({
+    value: play.picked.filter((i) => b.answers.includes(i)).length,
+    atMs: play.submittedAt ?? endMs,
+  }),
+};
+
+describe("checkBoardContract", () => {
+  const randomMove = (_b: DBoard, rng: { int(a: number, b: number): number }) => ({
+    cards: [rng.int(0, 5)],
+    submit: rng.int(0, 9) === 0,
+  });
+
+  it("정상 판형 게임은 통과", () => {
+    expect(checkBoardContract(boardManifest, goodBoard, { randomMove })).toEqual([]);
+  });
+
+  it("kind가 board가 아니면 거부", () => {
+    expect(checkBoardContract(parallelManifest, goodBoard)[0]?.check).toBe("manifest");
+  });
+
+  it("board의 Math.random 사용을 잡는다", () => {
+    const rules = { ...goodBoard, board: () => ({ cards: [Math.random()], answers: [] }) };
+    expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("forbidden-api");
+  });
+
+  it("이상한 수에 던지면 잡는다", () => {
+    const rules = {
+      ...goodBoard,
+      move: (_b: DBoard, p: DPlay, m: unknown) => ((m as { cards: number[] }).cards ? p : p),
+    };
+    expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("score");
+  });
+
+  it("play가 JSON으로 왕복되지 않으면 잡는다 (DO Storage 저장)", () => {
+    const rules = {
+      ...goodBoard,
+      start: () => ({ picked: [], submittedAt: null, at: new Date(0) }) as unknown as DPlay,
+      move: (_b: DBoard, p: DPlay) => p,
+    };
+    expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("roundtrip");
+  });
+
+  it("result가 수가 아니면 잡는다", () => {
+    const rules = { ...goodBoard, result: () => ({ value: Number.NaN }) };
+    expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("score");
   });
 });
 
