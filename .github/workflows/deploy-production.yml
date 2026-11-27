@@ -24,7 +24,7 @@ jobs:
     # GitHub 환경 prod (배포 가능 브랜치 prod, 변수 TURNSTILE_SITE_KEY)
     environment:
       name: prod
-      url: https://hocade-prod.hocade.workers.dev
+      url: https://hocade.com
     steps:
       - name: 이 커밋의 CI 성공 확인
         run: |
@@ -48,7 +48,7 @@ jobs:
       - name: 헬스체크
         run: |
           for i in 1 2 3 4 5 6; do
-            curl -fsS https://hocade-prod.hocade.workers.dev/api/health && exit 0
+            curl -fsS https://hocade.com/api/health && exit 0
             sleep 10
           done
           exit 1

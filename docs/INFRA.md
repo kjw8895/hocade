@@ -74,12 +74,12 @@ flowchart TB
 
 ## 3. 환경
 
-| 환경 | 도메인 (예시) | 리소스 | 용도 |
+| 환경 | 도메인 | 리소스 | 용도 |
 |---|---|---|---|
 | local | `localhost:8787` | `wrangler dev` (DO·D1·KV 로컬 시뮬레이션) + `next dev` | 개발 |
 | preview | PR별 `*.workers.dev` | 스테이징 리소스 공유 | PR 확인 |
-| staging | `hocade-staging.hocade.workers.dev` (도메인 연결 후 `staging.<도메인>`) | 별도 D1·KV·DO 네임스페이스 | `develop` 머지 시 자동 배포. 출시 전 검증, 봇 부하 테스트 |
-| production (`prod`) | `hocade-prod.hocade.workers.dev` (도메인 연결 후 `<도메인>`, M0-10) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
+| staging | `hocade-staging.hocade.workers.dev` | 별도 D1·KV·DO 네임스페이스 | `develop` 머지 시 자동 배포. 출시 전 검증, 봇 부하 테스트 |
+| production (`prod`) | `hocade.com` (`www.hocade.com`은 대시보드 Redirect Rule로 루트에 보냄, workers.dev 주소 `hocade-prod.hocade.workers.dev`도 유지) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
 
 - `wrangler.jsonc`에는 `env.staging`과 `env.prod`가 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
@@ -209,7 +209,7 @@ flowchart LR
 | 항목 | 방식 |
 |---|---|
 | 빌드 | `apps/web/out`을 Capacitor `webDir`로 사용 → iOS/Android 프로젝트 생성 |
-| API 주소 | 앱은 로컬 파일에서 실행되므로 API·WS는 절대 주소(`https://<도메인>`) 사용, CORS 허용 |
+| API 주소 | 앱은 로컬 파일에서 실행되므로 API·WS는 절대 주소(`https://hocade.com`) 사용, CORS 허용 |
 | 업데이트 | 스토어 심사 대기 → 서버의 `minBuild`로 강제 업데이트 안내 |
 | 광고 | AdMob (Capacitor 플러그인), 라운드 사이 전면 광고 |
 | 로그인 | Apple 로그인 필수, 딥링크로 OAuth 복귀 |
