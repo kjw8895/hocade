@@ -1,6 +1,7 @@
 // M4-1: B형 라운드 — playing에서만 틱이 돌고(INFRA §5), 최신 입력으로 step, 틱마다 스냅샷,
 // isOver면 제한시간 전에 마감을 당긴다 (SPEC Q53: 라운드 상태는 메모리에만)
 import {
+  MAX_LATE_TICKS,
   type GameManifest,
   type GameModule,
   type RankEntry,
@@ -66,6 +67,16 @@ const rules: RealtimeRules<{ speed: number }, DummyState, DummyInput> = {
   },
   encode: (state) => ({ ...state }),
   decode: (data) => data as DummyState,
+  // 늦게 온 입력 보정: 지난 dtMs 동안 before로 간 만큼 빼고 after로 간 만큼 더한다 (틱당 move.x칸)
+  compensate: (state, me, before, after, dtMs) => ({
+    ...state,
+    pos: {
+      ...state.pos,
+      [me]:
+        (state.pos[me] ?? 0) +
+        ((after?.move?.x ?? 0) - (before?.move?.x ?? 0)) * (dtMs / (1000 / DEFAULT_TICK_RATE)),
+    },
+  }),
 };
 
 const manifest: GameManifest = {
@@ -120,7 +131,12 @@ function fakeRoom(players: string[], difficulty = "normal") {
 }
 
 const as = (playerId: string) => ({ playerId, kind: "guest" as const, nickname: playerId });
-const input = (seq: number, i: DummyInput) => ({ t: "input" as const, seq, i });
+const input = (seq: number, i: DummyInput, tick?: number) => ({
+  t: "input" as const,
+  seq,
+  i,
+  ...(tick === undefined ? {} : { tick }),
+});
 const snaps = (sent: ServerMsg[]) =>
   sent.filter((m): m is Extract<ServerMsg, { t: "snap" }> => m.t === "snap");
 const lastState = (sent: ServerMsg[]) => snaps(sent).at(-1)!.s as DummyState;
@@ -221,6 +237,56 @@ describe("입력", () => {
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), { t: "answer", round: 1, q: 0, a: 1 });
     await ticks(1);
     expect(lastState(sent).pos["g_alice"]).toBe(0);
+  });
+});
+
+describe("늦게 도착한 입력 보정 (ADR-22)", () => {
+  it("정해 둔 첫 틱부터 적용한 것처럼 이동을 되감는다: 방향을 바꿔도 이전 방향으로 더 가 있지 않다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    await ticks(4); // 0 → 4
+    // 3번 틱부터 왼쪽으로 바꿨는데 4번 틱이 지난 뒤에 도착 (3·4번 틱은 오른쪽으로 갔다)
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: -1 } }, 3));
+    await ticks(1);
+    // 1·2번 틱 +2, 3·4·5번 틱 -3 → -1 (3번 틱부터 바로 바꾼 것과 같다)
+    expect(lastState(sent).pos["g_alice"]).toBe(-1);
+  });
+
+  it("되감기는 최대 MAX_LATE_TICKS까지 (너무 늦은 입력은 넘친 만큼 이전 입력으로 간 채 남는다)", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    await ticks(10);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: 0 } }, 1));
+    await ticks(1);
+    // 10칸 간 뒤 3틱만 되감는다 → 7
+    expect(MAX_LATE_TICKS).toBe(3);
+    expect(lastState(sent).pos["g_alice"]).toBe(10 - MAX_LATE_TICKS);
+  });
+
+  it("직전 입력이 시작된 틱보다 앞으로는 되감지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    await ticks(4);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 4)); // 4번 틱부터 → +1
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(2, { move: { x: -1 } }, 3)); // 3이라 해도 4부터
+    await ticks(1);
+    // 4번 틱은 결국 -1(나중 입력이 덮음), 5번 틱 -1 → 0(index) - 2. 3번 틱까지 되감았다면 -3이 됐을 것이다
+    expect(lastState(sent).pos["g_alice"]).toBe(-2);
+  });
+
+  it("tick이 없는 입력(스냅샷을 받기 전)은 다음 틱부터 쓴다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    await ticks(3);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }));
+    await ticks(1);
+    expect(lastState(sent).pos["g_alice"]).toBe(1);
+  });
+
+  it("스냅샷에 참가자별로 반영한 마지막 입력 seq(ack)를 싣는다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(7, { move: { x: 1 } }));
+    await ticks(1);
+    expect(snaps(sent).at(-1)).toMatchObject({ ack: { g_alice: 7 } });
+    expect(snaps(sent).at(-1)!.ack).not.toHaveProperty("g_bob");
   });
 });
 

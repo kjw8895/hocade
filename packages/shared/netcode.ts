@@ -9,6 +9,12 @@ export const RENDER_DELAY_MS = 100;
 export const DEFAULT_TICK_RATE = 20;
 
 /**
+ * 늦게 도착한 입력을 되감아 맞출 수 있는 최대 틱 수 (ARCHITECTURE §7, ADR-22, SPEC Q58 임시값: 20Hz에서 150ms).
+ * 서버(room/realtimeRound.ts)와 브라우저 예측(lib/netcode)이 같은 값을 쓴다. 이보다 늦으면 넘친 만큼은 이전 입력으로 움직인 채 남는다
+ */
+export const MAX_LATE_TICKS = 3;
+
+/**
  * 두 스냅샷 사이 보간 계수 0~1.
  * `받은값 + (다음값 - 받은값) × lerpFactor(...)`로 프레임마다 부드럽게 그린다.
  *

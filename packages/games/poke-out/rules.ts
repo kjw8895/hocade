@@ -373,6 +373,46 @@ export function createRules(
       return { ...state, bodies };
     },
 
+    /**
+     * 늦게 도착한 입력 보정 (ARCHITECTURE §7, ADR-22): 지난 dtMs 동안 before로 걸은 만큼을 빼고 after로 걸은 만큼을 더한다.
+     * 걷기·달리기 한 걸음과 **같은 함수**(moveBody)로 두 이동량을 구해 판정·예측과 어긋나지 않는다.
+     * 움직일 수 없는 상태(스턴·넉백·공격 중·미끄러짐·탈락)면 그대로 — 그동안은 입력과 상관없이 움직였기 때문이다.
+     * 되감는 동안의 몸끼리 밀어내기·낙사는 다시 계산하지 않는다 (다음 틱의 step이 처리한다)
+     */
+    compensate(state, me, before, after, dtMs) {
+      const i = state.bodies.findIndex((b) => b.id === me);
+      const body = state.bodies[i];
+      if (
+        !body ||
+        !alive(body) ||
+        body.stunMs > 0 ||
+        body.knockMs > 0 ||
+        body.attackMs > 0 ||
+        body.sliding
+      ) {
+        return state;
+      }
+      /** 제자리에서 input으로 dtMs 걸었을 때의 이동량과 그 뒤 방향·달리기 */
+      const walk = (input: PokeOutInput | undefined) => {
+        const t = { ...body, x: 0, y: 0, running: false };
+        moveBody(t, sanitize(input), dtMs, cfg);
+        return t;
+      };
+      const was = walk(before);
+      const now = walk(after);
+      const next = {
+        ...body,
+        x: body.x - was.x + now.x,
+        y: body.y - was.y + now.y,
+        fx: now.fx,
+        fy: now.fy,
+        running: now.running,
+      };
+      const bodies = [...state.bodies];
+      bodies[i] = next;
+      return { ...state, bodies };
+    },
+
     encode: (state) => ({ ...state, bodies: state.bodies.map((b) => ({ ...b })) }),
 
     decode: (data) => {
