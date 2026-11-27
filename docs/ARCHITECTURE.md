@@ -190,7 +190,7 @@ export interface ParallelRules<Cfg, Puzzle, Answer> {
 
 ### 5.2b 규칙 — A형 판형 (board)
 
-라운드에 **판 하나**를 모두 같이 받고, 각자 선택을 바꾸거나 카드를 뒤집는 **수(move)**를 순서대로 둔다 (만국기, 카드 짝맞추기). 문제를 하나씩 푸는 A형(`parallel`)과 달리 문제열이 없고, 참가자별 상태(`Play`)가 있다 (ADR-21).
+라운드에 **판 하나**를 모두 같이 받고, 각자 선택을 바꾸거나 카드를 뒤집거나 타일을 누르는 **수(move)**를 순서대로 둔다 (만국기, 카드 짝맞추기, 순서대로 콕). 문제를 하나씩 푸는 A형(`parallel`)과 달리 문제열이 없고, 참가자별 상태(`Play`)가 있다 (ADR-21).
 
 ```ts
 export interface BoardRules<Cfg, Board, Play> {

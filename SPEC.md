@@ -143,7 +143,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M5-11 | `packages/games/ten-seconds` (A형, 10초세기). 브라우저가 잰 기록을 넘기려고 A형 계약에 선택 훅 `value`·`record`, 표준 입력에 `action1At`을 더한다 (ARCHITECTURE ADR-18) | M1-3 | 계약 테스트 + 데모 페이지에서 혼자 플레이 + E2E (M5-3 편 가르기와 같은 범위), 라운드 결과에 기록과 오차 함께 표시 |
 | [x] M5-12 | `packages/games/flags` (A형 판형, 만국기). 국기 그림은 flag-icons(MIT) SVG 중 UN 193개국을 복사, 닮은 국기 묶음은 Q56 | M1-3, M5-17 | 계약 테스트 + 데모 페이지에서 혼자 플레이 + E2E (M5-3과 같은 범위) |
 | [ ] M5-13 | `packages/games/square-fill` (A형, 정사각형 채우기) | M1-3 | 계약 테스트 |
-| [ ] M5-14 | `packages/games/number-order` (A형, 순서대로 콕) | M1-3 | 계약 테스트 |
+| [x] M5-14 | `packages/games/number-order` (A형 판형, 순서대로 콕) | M1-3, M5-17 | 계약 테스트 + 데모 페이지에서 혼자 플레이 + E2E (M5-3과 같은 범위) |
 | [x] M5-15 | 공용 `direction` 입력 액션: 방향키를 "누르는 순간 한 번"으로 받는 에지 큐 (`StandardInput.dirs`). `move`는 상태값이라 A형 공통 규칙("누르고 있어도 반복되지 않는다", docs/GAMES.md)을 만족하지 못한다. `number`의 `keys`와 같은 방식이고, 터치 버튼은 자동 배치하지 않고 씬이 그린다. 편 가르기·가위바위보·정사각형 채우기가 함께 쓴다 | M1-4 | 단위 테스트(누른 순서 보존, 다음 read에서 비워짐, 미선언 게임은 `dirs` 없음) + M5-3에서 실제 사용 |
 | [x] M5-16 | 캐릭터 도형을 공용 모듈 `@hocade/shared/art`로 추출 (게임 폴더끼리는 import하지 않으므로). 아틀라스 파일은 지금처럼 게임마다 `art.ts`가 만든다. 편 가르기(M5-3)·카드 짝맞추기(M5-4)가 같은 캐릭터를 쓴다 | M1-7 | `poke-out` 아틀라스가 바이트 단위로 그대로(재생성 없이 `art.test.ts` 통과), `pnpm lint`의 의존 규칙 통과 |
 | [x] M5-17 | A형 판형 계약 `kind: "board"` (`BoardRules`, `room/boardRound.ts`, `lib/localBoardLoop.ts`, `checkBoardContract`, `pnpm new:game --kind board` 템플릿, 입력 액션 `pointer`): 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)용 (ARCHITECTURE §5.2b, ADR-21) | M3-4, M5-8 | `checkBoardContract`·`boardRound`·`localBoardLoop` 단위 테스트, `pnpm new:game <id> --kind board`로 만든 게임이 그대로 검사·빌드·E2E 통과 |
