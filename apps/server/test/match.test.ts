@@ -10,10 +10,6 @@ import { guest, join, newRoom, roomStub, type Client } from "./ws";
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
 const POKE_OUT = games["poke-out"].manifest;
-const GUGUDAN = games.gugudan.manifest;
-const LEFT_RIGHT = games["left-right"].manifest;
-const TEN_SECONDS = games["ten-seconds"].manifest;
-const CUBE_COUNT = games["cube-count"].manifest;
 
 type Row = { at: number; kind: string; data: string };
 
@@ -413,51 +409,32 @@ describe("방장 권한·페이즈 검사", () => {
 });
 
 describe("게임 선택·시작 검사 (M3-2)", () => {
-  it("라운드마다 한 게임을 match.played에 쌓아 저장한다 (무작위가 겹치지 않게, Q14)", async () => {
-    // 지정 라운드로 등록된 게임을 하나만 남겨 둬야 무작위 라운드의 결과가 하나로 정해진다
-    // (후보가 여럿이면 rng.pick이 그중에서 고르므로 어느 게임인지 단언할 수 없다).
-    // 라운드는 최대 5개라, 등록된 게임이 6개가 되면 이 방식으로는 확인할 수 없다 — 그때 단언을 바꾼다
-    const { roomId, alice, bob } = await roomWithAliceAndBob([
-      "poke-out",
-      "gugudan",
-      "left-right",
-      "ten-seconds",
-      "random",
-    ]);
+  it("라운드마다 한 게임을 match.played에 쌓아 저장하고, 무작위 라운드는 나온 게임을 다시 고르지 않는다 (Q14)", async () => {
+    // 등록된 게임 수와 상관없이 성립하도록 어느 게임이 나올지는 단언하지 않는다 (게임이 5개 이상이면 겹치지 않는다)
+    const ROUNDS = 5;
+    expect(Object.keys(games).length).toBeGreaterThanOrEqual(ROUNDS);
+    const { roomId, alice, bob } = await roomWithAliceAndBob(Array(ROUNDS).fill("random"));
+    const clients = [alice, bob];
     alice.send({ t: "start" });
-    await playRound(roomId, [alice, bob], 1);
-    await elapse(roomId);
-    // A형은 아무도 답을 내지 않아도 참가자 전원이 공동 1위로 집계된다 (Q47)
-    const tied = {
-      ranking: [entry("g_alice", 1), entry("g_bob", 1)],
-      scores: { g_alice: 1, g_bob: 1 },
-    };
-    await playRound(roomId, [alice, bob], 2, GUGUDAN, tied);
-    await elapse(roomId);
-    await playRound(roomId, [alice, bob], 3, LEFT_RIGHT, tied);
-    await elapse(roomId);
-    // 10초세기는 아무도 멈추지 않으면 둘 다 오차 10초로 공동 1위이고, 기록(record)은 없다
-    const tenTied = {
-      ranking: [
-        { playerId: "g_alice", rank: 1, value: 10_000 },
-        { playerId: "g_bob", rank: 1, value: 10_000 },
-      ],
-      scores: { g_alice: 1, g_bob: 1 },
-    };
-    await playRound(roomId, [alice, bob], 4, TEN_SECONDS, tenTied);
-    await elapse(roomId);
-    // 앞 네 게임이 이미 나왔으므로 무작위 라운드는 아직 안 나온 큐브세기를 고른다 (Q14)
-    await playRound(roomId, [alice, bob], 5, CUBE_COUNT, tied);
+    const announced: string[] = [];
+    for (let round = 1; round <= ROUNDS; round++) {
+      const msg = await everyone(clients);
+      expect(msg).toMatchObject({ t: "round", round });
+      announced.push((msg as { gameId: string }).gameId);
+      await expectPhase(clients, "countdown", COUNTDOWN_MS);
+      await elapse(roomId);
+      expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "playing" } });
+      await elapse(roomId);
+      expect(await everyone(clients)).toMatchObject({ t: "result" });
+      await expectPhase(clients, "roundResult", ROUND_RESULT_MS);
+      if (round < ROUNDS) await elapse(roomId);
+    }
     const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
       state.storage.get<{ match: { played: string[] } }>("state"),
     );
-    expect(saved?.match.played).toEqual([
-      "poke-out",
-      "gugudan",
-      "left-right",
-      "ten-seconds",
-      "cube-count",
-    ]);
+    expect(saved?.match.played).toEqual(announced);
+    expect(new Set(announced).size).toBe(ROUNDS);
+    for (const id of announced) expect(Object.keys(games)).toContain(id);
   });
 
   it("지정 게임으로 시작할 수 없는 설정이면 badSettings, 경기는 시작되지 않는다 (Q15)", async () => {
