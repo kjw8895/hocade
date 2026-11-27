@@ -11,13 +11,20 @@ export interface FlagsConfig {
   answers: number;
   /** 정답마다 같은 묶음에서 넣는 미끼 수 (임시값) */
   decoys: number;
-  /** 외우기 시간. 이 전에 온 선택·제출은 받지 않는다 */
+  /** 외우기에서 정답 국기 한 장을 보여 주는 시간 (임시값, SPEC Q56) */
+  showMs: number;
+  /** 외우기에서 정답 5장을 1→5 순서로 보여 주는 것을 되풀이하는 횟수 (임시값) */
+  laps: number;
+  /** 외우기 시간 = showMs × answers × laps. 이 전에 온 선택·제출은 받지 않는다 */
   memorizeMs: number;
 }
 
+/** 한 장 1.2초 × 5장 × 3번 = 외우기 18초 (manifest.durationSec = 외우기 18 + 고르기 20) */
+const MEMORIZE = { answers: 5, showMs: 1_200, laps: 3, memorizeMs: 1_200 * 5 * 3 };
+
 export const CONFIGS = {
-  normal: { cards: 25, answers: 5, decoys: 1, memorizeMs: 10_000 },
-  hard: { cards: 30, answers: 5, decoys: 1, memorizeMs: 10_000 },
+  normal: { cards: 25, decoys: 1, ...MEMORIZE },
+  hard: { cards: 30, decoys: 1, ...MEMORIZE },
 } as const satisfies Record<FlagsDifficulty, FlagsConfig>;
 
 export interface FlagsBoard {

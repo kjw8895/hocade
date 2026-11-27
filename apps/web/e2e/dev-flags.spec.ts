@@ -3,11 +3,13 @@ import type { BoardRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import { expect, type Page, test } from "@playwright/test";
 
-// M5-12: 서버 없이 혼자 만국기. 외우기 10초(정답 국기를 한 장씩) → 고르기 20초에 카드를 골라 제출.
+// M5-12: 서버 없이 혼자 만국기. 외우기 18초(정답 국기를 한 장씩 1.2초 × 3번) → 고르기 20초에 카드를 골라 제출.
 // 판은 테스트가 시드로 직접 계산한다 → 씬·로컬 루프가 서버와 같은 판을 쓰는지 바깥에서 확인하는 셈
 type Board = { answers: string[]; cards: string[] };
 type Play = { picked: number[]; submittedAt: number | null };
 type Cfg = { memorizeMs: number; cards: number };
+// 외우기가 18초라 기본 30초 제한으로는 빠듯하다
+test.setTimeout(60_000);
 const { manifest } = games.flags;
 const rules = games.flags.rules as unknown as BoardRules<Cfg, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
@@ -23,7 +25,7 @@ const COLS = 5;
 const CARD = { w: 136, h: 102, gap: 8, top: 190 };
 const SUBMIT = { x: W / 2, y: H - 190 };
 /** 씬은 외우기 끝 + 200ms에 고르기를 연다 */
-const PICK_OPENS_MS = 10_000 + 200;
+const PICK_OPENS_MS = rules.config("normal").memorizeMs + 200;
 
 interface Progress {
   q: number;

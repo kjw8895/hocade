@@ -26,9 +26,12 @@ describe("flags 계약", () => {
     ).toEqual([]);
   });
 
-  it("외우기 10초 + 고르기 20초, 맞힌 개수가 많은 순·같으면 먼저 제출한 사람이 위", () => {
-    expect(manifest.durationSec).toBe(30);
-    expect(cfg.memorizeMs).toBe(10_000);
+  it("외우기 18초(한 장 1.2초 × 5장 × 3번) + 고르기 20초, 맞힌 개수가 많은 순·같으면 먼저 제출한 사람이 위", () => {
+    expect(cfg.showMs).toBe(1_200);
+    expect(cfg.laps).toBe(3);
+    expect(cfg.memorizeMs).toBe(cfg.showMs * cfg.answers * cfg.laps);
+    expect(cfg.memorizeMs).toBe(18_000);
+    expect(manifest.durationSec * 1000).toBe(cfg.memorizeMs + 20_000);
     expect(manifest.scoring).toEqual({ metric: "points", order: "desc", tieBreak: "earliest" });
   });
 });
@@ -94,16 +97,16 @@ describe("flags 고르기·제출", () => {
   const p0 = rules.start();
 
   it("외우기가 끝나기 전 선택·제출은 받지 않는다", () => {
-    expect(rules.move(b, p0, { cards: [0] }, 9_999, cfg)).toBe(p0);
-    expect(rules.move(b, p0, { cards: [0] }, 10_000, cfg)).toEqual({
+    expect(rules.move(b, p0, { cards: [0] }, 17_999, cfg)).toBe(p0);
+    expect(rules.move(b, p0, { cards: [0] }, 18_000, cfg)).toEqual({
       picked: [0],
       submittedAt: null,
     });
   });
 
   it("선택은 마지막으로 받은 것이 남는다 (해제 포함)", () => {
-    const p1 = rules.move(b, p0, { cards: [0, 1] }, 11_000, cfg);
-    const p2 = rules.move(b, p1, { cards: [1] }, 12_000, cfg);
+    const p1 = rules.move(b, p0, { cards: [0, 1] }, 19_000, cfg);
+    const p2 = rules.move(b, p1, { cards: [1] }, 20_000, cfg);
     expect(p2).toEqual({ picked: [1], submittedAt: null });
   });
 
@@ -118,23 +121,23 @@ describe("flags 고르기·제출", () => {
       null,
       7,
     ]) {
-      expect(rules.move(b, p0, bad, 12_000, cfg)).toBe(p0);
+      expect(rules.move(b, p0, bad, 20_000, cfg)).toBe(p0);
     }
   });
 
   it("제출하면 확정되고 그 뒤 수는 받지 않는다. 5장보다 적게 내도 된다", () => {
-    const done = rules.move(b, p0, { cards: [slots[0]!], submit: true }, 14_000, cfg);
-    expect(done).toEqual({ picked: [slots[0]], submittedAt: 14_000 });
-    expect(rules.move(b, done, { cards: slots }, 15_000, cfg)).toBe(done);
-    expect(rules.result(b, done, cfg, END)).toEqual({ value: 1, atMs: 14_000 });
+    const done = rules.move(b, p0, { cards: [slots[0]!], submit: true }, 22_000, cfg);
+    expect(done).toEqual({ picked: [slots[0]], submittedAt: 22_000 });
+    expect(rules.move(b, done, { cards: slots }, 23_000, cfg)).toBe(done);
+    expect(rules.result(b, done, cfg, END)).toEqual({ value: 1, atMs: 22_000 });
   });
 
   it("점수는 고른 카드 중 정답 수(틀린 카드 감점 없음), 미제출은 고르기 끝 시각", () => {
     const wrong = b.cards.map((_, i) => i).filter((i) => !slots.includes(i));
-    const p = rules.move(b, p0, { cards: [slots[0]!, slots[1]!, wrong[0]!] }, 20_000, cfg);
+    const p = rules.move(b, p0, { cards: [slots[0]!, slots[1]!, wrong[0]!] }, 28_000, cfg);
     expect(rules.result(b, p, cfg, END)).toEqual({ value: 2, atMs: END });
-    const all = rules.move(b, p0, { cards: slots, submit: true }, 18_000, cfg);
-    expect(rules.result(b, all, cfg, END)).toEqual({ value: 5, atMs: 18_000 });
+    const all = rules.move(b, p0, { cards: slots, submit: true }, 26_000, cfg);
+    expect(rules.result(b, all, cfg, END)).toEqual({ value: 5, atMs: 26_000 });
     expect(rules.result(b, p0, cfg, END)).toEqual({ value: 0, atMs: END });
   });
 });
