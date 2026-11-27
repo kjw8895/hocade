@@ -65,11 +65,14 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
         madeAt,
         pending.dueAt,
         tickMs,
+        pending.tick,
       );
-      // 반영된 마지막 입력은 남긴다: 다음 보정에서 "그때까지 쓰던 입력"으로 쓴다
+      // 서버가 아직 반영하지 않은 입력과 반영된 마지막 입력은 남긴다: 다음 스냅샷의 보정에서
+      // "아직 반영 안 된 입력"과 "그때까지 쓰던 입력"으로 쓴다. 시각만 보고 버리면 늦게 반영될 입력을 잃는다
       const ack = pending.ack?.[me];
       const acked = ack === undefined ? undefined : entries.findLast((e) => (e.seq ?? 0) <= ack);
-      log.prune(Math.min(madeAt, acked?.at ?? madeAt));
+      const unacked = ack === undefined ? undefined : entries.find((e) => (e.seq ?? 0) > ack);
+      log.prune(Math.min(madeAt, acked?.at ?? madeAt, unacked?.at ?? madeAt));
       last = rules.encode(predicted);
       for (const cb of listeners) cb(last);
     }

@@ -4,6 +4,8 @@
 // 입력은 왕복 지연만큼 늦게 도착한다. 그동안 서버는 이전 입력으로 내 캐릭터를 움직여, 방향을 바꾸면
 // "이전 방향으로 가다가 꺾이는" 모양이 됐다. 그래서 입력에 "이 입력이 적용돼야 하는 첫 틱"(브라우저가 계산)을 받고,
 // 늦게 도착했으면 그 틱부터 적용한 것처럼 rules.compensate로 이동만 되감아 맞춘다 (최대 MAX_LATE_TICKS, ADR-22).
+// 아직 오지 않은 틱이 적혀 있으면(브라우저 시계 추정이 조금 앞선 경우) 그 틱이 될 때까지 기다렸다 쓴다 —
+// 서버가 먼저 쓰면 브라우저 예측보다 한 틱 앞서 나가 덜컥 맞춰진다.
 // 스냅샷에는 참가자별로 반영한 마지막 입력 seq(ack)를 실어, 브라우저가 아직 반영 안 된 입력을 같은 방식으로 보정한다
 //
 // 라운드 상태는 메모리에만 둔다 (SPEC Q53): 틱마다 저장하면 rows written이 폭증하고, 배포 순간에는
@@ -41,10 +43,14 @@ interface LiveRound {
   dtMs: number;
   /** 참가자별 최신 입력 */
   inputs: Map<PlayerId, unknown>;
-  /** 참가자별 마지막 seq (뒤처져 도착한 입력을 버린다). 스냅샷의 ack로도 보낸다 */
+  /** 참가자별 받은 마지막 seq (뒤처져 도착한 입력을 버린다) */
   seqs: Map<PlayerId, number>;
-  /** 참가자별 지금 입력이 적용되기 시작한 틱 (다음 입력의 보정이 이보다 앞으로 가지 않게) */
+  /** 참가자별 상태에 반영한 마지막 seq. 스냅샷의 ack로 보낸다 */
+  applied: Map<PlayerId, number>;
+  /** 참가자별 마지막 입력이 적용되기 시작하는(한) 틱 (다음 입력이 이보다 앞으로 가지 않게) */
   froms: Map<PlayerId, number>;
+  /** 참가자별 아직 오지 않은 틱부터 쓸 입력 (틱 순서대로) */
+  queued: Map<PlayerId, { seq: number; i: unknown; from: number }[]>;
   /** 이번 틱까지 한 번이라도 눌린 버튼 */
   pressed: Map<PlayerId, Set<string>>;
   timer?: ReturnType<typeof setInterval>;
@@ -62,6 +68,28 @@ function stopTick(live: LiveRound | undefined): void {
   if (live?.timer === undefined) return;
   clearInterval(live.timer);
   live.timer = undefined;
+}
+
+/**
+ * 입력 하나를 상태에 반영한다. late > 0이면 이미 지나간 late틱 동안 이전 입력으로 움직였으므로
+ * rules.compensate로 이동만 되감아 맞춘다 (ADR-22)
+ */
+function applyInput(live: LiveRound, id: PlayerId, seq: number, input: unknown, late: number) {
+  if (late > 0 && live.rules.compensate) {
+    try {
+      live.state = live.rules.compensate(
+        live.state,
+        id,
+        live.inputs.get(id),
+        input,
+        late * live.dtMs,
+      );
+    } catch {
+      // 모양을 믿을 수 없는 입력: 보정하지 않고 다음 틱부터 쓴다
+    }
+  }
+  live.inputs.set(id, input);
+  live.applied.set(id, seq);
 }
 
 /** 이 틱에 쓸 입력 한 벌. 입력이 없던 사람은 키가 없다 (game.ts InputFrame) */
@@ -104,7 +132,9 @@ export const realtimeRound: RoundRunner = {
       dtMs: 1000 / (game.manifest.tickRate ?? DEFAULT_TICK_RATE),
       inputs: new Map(),
       seqs: new Map(),
+      applied: new Map(),
       froms: new Map(),
+      queued: new Map(),
       pressed: new Map(),
     };
     rounds.set(ctx, live);
@@ -122,29 +152,23 @@ export const realtimeRound: RoundRunner = {
     const last = live.seqs.get(id);
     if (last !== undefined && msg.seq <= last) return; // 뒤처져 도착한 입력
     live.seqs.set(id, msg.seq);
-    // 늦게 도착한 입력: 브라우저가 정한 첫 틱(msg.tick)부터 이미 지나간 틱은 이전 입력으로 움직였다.
-    // 그만큼(최대 MAX_LATE_TICKS, 직전 입력이 시작된 틱보다 앞으로는 가지 않게) 이동만 되감아 맞춘다
+    // 적용할 첫 틱: 브라우저가 정한 값을 쓰되 되감기는 최대 MAX_LATE_TICKS, 미루기도 최대 MAX_LATE_TICKS,
+    // 직전 입력의 시작 틱보다 앞으로는 가지 않는다
     const next = live.tick + 1;
-    const from =
-      msg.tick === undefined
-        ? next
-        : Math.min(next, Math.max(msg.tick, next - MAX_LATE_TICKS, live.froms.get(id) ?? 0));
-    const late = next - from;
-    if (late > 0 && live.rules.compensate) {
-      try {
-        live.state = live.rules.compensate(
-          live.state,
-          id,
-          live.inputs.get(id),
-          msg.i,
-          late * live.dtMs,
-        );
-      } catch {
-        // 모양을 믿을 수 없는 입력: 보정하지 않고 다음 틱부터 쓴다
-      }
-    }
+    const wanted = msg.tick ?? next;
+    const from = Math.min(
+      next + MAX_LATE_TICKS,
+      Math.max(wanted, next - MAX_LATE_TICKS, live.froms.get(id) ?? 0),
+    );
     live.froms.set(id, from);
-    live.inputs.set(id, msg.i);
+    if (from > next) {
+      // 아직 오지 않은 틱: 그 틱이 될 때 쓴다 (runTick)
+      const q = live.queued.get(id) ?? [];
+      q.push({ seq: msg.seq, i: msg.i, from });
+      live.queued.set(id, q);
+    } else {
+      applyInput(live, id, msg.seq, msg.i, next - from);
+    }
     // 틱 사이에 눌렀다 뗀 버튼이 씹히지 않게 기억해 둔다
     const i = msg.i as Record<string, unknown> | null | undefined;
     for (const key of BUTTONS) {
@@ -181,6 +205,14 @@ async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
   if (ctx.state.phase !== "playing" || ctx.state.match?.round !== live.round) {
     return stopTick(live);
   }
+  // 이번 틱부터 쓰기로 한 입력을 꺼낸다 (아직 오지 않은 틱이 적혀 와서 기다리던 것)
+  const next = live.tick + 1;
+  for (const [id, q] of live.queued) {
+    while (q.length > 0 && q[0]!.from <= next) {
+      const e = q.shift()!;
+      applyInput(live, id, e.seq, e.i, 0);
+    }
+  }
   live.state = live.rules.step(live.state, inputFrame(live), live.dtMs, live.rng);
   live.pressed.clear();
   live.elapsedMs += live.dtMs;
@@ -189,7 +221,7 @@ async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
     t: "snap",
     tick: live.tick,
     s: live.rules.encode(live.state),
-    ack: Object.fromEntries(live.seqs),
+    ack: Object.fromEntries(live.applied),
   });
   if (!live.rules.isOver(live.state, live.elapsedMs)) return;
   // 마지막 한 명이 남았다 (또는 게임이 끝났다): 제한시간을 기다리지 않고 결과로 넘어간다

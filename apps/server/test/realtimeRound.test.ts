@@ -273,6 +273,26 @@ describe("늦게 도착한 입력 보정 (ADR-22)", () => {
     expect(lastState(sent).pos["g_alice"]).toBe(-2);
   });
 
+  it("아직 오지 않은 틱이 적혀 오면 그 틱까지 기다렸다 쓰고, ack도 그때 올라간다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    await ticks(2);
+    // 지금 다음 틱은 3인데 4번 틱부터라고 한다 (브라우저 시계 추정이 조금 앞섰다)
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 4));
+    await ticks(1); // 3번 틱: 아직 안 씀
+    expect(lastState(sent).pos["g_alice"]).toBe(0);
+    expect(snaps(sent).at(-1)!.ack).not.toHaveProperty("g_alice");
+    await ticks(1); // 4번 틱부터
+    expect(lastState(sent).pos["g_alice"]).toBe(1);
+    expect(snaps(sent).at(-1)).toMatchObject({ ack: { g_alice: 1 } });
+  });
+
+  it("미루기도 최대 MAX_LATE_TICKS까지 (시계가 크게 어긋난 입력이 오래 묶이지 않게)", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { move: { x: 1 } }, 100));
+    await ticks(1 + MAX_LATE_TICKS); // 1+3번 틱부터 쓴다 → 4번 틱 끝에 1칸
+    expect(lastState(sent).pos["g_alice"]).toBe(1);
+  });
+
   it("tick이 없는 입력(스냅샷을 받기 전)은 다음 틱부터 쓴다", async () => {
     const { ctx, sent } = started(["g_alice"]);
     await ticks(3);
