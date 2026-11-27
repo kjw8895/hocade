@@ -1,4 +1,5 @@
 import {
+  FEATURES,
   PROTOCOL_VERSION,
   normalizeRoomCode,
   parseClientMsg,
@@ -95,6 +96,8 @@ export class GameRoom extends DurableObject<Env> {
       case "input":
         return match.handle(this.room, player, msg);
       case "react":
+        // 꺼져 있으면 스키마는 그대로 두고 메시지만 버린다 (M2-18). 구버전 클라이언트가 보내도 끊지 않는다
+        if (!FEATURES.reactions) return;
         if (this.reactions.allow(ws, Date.now())) lobby.react(this.room, player, msg.e);
         return;
       default:
