@@ -109,6 +109,7 @@ hocade/
    │  └ testing.ts           게임 계약 테스트 하네스
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
+      ├ _ui/numpad.ts        공용 씬 UI: 입력칸 + 숫자패드 (구구단·큐브세기, ADR-19)
       ├ gugudan/             manifest.ts, rules.ts, scene.ts, i18n.ts, assets/
       ├ poke-out/
       └ ...
@@ -120,7 +121,7 @@ hocade/
 
 나머지는 관례로 지킨다.
 
-- 게임 폴더끼리 서로 import하지 않는다
+- 게임 폴더끼리 서로 import하지 않는다. 예외는 게임이 아닌 공용 씬 UI `packages/games/_ui/`이고, 각 게임 `scene.ts`만 import한다 (Phaser를 쓰므로 `rules.ts`·`manifest.ts`에서는 쓰지 않는다, ADR-19)
 - Worker 진입 파일 `apps/server/index.ts`는 default 핸들러와 DO 클래스만 export한다. 상수·함수를 export하면 workerd가 시작하지 못한다 (`test/worker.test.ts`가 확인). 테스트할 함수는 별도 파일에 둔다
 - 서버 번들에 Phaser가 섞이지 않도록 `games/index.ts`에서 scene은 동적 import로만 연결한다
 - `packages/shared`·`packages/games`는 빌드 산출물 없이 **TS 소스를 직접 참조**한다(`exports: "./index.ts"`). 번들링은 웹(Next `transpilePackages`)과 서버(wrangler)가 각자 하고, 패키지의 `build`는 타입 검사(`tsc`)만 한다
@@ -234,7 +235,7 @@ export const scenes = {
 ### 5.6 게임 추가 절차 (방 로직 수정 없음)
 
 1. `packages/games/<id>/` 폴더 생성 (기존 게임 복사)
-2. `manifest`, `rules`, `scene`, `i18n` 구현
+2. `manifest`, `rules`, `scene`, `i18n` 구현. 숫자 입력이 필요하면 `_ui/numpad.ts`를 쓴다. `generate`에서 판정을 만족할 때까지 다시 뽑는다면 그 판정에 `Math.sin`·`cos`처럼 엔진마다 끝자리가 다를 수 있는 함수를 쓰지 않는다 (ADR-20)
 3. 계약 테스트 통과: 게임 테스트에서 `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열 (매니페스트 값, 결정성·`Math.random`·`Date.now` 금지, `players.min`·`max` 인원, 직렬화 왕복, 순위 형식). 테스트 전용이라 `@hocade/shared` 본체에서는 내보내지 않는다
 4. `packages/games/index.ts`에 한 줄 추가
 5. 원격 설정(KV)에서 `status: beta`로 공개 → 지표 확인 후 `stable`
@@ -704,6 +705,8 @@ apps/web/
 | ADR-16 | A형의 라운드 단위 배치(편 가르기의 편↔방향)는 **씬이 라운드 시드로 정한다** | `ParallelRules`에 라운드 초기화 훅(`init`)을 더해 배치를 문제에 실어 보낸다 | 배치는 화면에만 걸린 값이라 서버 채점에 필요 없다. 계약에 훅을 더하면 모든 A형 게임·서버 runner·계약 테스트가 같이 커진다. 씬은 문제 생성용과 **다른 Rng**를 써서 서버와 문제열이 어긋나지 않게 한다 |
 | ADR-17 | 캐릭터 도형·포즈는 `@hocade/shared/art` 공용, 아틀라스 파일은 게임마다 생성 | 게임마다 도형 코드를 복사, 아틀라스 한 장을 모든 게임이 공유 | 게임 폴더끼리는 import하지 않는다는 규칙을 지키면서 같은 캐릭터를 여러 게임(여의봉·편 가르기·카드 짝맞추기)이 쓸 수 있다. 아틀라스를 공유하면 게임마다 쓰지 않는 프레임까지 받게 된다 |
 | ADR-18 | 답에 실린 숫자(10초세기의 브라우저 기록)는 `ParallelRules`의 선택 훅 `value`로 `AnswerResult.value`에 싣고, 보여 줄 기록은 선택 훅 `record`로 `RankEntry.record`에 싣는다 | 답 원본(`a`)을 답안에 그대로 저장, 결과 화면에 오차만 표시 | 원본을 저장하면 모든 A형 게임의 DO 답안에 검증 안 된 값이 실린다. 선택 훅이라 기존 게임·runner 분기는 그대로이고, 검증(받은 시각과 2초 비교)은 게임 `score`가 한다. 선택 필드라 `PROTOCOL_VERSION`을 올리지 않아도 이전 클라이언트는 `record`를 버리고 오차만 보여 준다 |
+| ADR-19 | 숫자 입력 UI(입력칸 + 숫자패드)는 `packages/games/_ui/numpad.ts` 공용 씬 모듈로 두고 구구단·큐브세기 `scene.ts`가 쓴다 | 게임마다 복사, `packages/shared`에 두기 | 같은 화면·조작을 두 게임이 쓰므로 한쪽만 고쳐 어긋나는 일을 막는다. `packages/shared`는 Phaser를 import할 수 없다(서버 번들). 게임 폴더끼리 import하지 않는 규칙은 지키고, 게임이 아닌 `_ui/`만 예외로 둔다 |
+| ADR-20 | 큐브세기의 생성 조건(보임 판정)은 **보는 방향을 숫자 상수 표로 박고 사칙연산·비교만** 쓴다 (SPEC Q55) | `Math.sin`·`cos`로 방향을 계산, 판정 없이 생성 | 판정 결과가 다시 뽑는 횟수(= rng 소비)를 정하므로 서버와 모든 브라우저에서 비트 단위로 같아야 한다. 사칙연산은 IEEE 754가 결과를 정하지만 `Math.sin`·`cos`는 엔진마다 끝자리가 다를 수 있어, 경계에 걸린 배치에서 문제열이 갈라지면 채점이 틀린다. 판정 없이 만들면 보이지 않는 칸이 생겨 정답이 둘 이상이 된다 |
 
 ---
 

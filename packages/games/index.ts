@@ -1,5 +1,8 @@
 // 게임 목록. 서버·웹은 games(manifest + rules), 웹만 scenes(동적 import)를 쓴다.
 import type { GameModule, GameScene } from "@hocade/shared";
+import { i18n as cubeCountI18n } from "./cube-count/i18n";
+import { manifest as cubeCountManifest } from "./cube-count/manifest";
+import { rules as cubeCountRules } from "./cube-count/rules";
 import { i18n as gugudanI18n } from "./gugudan/i18n";
 import { manifest as gugudanManifest } from "./gugudan/manifest";
 import { rules as gugudanRules } from "./gugudan/rules";
@@ -15,6 +18,7 @@ import { rules as tenSecondsRules } from "./ten-seconds/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
+  "cube-count": { manifest: cubeCountManifest, rules: cubeCountRules },
   "left-right": { manifest: leftRightManifest, rules: leftRightRules },
   "poke-out": { manifest: pokeOutManifest, rules: pokeOutRules },
   "ten-seconds": { manifest: tenSecondsManifest, rules: tenSecondsRules },
@@ -26,6 +30,7 @@ export const games = {
  */
 export const texts = {
   gugudan: gugudanI18n,
+  "cube-count": cubeCountI18n,
   "left-right": leftRightI18n,
   "poke-out": pokeOutI18n,
   "ten-seconds": tenSecondsI18n,
@@ -34,6 +39,7 @@ export const texts = {
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
 export const scenes = {
   gugudan: () => import("./gugudan/scene"),
+  "cube-count": () => import("./cube-count/scene"),
   "left-right": () => import("./left-right/scene"),
   "poke-out": () => import("./poke-out/scene"),
   "ten-seconds": () => import("./ten-seconds/scene"),

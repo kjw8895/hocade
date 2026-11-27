@@ -7,6 +7,7 @@ declare global {
       activeGameCount?: () => number;
       pokeOut?: () => unknown;
       gugudan?: () => unknown;
+      cubeCount?: () => unknown;
       leftRight?: () => unknown;
       /** 10초세기 데모: 로컬 루프 진행 + 씬이 알린 일(멈춤·숫자 가림) */
       tenSeconds?: () => unknown;
