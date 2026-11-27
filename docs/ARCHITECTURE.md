@@ -81,7 +81,7 @@ hocade/
 │  ├ web/                    Next.js (output: 'export')
 │  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, room/ 방
 │  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
-│  │  └ lib/                 ws 클라이언트, netcode(스냅샷 버퍼·예측·입력 전송), input, i18n, 광고
+│  │  └ lib/                 ws 클라이언트, netcode(판 전체 예측·입력 전송), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
 │  │  ├ index.ts             라우터, 게스트 토큰, 접속 티켓
 │  │  ├ token.ts             HMAC 서명 토큰 (게스트 토큰, 접속 티켓)
@@ -105,7 +105,7 @@ hocade/
    │  ├ nickname.ts          닉네임 규칙·금칙어 검사·무작위 닉네임 (웹 입력과 서버 입장이 같이 씀)
    │  ├ rng.ts               시드 난수
    │  ├ game.ts              게임 계약 타입 (GameManifest, ParallelRules, RealtimeRules, GameScene)
-   │  ├ netcode.ts            보간 계수·렌더 지연·기본 틱 (씬·웹 넷코드가 같이 쓴다)
+   │  ├ netcode.ts            보간 계수·예측 보정 시간·기본 틱·입력 줄 값·isIdle (씬·웹 넷코드·서버가 같이 쓴다)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산
    │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
    │  └ testing.ts           게임 계약 테스트 하네스
@@ -213,12 +213,11 @@ export interface BoardRules<Cfg, Board, Play> {
 export interface RealtimeRules<Cfg, State, Input> {
   config(difficulty: string): Cfg;
   init(players: PlayerSlot[], rng: Rng, cfg: Cfg): State;
-  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State; // 결정적
+  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State; // 결정적, rng는 쓰지 않는다 (ADR-24)
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   encode(state: State): object;                          // 스냅샷 직렬화
   decode(data: unknown): State;
-  predict?(state: State, me: PlayerId, input: Input, dtMs: number): State; // 내 캐릭터 예측
 }
 ```
 
@@ -447,14 +446,14 @@ stateDiagram-v2
 | 권위 | 서버 권위. 클라이언트는 입력만 보냄 |
 | 서버 틱 | 기본 20Hz (`manifest.tickRate`로 게임별 조정). `playing` 페이즈에서만 동작 |
 | 입력 메시지 | **틱마다 입력 하나**를 만들어 번호(seq)를 붙이고 2개씩 묶어 `{seq, i: [입력, 입력]}`로 보낸다 (초당 10회, `INPUT_BATCH`). **가만히 있으면 만들지 않는다** (메시지 0, 서버는 입력 없음 = 제자리). 틱 사이에 눌렸다 떼어진 버튼은 그 틱 입력에 담는다 (짧은 탭이 씹히지 않게) |
-| 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요) |
-| 내 캐릭터 | `predict()`로 즉시 반영한다. 무엇을 예측할지는 게임이 정하고, **여의봉은 내 몸의 한 틱(걷기·달리기·찌르기 시작·공격 중 멈춤·미끄러짐·넉백 이동)**을 `step`과 같은 함수로 미리 반영한다 (SPEC Q54 — 명중 판정·상대 넉백·스턴 시작·낙사는 서버 스냅샷을 기다린다). 서버 스냅샷 위에 **ack(서버가 쓴 마지막 seq) 이후의 내 입력을 한 틱씩 그대로** 다시 적용한다. 서버도 같은 입력을 같은 순서로 틱마다 하나씩 쓰므로 지연이 있어도 어긋나지 않는다 (시계 추정·되감기가 없다). 내 캐릭터는 입력 틱마다 움직이고 렌더 지연이 없다 (`lib/netcode/predict.ts`·`realtimeNet.ts`) |
-| 상대 캐릭터 | 약 100ms 과거 시점으로 스냅샷 두 개 사이 보간 |
+| 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요). 사람마다 서버가 쓴 마지막 입력 seq(`ack`)와 마지막으로 쓴 입력(`in`)을 싣는다. `in`에서 가만히 있는 사람과, 줄이 `MAX_QUEUE`틱 넘게 마른 사람(연결 끊김·백그라운드 탭)은 뺀다 — 남겨 두면 다른 화면에서 계속 움직이는 것으로 예측된다 |
+| 예측 (판 전체) | 가장 최근 스냅샷에서 출발해 **서버와 같은 `rules.step`으로 판 전체를 지금 시점까지** 진행해 그린다 (늦춰 보여 주지 않는다, ADR-24). 나는 ack 이후의 내 입력을 한 틱씩 그대로, 상대는 `in`의 마지막 입력을 계속 누른다고 보고, 입력이 없는 것(허수아비)은 서버와 똑같이 맞는다. 그래서 내 찌르기·명중·넉백이 내 화면에서 바로 보인다 (서버 판정이 권위, 스냅샷이 오면 맞춰진다). "지금 시점" = 브라우저 틱 + offset이고, offset은 내 입력이 실제로 몇 틱 뒤에 쓰였는지(ack가 바뀐 스냅샷의 틱 − 그 입력을 만든 브라우저 틱)를 재서 최근 10개 중 가장 큰 값을 쓴다 — 서버 시계를 추정하지 않는다. 최대 12틱 앞까지만 간다 (스냅샷이 끊기면 멈춘다, SPEC Q60). 내 입력이 모자란 틱은 입력 없음이고, 움직이는 중이면 내 입력 앞에, 멈춘 뒤면 뒤에 둔다 (`lib/netcode/predict.ts`·`realtimeNet.ts`) |
+| 보정 | 상대가 방향을 바꾸거나 찌르면 예측이 (왕복 + 서버 입력 줄)만큼 고쳐진다. 씬은 같은 틱을 다시 받으면(`state.t`가 같거나 작으면) 상대의 보이던 자리와 새 자리 차이를 `CORRECTION_MS`(100ms)에 걸쳐 줄인다 (여의봉 `scene.ts`). 내 캐릭터는 내 입력 그대로라 바로 그린다. 맞은 효과는 스턴이 늘어난 스냅샷에서 한 번만 낸다 (틱을 건너뛰거나 같은 틱을 다시 받아도) |
 | 시간 동기화 | (재)접속 때 ping 3회, 그 뒤에는 라운드 시작 등 필요할 때 `syncClock()`으로 다시 잰다. 왕복이 가장 짧은 표본의 오프셋을 쓴다 (`apps/web/lib/ws.ts`). 주기적 ping은 보내지 않는다: 메시지마다 쉬던 DO가 깨어나 로비에서도 실행 시간 요금이 붙기 때문 (SPEC Q40) |
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 | 라운드 상태 | **메모리에만 둔다** (SPEC Q53). 틱마다 저장하면 rows written이 커지고, 배포 때는 WebSocket이 어차피 모두 끊긴다. DO가 다시 시작해 상태를 잃으면 `end()`가 빈 순위를 돌려주고 그 라운드는 점수 없이 넘어간다 |
 | 조기 종료 | `isOver`면 제한시간을 기다리지 않고 `match.finishRoundNow`가 마감 예약(`phaseEnd`)을 지금으로 당긴다. 페이즈 전환 길은 `match.ts` 한 곳뿐이다 |
-| 입력 줄 (서버) | 사람마다 받은 입력을 줄에 쌓아 **틱마다 하나씩, 받은 순서대로** 쓴다. 이미 받은 번호는 버리고, 줄이 `MAX_QUEUE`(6)를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다). 줄이 마르면 그 틱은 입력 없음(제자리)이고 `JITTER_TARGET`(2)개가 쌓일 때까지 기다렸다 다시 쓴다. 스냅샷에는 사람마다 쓴 마지막 seq(`ack`)를 싣는다. 내 캐릭터의 서버 시간축은 내 지연만큼 뒤에 있다 — 상대 화면에서는 내가 (지연 + 버퍼)만큼 늦게 보인다 (ADR-23, SPEC Q58) |
+| 입력 줄 (서버) | 사람마다 받은 입력을 줄에 쌓아 **틱마다 하나씩, 받은 순서대로** 쓴다. 이미 받은 번호는 버리고, 줄이 `MAX_QUEUE`(6)를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다). 줄이 마르면 그 틱은 입력 없음(제자리)이고 `JITTER_TARGET`(2)개가 쌓일 때까지 기다렸다 다시 쓴다. 스냅샷에는 사람마다 쓴 마지막 seq(`ack`)를 싣는다. 내 캐릭터의 서버 시간축은 내 지연만큼 뒤에 있다 — 상대 화면은 내가 마지막 입력을 계속 누른다고 보고 미리 계산하므로, 내가 입력을 바꾸면 (내 지연 + 버퍼 + 상대 지연)만큼 늦게 반영돼 고쳐진다 (ADR-23·ADR-24, SPEC Q58) |
 
 A형은 라운드 시작(카운트다운 진입) 때 `round` 메시지로 `seed`만 보내고, 클라이언트가 `generate()`로 문제를 만든 뒤 답을 제출한다. 서버는 같은 함수로 채점한다 (`room/parallelRound.ts`).
 
@@ -503,7 +502,7 @@ type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
   | { t: "state"; patch: Partial<RoomView> }
   | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44)
-  | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number> } |  // ack: 참가자별 반영된 마지막 입력 seq { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
+  | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number>; in?: Record<PlayerId, unknown> } |  // ack: 참가자별 반영된 마지막 입력 seq, in: 마지막으로 쓴 입력 (ADR-24) { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }
   | { t: "waiting"; reason: "matchInProgress" };  // 경기 중 대기 안내. 정원 초과는 error{code:"roomFull"} 후 연결 종료 (SPEC Q32)
@@ -659,7 +658,7 @@ apps/web/
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
    ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초), 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
-   ├ netcode/                     B형 전용: 스냅샷 버퍼(100ms 지연), 내 입력 재적용(예측), 입력 전송({seq, i}).
+   ├ netcode/                     B형 전용: 판 전체 예측(가장 최근 스냅샷 + rules.step), 입력 전송({seq, i}).
    │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
    ├ input/                       키보드·터치 → 표준 액션
    ├ events.ts                    React ↔ Phaser 이벤트 버스
@@ -747,6 +746,7 @@ apps/web/
 | ADR-21 | 판 하나에 수를 두는 게임(만국기·카드 짝맞추기)은 새 게임 형태 `kind: "board"`(`BoardRules`, `room/boardRound.ts`)로 둔다. 수는 기존 `answer` 메시지 | `ParallelRules`에 훅을 더 붙여(같은 판을 내는 generate, 동점 시각 훅, check를 "제출"로 쓰기) 맞추기 | 문제열·문제당 답 하나라는 A형의 뜻과 맞지 않아 훅마다 의미를 비틀어야 한다. 새 형태는 ADR-03대로 runner 파일 하나와 `match.ts` runners 한 줄이고, 메시지 모양이 같아 `PROTOCOL_VERSION`을 올리지 않는다 |
 | ADR-22 | **(ADR-23으로 대체됨)** 늦게 도착한 B형 입력은 브라우저가 붙인 "적용할 첫 틱"부터 적용한 것처럼 서버가 이동만 되감아 맞추고(`RealtimeRules.compensate`, 최대 3틱), 스냅샷의 `ack`로 브라우저도 같은 보정을 한다 | 틱마다 입력을 보내고 ack로 재적용(업계 표준), 화면 보정만 부드럽게 | 메시지 수가 그대로(바뀔 때만)라 DO 비용이 늘지 않는다. 틱마다 보내면 수신 메시지가 약 5배. 화면 보정만으로는 "이전 방향으로 밀리는" 느낌이 남는다. 한계: 되감는 동안의 충돌·낙사는 다시 계산하지 않고, 3틱보다 늦은 입력은 넘친 만큼 이전 입력으로 간 채 남는다. 부족하면 틱마다 입력 + ack로 바꾼다 (2026-11-27 사용자 결정) |
 | ADR-23 | B형 입력은 **틱마다 하나씩 만들어 2개 묶음(초당 10회)**으로 보내고, 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰며 스냅샷 `ack`로 쓴 번호를 알린다. 브라우저는 ack 이후 입력을 한 틱씩 재적용한다. 가만히 있으면 보내지 않는다. 메시지 모양이 바뀌어 `PROTOCOL_VERSION` 2, 서버는 버전이 다른 클라이언트에 `upgradeRequired` | ADR-22(바뀔 때만 보내고 늦은 입력을 되감기), 초당 20회 | ADR-22는 staging(왕복 약 140ms)에서 "조금 나아졌지만 덜컥거림이 확연함" (2026-11-27 사용자 확인): 시계 추정·되감기 상한·충돌 무시 같은 근사가 쌓였다. 줄 방식은 서버와 브라우저가 같은 입력·순서·틱 수를 써서 근사가 없다. 대가는 메시지 수: 움직이는 동안 사람당 초당 10회(봇 12인 1판 6,074건, 이전 2,474건). 20회 대신 10회는 사용자 결정(비용 절반, 서버 반영이 최대 한 틱 늦음) |
+| ADR-24 | B형 예측은 **판 전체**를 한다: 브라우저가 가장 최근 스냅샷에서 서버와 같은 `step`으로 나·상대·사물을 지금 시점까지 진행한다 (상대는 스냅샷 `in`의 마지막 입력을 계속 누른다고 본다). 입력 전송(ADR-23)은 그대로. `RealtimeRules.predict` 훅을 없애고 B형 `step`은 rng를 쓰지 않는다(계약 테스트 `step-rng`). `PROTOCOL_VERSION` 3 | 내 몸만 예측하고 상대는 100ms 늦춰 보간(이전 방식), 1-b 완전한 롤백(입력은 바뀔 때만 보내고 서버가 늦은 입력을 되감아 다시 계산), 타격 효과만 먼저 보여 주기 | 이전 방식은 내 찌르기에 맞은 상대가 (왕복 + 서버 줄 + 렌더 지연)만큼 늦게 밀려났다 (staging에서 약 0.5초 이상, 2026-11-27 사용자 확인). 판 전체 예측은 지연 시뮬레이션에서 허수아비 넉백이 편도 지연과 상관없이 누른 뒤 187ms(여의봉이 다 늘어나는 150ms 직후)에 보인다. 대가는 상대가 입력을 바꿀 때의 보정(씬이 100ms에 걸쳐 줄인다)과, 상대 예측이 틀리면 내 몸에도 생길 수 있는 보정. 1-b는 메시지 수를 약 1/2.5로 줄이지만 서버 시각 추정·되감기 상한이 다시 들어와 ADR-22와 같은 덜컥거림 위험이 있고 작업이 크다 — 비용이 문제가 되면 그때 옮긴다 (판 전체 예측 코드는 그대로 쓴다). 사용자 결정 |
 
 ---
 

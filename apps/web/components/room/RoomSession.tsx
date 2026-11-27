@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef } from "react";
+import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
 import { connectRoom, type AppMsg, type CloseReason, type RoomConnection } from "../../lib/ws";
 import { Lobby } from "./Lobby";
@@ -23,9 +24,7 @@ export function RoomSession({
    * B형 틱 스냅샷(snap)을 받을 곳. 틱마다 오는 값이라 Zustand store(React state)에 넣지 않고
    * GameStage가 등록한 함수로 바로 넘긴다 (ARCHITECTURE §11.2)
    */
-  const snapSink = useRef<
-    ((tick: number, s: unknown, ack?: Readonly<Record<string, number>>) => void) | null
-  >(null);
+  const snapSink = useRef<((snap: SnapIn) => void) | null>(null);
   // 부모가 매번 새 함수를 넘겨도 다시 접속하지 않게 ref로 둔다
   const nicknameRejected = useRef(onNicknameRejected);
   nicknameRejected.current = onNicknameRejected;
@@ -41,7 +40,7 @@ export function RoomSession({
       code,
       nickname,
       onMessage: (msg) => {
-        if (msg.t === "snap") return snapSink.current?.(msg.tick, msg.s, msg.ack);
+        if (msg.t === "snap") return snapSink.current?.(msg);
         useRoomStore.getState().receive(msg);
       },
       onStatus: (s, r) => {

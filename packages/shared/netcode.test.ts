@@ -1,6 +1,6 @@
 // M4-2: 두 스냅샷 사이 위치 계산
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TICK_RATE, lerpFactor, RENDER_DELAY_MS } from "./netcode";
+import { CORRECTION_MS, DEFAULT_TICK_RATE, isIdle, lerpFactor } from "./netcode";
 
 const TICK = 1000 / DEFAULT_TICK_RATE; // 50ms
 
@@ -30,7 +30,32 @@ describe("lerpFactor", () => {
   });
 
   it("상수는 ARCHITECTURE §7 값과 같다", () => {
-    expect(RENDER_DELAY_MS).toBe(100);
+    expect(CORRECTION_MS).toBe(100);
     expect(DEFAULT_TICK_RATE).toBe(20);
+  });
+});
+
+describe("isIdle (가만히 있으면 입력을 만들지 않는다)", () => {
+  it("움직임·버튼이 없으면 가만히", () => {
+    for (const i of [
+      {},
+      { move: { x: 0, y: 0 } },
+      { action1: false, run: false },
+      null,
+      undefined,
+    ]) {
+      expect(isIdle(i)).toBe(true);
+    }
+  });
+
+  it("움직이거나 버튼이 눌렸거나 에지 목록이 있으면 아니다", () => {
+    for (const i of [
+      { move: { x: 1, y: 0 } },
+      { move: { x: 0, y: -0.5 } },
+      { action1: true },
+      { dirs: ["left"] },
+    ]) {
+      expect(isIdle(i)).toBe(false);
+    }
   });
 });

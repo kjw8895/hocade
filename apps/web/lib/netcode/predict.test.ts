@@ -1,58 +1,42 @@
-// M4-3·M4-15: 예측 재적용과 입력 만들기 도우미 (ADR-23)
+// M4-15·M4-16: 판 전체 예측과 입력 만들기 도우미 (ADR-23, ADR-24)
 import type { RealtimeRules } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { isIdle, latchButtons, replayUnacked } from "./predict";
+import { latchButtons, predictWorld } from "./predict";
 
-/** 입력 x만큼 매 ms 움직이는 더미 */
+/** 틱마다 받은 입력 한 벌을 기록하는 더미: 어떤 입력이 어떤 순서로 쓰였는지 본다 */
+type Log = string[];
 const rules = {
-  predict: (state: unknown, _me: string, input: unknown, dtMs: number) =>
-    (state as number) + (input as number) * dtMs,
+  step: (s: Log, frame: Record<string, unknown>) => [...s, JSON.stringify(frame)],
 } as unknown as RealtimeRules;
+const run = (mine: unknown[], ticks: number, moving: boolean, held = {}) =>
+  (predictWorld(rules, [], held, "me", mine, ticks, moving, 50) as Log).map((f) => JSON.parse(f));
 
-describe("replayUnacked", () => {
-  const inputs = [
-    { seq: 1, input: 1 },
-    { seq: 2, input: 2 },
-    { seq: 3, input: -1 },
-  ];
-
-  it("ack 이후 입력을 순서대로 한 틱씩 다시 적용한다", () => {
-    // 2·3번: 2×50 + (-1)×50
-    expect(replayUnacked(rules, 0, "me", inputs, 1, 50)).toBe(50);
+describe("predictWorld", () => {
+  it("내 입력을 순서대로 한 틱씩, 상대는 마지막 입력을 계속 누른 채로 진행한다", () => {
+    expect(run(["a", "b"], 2, true, { you: "r" })).toEqual([
+      { you: "r", me: "a" },
+      { you: "r", me: "b" },
+    ]);
   });
 
-  it("ack를 모르면 모두, 모두 쓰였으면 서버 상태 그대로", () => {
-    expect(replayUnacked(rules, 0, "me", inputs, undefined, 50)).toBe(100);
-    expect(replayUnacked(rules, 7, "me", inputs, 3, 50)).toBe(7);
+  it("서버가 보낸 내 마지막 입력(held.me)은 쓰지 않는다 — 내 것은 내 입력 목록이 정한다", () => {
+    expect(run([], 1, false, { me: "old", you: "r" })).toEqual([{ you: "r" }]);
   });
 
-  it("predict가 없으면 서버 상태 그대로", () => {
-    expect(replayUnacked({} as RealtimeRules, 7, "me", inputs, undefined, 50)).toBe(7);
-  });
-});
-
-describe("isIdle (가만히 있으면 입력을 만들지 않는다)", () => {
-  it("움직임·버튼이 없으면 가만히", () => {
-    for (const i of [
-      {},
-      { move: { x: 0, y: 0 } },
-      { action1: false, run: false },
-      null,
-      undefined,
-    ]) {
-      expect(isIdle(i)).toBe(true);
-    }
+  it("움직이는 중에는 모자란 틱을 내 입력 앞에 둔다 (내 입력이 가는 동안 서버는 입력 없이 진행)", () => {
+    expect(run(["a"], 3, true)).toEqual([{}, {}, { me: "a" }]);
   });
 
-  it("움직이거나 버튼이 눌렸거나 에지 목록이 있으면 아니다", () => {
-    for (const i of [
-      { move: { x: 1, y: 0 } },
-      { move: { x: 0, y: -0.5 } },
-      { action1: true },
-      { dirs: ["left"] },
-    ]) {
-      expect(isIdle(i)).toBe(false);
-    }
+  it("멈춘 뒤에는 모자란 틱을 내 입력 뒤에 둔다", () => {
+    expect(run(["a", "stop"], 4, false)).toEqual([{ me: "a" }, { me: "stop" }, {}, {}]);
+  });
+
+  it("틱 수가 내 입력보다 적어도 내 입력은 모두 쓴다", () => {
+    expect(run(["a", "b", "c"], 1, true)).toEqual([{ me: "a" }, { me: "b" }, { me: "c" }]);
+  });
+
+  it("0틱이면 서버 상태 그대로", () => {
+    expect(run([], 0, false)).toEqual([]);
   });
 });
 

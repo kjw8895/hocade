@@ -165,15 +165,16 @@ export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
 export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> {
   config(difficulty: string): Cfg;
   init(players: readonly PlayerSlot[], rng: Rng, cfg: Cfg): State;
-  /** 결정적: 같은 상태·입력·dtMs·rng 상태 → 같은 결과 */
+  /**
+   * 결정적: 같은 상태·입력·dtMs → 같은 결과. **rng는 쓰지 않는다** — 브라우저가 같은 step으로 판 전체를 미리 계산하는데
+   * 서버의 rng 상태는 모른다 (ADR-24). 난수가 필요하면 init에서 시드를 뽑아 상태에 담는다 (계약 테스트 step-rng)
+   */
   step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State;
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   /** 스냅샷 직렬화 */
   encode(state: State): object;
   decode(data: unknown): State;
-  /** 내 캐릭터 예측 */
-  predict?(state: State, me: PlayerId, input: Input, dtMs: number): State;
 }
 
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
