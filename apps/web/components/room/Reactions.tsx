@@ -1,7 +1,8 @@
 "use client";
 
 import { EMOJI_IDS, FEATURES, PLAYER_COLORS } from "@hocade/shared";
-import { REACTION_EMOJI } from "../../lib/reactions";
+import { useTranslations } from "next-intl";
+import { REACTION_GLYPH } from "../../lib/reactions";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 
@@ -14,6 +15,7 @@ import type { AppMsg } from "../../lib/ws";
  * 보내기 바(경기 중에는 머리말 바로 아래)를 가리지 않도록 그 아래 높이에 띄운다 (M3-11)
  */
 export function ReactionOverlay() {
+  const t = useTranslations("reactions");
   const reactions = useRoomStore((s) => s.reactions);
   const players = useRoomStore((s) => s.view?.players);
   if (!FEATURES.reactions) return null;
@@ -26,7 +28,7 @@ export function ReactionOverlay() {
     >
       {reactions.map((r) => {
         const player = players?.find((p) => p.id === r.from);
-        const emoji = REACTION_EMOJI[r.e];
+        const glyph = REACTION_GLYPH[r.e];
         return (
           <div
             key={r.key}
@@ -34,8 +36,8 @@ export function ReactionOverlay() {
             data-reaction={r.e}
             data-from={player?.nickname ?? ""}
           >
-            <span className="text-2xl" role="img" aria-label={emoji.name}>
-              {emoji.glyph}
+            <span className="text-2xl" role="img" aria-label={t(r.e)}>
+              {glyph}
             </span>
             {player && (
               <span
@@ -54,18 +56,19 @@ export function ReactionOverlay() {
 
 /** 반응 보내기 버튼 8개. 횟수 제한은 서버가 한다 (넘는 것은 무시) */
 export function ReactionBar({ send }: { send: (msg: AppMsg) => boolean }) {
+  const t = useTranslations("reactions");
   if (!FEATURES.reactions) return null;
   return (
-    <div className="flex justify-between gap-1" role="group" aria-label="반응 보내기">
+    <div className="flex justify-between gap-1" role="group" aria-label={t("bar")}>
       {EMOJI_IDS.map((e) => (
         <button
           key={e}
           type="button"
           className="bg-chalk border-ink flex size-10 items-center justify-center rounded-full border-2 text-2xl active:scale-90"
-          aria-label={REACTION_EMOJI[e].name}
+          aria-label={t(e)}
           onClick={() => send({ t: "react", e })}
         >
-          {REACTION_EMOJI[e].glyph}
+          {REACTION_GLYPH[e]}
         </button>
       ))}
     </div>

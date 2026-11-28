@@ -1,7 +1,9 @@
 "use client";
 
 import type { RoomView } from "@hocade/shared";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, type RefObject } from "react";
+import type { Locale } from "../../lib/i18n/locale";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
@@ -26,6 +28,7 @@ export function MatchScreen({
   /** B형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
   snapSink: RefObject<((snap: SnapIn) => void) | null>;
 }) {
+  const t = useTranslations("match");
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);
   // B형을 가로 창에서 할 때는 가로 캔버스로, 화면 폭 제한(max-w-md)도 푼다. 라운드마다 한 번 정한다 (SPEC Q57)
@@ -45,9 +48,7 @@ export function MatchScreen({
       <header className="text-chalk-dim flex items-center gap-2 text-sm">
         <span className="text-chalk font-bold tracking-widest">{view.code}</span>
         {round && (
-          <span>
-            · {round.round}R / {view.settings.rounds.length}R
-          </span>
+          <span>· {t("progress", { round: round.round, total: view.settings.rounds.length })}</span>
         )}
       </header>
 
@@ -73,7 +74,7 @@ export function MatchScreen({
         ) : (
           // 재접속하면 서버가 round를 다시 보내므로(room/match.ts resendRound) 보통은 바로 지나간다.
           // 배포로 이 빌드에 없는 게임이 뽑힌 라운드처럼 round를 못 받는 경우에 이 화면이 남는다
-          <Waiting>다음 라운드를 기다리는 중…</Waiting>
+          <Waiting>{t("waitingRound")}</Waiting>
         ))}
       {view.phase === "roundResult" && <RoundResult view={view} me={me} />}
       {view.phase === "final" && <FinalResult view={view} me={me} send={send} />}
@@ -83,13 +84,15 @@ export function MatchScreen({
 
 /**
  * 카운트다운: 남은 초와 이번 게임 설명 (이름·목표·조작법, M3-10).
- * 문구는 게임마다 자기 i18n에 둔다 (packages/games/<id>/i18n.ts). 3개 언어는 M6-2
+ * 문구는 게임마다 자기 i18n에 둔다 (packages/games/<id>/i18n.ts)
  */
 function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
+  const t = useTranslations("match");
+  const lang = useLocale() as Locale;
   const round = useRoomStore((s) => s.round);
   const ms = useRemainingMs(view.endsAt, serverNow);
   const seconds = Math.max(1, Math.ceil(ms / 1000));
-  const intro = round ? gameIntro(round.gameId) : null;
+  const intro = round ? gameIntro(round.gameId, lang) : null;
 
   return (
     <section
@@ -103,7 +106,7 @@ function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => numbe
       >
         {seconds}
       </p>
-      <h2 className="text-2xl font-bold">{round ? gameName(round.gameId) : ""}</h2>
+      <h2 className="text-2xl font-bold">{round ? gameName(round.gameId, lang) : ""}</h2>
       {intro && (
         <div
           className="bg-ground-up border-ink flex flex-col gap-2 rounded-2xl border-[3px] px-4 py-3"
@@ -114,7 +117,7 @@ function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => numbe
         </div>
       )}
       <p className="text-chalk-dim text-sm">
-        {view.players.length === 1 ? "혼자 플레이" : `${view.players.length}명`}
+        {view.players.length === 1 ? t("solo") : t("playerCount", { count: view.players.length })}
       </p>
     </section>
   );

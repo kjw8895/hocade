@@ -1,4 +1,4 @@
-// template-board 문구. 영어·일본어는 M6-2(게임 i18n 연결)에서 채운다 (docs/GAMES.md)
+// template-board 문구. 영어는 M6-2(게임 i18n 연결)에서 채운다. 일본어는 보류 (SPEC Q5)
 export const i18n = {
   ko: {
     name: "template-board",

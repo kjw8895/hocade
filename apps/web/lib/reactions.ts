@@ -1,15 +1,16 @@
-// 이모지 반응 표시 (SPEC Q30). id 목록과 횟수 제한은 @hocade/shared, 화면 글자·이름은 여기
+// 이모지 반응 표시 (SPEC Q30). id 목록과 횟수 제한은 @hocade/shared, 화면 글자는 여기.
+// 읽어 주는 이름은 언어마다 달라 messages의 reactions 묶음에 있다
 import type { EmojiId } from "@hocade/shared";
 
-export const REACTION_EMOJI: Record<EmojiId, { glyph: string; name: string }> = {
-  like: { glyph: "👍", name: "좋아요" },
-  laugh: { glyph: "😂", name: "웃겨요" },
-  scream: { glyph: "😱", name: "깜짝" },
-  cry: { glyph: "😭", name: "눈물" },
-  think: { glyph: "🤔", name: "고민" },
-  clap: { glyph: "👏", name: "박수" },
-  poop: { glyph: "💩", name: "똥" },
-  clown: { glyph: "🤡", name: "광대" },
+export const REACTION_GLYPH: Record<EmojiId, string> = {
+  like: "👍",
+  laugh: "😂",
+  scream: "😱",
+  cry: "😭",
+  think: "🤔",
+  clap: "👏",
+  poop: "💩",
+  clown: "🤡",
 };
 
 /** 받은 반응을 화면에 두는 시간 */

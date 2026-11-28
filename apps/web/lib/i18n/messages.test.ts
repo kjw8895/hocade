@@ -1,0 +1,55 @@
+// 메시지 카탈로그 (M6-1): 언어마다 키가 빠지면 화면에 키가 그대로 나오므로 여기서 막는다
+import { describe, expect, it } from "vitest";
+import en from "../../i18n/messages/en.json";
+import ko from "../../i18n/messages/ko.json";
+import { LOCALES } from "./locale";
+
+type Tree = { [key: string]: string | Tree };
+
+function flatten(tree: Tree, prefix = ""): string[] {
+  return Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === "string" ? [prefix + key] : flatten(value, `${prefix}${key}.`),
+  );
+}
+
+/** {name} 같은 끼워 넣는 자리 */
+function placeholders(text: string): string[] {
+  return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+}
+
+function values(tree: Tree, prefix = ""): [string, string][] {
+  return Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === "string"
+      ? ([[prefix + key, value]] as [string, string][])
+      : values(value, `${prefix}${key}.`),
+  );
+}
+
+const catalogs: Record<string, Tree> = { ko, en };
+
+describe("메시지 카탈로그", () => {
+  it("언어 목록과 카탈로그 파일이 맞는다", () => {
+    expect(Object.keys(catalogs).sort()).toEqual([...LOCALES].sort());
+  });
+
+  it("언어마다 키가 모두 같다", () => {
+    const base = flatten(ko).sort();
+    expect(base.length).toBeGreaterThan(50);
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      expect({ locale, keys: flatten(catalog).sort() }).toEqual({ locale, keys: base });
+    }
+  });
+
+  it("끼워 넣는 자리({count} 등)도 언어마다 같다", () => {
+    const base = new Map(values(ko).map(([key, text]) => [key, placeholders(text)]));
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      for (const [key, text] of values(catalog)) {
+        expect({ locale, key, vars: placeholders(text) }).toEqual({
+          locale,
+          key,
+          vars: base.get(key),
+        });
+      }
+    }
+  });
+});

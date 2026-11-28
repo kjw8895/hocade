@@ -10,6 +10,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "on-first-retry",
+    // 화면 문구는 한국어로 확인한다. 주소에 lang이 없는 방 화면은 브라우저 언어를 따르므로(SPEC Q61)
+    // 이 값을 바꾸면 방 화면이 영어가 된다. 영어 화면은 e2e/i18n.spec.ts가 따로 본다
+    locale: "ko-KR",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // 운영과 같은 경로: apps/server Worker가 정적 내보내기(out/)와 /api 를 함께 서빙. 먼저 `pnpm build` 필요

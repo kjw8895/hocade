@@ -1,8 +1,8 @@
 import { games, texts } from "@hocade/games";
 import { describe, expect, it } from "vitest";
 import {
-  DIFFICULTY_OPTIONS,
-  GAME_OPTIONS,
+  DIFFICULTY_IDS,
+  GAME_OPTION_IDS,
   badSettingsReason,
   capacityOptions,
   gameName,
@@ -39,19 +39,13 @@ describe("로비 설정 계산", () => {
   });
 
   it("선택지: 무작위 + 등록된 게임, 난이도는 게임들이 가진 값", () => {
-    // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서와 이름 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
-    expect(GAME_OPTIONS).toEqual([
-      { id: "random", name: "무작위" },
-      ...Object.keys(games).map((id) => ({ id, name: texts[id as keyof typeof texts].ko.name })),
-    ]);
-    expect(GAME_OPTIONS.length).toBeGreaterThan(1);
-    // 게임들의 난이도는 normal·hard뿐이라(여의봉은 normal만) "쉬움"은 생기지 않는다
-    expect(DIFFICULTY_OPTIONS).toEqual([
-      { id: "normal", name: "보통" },
-      { id: "hard", name: "어려움" },
-    ]);
-    expect(gameName("poke-out")).toBe("여의봉 게임");
-    expect(gameName("gugudan")).toBe("구구단");
+    // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
+    expect(GAME_OPTION_IDS).toEqual(["random", ...Object.keys(games)]);
+    expect(GAME_OPTION_IDS.length).toBeGreaterThan(1);
+    // 게임들의 난이도는 normal·hard뿐이다 (여의봉은 normal만, "쉬움"을 가진 게임은 없다)
+    expect(DIFFICULTY_IDS).toEqual(["normal", "hard"]);
+    expect(gameName("poke-out", "ko")).toBe("여의봉 게임");
+    expect(gameName("gugudan", "ko")).toBe(texts.gugudan.ko.name);
   });
 });
 
@@ -93,9 +87,14 @@ describe("설정 거부 사유", () => {
 });
 
 describe("gameT (씬 문구)", () => {
-  it("게임 i18n의 한국어 문구를 쓰고, 없는 키·모르는 게임은 키 그대로", () => {
-    expect(gameT("poke-out")("dummy")).toBe("허수아비");
-    expect(gameT("poke-out")("no-such-key")).toBe("no-such-key");
-    expect(gameT("no-such-game")("dummy")).toBe("dummy");
+  it("그 언어의 게임 i18n을 쓰고, 없는 키·모르는 게임은 키 그대로", () => {
+    expect(gameT("poke-out", "ko")("dummy")).toBe("허수아비");
+    expect(gameT("poke-out", "ko")("no-such-key")).toBe("no-such-key");
+    expect(gameT("no-such-game", "ko")("dummy")).toBe("dummy");
+  });
+
+  it("그 언어의 문구가 아직 없으면 기본 언어(ko)로 (게임별 en은 M6-2)", () => {
+    expect(gameT("poke-out", "en")("dummy")).toBe(texts["poke-out"].ko.dummy);
+    expect(gameName("poke-out", "en")).toBe(texts["poke-out"].ko.name);
   });
 });

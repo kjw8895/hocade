@@ -2,7 +2,7 @@
 import { expect, test } from "./helpers";
 
 test("홈 페이지가 열린다", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/ko");
   // 제목은 로고 그림이다. 이름(alt)이 읽히고, 그림 파일이 실제로 불러와졌는지 본다
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveAccessibleName("hocade");
@@ -21,7 +21,7 @@ test("방 만들기는 처음부터 누를 수 있고, 봇 확인 전에 누르�
     await new Promise((r) => setTimeout(r, 1_500));
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/ko");
   const button = page.getByRole("button", { name: "방 만들기" });
   await expect(button).toBeEnabled();
   await button.click();

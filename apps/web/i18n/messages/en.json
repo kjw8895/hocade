@@ -1,0 +1,142 @@
+{
+  "common": {
+    "home": "Home",
+    "retryLater": "Please try again in a moment."
+  },
+  "language": {
+    "label": "Language",
+    "ko": "한국어",
+    "en": "English"
+  },
+  "home": {
+    "create": "Create room",
+    "creating": "Creating…",
+    "verifying": "Checking…",
+    "createFailed": "Couldn't create the room.",
+    "rateLimited": "Too many rooms. Try again in a moment.",
+    "turnstileFailed": "Bot check failed. Please refresh.",
+    "joinLabel": "Join with a room code",
+    "join": "Join",
+    "badCode": "Codes are 4 characters. (0, O, 1, I and L are never used)"
+  },
+  "notFound": {
+    "title": "This page doesn't exist",
+    "home": "Go to start"
+  },
+  "shell": {
+    "checking": "Looking for the room…",
+    "notFound": "Room not found. Check the code, or the room may have closed.",
+    "noCode": "No room code in the address.",
+    "error": "Please try again in a moment."
+  },
+  "nickname": {
+    "label": "Nickname",
+    "submit": "Join",
+    "empty": "Please enter a nickname.",
+    "tooLong": "Use {max} characters or fewer.",
+    "invalidChars": "That contains characters you can't use.",
+    "banned": "Please pick a different nickname."
+  },
+  "session": {
+    "connecting": "Joining…",
+    "reconnecting": "Connection lost — reconnecting…",
+    "waitingTitle": "A match is in progress",
+    "waitingBody": "You'll join automatically when it ends. Keep this screen open.",
+    "closed": {
+      "kicked": "The host removed you from the room.",
+      "replaced": "You opened this room in another window.",
+      "roomFull": "The room is full.",
+      "upgradeRequired": "A new version is out. Please refresh.",
+      "roomNotFound": "The room has closed.",
+      "badNickname": "Please enter your nickname again.",
+      "badGuest": "Please try again in a moment."
+    }
+  },
+  "lobby": {
+    "roomCode": "Room code",
+    "qrAlt": "QR code for the room link",
+    "linkLabel": "Room link",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "players": "Players {count}/{capacity}",
+    "host": "Host",
+    "me": "(you)",
+    "disconnected": "disconnected",
+    "kick": "Remove",
+    "settings": "Settings",
+    "capacity": "Room size",
+    "capacityValue": "{n} players",
+    "roundCount": "Rounds",
+    "rounds": "{n} rounds",
+    "roundGame": "Round {n} game",
+    "fixedDifficulty": "fixed difficulty",
+    "gameWithFixedDifficulty": "{name} (fixed difficulty)",
+    "difficulty": "Difficulty",
+    "readCapacity": "Room size {n}",
+    "readRounds": "{n} rounds: {games}",
+    "readDifficulty": "Difficulty {name}",
+    "waitingHost": "Waiting for the host to start…",
+    "start": "Start",
+    "blocked": "{rounds} can't be played with {count} players. Change the game or invite more friends.",
+    "rejected": {
+      "notHost": "Only the host can change this.",
+      "capacity": "The room size can't be smaller than the number of players.",
+      "rounds": "That game can't be chosen. Please refresh and try again.",
+      "difficulty": "That difficulty can't be chosen. Please refresh and try again.",
+      "unknown": "Those settings can't be used right now."
+    }
+  },
+  "match": {
+    "progress": "{round}R / {total}R",
+    "waitingRound": "Waiting for the next round…",
+    "solo": "Solo play",
+    "playerCount": "{count} players",
+    "sceneFailed": "Couldn't load this game. Please refresh."
+  },
+  "results": {
+    "leftPlayer": "Left the room",
+    "me": "(you)",
+    "roundEnd": "Round {round} over",
+    "roundEndPlain": "Round over",
+    "myRecord": "Your result",
+    "nextFinal": "Final results coming up",
+    "nextRound": "Round {round} coming up",
+    "soloTitle": "Solo play",
+    "finalTitle": "Final standings",
+    "roundsDone": "{count} rounds played",
+    "rematch": "Play again",
+    "waitingRematch": "Waiting for the host to start another match…",
+    "backToLobby": "Returning to the lobby shortly"
+  },
+  "share": {
+    "image": "Save image",
+    "imageDone": "Saved",
+    "text": "Copy results",
+    "textDone": "Copied",
+    "subtitle": "{rounds} rounds"
+  },
+  "reactions": {
+    "bar": "Send a reaction",
+    "like": "Nice",
+    "laugh": "Funny",
+    "scream": "Shocked",
+    "cry": "Crying",
+    "think": "Hmm",
+    "clap": "Clap",
+    "poop": "Poop",
+    "clown": "Clown"
+  },
+  "value": {
+    "points": "{value} pts",
+    "seconds": "{value}s",
+    "labeled": "{label} {value}"
+  },
+  "difficulty": {
+    "easy": "Easy",
+    "normal": "Normal",
+    "hard": "Hard"
+  },
+  "game": {
+    "random": "Random"
+  }
+}
