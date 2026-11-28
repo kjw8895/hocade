@@ -28,6 +28,7 @@ import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
 import { ReactionBar } from "./Reactions";
+import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
@@ -88,8 +89,9 @@ function Share({ code }: { code: string }) {
         <img src={qr} alt={t("qrAlt")} width={192} height={192} className="rounded-lg" />
       )}
       <div className="flex w-full gap-2">
-        <input
-          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-lg border-2 px-3 py-2 text-sm"
+        <Input
+          small
+          className="min-w-0 flex-1"
           readOnly
           value={link}
           aria-label={t("linkLabel")}

@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import { Footer } from "./Footer";
 import { useTurnstile } from "./Turnstile";
+import { Input } from "./ui/Input";
 
 /** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
 const LOGO_SIZE = { width: 726, height: 601 };
@@ -137,9 +138,9 @@ function JoinByCode() {
         {t("joinLabel")}
       </label>
       <div className="flex gap-2">
-        <input
+        <Input
           id="room-code"
-          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-xl border-2 px-4 py-3 text-center text-2xl tracking-widest uppercase"
+          className="min-w-0 flex-1 text-center text-2xl tracking-widest uppercase"
           maxLength={8}
           autoComplete="off"
           placeholder="K7QM"
