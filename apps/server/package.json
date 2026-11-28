@@ -9,7 +9,8 @@
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "pnpm cf-typegen && tsc",
     "test": "vitest run",
-    "bot": "node scripts/bot.mjs"
+    "bot": "node scripts/bot.mjs",
+    "latency": "node scripts/latency.mjs"
   },
   "dependencies": {
     "@hocade/games": "workspace:*",
