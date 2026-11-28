@@ -22,6 +22,13 @@ describe("mergeInputs", () => {
     expect(mergeInputs({ action1: true }, { action1: false })).toEqual({ action1: true });
   });
 
+  it("터치 달리기(조이스틱을 바깥까지 밀기)가 합쳐진다", () => {
+    expect(mergeInputs({ move: { x: 1, y: 0 } }, { move: { x: 1, y: 0 }, run: true }).run).toBe(
+      true,
+    );
+    expect("run" in mergeInputs({ move: { x: 1, y: 0 } }, { move: { x: 1, y: 0 } })).toBe(false);
+  });
+
   it("action1At은 키보드·터치 중 먼저 누른 쪽, 한쪽만 있으면 그 값", () => {
     expect(mergeInputs({ action1At: 300 }, { action1At: 200 }).action1At).toBe(200);
     expect(mergeInputs({ action1At: 100 }, { action1At: 200 }).action1At).toBe(100);

@@ -21,6 +21,10 @@
   /* 주 동작·강조 (palette yellow) */
   --color-gold: #ffc93c;
   --color-gold-deep: #c7921b;
+  /* 터치 입력 UI. 씬이 그리는 버튼(@hocade/shared SCENE_UI.button.panel)과 같은 값이라
+     밝은 무대·어두운 무대 어느 쪽에서도 글자 대비가 변하지 않는다 (M5-22) */
+  --color-key: #3f4860;
+  --color-key-down: #535e7c;
   /* 막힘·경고 (palette red) */
   --color-coral: #ff5a5f;
   --color-coral-deep: #c23b40;

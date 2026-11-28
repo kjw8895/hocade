@@ -8,6 +8,7 @@
 // 기회는 한 번이다. 0번 답 하나만 보내고 그 뒤 입력은 무시한다.
 // 다른 사람의 기록은 라운드 결과에서 본다 (순위표의 record).
 import type { GameScene, GameSceneContext } from "@hocade/shared";
+import { SCENE_UI } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
 import { rules } from "./rules";
@@ -28,9 +29,9 @@ const durationMs = manifest.durationSec * 1000;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기와 같은 톤 */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg.light,
   /** 몸체 테두리·꼭지는 앱 UI와 같은 어두운 톤 (SPEC Q50) */
-  rim: 0x3f4860,
+  rim: SCENE_UI.button.panel,
   face: 0xfbf8f0,
   /** 1초마다 한 칸씩 도는 눈금 */
   tick: 0xc9c1ad,

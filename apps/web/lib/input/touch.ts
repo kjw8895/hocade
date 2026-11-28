@@ -5,6 +5,16 @@ import type { InputAction, StandardInput } from "@hocade/shared";
 export const DEAD_ZONE = 0.15;
 
 /**
+ * 달리기: 조이스틱을 반지름의 이 배율보다 멀리 밀면 켜지고, RUN_OFF 아래로 당기면 꺼진다 (SPEC Q64).
+ * 켜짐·꺼짐을 벌려 둔 것은 경계에서 손가락이 떨릴 때 달리기가 깜빡이지 않게 하기 위해서다.
+ *
+ * 키보드는 이동 2연타로 판단한다(lib/input/run.ts). 터치에서 2연타를 하려면 엄지를 데드존
+ * (반지름의 15% = 중심 6px)까지 되돌렸다 다시 밀어야 해서 모바일에서 쓰기 어려웠다 (M4-17).
+ */
+export const RUN_AT = 1.25;
+export const RUN_OFF = 1.05;
+
+/**
  * 조이스틱 누른 점 → move 벡터. 화면 좌표 기준(x 오른쪽 +, y 아래 +).
  * 반지름 밖으로 끌면 길이 1로 자르고, 데드존 안쪽은 0.
  */
@@ -23,9 +33,23 @@ export function joystickVector(
 
 const round = (n: number) => Math.round(n * 1000) / 1000 + 0; // -0 → 0
 
+/**
+ * 조이스틱 중심에서 떨어진 거리 (반지름 기준 배율). joystickVector와 달리 1로 자르지 않으므로
+ * "링 밖까지 더 밀었는지"(달리기)를 알 수 있다.
+ */
+export function joystickMag(
+  origin: { x: number; y: number },
+  point: { x: number; y: number },
+  radius: number,
+): number {
+  return Math.hypot((point.x - origin.x) / radius, (point.y - origin.y) / radius);
+}
+
 export interface TouchLayout {
   joystick: boolean;
   buttons: ("action1" | "action2")[];
+  /** 조이스틱을 바깥까지 밀면 달리기 (버튼은 생기지 않는다) */
+  run: boolean;
 }
 
 /**
@@ -37,12 +61,15 @@ export function touchLayout(actions: readonly InputAction[]): TouchLayout {
   return {
     joystick: actions.includes("move"),
     buttons: (["action1", "action2"] as const).filter((a) => actions.includes(a)),
+    run: actions.includes("run"),
   };
 }
 
 /** TouchControls가 프레임마다 갱신하는 값 (React state가 아니라 이 객체를 직접 바꾼다) */
 export interface TouchState {
   move: { x: number; y: number };
+  /** 조이스틱을 RUN_AT보다 멀리 밀고 있는가 (TouchControls가 히스테리시스로 갱신한다) */
+  run: boolean;
   action1: boolean;
   /**
    * 지난 읽기 이후 action1 버튼을 처음 누른 순간 (pointerdown의 timeStamp, performance.now 기준).
@@ -56,6 +83,7 @@ export interface TouchState {
 
 export const createTouchState = (): TouchState => ({
   move: { x: 0, y: 0 },
+  run: false,
   action1: false,
   action1At: null,
   action2: false,
@@ -65,6 +93,7 @@ export const createTouchState = (): TouchState => ({
 export function touchToInput(state: TouchState, actions: readonly InputAction[]): StandardInput {
   const input: StandardInput = {};
   if (actions.includes("move")) input.move = { ...state.move };
+  if (actions.includes("run")) input.run = state.run;
   if (actions.includes("action1")) {
     input.action1 = state.action1;
     if (state.action1At !== null) input.action1At = state.action1At;
