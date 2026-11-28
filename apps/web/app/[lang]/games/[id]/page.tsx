@@ -67,7 +67,7 @@ export default async function GamePage({
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6" data-game-page={id}>
       <Link className="text-chalk-dim self-start text-sm underline" href={`/${lang}/games`}>
-        {t("all")}
+        ← {t("all")}
       </Link>
 
       <header className="flex flex-col gap-2">
