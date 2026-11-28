@@ -325,7 +325,7 @@ function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => bo
       {blocked.length > 0 && (
         <p className="text-coral text-sm" role="alert" data-testid="blocked-rounds">
           {t("blocked", {
-            rounds: blocked.map((i) => t("rounds", { n: i + 1 })).join(", "),
+            rounds: blocked.map((i) => t("roundLabel", { n: i + 1 })).join(", "),
             count: view.players.length,
           })}
         </p>

@@ -93,8 +93,16 @@ describe("gameT (씬 문구)", () => {
     expect(gameT("no-such-game", "ko")("dummy")).toBe("dummy");
   });
 
-  it("그 언어의 문구가 아직 없으면 기본 언어(ko)로 (게임별 en은 M6-2)", () => {
-    expect(gameT("poke-out", "en")("dummy")).toBe(texts["poke-out"].ko.dummy);
-    expect(gameName("poke-out", "en")).toBe(texts["poke-out"].ko.name);
+  it("영어는 영어 문구를 쓴다 (M6-2)", () => {
+    expect(gameT("poke-out", "en")("dummy")).toBe(texts["poke-out"].en.dummy);
+    expect(gameName("poke-out", "en")).toBe(texts["poke-out"].en.name);
+    expect(gameName("poke-out", "en")).not.toBe(gameName("poke-out", "ko"));
+  });
+
+  it("{자리}는 vars로 채운다 (씬 계약 t(key, vars?))", () => {
+    expect(gameT("flags", "ko")("submit", { picked: 2, total: 5 })).toBe("제출 (2/5)");
+    expect(gameT("flags", "en")("submit", { picked: 2, total: 5 })).toBe("Submit (2/5)");
+    // 넘기지 않은 자리는 그대로 둔다 (빈칸이 되면 무슨 글인지 알 수 없다)
+    expect(gameT("flags", "ko")("submit", { picked: 2 })).toBe("제출 (2/{total})");
   });
 });

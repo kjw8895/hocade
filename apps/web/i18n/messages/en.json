@@ -67,7 +67,8 @@
     "capacity": "Room size",
     "capacityValue": "{n} players",
     "roundCount": "Rounds",
-    "rounds": "{n} rounds",
+    "rounds": "{n, plural, one {# round} other {# rounds}}",
+    "roundLabel": "Round {n}",
     "roundGame": "Round {n} game",
     "fixedDifficulty": "fixed difficulty",
     "gameWithFixedDifficulty": "{name} (fixed difficulty)",
@@ -103,7 +104,7 @@
     "nextRound": "Round {round} coming up",
     "soloTitle": "Solo play",
     "finalTitle": "Final standings",
-    "roundsDone": "{count} rounds played",
+    "roundsDone": "{count, plural, one {# round played} other {# rounds played}}",
     "rematch": "Play again",
     "waitingRematch": "Waiting for the host to start another match…",
     "backToLobby": "Returning to the lobby shortly"

@@ -12,9 +12,9 @@ function flatten(tree: Tree, prefix = ""): string[] {
   );
 }
 
-/** {name} 같은 끼워 넣는 자리 */
+/** `{name}` 같은 끼워 넣는 자리. ICU 복수형 `{n, plural, …}`도 같은 자리로 본다 */
 function placeholders(text: string): string[] {
-  return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+  return [...text.matchAll(/\{\s*(\w+)\s*[,}]/g)].map((m) => m[1]!).sort();
 }
 
 function values(tree: Tree, prefix = ""): [string, string][] {

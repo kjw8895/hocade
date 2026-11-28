@@ -2,9 +2,12 @@
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { GameCanvas } from "../../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../../lib/input/keyboard";
+import type { Locale } from "../../../../lib/i18n/locale";
+import { gameT } from "../../../../lib/lobby";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 
 // M5-2 데모: 서버 없이 혼자 큐브세기. 경기 중에는 점수·정오를 보여 주지 않는다 (구구단과 같다).
@@ -15,6 +18,7 @@ const ME = "p0";
 const BASE_SEED = 2000;
 
 export default function CubeCountDemoPage() {
+  const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
@@ -48,7 +52,7 @@ export default function CubeCountDemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, cubeCount: loop.peek };
     setSetup({ loop, ctx });

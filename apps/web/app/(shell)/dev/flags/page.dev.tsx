@@ -6,6 +6,7 @@ import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { GameCanvas } from "../../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../../lib/input/keyboard";
+import { gameT } from "../../../../lib/lobby";
 import { createLocalBoardLoop, type LocalBoardLoop } from "../../../../lib/localBoardLoop";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
@@ -54,7 +55,7 @@ export default function FlagsDemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, flags: loop.peek };
     setSetup({ loop, ctx });

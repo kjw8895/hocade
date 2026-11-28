@@ -75,10 +75,21 @@ export function gameName(id: string, lang: Locale): string {
   return textOf(id, lang)?.name ?? id;
 }
 
-/** 씬 문구 함수 (GameSceneContext.t): 그 언어의 게임 i18n, 없는 키는 키 그대로 */
-export function gameT(id: string, lang: Locale): (key: string) => string {
+/**
+ * 씬 문구 함수 (GameSceneContext.t): 그 언어의 게임 i18n, 없는 키는 키 그대로.
+ * `{이름}` 자리는 vars로 채운다 — 자리만 바꾸므로 언어마다 어순이 달라도 된다
+ */
+export function gameT(
+  id: string,
+  lang: Locale,
+): (key: string, vars?: Record<string, string | number>) => string {
   const text = textOf(id, lang);
-  return (key) => text?.[key] ?? key;
+  return (key, vars) => {
+    const template = text?.[key] ?? key;
+    return vars
+      ? template.replace(/\{(\w+)\}/g, (all, name: string) => `${vars[name] ?? all}`)
+      : template;
+  };
 }
 
 /** 라운드 시작 전 설명 (M3-10). 무작위·미등록 id면 null */

@@ -10,6 +10,7 @@ import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatValue } from "../../../../lib/resultText";
 import { createGameInput } from "../../../../lib/input/game";
+import { gameT } from "../../../../lib/lobby";
 import { createTouchState } from "../../../../lib/input/touch";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 
@@ -75,7 +76,7 @@ export default function TenSecondsDemoPage() {
           if (type === "hidden") events.hidden = true;
         },
       },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, tenSeconds: () => ({ ...loop.peek(), ...events }) };
     setSetup({ loop, ctx });

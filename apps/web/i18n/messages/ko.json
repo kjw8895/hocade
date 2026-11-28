@@ -68,6 +68,7 @@
     "capacityValue": "{n}명",
     "roundCount": "라운드 수",
     "rounds": "{n}라운드",
+    "roundLabel": "{n}라운드",
     "roundGame": "{n}라운드 게임",
     "fixedDifficulty": "난이도 고정",
     "gameWithFixedDifficulty": "{name} (난이도 고정)",
