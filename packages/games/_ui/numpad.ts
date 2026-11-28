@@ -5,6 +5,7 @@
 // 키보드 입력은 표준 입력 keys(에지, 누른 순서 그대로)로 받고, 터치는 캔버스 안 버튼으로 받는다.
 // number 액션은 터치 UI가 자동 배치되지 않으므로 숫자패드는 씬이 그린다 (ARCHITECTURE §11.3).
 import type { NumberKey } from "@hocade/shared";
+import { SCENE_UI } from "@hocade/shared";
 import Phaser from "phaser";
 
 /** 세로 기준 디자인 해상도 (모든 게임 씬과 같다) */
@@ -15,16 +16,15 @@ const H = 1280;
 const FLASH_MS = 90;
 
 const COLORS = {
-  panel: 0x3f4860,
-  panelDim: 0x353d52,
-  /** 빈 입력칸 테두리. 바탕에 묻히지 않게 한 단계 밝다 */
-  outlineSoft: 0x6b7490,
-  accent: 0xe8b030,
+  panel: SCENE_UI.button.panel,
+  panelDim: SCENE_UI.button.panelDim,
+  outlineSoft: SCENE_UI.outlineSoft,
+  accent: SCENE_UI.accent,
 };
 
 const TEXT = {
-  normal: "#ffffff",
-  dim: "#7f8aa3",
+  normal: SCENE_UI.text.on,
+  dim: SCENE_UI.text.dim,
 };
 
 type KeyKind = "digit" | "back" | "submit";

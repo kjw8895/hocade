@@ -4,7 +4,7 @@
 // 판은 서버가 보내 주지 않는다. 같은 시드로 같은 판을 만드는 쪽이 클라이언트다 (ARCHITECTURE §5.2b):
 // rules.board(createRng(ctx.seed), cfg). 수는 바뀔 때마다 { q, a }로 보낸다 (q = 보낸 수의 순번)
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
 import { rules } from "./rules";
@@ -19,15 +19,15 @@ const SUBMIT = { x: W / 2, y: H - 170, w: 360, h: 120 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg.light,
   card: 0xfbf8f0,
-  edge: 0x3f4860,
+  edge: SCENE_UI.button.panel,
   picked: 0xe8b030,
-  button: 0x3f4860,
+  button: SCENE_UI.button.panel,
   buttonOff: 0x9aa1b0,
 };
 
-const TEXT = { ink: "#1f2433", white: "#ffffff" };
+const TEXT = { ink: "#1f2433", white: SCENE_UI.text.on };
 
 export const scene: GameScene = {
   create: (ctx: GameSceneContext) =>

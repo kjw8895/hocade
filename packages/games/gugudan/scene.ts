@@ -6,7 +6,7 @@
 //
 // 입력칸·숫자패드는 큐브세기와 함께 쓰는 공용 UI다 (../_ui/numpad.ts, ADR-19).
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { createNumpad, type Numpad } from "../_ui/numpad";
 import { manifest } from "./manifest";
@@ -19,7 +19,7 @@ const W = 720;
 const MAX_DIGITS = 3;
 
 const COLORS = {
-  bg: 0x2f3647,
+  bg: SCENE_UI.bg.dark,
 };
 
 const TEXT = {

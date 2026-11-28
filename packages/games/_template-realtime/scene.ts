@@ -1,16 +1,16 @@
 // template-realtime 씬. 서버(또는 혼자 플레이 로컬 루프)가 보내는 스냅샷을 그리고, 입력은 바뀔 때만 보낸다.
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
-import { DEFAULT_TICK_RATE, lerpFactor, PLAYER_COLORS } from "@hocade/shared";
+import { SCENE_UI, DEFAULT_TICK_RATE, lerpFactor, PLAYER_COLORS } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
 import { rules, type TemplateRealtimeState } from "./rules";
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg.light,
   stage: 0xd8cfba,
-  stageEdge: 0x3f4860,
+  stageEdge: SCENE_UI.button.panel,
   me: 0x1f2433,
 };
 

@@ -2,9 +2,17 @@
 
 import type { InputAction } from "@hocade/shared";
 import { useEffect, useRef } from "react";
-import { joystickVector, touchLayout, type TouchState } from "../lib/input/touch";
+import {
+  joystickMag,
+  joystickVector,
+  RUN_AT,
+  RUN_OFF,
+  touchLayout,
+  type TouchState,
+} from "../lib/input/touch";
 
-const RADIUS = 48;
+/** 조이스틱을 이만큼 밀면 걷기 최고속. 더 밀면(RUN_AT) 달리기 (SPEC Q64) */
+const RADIUS = 40;
 /** 쿨타임 동안 버튼을 덮는 어두운 부채꼴 (남은 비율만큼, 12시부터 시계 방향으로 줄어든다) */
 /** 쿨타임 음영. globals.css의 --color-ink(#1b1e2a)와 같은 색 (SPEC Q50) */
 const SHADE = "rgba(27, 30, 42, 0.6)";
@@ -19,9 +27,13 @@ export interface TouchControlsProps {
  * 가상 조이스틱(왼쪽 아래)과 버튼(오른쪽 아래)을 화면 위에 겹쳐 그린다.
  * 매니페스트 input.actions에 선언된 것만 배치한다. 보이는 조건(터치 기기)은 부모가 정한다.
  * 버튼 쿨타임(state.cooldown)은 프레임마다 읽어 DOM 스타일로 직접 그린다 (React state를 거치지 않는다).
+ *
+ * 색은 씬이 그리는 버튼(@hocade/shared SCENE_UI)과 같은 불투명 톤이다. 반투명 흰색을 쓰면
+ * 밝은 무대(10초세기)에서 글자가 바탕에 묻힌다 (M5-22).
  */
 export function TouchControls({ actions, state }: TouchControlsProps) {
   const layout = touchLayout(actions);
+  const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const gauges = useRef<Partial<Record<"action1" | "action2", HTMLSpanElement | null>>>({});
@@ -46,41 +58,58 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
     return () => cancelAnimationFrame(frame);
   }, [state, layout.buttons.length]);
 
-  const setKnob = (x: number, y: number) => {
-    if (knob.current) knob.current.style.transform = `translate(${x * RADIUS}px, ${y * RADIUS}px)`;
+  /** 달리는 중에는 노브를 달리기 경계까지 밀어내고 링을 밝혀 지금 달린다는 걸 보여 준다 */
+  const setKnob = (x: number, y: number, run: boolean) => {
+    const r = run ? RADIUS * RUN_AT : RADIUS;
+    if (knob.current) knob.current.style.transform = `translate(${x * r}px, ${y * r}px)`;
+    if (ring.current) ring.current.dataset.run = String(run);
+  };
+
+  /** 조이스틱을 누르거나 끄는 동안: 이동 벡터와 달리기(히스테리시스)를 함께 갱신한다 */
+  const drag = (point: { x: number; y: number }) => {
+    const o = origin.current;
+    if (!o) return;
+    state.move = joystickVector(o, point, RADIUS);
+    if (layout.run) {
+      // 켜짐(RUN_AT)과 꺼짐(RUN_OFF)을 벌려 경계에서 깜빡이지 않게 한다
+      const mag = joystickMag(o, point, RADIUS);
+      state.run = mag >= (state.run ? RUN_OFF : RUN_AT);
+    }
+    setKnob(state.move.x, state.move.y, state.run);
+  };
+
+  const release = () => {
+    origin.current = null;
+    state.move = { x: 0, y: 0 };
+    state.run = false;
+    setKnob(0, 0, false);
   };
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 flex select-none items-end justify-between p-6">
       {layout.joystick ? (
         <div
+          ref={ring}
           data-testid="touch-joystick"
-          className="pointer-events-auto relative flex h-32 w-32 touch-none items-center justify-center rounded-full bg-chalk/10"
+          data-run="false"
+          className="pointer-events-auto border-chalk/45 bg-ink/30 data-[run=true]:border-gold data-[run=true]:bg-ink/50 relative flex h-32 w-32 touch-none items-center justify-center rounded-full border-2"
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             origin.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, id: e.pointerId };
             e.currentTarget.setPointerCapture(e.pointerId);
-            state.move = joystickVector(origin.current, { x: e.clientX, y: e.clientY }, RADIUS);
-            setKnob(state.move.x, state.move.y);
+            drag({ x: e.clientX, y: e.clientY });
           }}
           onPointerMove={(e) => {
             if (origin.current?.id !== e.pointerId) return;
-            state.move = joystickVector(origin.current, { x: e.clientX, y: e.clientY }, RADIUS);
-            setKnob(state.move.x, state.move.y);
+            drag({ x: e.clientX, y: e.clientY });
           }}
           onPointerUp={(e) => {
             if (origin.current?.id !== e.pointerId) return;
-            origin.current = null;
-            state.move = { x: 0, y: 0 };
-            setKnob(0, 0);
+            release();
           }}
-          onPointerCancel={() => {
-            origin.current = null;
-            state.move = { x: 0, y: 0 };
-            setKnob(0, 0);
-          }}
+          onPointerCancel={release}
         >
-          <div ref={knob} className="h-14 w-14 rounded-full bg-chalk/35" />
+          <div ref={knob} className="border-chalk/60 bg-key h-14 w-14 rounded-full border-2" />
         </div>
       ) : (
         <div />
@@ -92,7 +121,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             type="button"
             data-testid={`touch-${action}`}
             aria-label={action}
-            className="pointer-events-auto bg-chalk/25 text-chalk active:bg-chalk/45 relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold"
+            className="pointer-events-auto border-chalk/60 bg-key text-chalk active:bg-key-down relative h-20 w-20 touch-none overflow-hidden rounded-full border-2 text-sm font-bold"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               state[action] = true;

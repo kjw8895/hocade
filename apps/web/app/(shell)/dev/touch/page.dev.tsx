@@ -9,6 +9,8 @@ import { createTouchState, touchToInput } from "../../../../lib/input/touch";
 const PRESETS: Record<string, InputAction[]> = {
   "move + action1 + action2": ["move", "action1", "action2"],
   "move + action1": ["move", "action1"],
+  // 여의봉과 같은 조합. run은 버튼이 아니라 조이스틱을 바깥까지 밀면 켜진다 (M4-17)
+  "move + action1 + run": ["move", "action1", "run"],
   number만: ["number"],
 };
 

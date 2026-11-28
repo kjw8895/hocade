@@ -8,5 +8,5 @@ export type * from "./game";
 export * from "./netcode";
 export * from "./selection";
 export * from "./scoring";
-export { PLAYER_COLORS, STICKER } from "./palette";
+export { PLAYER_COLORS, STICKER, SCENE_UI, contrastRatio } from "./palette";
 export type { PlayerColor } from "./palette";

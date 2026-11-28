@@ -1,6 +1,6 @@
 // 여의봉 게임 씬 (M1-9). 서버(또는 로컬 루프) 스냅샷을 그리기만 한다: 판정은 rules.ts가 한다.
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
-import { CORRECTION_MS, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
+import { SCENE_UI, CORRECTION_MS, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
@@ -20,7 +20,7 @@ const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
 
 /** 화면 색 (테두리 없는 캐릭터가 묻히지 않는 중간 밝기 바닥, docs/ART.md) */
 const COLORS = {
-  void: 0x2f3647,
+  void: SCENE_UI.bg.dark,
   floor: 0xb8c4a0,
   /** 바둑판처럼 한 칸 건너 조금 어둡게 (타일이 구분되게) */
   floorAlt: 0xafbb96,
