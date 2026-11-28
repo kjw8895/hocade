@@ -173,8 +173,18 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   /**
    * 결정적: 같은 상태·입력·dtMs → 같은 결과. **rng는 쓰지 않는다** — 브라우저가 같은 step으로 판 전체를 미리 계산하는데
    * 서버의 rng 상태는 모른다 (ADR-24). 난수가 필요하면 init에서 시드를 뽑아 상태에 담는다 (계약 테스트 step-rng)
+   *
+   * `views`(선택): 사람마다 그 사람 화면에 상대가 보이던 과거 상태 (되감기 판정, M4-22·ADR-28). 상대를 맞히는 판정은
+   * 이 상태의 상대 위치로 하고, 결과(넉백 등)는 지금 상태에 적용한다. 없는 사람은 지금 상태로 판정한다 —
+   * 쓰지 않는 게임은 무시하면 된다. 서버와 브라우저 예측이 같은 views를 넘긴다
    */
-  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State;
+  step(
+    state: State,
+    inputs: InputFrame<Input>,
+    dtMs: number,
+    rng: Rng,
+    views?: Readonly<Record<PlayerId, State>>,
+  ): State;
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   /** 스냅샷 직렬화 */
@@ -219,9 +229,13 @@ export interface GameSceneContext {
      * 구독 해제 함수를 돌려준다.
      * - `snapshot`: 그릴 상태. 멀티 B형에서는 서버 상태에서 지금 시점까지 진행한 예측이다 (ARCHITECTURE §7)
      * - `confirmed`: 서버가 확인한 마지막 상태 (encode 형태). 예측은 틀릴 수 있으므로 낙사처럼 **되돌릴 수 없는
-     *   연출**은 이것으로 판단한다 (SPEC M4-19). 로컬 루프처럼 그 자체가 판정인 곳에서는 없다 → `snapshot`이 확인된 상태다
+     *   연출**은 이것으로 판단한다 (SPEC M4-19)
+     * - `past`: **상대**를 그릴 서버 상태 (encode 형태). 받은 스냅샷을 조금 늦게 한 틱씩 따라간다 — 상대 입력은 미리 알 수
+     *   없으므로 실제로 있던 자리만 그려야 튀지 않는다 (SPEC M4-21, ADR-26). 나와 입력 없는 것(허수아비)은 `snapshot`으로 그린다
+     *
+     * 로컬 루프처럼 그 자체가 판정인 곳에서는 `confirmed`·`past`가 없다 → `snapshot`이 확인된 상태다
      */
-    onSnapshot(cb: (snapshot: unknown, confirmed?: unknown) => void): () => void;
+    onSnapshot(cb: (snapshot: unknown, confirmed?: unknown, past?: unknown) => void): () => void;
   };
   /** 씬 → React 알림 (점수 변화, 결과) */
   events: { emit(type: string, payload?: unknown): void };

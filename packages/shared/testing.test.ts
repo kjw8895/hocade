@@ -1,7 +1,7 @@
 // M1-3: 하네스가 정상 게임은 통과시키고, 계약을 어긴 게임은 잡아내는지 확인한다
 import { describe, expect, it } from "vitest";
 import type { BoardRules, GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
-import type { Rng } from "./rng";
+import { createRng, type Rng } from "./rng";
 import {
   checkBoardContract,
   checkManifest,
@@ -139,6 +139,20 @@ describe("checkRealtimeContract", () => {
     };
     const issues = checkRealtimeContract(realtimeManifest, rules);
     expect(issues.map((i) => i.check)).toEqual(["step-rng", "step-rng", "step-rng", "step-rng"]);
+  });
+
+  it("step이 받은 상태를 바꾸면 step-pure 실패 (서버가 지난 상태로 되감기 판정을 한다, M4-22)", () => {
+    const rules = {
+      ...goodRealtime,
+      step(state: DotState, inputs: Parameters<typeof goodRealtime.step>[1], dtMs: number) {
+        const next = goodRealtime.step(state, inputs, dtMs, createRng(0));
+        state.t = next.t; // 받은 상태를 고친다
+        return next;
+      },
+    };
+    // 받은 상태가 바뀌면 같은 상태를 다시 쓰는 다른 검사(roundtrip·step-rng)도 함께 깨진다. step-pure는 난이도·인원마다 잡힌다
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.filter((i) => i.check === "step-pure")).toHaveLength(4);
   });
 
   it("특정 난이도의 config 오류를 잡는다", () => {

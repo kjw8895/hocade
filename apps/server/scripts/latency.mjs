@@ -15,7 +15,7 @@ const code = (args[0] ?? "").toUpperCase();
 const origin = args[1] ?? "https://hocade-staging.hocade.workers.dev";
 if (!code) throw new Error("방 코드를 주세요");
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 5;
 const TICK_MS = 50;
 /** 브라우저와 같게 (packages/shared/netcode.ts INPUT_BATCH) */
 const BATCH = 1;
@@ -115,7 +115,7 @@ const finish = () => {
   }
   console.log(`입력→ack 지연:        ${stats(ackLat)}`);
   console.log(
-    "  (= 왕복 + 서버 입력 줄 대기 + 틱 대기. 묶음 대기(첫 입력 기준 +50ms)는 빠져 있다)",
+    "  (= 왕복 + 서버 입력 줄 대기 + 틱 대기. 입력은 틱마다 보내 묶음 대기가 없다, ADR-27)",
   );
   const gapsOver = (ms) => snapGaps.filter((g) => g > ms).length;
   console.log(`스냅샷 간격 > 80ms: ${gapsOver(80)}회, > 150ms: ${gapsOver(150)}회`);

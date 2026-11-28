@@ -1,6 +1,6 @@
 // 여의봉 게임 씬 (M1-9). 서버(또는 로컬 루프) 스냅샷을 그리기만 한다: 판정은 rules.ts가 한다.
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
-import { SCENE_UI, CORRECTION_MS, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
+import { SCENE_UI, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
@@ -74,15 +74,25 @@ const norm = (x: number, y: number) => {
 };
 
 /**
- * 이번 스냅샷에서 막 맞았는가: 넉백 중이고 스턴이 지난 스냅샷보다 늘었다 (맞으면 stunMs가 다시 꽉 찬다).
- * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측, ADR-24) 한 번 잡고, 같은 틱을 다시 받아도(보정) 두 번 내지 않는다.
- * 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다
+ * 맞은 시각(ms): 넉백 중이면 (상태 시각 − 스턴이 줄어든 만큼). 맞으면 stunMs가 다시 꽉 차고 틱마다 준다.
+ * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측) 같은 시각이 나온다. 넉백 중이 아니면 undefined
  */
-function hitKind(b: Body, before: Body | undefined): "none" | "normal" | "heavy" {
-  if (b.outAt !== null || b.knockMs === 0 || b.stunMs <= (before?.stunMs ?? 0)) return "none";
+function hitAt(b: Body, t: number): number | undefined {
+  if (b.outAt !== null || b.knockMs === 0) return undefined;
+  return t - (C.stunMs - b.stunMs);
+}
+
+/** 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다 */
+function hitKind(b: Body): "normal" | "heavy" {
   const distance = Math.hypot(b.kvx, b.kvy) * C.knockbackMs;
   return distance > C.knockbackDistance * 1.01 ? "heavy" : "normal";
 }
+
+/**
+ * 같은 명중으로 보는 시각 차이: 예측이 서버 스냅샷으로 고쳐지며 맞은 틱이 한두 틱 밀려도 효과를 두 번 내지 않는다.
+ * 넉백 시간보다 짧은 간격으로 또 맞으면(두 사람이 거의 같이 찌름) 효과는 한 번이다
+ */
+const SAME_HIT_MS = C.knockbackMs;
 
 export const scene: GameScene = {
   // 아틀라스는 씬의 preload()에서 직접 불러온다 (JSON은 번들에 포함)
@@ -91,9 +101,6 @@ export const scene: GameScene = {
       private prev?: PokeOutState;
       private curr?: PokeOutState;
       private recvAt = 0;
-      /** 예측이 고쳐질 때 상대가 보이던 자리와 새 자리의 차이. CORRECTION_MS에 걸쳐 0으로 줄인다 (ADR-24) */
-      private offsets = new Map<string, { x: number; y: number }>();
-      private lastFrame = 0;
       private views = new Map<string, View>();
       private stage!: Phaser.GameObjects.Graphics;
       private timer!: Phaser.GameObjects.Text;
@@ -115,6 +122,8 @@ export const scene: GameScene = {
        * 이것으로 판단한다 — 예측은 상대가 가장자리로 계속 걷는다고 보거나 빨간 타일이 먼저 사라져 틀리게 떨어뜨릴 수 있다
        */
       private outIds = new Set<string>();
+      /** 몸마다 마지막으로 효과를 낸 명중 시각 (예측 기준, hitAt) */
+      private hitShown = new Map<string, number>();
 
       constructor() {
         super("poke-out");
@@ -142,26 +151,17 @@ export const scene: GameScene = {
           .setOrigin(0, 0)
           .setDepth(10_000);
 
-        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed) => {
-          const next = rules.decode(snap);
-          // 로컬 루프는 confirmed가 없다: 그릴 상태가 곧 판정이다
-          const server = confirmed === undefined ? next : rules.decode(confirmed);
-          for (const b of server.bodies) if (b.outAt !== null) this.outIds.add(b.id);
+        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed, past) => {
+          const next = this.compose(snap, confirmed, past);
           const before = this.curr;
-          if (before && next.t <= before.t) this.correct(before, next);
-          else {
+          // 같은 틱을 다시 받았다(스냅샷이 와서 예측을 고쳤다): 보간은 이어 가고 그릴 상태만 바꾼다.
+          // 상대는 과거 서버 상태라 이때 바뀌지 않는다 (M4-21)
+          if (!before || next.t > before.t) {
             this.prev = before;
             this.recvAt = this.time.now;
           }
           this.curr = next;
-          // 맞은 순간 효과는 스냅샷마다 한 번만 (프레임마다 그리는 drawBody가 아니라 여기서)
-          for (const b of next.bodies) {
-            const kind = hitKind(
-              b,
-              before?.bodies.find((o) => o.id === b.id),
-            );
-            if (kind !== "none") this.hitEffect(b, kind);
-          }
+          this.hitEffects(rules.decode(snap), next);
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
         this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
@@ -180,16 +180,9 @@ export const scene: GameScene = {
         // 두 스냅샷 사이를 보간해 부드럽게 (shared/netcode.ts — 웹 넷코드와 같은 규칙)
         const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
         const k = this.prev ? lerpFactor(this.recvAt, this.time.now, tickMs) : 1;
-        this.decayOffsets();
         for (const b of s.bodies) {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
-          const o = this.offsets.get(b.id);
-          this.drawBody(
-            b,
-            p.x + (b.x - p.x) * k + (o?.x ?? 0),
-            p.y + (b.y - p.y) * k + (o?.y ?? 0),
-            p,
-          );
+          this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p);
         }
         const left = Math.ceil(Math.max(0, manifest.durationSec - s.t / 1000));
         this.timer.setText(String(left)).setColor(left <= 10 ? "#ff8a80" : "#ffffff");
@@ -197,37 +190,45 @@ export const scene: GameScene = {
       }
 
       /**
-       * 같은 틱을 다시 받았다 = 서버 스냅샷으로 예측이 고쳐졌다 (ADR-24). 상대가 지금 보이는 자리에서 튀지 않게
-       * 차이를 offset으로 두고 CORRECTION_MS에 걸쳐 줄인다. 내 캐릭터는 내 입력 그대로라 바로 그린다
+       * 그릴 상태 한 벌 (M4-21, ADR-26):
+       * - 나와 허수아비: 예측(snap). 내 입력은 바로 보이고, 허수아비는 입력이 없어 서버와 똑같이 맞는다
+       * - 상대: 과거 서버 상태(past). 상대 입력은 미리 알 수 없으므로 실제로 있던 자리만 그린다 — 튀지 않는다
+       * 낙사(outIds)는 서버가 확인한 것만: 나·허수아비는 confirmed, 상대는 past (M4-19).
+       * 로컬 루프는 confirmed·past가 없다 → 그릴 상태가 곧 판정이다
        */
-      private correct(before: PokeOutState, next: PokeOutState) {
-        const k = this.prev
-          ? lerpFactor(this.recvAt, this.time.now, 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE))
-          : 1;
-        for (const b of next.bodies) {
-          if (b.id === ctx.me) continue;
-          const old = before.bodies.find((o) => o.id === b.id);
-          if (!old) continue;
-          const p = this.prev?.bodies.find((o) => o.id === b.id);
-          const o = this.offsets.get(b.id) ?? { x: 0, y: 0 };
-          // 보간 중인 자리 기준: (prev→old) 대신 (prev→b)를 그리게 되므로 그 차이만큼
-          const w = p ? k : 1;
-          o.x += (old.x - b.x) * w;
-          o.y += (old.y - b.y) * w;
-          this.offsets.set(b.id, o);
+      private compose(snap: unknown, confirmed: unknown, past: unknown): PokeOutState {
+        const predicted = rules.decode(snap);
+        const server = confirmed === undefined ? predicted : rules.decode(confirmed);
+        const old = past === undefined ? undefined : rules.decode(past);
+        const other = (b: Body) => b.id !== ctx.me && !b.dummy;
+        for (const b of (old ?? server).bodies) {
+          if (other(b) && b.outAt !== null) this.outIds.add(b.id);
         }
+        for (const b of server.bodies) if (!other(b) && b.outAt !== null) this.outIds.add(b.id);
+        if (!old) return predicted;
+        return {
+          ...predicted,
+          bodies: predicted.bodies.map((b) =>
+            other(b) ? (old.bodies.find((o) => o.id === b.id) ?? b) : b,
+          ),
+        };
       }
 
-      /** offset을 CORRECTION_MS에 걸쳐 줄인다 (지수 감소: CORRECTION_MS 뒤 약 5%) */
-      private decayOffsets() {
-        const now = this.time.now;
-        const dt = Math.max(0, now - (this.lastFrame || now));
-        this.lastFrame = now;
-        const keep = Math.exp((-3 * dt) / CORRECTION_MS);
-        for (const [id, o] of this.offsets) {
-          o.x *= keep;
-          o.y *= keep;
-          if (Math.abs(o.x) + Math.abs(o.y) < 1e-3) this.offsets.delete(id);
+      /**
+       * 맞은 순간 효과 (스냅샷마다, 프레임마다 그리는 drawBody가 아니라 여기서). 명중은 **예측**(snap)으로 판단한다:
+       * 내 찌르기는 서버와 같은 되감기 판정으로 예측하므로(M4-22) 내 화면에서 맞은 순간 바로 번쩍인다.
+       * 상대 몸은 과거 상태로 그리므로 효과도 그 자리에 낸다 — 밀려나는 모습은 과거 상태가 따라오며 보인다.
+       * 같은 명중은 시각(hitAt)으로 한 번만 낸다: 예측이 고쳐지거나 과거 상태에 같은 명중이 나중에 나와도 다시 내지 않는다
+       */
+      private hitEffects(predicted: PokeOutState, drawn: PokeOutState) {
+        for (const b of predicted.bodies) {
+          const at = hitAt(b, predicted.t);
+          if (at === undefined) continue;
+          const last = this.hitShown.get(b.id);
+          if (last !== undefined && Math.abs(at - last) < SAME_HIT_MS) continue;
+          this.hitShown.set(b.id, at);
+          const where = drawn.bodies.find((o) => o.id === b.id) ?? b;
+          this.hitEffect(where, hitKind(b));
         }
       }
 

@@ -28,7 +28,7 @@ const DEFAULTS = {
   join: "",
 };
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 5;
 /** 서버 틱 간격과 묶음 크기 (packages/shared/netcode.ts INPUT_BATCH, ADR-23) */
 const TICK_MS = 50;
 const INPUT_BATCH = 1;
