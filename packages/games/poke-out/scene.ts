@@ -14,6 +14,7 @@ import {
   stageTiles,
   type Tile,
 } from "./rules";
+import { type Hitstop, hitAt, hitKind, hitstopOver, SAME_HIT_MS } from "./view";
 
 const ATLAS = "poke-out";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
@@ -73,26 +74,9 @@ const norm = (x: number, y: number) => {
   return { x: x / len, y: y / len };
 };
 
-/**
- * 맞은 시각(ms): 넉백 중이면 (상태 시각 − 스턴이 줄어든 만큼). 맞으면 stunMs가 다시 꽉 차고 틱마다 준다.
- * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측) 같은 시각이 나온다. 넉백 중이 아니면 undefined
- */
-function hitAt(b: Body, t: number): number | undefined {
-  if (b.outAt !== null || b.knockMs === 0) return undefined;
-  return t - (C.stunMs - b.stunMs);
-}
-
-/** 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다 */
-function hitKind(b: Body): "normal" | "heavy" {
-  const distance = Math.hypot(b.kvx, b.kvy) * C.knockbackMs;
-  return distance > C.knockbackDistance * 1.01 ? "heavy" : "normal";
-}
-
-/**
- * 같은 명중으로 보는 시각 차이: 예측이 서버 스냅샷으로 고쳐지며 맞은 틱이 한두 틱 밀려도 효과를 두 번 내지 않는다.
- * 넉백 시간보다 짧은 간격으로 또 맞으면(두 사람이 거의 같이 찌름) 효과는 한 번이다
- */
-const SAME_HIT_MS = C.knockbackMs;
+/** 타격 정지 흔들림: 좌우 폭(px, 강한 넉백은 1.5배), 한 번 오가는 시간(ms) */
+const HITSTOP_SHAKE_PX = 4;
+const HITSTOP_SHAKE_MS = 60;
 
 export const scene: GameScene = {
   // 아틀라스는 씬의 preload()에서 직접 불러온다 (JSON은 번들에 포함)
@@ -124,6 +108,14 @@ export const scene: GameScene = {
       private outIds = new Set<string>();
       /** 몸마다 마지막으로 효과를 낸 명중 시각 (예측 기준, hitAt) */
       private hitShown = new Map<string, number>();
+      /**
+       * 타격 정지 중인 몸 (M4-23, SPEC Q68): 예측에서 맞았는데 그린 몸(상대는 과거 상태)에 아직 명중이 안 나왔다.
+       * 그동안 그 자리에서 흔들고 스턴 자세로 그린다. 위치는 건드리지 않는다
+       */
+      private hitstops = new Map<string, Hitstop & { heavy: boolean }>();
+      /** 마지막 예측 상태, 상대를 그린 과거 상태의 시각 (타격 정지를 끝낼지 볼 때) */
+      private predicted?: PokeOutState;
+      private pastT = 0;
 
       constructor() {
         super("poke-out");
@@ -161,7 +153,8 @@ export const scene: GameScene = {
             this.recvAt = this.time.now;
           }
           this.curr = next;
-          this.hitEffects(rules.decode(snap), next);
+          this.predicted = rules.decode(snap);
+          this.hitEffects(this.predicted, next);
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
         this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
@@ -182,7 +175,8 @@ export const scene: GameScene = {
         const k = this.prev ? lerpFactor(this.recvAt, this.time.now, tickMs) : 1;
         for (const b of s.bodies) {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
-          this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p);
+          const shake = this.hitstopShake(b, s.t);
+          this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p, shake);
         }
         const left = Math.ceil(Math.max(0, manifest.durationSec - s.t / 1000));
         this.timer.setText(String(left)).setColor(left <= 10 ? "#ff8a80" : "#ffffff");
@@ -200,11 +194,12 @@ export const scene: GameScene = {
         const predicted = rules.decode(snap);
         const server = confirmed === undefined ? predicted : rules.decode(confirmed);
         const old = past === undefined ? undefined : rules.decode(past);
-        const other = (b: Body) => b.id !== ctx.me && !b.dummy;
+        const other = (b: Body) => this.isOther(b);
         for (const b of (old ?? server).bodies) {
           if (other(b) && b.outAt !== null) this.outIds.add(b.id);
         }
         for (const b of server.bodies) if (!other(b) && b.outAt !== null) this.outIds.add(b.id);
+        this.pastT = old?.t ?? predicted.t;
         if (!old) return predicted;
         return {
           ...predicted,
@@ -214,10 +209,36 @@ export const scene: GameScene = {
         };
       }
 
+      /** 과거 서버 상태로 그리는 몸 (상대). 나와 허수아비는 예측으로 그린다 */
+      private isOther(b: Body) {
+        return b.id !== ctx.me && !b.dummy;
+      }
+
+      /**
+       * 타격 정지 흔들림(화면 x 오프셋 px). 타격 정지 중이 아니면 undefined (끝났으면 목록에서 뺀다).
+       * 그린 몸의 시각: 상대는 과거 상태의 시각, 나·허수아비는 예측 시각(= 그린 상태의 t)
+       */
+      private hitstopShake(b: Body, drawnT: number): number | undefined {
+        const stop = this.hitstops.get(b.id);
+        if (!stop) return undefined;
+        const predicted = {
+          body: this.predicted?.bodies.find((o) => o.id === b.id),
+          t: this.predicted?.t ?? drawnT,
+        };
+        const drawn = { body: b, t: this.isOther(b) ? this.pastT : drawnT };
+        if (hitstopOver(stop, this.time.now, predicted, drawn)) {
+          this.hitstops.delete(b.id);
+          return undefined;
+        }
+        const amp = HITSTOP_SHAKE_PX * (stop.heavy ? 1.5 : 1);
+        return amp * Math.sin(((this.time.now - stop.since) / HITSTOP_SHAKE_MS) * 2 * Math.PI);
+      }
+
       /**
        * 맞은 순간 효과 (스냅샷마다, 프레임마다 그리는 drawBody가 아니라 여기서). 명중은 **예측**(snap)으로 판단한다:
        * 내 찌르기는 서버와 같은 되감기 판정으로 예측하므로(M4-22) 내 화면에서 맞은 순간 바로 번쩍인다.
-       * 상대 몸은 과거 상태로 그리므로 효과도 그 자리에 낸다 — 밀려나는 모습은 과거 상태가 따라오며 보인다.
+       * 상대 몸은 과거 상태로 그리므로 효과도 그 자리에 내고, 과거 상태가 따라와 밀려나기 시작할 때까지
+       * 그 자리에서 흔든다(타격 정지, M4-23) — 넉백을 미리 그리지 않으므로 빗나감으로 고쳐져도 되돌아가지 않는다.
        * 같은 명중은 시각(hitAt)으로 한 번만 낸다: 예측이 고쳐지거나 과거 상태에 같은 명중이 나중에 나와도 다시 내지 않는다
        */
       private hitEffects(predicted: PokeOutState, drawn: PokeOutState) {
@@ -229,6 +250,7 @@ export const scene: GameScene = {
           this.hitShown.set(b.id, at);
           const where = drawn.bodies.find((o) => o.id === b.id) ?? b;
           this.hitEffect(where, hitKind(b));
+          this.hitstops.set(b.id, { hit: at, since: this.time.now, heavy: hitKind(b) === "heavy" });
         }
       }
 
@@ -354,14 +376,16 @@ export const scene: GameScene = {
         return `p${index}-${pose}`;
       }
 
-      private drawBody(b: Body, x: number, y: number, prev: Body) {
+      /** shake: 타격 정지 흔들림(화면 x px). 있으면 스턴 자세로 그린다 (과거 상태엔 아직 명중 전이다) */
+      private drawBody(b: Body, x: number, y: number, prev: Body, shake?: number) {
         const v = this.view(b);
         if (this.outIds.has(b.id)) {
           this.fall(v);
           return;
         }
         // 예측에서만 떨어졌으면 서버가 확인할 때까지 그 자리에 서 있는 것으로 그린다 (M4-19)
-        const s = this.toScreen(x, y);
+        const at = this.toScreen(x, y);
+        const s = { x: at.x + (shake ?? 0), y: at.y };
         if (b.id === ctx.me) this.mePos = s;
         const scale = v.sprite.scaleX;
         const depth = s.y; // 아래쪽 캐릭터가 앞에 보이게
@@ -370,7 +394,7 @@ export const scene: GameScene = {
         if (b.fx < -0.01) v.flip = true;
         else if (b.fx > 0.01) v.flip = false;
 
-        const stunned = b.stunMs > 0 || b.knockMs > 0;
+        const stunned = b.stunMs > 0 || b.knockMs > 0 || shake !== undefined;
         const attacking = b.attackMs > 0;
         const moving = Math.abs(b.x - prev.x) + Math.abs(b.y - prev.y) > 1e-6;
         const pose = stunned
@@ -417,7 +441,8 @@ export const scene: GameScene = {
           const half = C.attackMs / 2;
           const p = elapsed < half ? elapsed / half : Math.max(0, 1 - (elapsed - half) / half);
           const reachUnits = C.bodyRadius + C.staffLength;
-          const tip = this.toScreen(x + b.ax * reachUnits, y + b.ay * reachUnits);
+          const end = this.toScreen(x + b.ax * reachUnits, y + b.ay * reachUnits);
+          const tip = { x: end.x + (shake ?? 0), y: end.y };
           const hand = {
             x: s.x + POKE_HAND.x * scale * (v.flip ? -1 : 1),
             y: s.y + POKE_HAND.y * scale,
