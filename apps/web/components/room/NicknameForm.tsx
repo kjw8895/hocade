@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { initialNickname, saveNickname } from "../../lib/nickname";
 import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
 
 type Reason = Extract<NicknameCheck, { ok: false }>["reason"];
 
@@ -33,9 +34,9 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
       <label className="text-chalk-dim text-sm" htmlFor="nickname">
         {t("label")}
       </label>
-      <input
+      <Input
         id="nickname"
-        className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-4 py-3 text-center text-xl"
+        className="text-center text-xl"
         autoComplete="off"
         value={value}
         onChange={(e) => {
