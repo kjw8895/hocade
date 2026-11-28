@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   // 숫자 입력은 공용 숫자패드(../_ui/numpad.ts). 방향 입력이면 "direction" (편 가르기 참고)
   input: { actions: ["number"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
   // 공개 전까지 hidden. 다 만들면 beta

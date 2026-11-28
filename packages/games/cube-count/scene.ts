@@ -34,7 +34,7 @@ const STAGE = { top: 50, bottom: BOX.y - BOX.h / 2 - 40, width: 600 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기와 같은 톤 */
-  bg: SCENE_UI.bg.light,
+  bg: SCENE_UI.bg[manifest.stage],
   floor: 0xd8cfba,
   floorLine: 0xb9ae95,
   /** 큐브 세 면: 윗면이 가장 밝다 (palette blue 계열) */

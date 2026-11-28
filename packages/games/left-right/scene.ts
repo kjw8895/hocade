@@ -67,7 +67,7 @@ const FLASH_MS = 90;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 캐릭터 흰 테두리가 살아나는 중간 밝기 */
-  bg: SCENE_UI.bg.light,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 버튼은 앱 UI와 같은 어두운 톤이라 밝은 바탕에서 또렷하다 (SPEC Q50) */
   panel: SCENE_UI.button.panel,
   panelDown: SCENE_UI.button.panelDown,

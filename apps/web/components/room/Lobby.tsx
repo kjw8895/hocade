@@ -95,13 +95,9 @@ function Share({ code }: { code: string }) {
           aria-label={t("linkLabel")}
           onFocus={(e) => e.target.select()}
         />
-        <button
-          type="button"
-          className="bg-ground-up border-ink text-chalk rounded-lg border-2 px-4 text-sm font-bold"
-          onClick={copy}
-        >
+        <Button small className="shrink-0" onClick={copy}>
           {copied ? t("copied") : t("copyLink")}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -144,13 +140,14 @@ function Players({
             {p.id === me && <span className="text-chalk-dim text-xs">{t("me")}</span>}
             {!p.connected && <span className="text-chalk-faint text-xs">{t("disconnected")}</span>}
             {isHost && p.id !== me && (
-              <button
-                type="button"
-                className="text-coral ml-auto text-sm"
+              <Button
+                small
+                tone="danger"
+                className="ml-auto"
                 onClick={() => send({ t: "kick", target: p.id })}
               >
                 {t("kick")}
-              </button>
+              </Button>
             )}
           </li>
         ))}

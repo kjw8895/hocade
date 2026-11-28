@@ -167,6 +167,7 @@ export interface GameManifest<D extends string = string> {
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
   input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
+  stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime 전용, 기본 20
   tags: readonly string[];        // "math", "reflex", "versus" ...

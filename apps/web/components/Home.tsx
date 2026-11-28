@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "./ui/Button";
 import { normalizeRoomCode } from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
@@ -93,17 +94,17 @@ function CreateRoom() {
   const label = busy ? t("creating") : waiting ? t("verifying") : t("create");
   return (
     <section className="flex flex-col gap-3">
-      <button
-        type="button"
+      <Button
+        tone="primary"
+        block
         // 이름은 늘 "방 만들기"(보조 기술·E2E가 찾는 이름), 보이는 글은 진행 상태
         aria-label={t("create")}
         aria-busy={busy || waiting}
-        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none disabled:opacity-40"
         disabled={busy}
         onClick={onClick}
       >
         {label}
-      </button>
+      </Button>
       {turnstile.widget}
       {turnstile.failed && <p className="text-sm text-coral">{t("turnstileFailed")}</p>}
       {error && (
@@ -148,12 +149,9 @@ function JoinByCode() {
             setError(false);
           }}
         />
-        <button
-          type="submit"
-          className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-5 font-bold"
-        >
+        <Button type="submit" className="shrink-0">
           {t("join")}
-        </button>
+        </Button>
       </div>
       {error && (
         <p className="text-sm text-coral" role="alert">

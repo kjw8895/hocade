@@ -15,6 +15,7 @@ export const manifest = {
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
   // 버튼이 필요하면 "action1"을 더한다 (터치 버튼은 자동 배치)
   input: { actions: ["move"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],

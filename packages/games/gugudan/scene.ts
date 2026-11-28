@@ -19,11 +19,13 @@ const W = 720;
 const MAX_DIGITS = 3;
 
 const COLORS = {
-  bg: SCENE_UI.bg.dark,
+  // 밝은 모래색 무대 (M5-26). A형 게임은 모두 같은 바탕을 쓴다 — docs/ART.md §2
+  bg: SCENE_UI.bg[manifest.stage],
 };
 
 const TEXT = {
-  problem: "#dfe5f2",
+  // 밝은 무대의 진한 글자 (10초세기·큐브세기와 같은 값)
+  problem: "#1f2433",
 };
 
 const BOX = { x: W / 2, y: 500, w: 620, h: 150 };

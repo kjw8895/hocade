@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { REACTION_GLYPH } from "../../lib/reactions";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
+import { IconButton } from "../ui/Button";
 
 // 이모지 반응 (SPEC Q8·Q30). 정해진 8종만 보내고, 받은 반응은 화면 위쪽에 잠깐 띄운다.
 // 보내기 바도 받은 반응도 위쪽에 두는 것은, 게임 중 아래쪽을 TouchControls가 차지하기 때문이다 (M3-11).
@@ -61,15 +62,9 @@ export function ReactionBar({ send }: { send: (msg: AppMsg) => boolean }) {
   return (
     <div className="flex justify-between gap-1" role="group" aria-label={t("bar")}>
       {EMOJI_IDS.map((e) => (
-        <button
-          key={e}
-          type="button"
-          className="bg-chalk border-ink flex size-10 items-center justify-center rounded-full border-2 text-2xl active:scale-90"
-          aria-label={t(e)}
-          onClick={() => send({ t: "react", e })}
-        >
+        <IconButton key={e} aria-label={t(e)} onClick={() => send({ t: "react", e })}>
           {REACTION_GLYPH[e]}
-        </button>
+        </IconButton>
       ))}
     </div>
   );

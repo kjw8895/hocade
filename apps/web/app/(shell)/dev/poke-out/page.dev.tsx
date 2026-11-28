@@ -112,7 +112,7 @@ export default function PokeOutDemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} state={touch} />
+      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
     </>
   );
 }
