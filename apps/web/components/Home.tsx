@@ -4,7 +4,7 @@ import { normalizeRoomCode } from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
-import { LanguageSwitch } from "./LanguageSwitch";
+import { Footer } from "./Footer";
 import { useTurnstile } from "./Turnstile";
 
 /** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
@@ -33,7 +33,7 @@ export function Home() {
       </h1>
       <CreateRoom />
       <JoinByCode />
-      <LanguageSwitch />
+      <Footer />
     </main>
   );
 }

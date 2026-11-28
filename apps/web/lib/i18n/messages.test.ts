@@ -4,10 +4,17 @@ import en from "../../i18n/messages/en.json";
 import ko from "../../i18n/messages/ko.json";
 import { LOCALES } from "./locale";
 
-type Tree = { [key: string]: string | Tree };
+/** 메시지 묶음. 규칙 본문처럼 줄 목록(배열)도 들어온다 (배열은 키가 "0"·"1"…인 묶음으로 본다) */
+type Node = string | { [key: string]: Node } | Node[];
+type Tree = { [key: string]: Node };
 
-function flatten(tree: Tree, prefix = ""): string[] {
-  return Object.entries(tree).flatMap(([key, value]) =>
+/** 배열도 { "0": …, "1": … } 로 다룬다 */
+function entriesOf(node: Exclude<Node, string>): [string, Node][] {
+  return Object.entries(node);
+}
+
+function flatten(tree: Exclude<Node, string>, prefix = ""): string[] {
+  return entriesOf(tree).flatMap(([key, value]) =>
     typeof value === "string" ? [prefix + key] : flatten(value, `${prefix}${key}.`),
   );
 }
@@ -17,8 +24,8 @@ function placeholders(text: string): string[] {
   return [...text.matchAll(/\{\s*(\w+)\s*[,}]/g)].map((m) => m[1]!).sort();
 }
 
-function values(tree: Tree, prefix = ""): [string, string][] {
-  return Object.entries(tree).flatMap(([key, value]) =>
+function values(tree: Exclude<Node, string>, prefix = ""): [string, string][] {
+  return entriesOf(tree).flatMap(([key, value]) =>
     typeof value === "string"
       ? ([[prefix + key, value]] as [string, string][])
       : values(value, `${prefix}${key}.`),

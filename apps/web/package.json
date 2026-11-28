@@ -8,6 +8,7 @@
     "build": "next build",
     "typecheck": "next typegen && tsc",
     "test:e2e": "playwright test",
+    "screenshots": "HOCADE_SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
     "test": "vitest run"
   },
   "dependencies": {

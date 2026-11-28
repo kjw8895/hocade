@@ -1,5 +1,6 @@
 // M6-1: 언어 두 벌(ko·en). 주소에 lang이 있는 화면은 그 언어로, 없는 화면(`/`, 방)은 브라우저·저장된 언어로
 import { texts } from "@hocade/games";
+import { publicGameIds } from "../lib/gameInfo";
 import { createRoom, expect, test } from "./helpers";
 
 test("/ko와 /en 홈이 각 언어로 나온다", async ({ page }) => {
@@ -71,5 +72,39 @@ test.describe("영어 브라우저", () => {
     await expect(page).toHaveURL(/\/ko$/);
     await page.goto(`/${code}`);
     await expect(page.getByLabel("닉네임")).toBeVisible();
+  });
+});
+
+// M6-4: 게임 소개 정적 페이지
+test.describe("게임 소개 페이지", () => {
+  test("목록에서 게임 상세로 들어가 규칙과 방 만들기 버튼을 본다", async ({ page }) => {
+    await page.goto("/ko/games");
+    await expect(page.getByRole("heading", { level: 1, name: "게임" })).toBeVisible();
+    // 등록된 게임이 모두 카드로 있다
+    await expect(page.locator("[data-game]")).toHaveCount(publicGameIds().length);
+
+    await page.locator("[data-game=gugudan]").click();
+    await expect(page).toHaveURL(/\/ko\/games\/gugudan$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(texts.gugudan.ko.name);
+    await expect(page.getByRole("list").filter({ hasText: "정답 +1점" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "방 만들기" })).toHaveAttribute("href", "/ko");
+  });
+
+  test("문구 키가 화면에 그대로 새어 나오지 않는다", async ({ page }) => {
+    for (const path of ["/ko/games", "/ko/games/ten-seconds", "/en/games/ten-seconds"]) {
+      await page.goto(path);
+      // next-intl이 못 찾은 키는 "묶음.키" 모양 그대로 찍힌다
+      await expect(page.locator("body")).not.toContainText(/\b(games|gameAbout|difficulty)\.\w/);
+    }
+  });
+
+  test("영어 소개 페이지는 영어 글과 hreflang을 갖는다", async ({ page }) => {
+    await page.goto("/en/games/flags");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(texts.flags.en.name);
+    await expect(page.locator("link[rel=alternate][hreflang=ko]")).toHaveAttribute(
+      "href",
+      /\/ko\/games\/flags$/,
+    );
   });
 });

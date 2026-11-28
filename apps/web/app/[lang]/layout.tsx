@@ -9,6 +9,9 @@ import { LOCALES } from "../../lib/i18n/locale";
 import "../globals.css";
 
 export const metadata: Metadata = {
+  // hreflang·OG 주소를 절대 주소로 만든다 (Lighthouse hreflang 감사는 상대 주소를 받지 않는다).
+  // 운영 도메인은 SPEC Q1, 연결은 M0-10
+  metadataBase: new URL("https://hocade.com"),
   title: "hocade",
 };
 
