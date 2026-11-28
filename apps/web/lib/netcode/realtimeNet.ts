@@ -1,7 +1,10 @@
-// B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4·M4-16, ADR-23·ADR-24).
+// B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4·M4-16·M4-21, ADR-23·ADR-26·ADR-27).
 // 씬은 GameSceneContext.net만 본다 — 혼자 플레이의 로컬 루프(lib/localLoop.ts)와 모양이 같아 씬 코드는 그대로다.
-//   서버 snap → 가장 최근 것에서 판 전체를 지금 시점까지 rules.step으로 진행(예측) → 씬 (서버 상태도 같이, M4-19)
-//   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 2개씩 묶어 전송 (가만히 있으면 안 만든다)
+//   서버 snap → ① 예측: 가장 최근 것에서 내 입력(ack 이후)으로 지금 시점까지 rules.step. 나와 입력 없는 것(허수아비)을 그린다
+//              ② 확인: 받은 그대로 (되돌릴 수 없는 연출, M4-19)
+//              ③ 과거: 받은 스냅샷을 INTERP_TICKS틱 늦게 한 틱씩 따라간다. **상대**를 그린다 — 외삽하지 않으므로
+//                 상대가 방향을 바꾸거나 멈춰도 튀지 않는다 (M4-21, ADR-26)
+//   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 전송 (가만히 있으면 안 만든다)
 //
 // "지금 시점"은 서버 틱 번호로 잡는다: 지금 만든 내 입력을 서버가 쓸 틱 = 브라우저 틱 + offset.
 // offset은 내 입력이 실제로 몇 틱 뒤에 쓰였는지(snap.ack가 바뀐 스냅샷의 틱 − 그 입력을 만든 브라우저 틱)를 재서
@@ -19,6 +22,15 @@ export const LEAD_WINDOW = 10;
  * 스냅샷이 끊기면(라운드 끝, 연결 끊김) 더 나아가지 않고 멈춘다
  */
 export const MAX_AHEAD_TICKS = 12;
+/**
+ * 상대를 마지막으로 받은 스냅샷보다 몇 틱 과거로 그리는가 (SPEC Q66 임시값, 20Hz면 0.1초).
+ * 스냅샷이 이만큼 늦게 와도 상대가 멈칫하지 않는다 (2026-11-28 staging 스냅샷 간격 p99 61ms·최대 80ms)
+ */
+export const INTERP_TICKS = 2;
+/** 과거 스냅샷을 몇 틱까지 들고 있는가 */
+const PAST_KEEP = 40;
+/** 과거 시점이 목표보다 이만큼 넘게 뒤처지면 따라잡지 않고 바로 목표로 간다 (탭이 잠깐 백그라운드였을 때) */
+const PAST_JUMP = 10;
 
 /** 서버 snap 메시지 중 넷코드가 쓰는 것 */
 export interface SnapIn {
@@ -26,8 +38,6 @@ export interface SnapIn {
   s: unknown;
   /** 참가자별로 서버가 쓴 마지막 입력 seq */
   ack?: Readonly<Record<string, number>>;
-  /** 참가자별로 서버가 마지막으로 쓴 입력 (가만히 있는 사람은 없다) */
-  in?: Readonly<Record<string, unknown>>;
 }
 
 export interface RealtimeNetOptions {
@@ -55,7 +65,7 @@ export interface RealtimeNet {
 export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   const { rules, manifest, me, send } = opts;
   const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
-  const listeners = new Set<(s: unknown, confirmed?: unknown) => void>();
+  const listeners = new Set<(s: unknown, confirmed?: unknown, past?: unknown) => void>();
 
   /** 씬이 마지막으로 알려 준 입력 */
   let current: unknown = {};
@@ -76,9 +86,12 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     state: unknown;
     raw: unknown;
     ack: number | undefined;
-    held: Readonly<Record<string, unknown>>;
     at: number;
   } | null = null;
+  /** 받은 스냅샷 (틱 → 서버가 보낸 그대로). 상대를 그리는 과거 상태 */
+  const past = new Map<number, unknown>();
+  /** 상대를 그리는 서버 틱. 브라우저 틱마다 하나씩 나아가고, 받은 가장 최근 틱을 넘지 않는다 */
+  let pastTick: number | undefined;
   /** 내 입력이 몇 틱 뒤에 쓰였는지 (서버 틱 − 만든 브라우저 틱), 최근 것들 */
   let leads: number[] = [];
   let last: unknown;
@@ -104,23 +117,40 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     return localTick + offset;
   };
 
-  /** 서버 상태에서 판 전체를 지금 시점까지 진행해 씬에 보낸다 */
+  /** 상대를 그릴 과거 상태: pastTick 이하에서 가장 최근 것 (아직 없으면 가장 오래된 것) */
+  const pastState = (): unknown => {
+    if (pastTick === undefined || past.size === 0) return undefined;
+    let best: number | undefined;
+    let oldest = Infinity;
+    for (const t of past.keys()) {
+      if (t <= pastTick && (best === undefined || t > best)) best = t;
+      if (t < oldest) oldest = t;
+    }
+    return past.get(best ?? oldest);
+  };
+
+  /**
+   * 과거 시점을 한 틱 나아간다. 목표(가장 최근 틱 − INTERP_TICKS)보다 뒤처졌으면 두 틱씩 따라잡고,
+   * 앞섰으면(스냅샷이 늦게 오는 중) 한 틱 쉰다. 가장 최근 틱은 넘지 않는다 — 외삽하지 않는다
+   */
+  const advancePast = () => {
+    if (pastTick === undefined || !base) return;
+    const target = base.tick - INTERP_TICKS;
+    const behind = target - pastTick;
+    if (behind > PAST_JUMP) pastTick = target;
+    else pastTick += behind > 1 ? 2 : behind < -1 ? 0 : 1;
+    pastTick = Math.min(pastTick, base.tick);
+  };
+
+  /** 서버 상태에서 나를 지금 시점까지 진행해(예측) 확인된 상태·과거 상태와 함께 씬에 보낸다 */
   const emit = () => {
     if (!base) return;
     const ahead = Math.min(MAX_AHEAD_TICKS, Math.max(0, presentTick(base) - base.tick));
     const mine = unacked.map((e) => e.input);
-    const predicted = predictWorld(
-      rules,
-      base.state,
-      base.held,
-      me,
-      mine,
-      ahead,
-      !lastIdle,
-      tickMs,
-    );
+    const predicted = predictWorld(rules, base.state, me, mine, ahead, !lastIdle, tickMs);
     last = rules.encode(predicted);
-    for (const cb of listeners) cb(last, base.raw);
+    const p = pastState();
+    for (const cb of listeners) cb(last, base.raw, p);
   };
 
   const receive = (snap: SnapIn) => {
@@ -138,9 +168,11 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       state: rules.decode(snap.s),
       raw: snap.s,
       ack,
-      held: snap.in ?? {},
       at: localTick,
     };
+    past.set(snap.tick, snap.s);
+    for (const t of past.keys()) if (t < snap.tick - PAST_KEEP) past.delete(t);
+    pastTick ??= Math.max(0, snap.tick - INTERP_TICKS);
     emit();
   };
 
@@ -160,6 +192,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       // 묶음이 찼거나 멈췄으면 보낸다 (멈춘 입력을 오래 들고 있지 않게)
       if (outbox.length >= INPUT_BATCH || idle) sendOutbox();
     }
+    advancePast();
     emit(); // 판은 틱마다 한 틱 나아간다
   };
 
@@ -176,7 +209,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       },
       onSnapshot(cb) {
         listeners.add(cb);
-        if (last !== undefined) cb(last, base?.raw); // 구독 즉시 지금 상태
+        if (last !== undefined) cb(last, base?.raw, pastState()); // 구독 즉시 지금 상태
         return () => listeners.delete(cb);
       },
     },
@@ -190,6 +223,8 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       outbox = [];
       unacked = [];
       base = null;
+      past.clear();
+      pastTick = undefined;
     },
   };
 }

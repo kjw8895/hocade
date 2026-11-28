@@ -15,7 +15,7 @@ const code = (args[0] ?? "").toUpperCase();
 const origin = args[1] ?? "https://hocade-staging.hocade.workers.dev";
 if (!code) throw new Error("방 코드를 주세요");
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 4;
 const TICK_MS = 50;
 /** 브라우저와 같게 (packages/shared/netcode.ts INPUT_BATCH) */
 const BATCH = 1;

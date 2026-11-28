@@ -1,6 +1,6 @@
 // 여의봉 게임 씬 (M1-9). 서버(또는 로컬 루프) 스냅샷을 그리기만 한다: 판정은 rules.ts가 한다.
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
-import { SCENE_UI, CORRECTION_MS, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
+import { SCENE_UI, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
@@ -91,9 +91,6 @@ export const scene: GameScene = {
       private prev?: PokeOutState;
       private curr?: PokeOutState;
       private recvAt = 0;
-      /** 예측이 고쳐질 때 상대가 보이던 자리와 새 자리의 차이. CORRECTION_MS에 걸쳐 0으로 줄인다 (ADR-24) */
-      private offsets = new Map<string, { x: number; y: number }>();
-      private lastFrame = 0;
       private views = new Map<string, View>();
       private stage!: Phaser.GameObjects.Graphics;
       private timer!: Phaser.GameObjects.Text;
@@ -142,14 +139,12 @@ export const scene: GameScene = {
           .setOrigin(0, 0)
           .setDepth(10_000);
 
-        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed) => {
-          const next = rules.decode(snap);
-          // 로컬 루프는 confirmed가 없다: 그릴 상태가 곧 판정이다
-          const server = confirmed === undefined ? next : rules.decode(confirmed);
-          for (const b of server.bodies) if (b.outAt !== null) this.outIds.add(b.id);
+        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed, past) => {
+          const next = this.compose(snap, confirmed, past);
           const before = this.curr;
-          if (before && next.t <= before.t) this.correct(before, next);
-          else {
+          // 같은 틱을 다시 받았다(스냅샷이 와서 예측을 고쳤다): 보간은 이어 가고 그릴 상태만 바꾼다.
+          // 상대는 과거 서버 상태라 이때 바뀌지 않는다 (M4-21)
+          if (!before || next.t > before.t) {
             this.prev = before;
             this.recvAt = this.time.now;
           }
@@ -180,16 +175,9 @@ export const scene: GameScene = {
         // 두 스냅샷 사이를 보간해 부드럽게 (shared/netcode.ts — 웹 넷코드와 같은 규칙)
         const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
         const k = this.prev ? lerpFactor(this.recvAt, this.time.now, tickMs) : 1;
-        this.decayOffsets();
         for (const b of s.bodies) {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
-          const o = this.offsets.get(b.id);
-          this.drawBody(
-            b,
-            p.x + (b.x - p.x) * k + (o?.x ?? 0),
-            p.y + (b.y - p.y) * k + (o?.y ?? 0),
-            p,
-          );
+          this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p);
         }
         const left = Math.ceil(Math.max(0, manifest.durationSec - s.t / 1000));
         this.timer.setText(String(left)).setColor(left <= 10 ? "#ff8a80" : "#ffffff");
@@ -197,38 +185,28 @@ export const scene: GameScene = {
       }
 
       /**
-       * 같은 틱을 다시 받았다 = 서버 스냅샷으로 예측이 고쳐졌다 (ADR-24). 상대가 지금 보이는 자리에서 튀지 않게
-       * 차이를 offset으로 두고 CORRECTION_MS에 걸쳐 줄인다. 내 캐릭터는 내 입력 그대로라 바로 그린다
+       * 그릴 상태 한 벌 (M4-21, ADR-26):
+       * - 나와 허수아비: 예측(snap). 내 입력은 바로 보이고, 허수아비는 입력이 없어 서버와 똑같이 맞는다
+       * - 상대: 과거 서버 상태(past). 상대 입력은 미리 알 수 없으므로 실제로 있던 자리만 그린다 — 튀지 않는다
+       * 낙사(outIds)는 서버가 확인한 것만: 나·허수아비는 confirmed, 상대는 past (M4-19).
+       * 로컬 루프는 confirmed·past가 없다 → 그릴 상태가 곧 판정이다
        */
-      private correct(before: PokeOutState, next: PokeOutState) {
-        const k = this.prev
-          ? lerpFactor(this.recvAt, this.time.now, 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE))
-          : 1;
-        for (const b of next.bodies) {
-          if (b.id === ctx.me) continue;
-          const old = before.bodies.find((o) => o.id === b.id);
-          if (!old) continue;
-          const p = this.prev?.bodies.find((o) => o.id === b.id);
-          const o = this.offsets.get(b.id) ?? { x: 0, y: 0 };
-          // 보간 중인 자리 기준: (prev→old) 대신 (prev→b)를 그리게 되므로 그 차이만큼
-          const w = p ? k : 1;
-          o.x += (old.x - b.x) * w;
-          o.y += (old.y - b.y) * w;
-          this.offsets.set(b.id, o);
+      private compose(snap: unknown, confirmed: unknown, past: unknown): PokeOutState {
+        const predicted = rules.decode(snap);
+        const server = confirmed === undefined ? predicted : rules.decode(confirmed);
+        const old = past === undefined ? undefined : rules.decode(past);
+        const other = (b: Body) => b.id !== ctx.me && !b.dummy;
+        for (const b of (old ?? server).bodies) {
+          if (other(b) && b.outAt !== null) this.outIds.add(b.id);
         }
-      }
-
-      /** offset을 CORRECTION_MS에 걸쳐 줄인다 (지수 감소: CORRECTION_MS 뒤 약 5%) */
-      private decayOffsets() {
-        const now = this.time.now;
-        const dt = Math.max(0, now - (this.lastFrame || now));
-        this.lastFrame = now;
-        const keep = Math.exp((-3 * dt) / CORRECTION_MS);
-        for (const [id, o] of this.offsets) {
-          o.x *= keep;
-          o.y *= keep;
-          if (Math.abs(o.x) + Math.abs(o.y) < 1e-3) this.offsets.delete(id);
-        }
+        for (const b of server.bodies) if (!other(b) && b.outAt !== null) this.outIds.add(b.id);
+        if (!old) return predicted;
+        return {
+          ...predicted,
+          bodies: predicted.bodies.map((b) =>
+            other(b) ? (old.bodies.find((o) => o.id === b.id) ?? b) : b,
+          ),
+        };
       }
 
       /** 입력은 바뀌었을 때만 보낸다 (ARCHITECTURE §7) */

@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -165,11 +165,6 @@ export const ServerMsgSchema = z.discriminatedUnion("t", [
     s: z.unknown(),
     /** 참가자별로 이 스냅샷에 반영된 마지막 입력 seq. 브라우저 예측이 아직 반영 안 된 입력을 구분한다 (ADR-23) */
     ack: z.record(PlayerIdSchema, z.number().int().min(0)).optional(),
-    /**
-     * 참가자별로 서버가 마지막으로 쓴 입력 (가만히 있는 사람은 뺀다). 브라우저는 상대가 이 입력을 계속 누르고 있다고 보고
-     * 판 전체를 지금 시점까지 미리 계산한다 (ADR-24)
-     */
-    in: z.record(PlayerIdSchema, z.unknown()).optional(),
   }),
   z.object({
     t: z.literal("result"),

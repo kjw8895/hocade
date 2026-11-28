@@ -2,12 +2,6 @@
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
 
-/**
- * 예측이 고쳐질 때(상대가 방향을 바꾸거나 찔렀을 때) 상대 캐릭터가 보이던 자리에서 새 자리로 옮겨 가는 시간 (ms).
- * 한 번에 옮기지 않고 이만큼에 걸쳐 차이를 줄인다 (ARCHITECTURE §7, ADR-24, SPEC Q60 임시값)
- */
-export const CORRECTION_MS = 100;
-
 /** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;
 

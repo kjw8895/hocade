@@ -5,7 +5,7 @@
 // 서버는 사람마다 받은 입력을 줄에 쌓아 **틱마다 하나씩, 받은 순서대로** 쓴다. 스냅샷에는 사람마다 쓴 마지막 seq(ack)를 실어,
 // 브라우저는 서버 상태 위에 ack 이후의 자기 입력을 한 틱씩 그대로 다시 적용한다 — 쓰는 입력·순서·틱 수가 같아
 // 지연이 있어도 예측이 어긋나지 않는다. 줄이 마르면 그 틱은 입력 없음(제자리)이고, JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다.
-// 스냅샷에는 사람마다 마지막으로 쓴 입력(in)도 실어, 브라우저가 상대도 그 입력을 계속 누른다고 보고 판 전체를 미리 계산한다 (ADR-24)
+// 브라우저는 상대를 받은 스냅샷 그대로(조금 과거로) 그린다 — 상대 입력을 싣지 않는다 (ADR-26)
 //
 // 라운드 상태는 메모리에만 둔다 (SPEC Q53): 틱마다 저장하면 rows written이 폭증하고, 배포 순간에는
 // WebSocket이 어차피 모두 끊긴다. DO가 다시 시작해 이 상태를 잃으면 end()가 빈 순위를 돌려주고
@@ -14,7 +14,6 @@ import {
   JITTER_TARGET,
   MAX_QUEUE,
   createRng,
-  isIdle,
   difficultyFor,
   type GameModule,
   type PlayerId,
@@ -54,13 +53,6 @@ interface InputStream {
   last: number;
   /** 쓴 마지막 seq. 스냅샷의 ack */
   ack?: number;
-  /**
-   * 쓴 마지막 입력. 스냅샷의 in (브라우저가 이 사람을 미리 계산할 때 이 입력을 계속 누르고 있다고 본다, ADR-24).
-   * 줄이 MAX_QUEUE틱 넘게 마르면(연결 끊김, 백그라운드 탭) 지운다 — 남겨 두면 다른 화면에서 계속 움직이는 것으로 예측된다
-   */
-  held?: unknown;
-  /** 줄이 마른 채 지난 틱 수 */
-  dry: number;
   /** 줄이 말라 JITTER_TARGET개가 쌓이기를 기다리는 중 */
   buffering: boolean;
 }
@@ -88,14 +80,10 @@ function inputFrame(live: LiveRound): Record<PlayerId, unknown> {
     const next = st.buffering ? undefined : st.queue.shift();
     if (!next) {
       st.buffering = true;
-      st.dry += 1;
-      if (st.dry > MAX_QUEUE) st.held = undefined;
       continue;
     }
     frame[id] = next.i;
     st.ack = next.seq;
-    st.held = next.i;
-    st.dry = 0;
   }
   return frame;
 }
@@ -104,13 +92,6 @@ function inputFrame(live: LiveRound): Record<PlayerId, unknown> {
 function acks(live: LiveRound): Record<PlayerId, number> {
   const out: Record<PlayerId, number> = {};
   for (const [id, st] of live.streams) if (st.ack !== undefined) out[id] = st.ack;
-  return out;
-}
-
-/** 스냅샷의 in: 사람마다 쓴 마지막 입력. 가만히 있는 입력은 뺀다 (없으면 가만히) */
-function helds(live: LiveRound): Record<PlayerId, unknown> {
-  const out: Record<PlayerId, unknown> = {};
-  for (const [id, st] of live.streams) if (!isIdle(st.held)) out[id] = st.held;
   return out;
 }
 
@@ -150,7 +131,7 @@ export const realtimeRound: RoundRunner = {
     if (msg.t !== "input" || !live || live.round !== ctx.state.match?.round) return;
     const id = player.playerId;
     if (!live.participants.includes(id)) return;
-    const st = live.streams.get(id) ?? { queue: [], last: -1, buffering: true, dry: 0 };
+    const st = live.streams.get(id) ?? { queue: [], last: -1, buffering: true };
     live.streams.set(id, st);
     // 틱마다 하나씩 온 입력을 번호 순서대로 줄에 쌓는다. 이미 받은 번호(재전송·뒤처짐)는 버린다
     msg.i.forEach((input, k) => {
@@ -196,7 +177,6 @@ async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
     tick: live.tick,
     s: live.rules.encode(live.state),
     ack: acks(live),
-    in: helds(live),
   });
   if (!live.rules.isOver(live.state, live.elapsedMs)) return;
   // 마지막 한 명이 남았다 (또는 게임이 끝났다): 제한시간을 기다리지 않고 결과로 넘어간다

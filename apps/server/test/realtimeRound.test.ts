@@ -214,30 +214,11 @@ describe("입력 줄 (ADR-23)", () => {
     expect(snaps(sent).at(-1)!.ack).toEqual({ g_alice: 12 });
   });
 
-  it("스냅샷 in은 사람마다 마지막으로 쓴 입력이고, 줄이 말라도 유지되며, 멈춘 입력을 쓰면 빠진다 (ADR-24)", async () => {
+  it("스냅샷에 상대 입력(in)을 싣지 않는다 — 브라우저는 상대를 받은 상태 그대로 그린다 (ADR-26)", async () => {
     const { ctx, sent } = started(["g_alice", "g_bob"]);
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
     await ticks(1);
-    expect(snaps(sent).at(-1)!.in).toEqual({}); // 아무도 입력이 없다
-    realtimeRound.onMessage(
-      ctx,
-      GAME,
-      as("g_alice"),
-      input(1, { move: { x: 1 } }, { move: { x: -1 } }),
-    );
-    await ticks(1);
-    expect(snaps(sent).at(-1)!.in).toEqual({ g_alice: { move: { x: 1 } } });
-    await ticks(1);
-    expect(snaps(sent).at(-1)!.in).toEqual({ g_alice: { move: { x: -1 } } });
-    await ticks(MAX_QUEUE); // 줄이 MAX_QUEUE틱 동안 말라도 마지막으로 쓴 입력 그대로 (네트워크 흔들림)
-    expect(snaps(sent).at(-1)!.in).toEqual({ g_alice: { move: { x: -1 } } });
-    await ticks(1); // 그보다 오래 마르면 끊긴 것으로 보고 지운다 (다른 화면에서 계속 움직이는 것으로 예측되지 않게)
-    expect(snaps(sent).at(-1)!.in).toEqual({});
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(3, { move: { x: 1 } }, 2));
-    await ticks(1);
-    expect(snaps(sent).at(-1)!.in).toEqual({ g_alice: { move: { x: 1 } } });
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(5, { move: { x: 0 } }, 2));
-    await ticks(2); // 남은 4번을 쓰고, 멈춘 입력(5번)을 쓰면 빠진다
-    expect(snaps(sent).at(-1)!.in).toEqual({});
+    expect(Object.keys(snaps(sent).at(-1)!)).toEqual(["t", "tick", "s", "ack"]);
   });
 
   it("줄이 마르면 그 틱은 제자리, JITTER_TARGET(1)개가 오면 바로 다시 쓴다 (Q65)", async () => {

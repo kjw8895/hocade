@@ -1,6 +1,6 @@
 // M4-2: 두 스냅샷 사이 위치 계산
 import { describe, expect, it } from "vitest";
-import { CORRECTION_MS, DEFAULT_TICK_RATE, isIdle, lerpFactor } from "./netcode";
+import { DEFAULT_TICK_RATE, isIdle, lerpFactor } from "./netcode";
 
 const TICK = 1000 / DEFAULT_TICK_RATE; // 50ms
 
@@ -30,7 +30,6 @@ describe("lerpFactor", () => {
   });
 
   it("상수는 ARCHITECTURE §7 값과 같다", () => {
-    expect(CORRECTION_MS).toBe(100);
     expect(DEFAULT_TICK_RATE).toBe(20);
   });
 });

@@ -1,10 +1,10 @@
-// 판 전체 예측 (ARCHITECTURE §7, M4-16, SPEC Q54, ADR-24).
-// 서버 스냅샷은 (왕복 시간 + 서버 입력 줄)만큼 과거다. 그대로 그리면 키를 눌러도 내 캐릭터가 늦게 움직이고,
-// 내 찌르기에 맞은 상대도 그만큼 늦게 밀려난다. 그래서 가장 최근 서버 상태에서 출발해 **서버와 같은 rules.step으로
-// 판 전체를** 지금 시점까지 진행한다:
+// 예측 (ARCHITECTURE §7, M4-16·M4-21, SPEC Q54, ADR-26).
+// 서버 스냅샷은 (왕복 시간 + 서버 입력 줄)만큼 과거다. 그대로 그리면 키를 눌러도 내 캐릭터가 늦게 움직인다.
+// 그래서 가장 최근 서버 상태에서 출발해 **서버와 같은 rules.step으로** 지금 시점까지 진행한다:
 //   - 나: 서버가 아직 쓰지 않은(ack 이후) 내 입력을 한 틱씩 그대로. 서버도 같은 입력을 같은 순서로 틱마다 하나씩 쓴다 (ADR-23)
-//   - 상대: 서버가 마지막으로 쓴 입력(snap.in)을 계속 누르고 있다고 본다. 바뀌면 다음 스냅샷에서 고쳐진다
 //   - 입력이 없는 것(허수아비): 서버와 똑같이 맞는다
+//   - 상대: 입력 없음(제자리)으로 둔다. 상대는 예측 상태가 아니라 과거 서버 상태로 그린다 (realtimeNet.ts) —
+//     "마지막 입력을 계속 누른다"고 외삽하면 상대가 입력을 바꿀 때마다 튀었다 (ADR-24 → ADR-26)
 // B형 step은 넘겨받은 rng를 쓰지 않는다 (게임 계약, ARCHITECTURE §5.3) — 브라우저는 서버의 rng 상태를 모른다
 import { createRng, type RealtimeRules } from "@hocade/shared";
 
@@ -28,7 +28,6 @@ const UNUSED_RNG = createRng(0);
 export function predictWorld(
   rules: RealtimeRules,
   state: unknown,
-  held: Readonly<Record<string, unknown>>,
   me: string,
   mine: readonly unknown[],
   ticks: number,
@@ -39,16 +38,9 @@ export function predictWorld(
   const pad = Math.max(0, ticks - mine.length);
   const idle = Array<undefined>(pad).fill(undefined);
   const seq: unknown[] = moving ? [...idle, ...mine] : [...mine, ...idle];
-  const others: Record<string, unknown> = { ...held };
-  delete others[me];
   let s = state;
   for (const input of seq) {
-    s = rules.step(
-      s,
-      input === undefined ? others : { ...others, [me]: input },
-      stepMs,
-      UNUSED_RNG,
-    );
+    s = rules.step(s, input === undefined ? {} : { [me]: input }, stepMs, UNUSED_RNG);
   }
   return s;
 }

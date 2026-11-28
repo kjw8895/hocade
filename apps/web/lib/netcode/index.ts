@@ -1,4 +1,4 @@
-// 넷코드 (ARCHITECTURE §7, §11.1): 판 전체 예측, 입력 전송
+// 넷코드 (ARCHITECTURE §7, §11.1): 나·허수아비 예측, 상대 과거 상태, 입력 전송
 export { latchButtons, predictWorld } from "./predict";
 export type { TickInput } from "./predict";
 export { createRealtimeNet } from "./realtimeNet";
