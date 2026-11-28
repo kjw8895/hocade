@@ -90,6 +90,31 @@ test.describe("게임 소개 페이지", () => {
     await expect(page.getByRole("link", { name: "방 만들기" })).toHaveAttribute("href", "/ko");
   });
 
+  test("어느 페이지에서든 홈과 게임 목록으로 갈 수 있다 (지금 보는 페이지 링크는 없다)", async ({
+    page,
+  }) => {
+    // 목록: 홈으로 갈 수 있고, 자기 자신을 가리키는 "게임 전체 보기"는 없다
+    await page.goto("/ko/games");
+    await expect(page.getByRole("link", { name: "홈으로" }).first()).toHaveAttribute("href", "/ko");
+    await expect(page.getByRole("link", { name: "게임 전체 보기" })).toHaveCount(0);
+
+    // 상세: 목록으로도, 홈으로도 갈 수 있다
+    await page.goto("/ko/games/gugudan");
+    await expect(page.getByRole("link", { name: "게임 전체 보기" }).first()).toHaveAttribute(
+      "href",
+      "/ko/games",
+    );
+    await expect(page.getByRole("link", { name: "홈으로" })).toHaveAttribute("href", "/ko");
+
+    // 홈: 게임 목록으로 갈 수 있고, 자기 자신을 가리키는 홈 링크는 없다
+    await page.goto("/ko");
+    await expect(page.getByRole("link", { name: "게임 전체 보기" })).toHaveAttribute(
+      "href",
+      "/ko/games",
+    );
+    await expect(page.getByRole("link", { name: "홈으로" })).toHaveCount(0);
+  });
+
   test("문구 키가 화면에 그대로 새어 나오지 않는다", async ({ page }) => {
     for (const path of ["/ko/games", "/ko/games/ten-seconds", "/en/games/ten-seconds"]) {
       await page.goto(path);

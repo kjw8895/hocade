@@ -28,11 +28,16 @@ export default async function GamesPage({ params }: { params: Promise<{ lang: st
   const { lang } = await params;
   setRequestLocale(lang);
   const t = await getTranslations("games");
+  const tCommon = await getTranslations("common");
   const about = await getTranslations("gameAbout");
   const ids = publicGameIds();
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-8 p-6" data-page="games">
+      <Link className="text-chalk-dim self-start text-sm underline" href={`/${lang}`}>
+        ← {tCommon("home")}
+      </Link>
+
       <header className="flex flex-col gap-2 text-center">
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="text-chalk-dim">{t("subtitle")}</p>
@@ -51,7 +56,8 @@ export default async function GamesPage({ params }: { params: Promise<{ lang: st
                 data-game={id}
               >
                 <Image
-                  className="border-ink aspect-[4/3] w-full border-b-[3px] object-cover"
+                  // 세로 캔버스(9:16)와 가로 캔버스가 섞여 있다. 잘라내지 않고 전체를 보여 준다
+                  className="bg-ground-deep border-ink aspect-[3/4] w-full border-b-[3px] object-contain"
                   src={`/games/${id}.png`}
                   alt={t("screenshot", { name })}
                   width={w}
