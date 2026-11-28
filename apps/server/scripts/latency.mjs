@@ -15,7 +15,7 @@ const code = (args[0] ?? "").toUpperCase();
 const origin = args[1] ?? "https://hocade-staging.hocade.workers.dev";
 if (!code) throw new Error("방 코드를 주세요");
 
-const PROTOCOL_VERSION = 4;
+const PROTOCOL_VERSION = 5;
 const TICK_MS = 50;
 /** 브라우저와 같게 (packages/shared/netcode.ts INPUT_BATCH) */
 const BATCH = 1;
@@ -40,7 +40,10 @@ const stats = (xs) => {
 };
 
 const { token } = await post("/api/guest", {});
-const { ticket } = await post(`/api/rooms/${code}/ticket`, { guestToken: token, nickname: "측정봇" });
+const { ticket } = await post(`/api/rooms/${code}/ticket`, {
+  guestToken: token,
+  nickname: "측정봇",
+});
 const ws = new WebSocket(`${origin.replace(/^http/, "ws")}/ws/${code}`);
 await new Promise((ok, no) => {
   ws.addEventListener("open", ok, { once: true });
@@ -111,7 +114,9 @@ const finish = () => {
     console.log(`서버 틱 속도:         ${rate.toFixed(2)} 틱/초 (목표 20)`);
   }
   console.log(`입력→ack 지연:        ${stats(ackLat)}`);
-  console.log("  (= 왕복 + 서버 입력 줄 대기 + 틱 대기. 묶음 대기(첫 입력 기준 +50ms)는 빠져 있다)");
+  console.log(
+    "  (= 왕복 + 서버 입력 줄 대기 + 틱 대기. 입력은 틱마다 보내 묶음 대기가 없다, ADR-27)",
+  );
   const gapsOver = (ms) => snapGaps.filter((g) => g > ms).length;
   console.log(`스냅샷 간격 > 80ms: ${gapsOver(80)}회, > 150ms: ${gapsOver(150)}회`);
   ws.close();

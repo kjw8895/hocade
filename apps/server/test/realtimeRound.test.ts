@@ -3,6 +3,7 @@
 import {
   JITTER_TARGET,
   MAX_QUEUE,
+  MAX_REWIND_TICKS,
   type GameManifest,
   type GameModule,
   type RankEntry,
@@ -218,6 +219,7 @@ describe("입력 줄 (ADR-23)", () => {
     const { ctx, sent } = started(["g_alice", "g_bob"]);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
     await ticks(1);
+    // lag가 없으면(0) 스냅샷에도 싣지 않는다
     expect(Object.keys(snaps(sent).at(-1)!)).toEqual(["t", "tick", "s", "ack"]);
   });
 
@@ -285,6 +287,122 @@ describe("입력 줄 (ADR-23)", () => {
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), { t: "answer", round: 1, q: 0, a: 1 });
     await ticks(1);
     expect(lastState(sent).pos).toEqual({ g_alice: 0 });
+  });
+});
+
+describe("되감기 판정 (M4-22, ADR-28)", () => {
+  // step이 views로 받은 상태의 시각(t)을 사람마다 남긴다 → 몇 틱 과거를 받았는지 본다
+  type SeenState = DummyState & { seen: Record<string, number>; seenPos: Record<string, number> };
+  const seenRules: RealtimeRules<{ speed: number }, SeenState, DummyInput> = {
+    ...(rules as unknown as RealtimeRules<{ speed: number }, SeenState, DummyInput>),
+    init: (players, rng, cfg) => ({ ...rules.init(players, rng, cfg), seen: {}, seenPos: {} }),
+    step: (state, inputs, dtMs, rng, views) => ({
+      ...rules.step(state, inputs, dtMs, rng),
+      seen: Object.fromEntries(Object.entries(views ?? {}).map(([id, v]) => [id, v.t])),
+      seenPos: Object.fromEntries(Object.entries(views ?? {}).map(([id, v]) => [id, v.pos[id]!])),
+    }),
+  };
+  const SEEN = { manifest, rules: seenRules } as unknown as GameModule;
+  const startSeen = (players: string[]) => {
+    const room = fakeRoom(players);
+    realtimeRound.start(room.ctx, SEEN, SEED);
+    return room;
+  };
+  /** 다음 틱(지금 틱 + 1)에 쓰이면 lag가 되도록 view를 단다 */
+  const withLag = (seq: number, lag: number, n: number, now: number) => ({
+    ...hold(seq, { move: { x: 1 } }, n),
+    view: now + 1 - lag,
+  });
+  /** 마지막 스냅샷의 틱과, 그 틱 판정에 쓴 사람별 과거 상태의 틱 */
+  const seenTicks = (sent: ServerMsg[]) => {
+    const last = snaps(sent).at(-1)!;
+    const seen = (last.s as SeenState).seen;
+    return {
+      tick: last.tick,
+      seen: Object.fromEntries(Object.entries(seen).map(([id, t]) => [id, t / TICK_MS])),
+    };
+  };
+
+  it("입력의 lag만큼 과거 상태를 그 사람 판정에 넘긴다 (틱 n이면 n − lag 상태)", async () => {
+    const { ctx, sent } = startSeen(["g_alice", "g_bob"]);
+    await ticks(10);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), withLag(1, 3, 1, 10));
+    await ticks(1);
+    expect(seenTicks(sent)).toEqual({ tick: 11, seen: { g_alice: 8 } });
+    expect(snaps(sent).at(-1)!.lag).toEqual({ g_alice: 3 });
+  });
+
+  it(`lag는 MAX_REWIND_TICKS(${MAX_REWIND_TICKS})까지만 되감는다 (상한 밖은 상한으로, Q67)`, async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    await ticks(20);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), withLag(1, 40, 1, 20));
+    await ticks(1);
+    expect(seenTicks(sent)).toEqual({ tick: 21, seen: { g_alice: 21 - MAX_REWIND_TICKS } });
+    expect(snaps(sent).at(-1)!.lag).toEqual({ g_alice: MAX_REWIND_TICKS });
+  });
+
+  it("상한 안쪽 경계(MAX_REWIND_TICKS)도 그대로 되감는다", async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    await ticks(20);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), withLag(1, MAX_REWIND_TICKS, 1, 20));
+    await ticks(1);
+    expect(seenTicks(sent).seen).toEqual({ g_alice: 21 - MAX_REWIND_TICKS });
+  });
+
+  it("입력이 없는 틱에도 마지막으로 쓴 입력의 lag로 되감는다 (찌른 뒤 가만히 있어도)", async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    await ticks(10);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), withLag(1, 4, 1, 10));
+    await ticks(3); // 두 틱은 줄이 말랐다
+    expect(seenTicks(sent)).toEqual({ tick: 13, seen: { g_alice: 9 } });
+  });
+
+  it("lag가 없거나 0인 사람, 입력을 보낸 적 없는 사람(이탈자 포함)은 지금 상태로 판정한다", async () => {
+    const { ctx, sent } = startSeen(["g_alice", "g_bob", "g_carol"]);
+    await ticks(10);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), hold(1, { move: { x: 1 } }, 1));
+    realtimeRound.onMessage(ctx, SEEN, as("g_bob"), withLag(1, 0, 1, 10));
+    await ticks(1);
+    expect(seenTicks(sent).seen).toEqual({});
+    expect(snaps(sent).at(-1)!.lag).toBeUndefined();
+  });
+
+  it("라운드 시작 직후 lag보다 지난 틱이 적으면 그 틱 상태가 없으니 지금 상태로 판정한다", async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), withLag(1, 5, 1, 0));
+    await ticks(1); // 틱 1 − 5 = −4: 없음
+    expect(seenTicks(sent).seen).toEqual({});
+    await ticks(4); // 틱 5는 입력이 말라도 lag 5 → 틱 0(시작 상태)
+    expect(seenTicks(sent)).toEqual({ tick: 5, seen: { g_alice: 0 } });
+  });
+
+  it("되감아 받은 과거 상태는 그 틱 스냅샷과 같다 (step이 지난 상태를 바꾸지 않는다)", async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    await ticks(2);
+    // 틱마다 하나씩, 틱 3~10에 쓰일 입력. 화면은 늘 2틱 늦게 보였다: 틱 k에 쓰일 입력의 view = k − 2
+    for (let k = 1; k <= 8; k++) {
+      realtimeRound.onMessage(ctx, SEEN, as("g_alice"), {
+        ...input(k, { move: { x: 1 } }),
+        view: k,
+      });
+      await ticks(1);
+    }
+    const byTick = new Map(snaps(sent).map((m) => [m.tick, (m.s as SeenState).pos["g_alice"]]));
+    // 틱 10의 판정은 틱 8 상태를 봤다: 그 상태의 앨리스 위치가 틱 8 스냅샷과 같다 (틱 3~8에 6칸)
+    expect(seenTicks(sent)).toEqual({ tick: 10, seen: { g_alice: 8 } });
+    expect((snaps(sent).at(-1)!.s as SeenState).seenPos).toEqual({ g_alice: byTick.get(8) });
+    expect(byTick.get(8)).toBe(6);
+  });
+
+  it("입력이 예측보다 늦게 쓰여도 되감는 시점은 화면에 보이던 틱 그대로다 (lag가 그만큼 커진다)", async () => {
+    const { ctx, sent } = startSeen(["g_alice"]);
+    await ticks(10);
+    // 틱 11에 쓰일 줄 알고 view 8(lag 3)로 보냈는데, 줄이 밀려 틱 12에 쓰였다
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), { ...input(1, {}), view: 8 });
+    realtimeRound.onMessage(ctx, SEEN, as("g_alice"), { ...input(2, { move: { x: 1 } }), view: 8 });
+    await ticks(2);
+    expect(seenTicks(sent)).toEqual({ tick: 12, seen: { g_alice: 8 } });
+    expect(snaps(sent).at(-1)!.lag).toEqual({ g_alice: 4 });
   });
 });
 

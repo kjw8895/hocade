@@ -18,6 +18,21 @@ export const JITTER_TARGET = 1;
 export const MAX_QUEUE = 6;
 
 /**
+ * 찌르기 같은 판정을 몇 틱까지 되감는가 (lag compensation, SPEC Q67 임시값, 20Hz면 0.4초, M4-22).
+ * 브라우저는 입력마다 그때 화면에 상대를 그리던 서버 틱(view)을 싣고, 서버는 그 입력을 쓰는 틱에서
+ * lag = (틱 − view)를 구해 그 사람의 판정에서 상대를 lag틱 과거 상태로 본다 (RealtimeRules.step의 views).
+ * 입력이 없는 틱은 마지막 lag를 그대로 쓴다. lag는 0~MAX_REWIND_TICKS로 자른다 — 크면 지연이 큰 상대에게
+ * "피했는데 맞음"이 커진다
+ */
+export const MAX_REWIND_TICKS = 8;
+
+/** 입력을 쓰는 틱(tick)과 그 입력의 view로 되감을 틱 수. view가 없으면 0 (서버·브라우저 예측 공용) */
+export function rewindLag(tick: number, view: number | undefined): number {
+  if (view === undefined || !Number.isFinite(view)) return 0;
+  return Math.max(0, Math.min(MAX_REWIND_TICKS, Math.round(tick - view)));
+}
+
+/**
  * 두 스냅샷 사이 보간 계수 0~1.
  * `받은값 + (다음값 - 받은값) × lerpFactor(...)`로 프레임마다 부드럽게 그린다.
  *

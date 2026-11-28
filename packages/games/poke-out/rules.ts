@@ -187,6 +187,15 @@ export function onStage(stage: Stage, cfg: PokeOutConfig, x: number, y: number, 
 const alive = (b: Body) => b.outAt === null;
 
 /**
+ * 찌른 사람 화면에 대상이 보이던 자리 (되감기 판정, M4-22·ADR-28). view는 그 사람이 보던 과거 상태.
+ * 허수아비는 화면에서도 예측(지금)으로 그리므로 되감지 않는다. view가 없거나 대상이 없으면 지금 몸
+ */
+function seenBy(view: PokeOutState | undefined, target: Body): Body {
+  if (!view || target.dummy) return target;
+  return view.bodies.find((o) => o.id === target.id) ?? target;
+}
+
+/**
  * 규칙 만들기. step()은 config를 인자로 받지 않으므로(ARCHITECTURE §5.3) 수치는 여기서 고정한다.
  * 데모 페이지에서 수치를 바꿔 볼 때만 다른 cfg를 넘긴다. 서버·실제 경기는 `rules`(DEFAULT_CONFIG)를 쓴다.
  */
@@ -239,7 +248,7 @@ export function createRules(
       return { t: 0, startRadius, tileSeed: rng.int(0, 0x7fffffff), bodies };
     },
 
-    step(state, inputs, dtMs) {
+    step(state, inputs, dtMs, _rng, views) {
       const t = state.t + dtMs;
       const bodies = state.bodies.map((b) => ({ ...b }));
 
@@ -249,10 +258,11 @@ export function createRules(
       // 2. 미끄러짐, 입력: 공격 시작, 이동(걷기·달리기), 방향
       for (const b of bodies) {
         if (!alive(b)) continue;
-        act(b, inputs[b.id], dtMs, cfg, state.bodies);
+        act(b, inputs[b.id], dtMs, cfg, state.bodies, views?.[b.id]);
       }
 
-      // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용
+      // 3. 명중: 여의봉이 다 늘어난 순간(공격 시간의 절반)에 한 번. 같은 틱의 모든 공격을 먼저 계산하고 한꺼번에 적용.
+      // 대상 위치는 찌른 사람 화면에 보이던 과거 상태(views)로 보고, 넉백은 지금 몸에 준다 (되감기 판정, M4-22)
       // 달리기 찌르기에 맞으면 넉백이 runKnockbackMul배. 명중시킨 달리기 찌르기는 그 순간 미끄러짐이 멈춘다
       const hits: { target: Body; dx: number; dy: number; distance: number }[] = [];
       const hitters: Body[] = [];
@@ -264,7 +274,7 @@ export function createRules(
         const distance = cfg.knockbackDistance * (a.runAttack ? cfg.runKnockbackMul : 1);
         for (const target of bodies) {
           if (target === a || !alive(target)) continue;
-          if (staffHits(a, { x: a.ax, y: a.ay }, target, cfg)) {
+          if (staffHits(a, { x: a.ax, y: a.ay }, seenBy(views?.[a.id], target), cfg)) {
             hits.push({ target, dx: a.ax, dy: a.ay, distance });
             if (!hitters.includes(a)) hitters.push(a);
           }
@@ -342,7 +352,7 @@ function tickTimers(b: Body, dtMs: number) {
 
 /**
  * 한 사람의 한 틱 행동: 미끄러짐, 입력(찌르기 시작·이동·방향). step 2단계.
- * others는 이번 틱에 움직이기 전 몸들(조준 보정 대상)
+ * others는 이번 틱에 움직이기 전 몸들(조준 보정 대상), view는 이 사람 화면에 보이던 과거 상태(조준 보정 위치)
  */
 function act(
   b: Body,
@@ -350,6 +360,7 @@ function act(
   dtMs: number,
   cfg: PokeOutConfig,
   others: Body[],
+  view: PokeOutState | undefined,
 ) {
   if (b.sliding) slide(b, dtMs, cfg);
   if (b.dummy) return;
@@ -371,7 +382,7 @@ function act(
     b.cooldownMs = cfg.cooldownMs + (wasRunning ? cfg.attackMs : 0);
     if (wasRunning) b.runBlocked = true; // 찌른 뒤에는 다시 2연타해야 달린다
     // 대상 위치는 이번 틱에 움직이기 전 기준 → 처리 순서와 상관없이 같은 결과
-    const aim = aimDirection(b, others, cfg);
+    const aim = aimDirection(b, others, cfg, view);
     b.ax = aim.x;
     b.ay = aim.y;
     b.attackResolved = false;
@@ -409,10 +420,16 @@ function moveBody(
  * 1. 바라보는 방향(fx, fy)으로 누군가 맞으면 그대로 (일직선 여러 명 명중 유지)
  * 2. 아니면 바라보는 방향과 aimAssistDeg 이내이고, 그쪽으로 찌르면 맞는 상대 중 각도 차가 가장 작은 상대 쪽 (같으면 앞 순서)
  * 3. 그런 상대가 없으면 바라보는 방향
+ * 상대 위치는 찌른 사람 화면에 보이던 자리(view)로 본다 (M4-22)
  */
-function aimDirection(a: Body, others: Body[], cfg: PokeOutConfig): { x: number; y: number } {
+function aimDirection(
+  a: Body,
+  others: Body[],
+  cfg: PokeOutConfig,
+  view: PokeOutState | undefined,
+): { x: number; y: number } {
   const facing = { x: a.fx, y: a.fy };
-  const targets = others.filter((t) => t.id !== a.id && alive(t));
+  const targets = others.filter((t) => t.id !== a.id && alive(t)).map((t) => seenBy(view, t));
   if (targets.some((t) => staffHits(a, facing, t, cfg))) return facing;
   const minCos = Math.cos((cfg.aimAssistDeg * Math.PI) / 180);
   let best: { x: number; y: number } | null = null;

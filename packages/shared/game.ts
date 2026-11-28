@@ -173,8 +173,18 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   /**
    * 결정적: 같은 상태·입력·dtMs → 같은 결과. **rng는 쓰지 않는다** — 브라우저가 같은 step으로 판 전체를 미리 계산하는데
    * 서버의 rng 상태는 모른다 (ADR-24). 난수가 필요하면 init에서 시드를 뽑아 상태에 담는다 (계약 테스트 step-rng)
+   *
+   * `views`(선택): 사람마다 그 사람 화면에 상대가 보이던 과거 상태 (되감기 판정, M4-22·ADR-28). 상대를 맞히는 판정은
+   * 이 상태의 상대 위치로 하고, 결과(넉백 등)는 지금 상태에 적용한다. 없는 사람은 지금 상태로 판정한다 —
+   * 쓰지 않는 게임은 무시하면 된다. 서버와 브라우저 예측이 같은 views를 넘긴다
    */
-  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State;
+  step(
+    state: State,
+    inputs: InputFrame<Input>,
+    dtMs: number,
+    rng: Rng,
+    views?: Readonly<Record<PlayerId, State>>,
+  ): State;
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   /** 스냅샷 직렬화 */

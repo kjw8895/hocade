@@ -74,15 +74,25 @@ const norm = (x: number, y: number) => {
 };
 
 /**
- * 이번 스냅샷에서 막 맞았는가: 넉백 중이고 스턴이 지난 스냅샷보다 늘었다 (맞으면 stunMs가 다시 꽉 찬다).
- * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측, ADR-24) 한 번 잡고, 같은 틱을 다시 받아도(보정) 두 번 내지 않는다.
- * 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다
+ * 맞은 시각(ms): 넉백 중이면 (상태 시각 − 스턴이 줄어든 만큼). 맞으면 stunMs가 다시 꽉 차고 틱마다 준다.
+ * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측) 같은 시각이 나온다. 넉백 중이 아니면 undefined
  */
-function hitKind(b: Body, before: Body | undefined): "none" | "normal" | "heavy" {
-  if (b.outAt !== null || b.knockMs === 0 || b.stunMs <= (before?.stunMs ?? 0)) return "none";
+function hitAt(b: Body, t: number): number | undefined {
+  if (b.outAt !== null || b.knockMs === 0) return undefined;
+  return t - (C.stunMs - b.stunMs);
+}
+
+/** 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다 */
+function hitKind(b: Body): "normal" | "heavy" {
   const distance = Math.hypot(b.kvx, b.kvy) * C.knockbackMs;
   return distance > C.knockbackDistance * 1.01 ? "heavy" : "normal";
 }
+
+/**
+ * 같은 명중으로 보는 시각 차이: 예측이 서버 스냅샷으로 고쳐지며 맞은 틱이 한두 틱 밀려도 효과를 두 번 내지 않는다.
+ * 넉백 시간보다 짧은 간격으로 또 맞으면(두 사람이 거의 같이 찌름) 효과는 한 번이다
+ */
+const SAME_HIT_MS = C.knockbackMs;
 
 export const scene: GameScene = {
   // 아틀라스는 씬의 preload()에서 직접 불러온다 (JSON은 번들에 포함)
@@ -112,6 +122,8 @@ export const scene: GameScene = {
        * 이것으로 판단한다 — 예측은 상대가 가장자리로 계속 걷는다고 보거나 빨간 타일이 먼저 사라져 틀리게 떨어뜨릴 수 있다
        */
       private outIds = new Set<string>();
+      /** 몸마다 마지막으로 효과를 낸 명중 시각 (예측 기준, hitAt) */
+      private hitShown = new Map<string, number>();
 
       constructor() {
         super("poke-out");
@@ -149,14 +161,7 @@ export const scene: GameScene = {
             this.recvAt = this.time.now;
           }
           this.curr = next;
-          // 맞은 순간 효과는 스냅샷마다 한 번만 (프레임마다 그리는 drawBody가 아니라 여기서)
-          for (const b of next.bodies) {
-            const kind = hitKind(
-              b,
-              before?.bodies.find((o) => o.id === b.id),
-            );
-            if (kind !== "none") this.hitEffect(b, kind);
-          }
+          this.hitEffects(rules.decode(snap), next);
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
         this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
@@ -207,6 +212,24 @@ export const scene: GameScene = {
             other(b) ? (old.bodies.find((o) => o.id === b.id) ?? b) : b,
           ),
         };
+      }
+
+      /**
+       * 맞은 순간 효과 (스냅샷마다, 프레임마다 그리는 drawBody가 아니라 여기서). 명중은 **예측**(snap)으로 판단한다:
+       * 내 찌르기는 서버와 같은 되감기 판정으로 예측하므로(M4-22) 내 화면에서 맞은 순간 바로 번쩍인다.
+       * 상대 몸은 과거 상태로 그리므로 효과도 그 자리에 낸다 — 밀려나는 모습은 과거 상태가 따라오며 보인다.
+       * 같은 명중은 시각(hitAt)으로 한 번만 낸다: 예측이 고쳐지거나 과거 상태에 같은 명중이 나중에 나와도 다시 내지 않는다
+       */
+      private hitEffects(predicted: PokeOutState, drawn: PokeOutState) {
+        for (const b of predicted.bodies) {
+          const at = hitAt(b, predicted.t);
+          if (at === undefined) continue;
+          const last = this.hitShown.get(b.id);
+          if (last !== undefined && Math.abs(at - last) < SAME_HIT_MS) continue;
+          this.hitShown.set(b.id, at);
+          const where = drawn.bodies.find((o) => o.id === b.id) ?? b;
+          this.hitEffect(where, hitKind(b));
+        }
       }
 
       /** 입력은 바뀌었을 때만 보낸다 (ARCHITECTURE §7) */

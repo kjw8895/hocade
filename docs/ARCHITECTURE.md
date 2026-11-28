@@ -215,7 +215,9 @@ export interface BoardRules<Cfg, Board, Play> {
 export interface RealtimeRules<Cfg, State, Input> {
   config(difficulty: string): Cfg;
   init(players: PlayerSlot[], rng: Rng, cfg: Cfg): State;
-  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State; // 결정적, rng는 쓰지 않는다 (ADR-24)
+  // 결정적, rng는 쓰지 않는다 (ADR-24). 받은 상태를 바꾸지 않고 새 상태를 돌려준다 (계약 테스트 step-pure).
+  // views: 사람마다 그 사람 화면에 상대가 보이던 과거 상태 — 상대를 맞히는 판정은 이 위치로 한다 (되감기, ADR-28). 없으면 지금 상태
+  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng, views?: Record<PlayerId, State>): State;
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   encode(state: State): object;                          // 스냅샷 직렬화
@@ -449,12 +451,13 @@ stateDiagram-v2
 |---|---|
 | 권위 | 서버 권위. 클라이언트는 입력만 보냄 |
 | 서버 틱 | 기본 20Hz (`manifest.tickRate`로 게임별 조정). `playing` 페이즈에서만 동작 |
-| 입력 메시지 | **틱마다 입력 하나**를 만들어 번호(seq)를 붙여 **틱마다 바로** `{seq, i: [입력]}`으로 보낸다 (초당 20회, `INPUT_BATCH` 1, ADR-27). 메시지 하나에 최대 4틱까지 실을 수 있다. **가만히 있으면 만들지 않는다** (메시지 0, 서버는 입력 없음 = 제자리). 틱 사이에 눌렸다 떼어진 버튼은 그 틱 입력에 담는다 (짧은 탭이 씹히지 않게) |
-| 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요). 사람마다 서버가 쓴 마지막 입력 seq(`ack`)를 싣는다. 상대 입력은 싣지 않는다 (ADR-26) |
+| 입력 메시지 | **틱마다 입력 하나**를 만들어 번호(seq)를 붙여 **틱마다 바로** `{seq, i: [입력], view}`으로 보낸다 (초당 20회, `INPUT_BATCH` 1, ADR-27). `view`는 그 틱 화면에 상대를 그리던 서버 틱(`past`의 틱, 되감기 판정용, ADR-28). 메시지 하나에 최대 4틱까지 실을 수 있다. **가만히 있으면 만들지 않는다** (메시지 0, 서버는 입력 없음 = 제자리). 틱 사이에 눌렸다 떼어진 버튼은 그 틱 입력에 담는다 (짧은 탭이 씹히지 않게) |
+| 스냅샷 | 틱마다 전체 상태 브로드캐스트 (상태가 작아 델타 불필요). 사람마다 서버가 쓴 마지막 입력 seq(`ack`)와 지금 되감는 틱 수(`lag`, 0이면 뺀다)를 싣는다. 상대 입력은 싣지 않는다 (ADR-26) |
 | 그리기 (M4-21, ADR-26) | 브라우저는 씬에 세 가지를 준다 (`net.onSnapshot(cb(snapshot, confirmed, past))`, `lib/netcode/realtimeNet.ts`). **나와 입력 없는 것(허수아비)은 예측**(`snapshot`), **상대는 과거 서버 상태**(`past`), 되돌릴 수 없는 연출(낙사)은 서버가 확인한 상태(`confirmed`·`past`)로 그린다. 상대 입력은 미리 알 수 없으므로 상대는 실제로 있던 자리만 그린다 — 외삽하지 않아 상대가 방향을 바꾸거나 멈춰도 튀지 않는다 |
-| 예측 (나·허수아비) | 가장 최근 스냅샷에서 출발해 **서버와 같은 `rules.step`으로 지금 시점까지** 진행한다. 나는 ack 이후의 내 입력을 한 틱씩 그대로, 입력이 없는 것(허수아비)은 서버와 똑같이 맞고, 상대는 입력 없음(제자리)으로 둔다. 그래서 키를 누르면 내 캐릭터가 바로 움직이고, 허수아비를 찌르면 바로 밀려난다. "지금 시점" = 브라우저 틱 + offset이고, offset은 내 입력이 실제로 몇 틱 뒤에 쓰였는지(ack가 바뀐 스냅샷의 틱 − 그 입력을 만든 브라우저 틱)를 재서 최근 10개 중 가장 큰 값을 쓴다 — 서버 시계를 추정하지 않는다. 최대 12틱 앞까지만 간다 (스냅샷이 끊기면 멈춘다, SPEC Q60). 내 입력이 모자란 틱은 입력 없음이고, 움직이는 중이면 내 입력 앞에, 멈춘 뒤면 뒤에 둔다 (`lib/netcode/predict.ts`) |
+| 예측 (나·허수아비) | 가장 최근 스냅샷에서 출발해 **서버와 같은 `rules.step`·같은 되감기(`views`)로 지금 시점까지** 진행한다. 나는 ack 이후의 내 입력을 한 틱씩 그대로, 입력이 없는 것(허수아비)은 서버와 똑같이 맞고, 상대는 입력 없음(제자리)으로 둔다. 그래서 키를 누르면 내 캐릭터가 바로 움직이고, 허수아비를 찌르면 바로 밀려난다. "지금 시점" = 브라우저 틱 + offset이고, offset은 내 입력이 실제로 몇 틱 뒤에 쓰였는지(ack가 바뀐 스냅샷의 틱 − 그 입력을 만든 브라우저 틱)를 재서 최근 10개 중 가장 큰 값을 쓴다 — 서버 시계를 추정하지 않는다. 최대 12틱 앞까지만 간다 (스냅샷이 끊기면 멈춘다, SPEC Q60). 내 입력이 모자란 틱은 입력 없음이고, 움직이는 중이면 내 입력 앞에, 멈춘 뒤면 뒤에 둔다 (`lib/netcode/predict.ts`) |
 | 과거 상태 (상대) | 받은 스냅샷을 틱별로 들고, 가장 최근 틱보다 `INTERP_TICKS`(2틱) 과거를 **브라우저 틱마다 한 틱씩** 따라간다 (SPEC Q66). 목표보다 뒤처지면 두 틱씩 따라잡고, 앞서면(스냅샷이 늦게 오는 중) 한 틱 쉬며, 가장 최근 틱은 넘지 않는다. 10틱 넘게 뒤처지면(탭이 잠깐 백그라운드) 바로 목표로 간다. 씬은 두 상태 사이를 틱 간격으로 보간한다 (`lerpFactor`) |
-| 연출 | 내 캐릭터는 내 입력 그대로라 바로 그린다. 맞은 효과는 스턴이 늘어난 상태에서 한 번만 낸다 (틱을 건너뛰거나 같은 틱을 다시 받아도) — 상대가 맞은 것은 과거 상태에서 보이므로 (왕복 + 줄 + 2틱) 뒤에 보인다 (M4-22에서 바로 보이게 한다). 낙사는 서버가 확인한 것만 그린다 — 예측에서만 떨어진 몸은 확인될 때까지 서 있다 (M4-19) |
+| 되감기 판정 (M4-22, ADR-28) | 서버는 지난 `MAX_REWIND_TICKS`(8틱, SPEC Q67) 상태를 들고 있다가, 입력을 쓰는 틱에서 사람마다 lag = 틱 − 입력의 `view`(0~8로 자름)를 구해 그만큼 과거 상태를 `step`의 `views`로 넘긴다. 입력이 없는 틱은 마지막 lag를 쓴다. 게임은 상대를 맞히는 판정(여의봉: 조준 보정·명중)을 그 과거 위치로 하고 결과(넉백)는 지금 몸에 준다 — 내 화면에서 맞은 것은 서버에서도 맞는다. 브라우저 예측도 같은 규칙(내 lag는 내 입력의 view, 상대 lag는 스냅샷 `lag`)으로 되감아, 상대의 찌르기에 내가 맞는지도 서버와 같다. view를 절대 틱으로 보내므로 줄 때문에 입력이 예측보다 이르거나 늦게 쓰여도 되감는 시점은 화면과 같다. 남는 어긋남: 줄이 진행 중인 찌르기 도중에 비면 그 뒤 입력의 lag가 한 틱 바뀌어, 경계에 선 상대만 결과가 달라진다 (지연 시뮬레이션 흔들림 30ms에서 200번 중 0~2번, 다음 스냅샷에서 서버 결과로 고쳐진다). 대가: 지연이 큰 상대에게는 피한 뒤에 맞을 수 있다 (최대 0.4초) |
+| 연출 | 내 캐릭터는 내 입력 그대로라 바로 그린다. 맞은 효과는 **예측 상태**에서 맞은 시각(스턴이 줄어든 만큼)으로 한 번만 낸다 — 내 찌르기는 되감기 판정으로 예측하므로 상대가 맞은 순간 바로 번쩍이고(그 자리는 화면에 보이는 과거 위치), 예측이 고쳐져 맞은 틱이 한두 틱 밀리거나 과거 상태에 같은 명중이 나중에 나와도 다시 내지 않는다. 밀려나는 모습은 과거 상태가 따라오며 (왕복 + 줄 + 2틱) 뒤에 보인다 (SPEC M4-23·Q68). 낙사는 서버가 확인한 것만 그린다 — 예측에서만 떨어진 몸은 확인될 때까지 서 있다 (M4-19) |
 | 시간 동기화 | (재)접속 때 ping 3회, 그 뒤에는 라운드 시작 등 필요할 때 `syncClock()`으로 다시 잰다. 왕복이 가장 짧은 표본의 오프셋을 쓴다 (`apps/web/lib/ws.ts`). 주기적 ping은 보내지 않는다: 메시지마다 쉬던 DO가 깨어나 로비에서도 실행 시간 요금이 붙기 때문 (SPEC Q40) |
 | 큰 방 | 조로 나누지 않는다. 게임이 인원에 맞춰 무대·화면 배율을 조절한다 |
 | 라운드 상태 | **메모리에만 둔다** (SPEC Q53). 틱마다 저장하면 rows written이 커지고, 배포 때는 WebSocket이 어차피 모두 끊긴다. DO가 다시 시작해 상태를 잃으면 `end()`가 빈 순위를 돌려주고 그 라운드는 점수 없이 넘어간다 |
@@ -489,7 +492,7 @@ type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
   | { t: "settings"; settings: RoomSettings } | { t: "start" }   // 설정은 로비에서 방장이 바꿀 때마다 전송
   | { t: "answer"; round: number; q: number; a: unknown }
-  | { t: "input"; seq: number; i: unknown[] }                 // 틱마다 하나씩 (최대 4틱). seq = i[0]의 번호 (ADR-23·ADR-27)
+  | { t: "input"; seq: number; i: unknown[]; view?: number }  // 틱마다 하나씩 (최대 4틱). seq = i[0]의 번호 (ADR-23·ADR-27), view = 화면에 상대를 그리던 서버 틱 (ADR-28)
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
   | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음
 
@@ -508,7 +511,7 @@ type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
   | { t: "state"; patch: Partial<RoomView> }
   | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44)
-  | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number> } |  // ack: 참가자별 반영된 마지막 입력 seq (ADR-23) { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
+  | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number>; lag?: Record<PlayerId, number> } |  // ack: 참가자별 반영된 마지막 입력 seq (ADR-23), lag: 참가자별 되감는 틱 수 (ADR-28) { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }
   | { t: "waiting"; reason: "matchInProgress" };  // 경기 중 대기 안내. 정원 초과는 error{code:"roomFull"} 후 연결 종료 (SPEC Q32)
@@ -800,6 +803,7 @@ apps/web/
 | ADR-25 | 기능을 끌 때는 `packages/shared/features.ts`의 플래그 하나로 서버·웹을 함께 끄고, **프로토콜 스키마와 `PROTOCOL_VERSION`은 그대로 둔다** (이모지 반응, SPEC M2-18) | 메시지 타입을 스키마에서 빼고 `PROTOCOL_VERSION`을 올리기, 웹에서만 숨기기 | 스키마에서 빼면 그 메시지를 보내는 구버전 클라이언트가 `badMessage`를 받고, 버전을 올리면 앱(M9)·캐시된 웹이 `upgradeRequired`로 끊긴다 — 잠깐 끄는 기능 때문에 치를 값이 아니다. 웹에서만 숨기면 직접 메시지를 보내는 클라이언트에는 그대로 전파된다. 서버가 받는 자리에서 버리면 둘 다 피하고, 다시 켤 때 플래그 한 줄이다 |
 | ADR-26 | B형 **상대는 과거 서버 상태를 그린다** (받은 스냅샷을 2틱 늦게 한 틱씩 따라간다). 나와 입력 없는 것(허수아비)만 예측한다. 스냅샷 `in`을 없애 `PROTOCOL_VERSION` 4. 씬은 `net.onSnapshot`의 세 번째 인자 `past`로 상대를 그린다 (SPEC M4-21) | ADR-24(상대가 마지막 입력을 계속 누른다고 보고 지금 시점까지 외삽), 외삽 폭만 줄이기(상대를 N틱만 외삽) | ADR-24는 상대가 입력을 바꿀 때마다 (왕복 + 줄)에 비례해 고쳐져, staging(왕복 약 130ms)에서 상대가 순간이동하고 예측에서만 떨어지는 일이 생겼다 (2026-11-28 사용자 확인). FPS·액션 게임의 표준(나는 예측, 남은 과거를 보간, 명중은 서버가 되감아 판정)을 따른다. 대가: 내 찌르기에 맞은 상대가 밀려나는 모습이 (왕복 + 줄 + 2틱) 뒤에 보인다 → M4-22에서 서버 되감기 판정과 즉시 명중 효과로 메운다. 외삽 폭만 줄이는 안은 튐이 작아질 뿐 없어지지 않는다. 사용자 결정 |
 | ADR-27 | B형 입력은 **묶지 않고 틱마다 보내고**(`INPUT_BATCH` 1, 움직이는 동안 사람당 초당 20회), 서버 줄은 마른 뒤 **하나만 와도 바로 쓴다**(`JITTER_TARGET` 1). 메시지 모양은 같아 `PROTOCOL_VERSION`은 그대로 (SPEC M4-20, Q65) | ADR-23의 2개 묶음·기다림 2 유지 | 2026-11-28 staging 측정에서 묶음 대기(평균 25ms)와 줄 대기(평균 약 50ms)가 왕복 144ms 위에 더해져, 내 입력이 서버에 쓰이기까지 약 220ms였다. 이 지연만큼 상대 화면의 보정이 커진다. 대가는 받는 메시지 2배(INFRA §5) — 사용자 결정. 기다림 1은 흔들릴 때 서버 쪽 내 캐릭터가 한 틱 멈출 수 있지만, 그때 줄에 여유가 생겨 다음 흔들림은 흡수한다 |
+| ADR-28 | B형 명중은 **찌른 사람 화면에 보이던 상대 위치로** 서버가 되감아 판정한다 (lag compensation). 입력에 그때 화면에 상대를 그리던 서버 틱(`view`)을 싣고, 서버는 지난 8틱 상태 중 (틱 − view)만큼 과거를 `step`의 `views`로 넘긴다. 스냅샷 `lag`로 브라우저 예측도 같게 되감는다. `PROTOCOL_VERSION` 5, 여의봉 `manifest.version` 11 (SPEC M4-22, Q67) | 지금 위치로 판정(되감지 않음), 입력에 "내 틱 − 보던 틱"(상대 차이)을 싣기, 스냅샷에 lag를 싣지 않기 | 상대를 과거로 그리니(ADR-26) 지금 위치로 판정하면 화면에서 맞았는데 빗나간다. 상대 차이를 실으면 줄 때문에 입력이 예측보다 이르게 쓰일 때 되감는 시점도 같이 밀려 어긋났다 (지연 시뮬레이션 흔들림 30ms: 편도 40ms에서 200번 중 3번, 70·120ms에서는 늦게 고쳐지는 명중 → 절대 틱으로 편도 1·40·70·120ms에서 0·0·2·1번, 흔들림이 없으면 모두 0번). 스냅샷 lag가 없으면 상대 찌르기에 내가 맞는지를 브라우저는 지금 위치로, 서버는 과거 위치로 판정해 "피했다가 늦게 맞음"이 잦다 (과금되는 메시지 수는 그대로). 대가: 지연이 큰 상대에게는 피한 뒤 맞을 수 있다 — 상한 8틱 (0.4초). 사용자 결정 |
 
 ---
 

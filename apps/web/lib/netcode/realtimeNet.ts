@@ -4,14 +4,16 @@
 //              ② 확인: 받은 그대로 (되돌릴 수 없는 연출, M4-19)
 //              ③ 과거: 받은 스냅샷을 INTERP_TICKS틱 늦게 한 틱씩 따라간다. **상대**를 그린다 — 외삽하지 않으므로
 //                 상대가 방향을 바꾸거나 멈춰도 튀지 않는다 (M4-21, ADR-26)
-//   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 전송 (가만히 있으면 안 만든다)
+//   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 전송 (가만히 있으면 안 만든다).
+//              입력마다 그때 화면에 상대를 그리던 서버 틱(view)을 실어 서버가 내 판정을 내 화면대로 되감는다 (M4-22, ADR-28).
+//              예측도 같은 view와 스냅샷의 상대 lag로 되감아, 화면에서 맞은 것과 서버 판정이 같다
 //
 // "지금 시점"은 서버 틱 번호로 잡는다: 지금 만든 내 입력을 서버가 쓸 틱 = 브라우저 틱 + offset.
 // offset은 내 입력이 실제로 몇 틱 뒤에 쓰였는지(snap.ack가 바뀐 스냅샷의 틱 − 그 입력을 만든 브라우저 틱)를 재서
 // 최근 LEAD_WINDOW개 중 가장 큰 값을 쓴다. 서버 시계를 추정하지 않는다
 import { DEFAULT_TICK_RATE, INPUT_BATCH, isIdle } from "@hocade/shared";
 import type { GameManifest, GameSceneContext, RealtimeRules } from "@hocade/shared";
-import { latchButtons, predictWorld, type TickInput } from "./predict";
+import { latchButtons, predictWorld, type Rewind, type TickInput } from "./predict";
 
 /** ack 안 된 입력을 이만큼만 들고 있는다 (서버가 오래 안 쓰면 오래된 것부터 버린다, 6초) */
 const MAX_UNACKED = 120;
@@ -38,6 +40,8 @@ export interface SnapIn {
   s: unknown;
   /** 참가자별로 서버가 쓴 마지막 입력 seq */
   ack?: Readonly<Record<string, number>>;
+  /** 참가자별로 서버가 지금 되감는 틱 수 (M4-22) */
+  lag?: Readonly<Record<string, number>>;
 }
 
 export interface RealtimeNetOptions {
@@ -45,7 +49,7 @@ export interface RealtimeNetOptions {
   manifest: GameManifest;
   me: string;
   /** 서버로 input 메시지 보내기. 연결이 없으면 false를 돌려줘도 된다 */
-  send(msg: { t: "input"; seq: number; i: unknown[] }): unknown;
+  send(msg: { t: "input"; seq: number; i: unknown[]; view?: number }): unknown;
   /** 틱 타이머를 건다 (기본 true). false면 테스트가 tick을 직접 부른다 */
   autoTick?: boolean;
 }
@@ -86,10 +90,13 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     state: unknown;
     raw: unknown;
     ack: number | undefined;
+    lags: Readonly<Record<string, number>>;
     at: number;
   } | null = null;
   /** 받은 스냅샷 (틱 → 서버가 보낸 그대로). 상대를 그리는 과거 상태 */
   const past = new Map<number, unknown>();
+  /** past를 decode한 것 (예측의 되감기용, 필요할 때만 만든다) */
+  const decoded = new Map<number, unknown>();
   /** 상대를 그리는 서버 틱. 브라우저 틱마다 하나씩 나아가고, 받은 가장 최근 틱을 넘지 않는다 */
   let pastTick: number | undefined;
   /** 내 입력이 몇 틱 뒤에 쓰였는지 (서버 틱 − 만든 브라우저 틱), 최근 것들 */
@@ -99,7 +106,15 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
 
   const sendOutbox = () => {
     if (outbox.length === 0) return;
-    send({ t: "input", seq: outbox[0]!.seq, i: outbox.map((e) => e.input) });
+    // 서버는 한 메시지의 입력에 같은 view를 쓴다 → 예측도 맞춘다 (INPUT_BATCH 1이면 하나뿐)
+    const view = outbox[0]!.view;
+    for (const e of outbox) e.view = view;
+    send({
+      t: "input",
+      seq: outbox[0]!.seq,
+      i: outbox.map((e) => e.input),
+      ...(view === undefined ? {} : { view }),
+    });
     outbox = [];
   };
 
@@ -115,6 +130,19 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     const oldest = unacked[0];
     if (oldest) offset = Math.max(offset, b.tick + 1 - oldest.at);
     return localTick + offset;
+  };
+
+  /** 화면에 그리는 내 틱: 예측이 바탕에서 나아간 만큼 (emit과 같은 계산) */
+  const aheadOf = (b: NonNullable<typeof base>) =>
+    Math.min(MAX_AHEAD_TICKS, Math.max(0, presentTick(b) - b.tick));
+
+  /** 되감기용 서버 상태: tick 이하에서 가장 최근 받은 것 (decode해 둔다) */
+  const stateAt = (tick: number): unknown => {
+    let best: number | undefined;
+    for (const t of past.keys()) if (t <= tick && (best === undefined || t > best)) best = t;
+    if (best === undefined) return undefined;
+    if (!decoded.has(best)) decoded.set(best, rules.decode(past.get(best)));
+    return decoded.get(best);
   };
 
   /** 상대를 그릴 과거 상태: pastTick 이하에서 가장 최근 것 (아직 없으면 가장 오래된 것) */
@@ -145,9 +173,17 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   /** 서버 상태에서 나를 지금 시점까지 진행해(예측) 확인된 상태·과거 상태와 함께 씬에 보낸다 */
   const emit = () => {
     if (!base) return;
-    const ahead = Math.min(MAX_AHEAD_TICKS, Math.max(0, presentTick(base) - base.tick));
-    const mine = unacked.map((e) => e.input);
-    const predicted = predictWorld(rules, base.state, me, mine, ahead, !lastIdle, tickMs);
+    const rewind: Rewind = { baseTick: base.tick, lags: base.lags, at: stateAt };
+    const predicted = predictWorld(
+      rules,
+      base.state,
+      me,
+      unacked,
+      aheadOf(base),
+      !lastIdle,
+      tickMs,
+      rewind,
+    );
     last = rules.encode(predicted);
     const p = pastState();
     for (const cb of listeners) cb(last, base.raw, p);
@@ -168,10 +204,15 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       state: rules.decode(snap.s),
       raw: snap.s,
       ack,
+      lags: snap.lag ?? {},
       at: localTick,
     };
     past.set(snap.tick, snap.s);
-    for (const t of past.keys()) if (t < snap.tick - PAST_KEEP) past.delete(t);
+    for (const t of past.keys()) {
+      if (t >= snap.tick - PAST_KEEP) continue;
+      past.delete(t);
+      decoded.delete(t);
+    }
     pastTick ??= Math.max(0, snap.tick - INTERP_TICKS);
     emit();
   };
@@ -181,18 +222,18 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     const input = latchButtons(current, pressed);
     pressed.clear();
     const idle = isIdle(input);
+    advancePast(); // 이번 틱 화면에 상대를 그리는 틱 = 이번 입력의 view
     if (idle && lastIdle) {
       sendOutbox(); // 남은 묶음은 바로
     } else {
       lastIdle = idle;
-      const entry = { seq: ++seq, input, at: localTick };
+      const entry: TickInput = { seq: ++seq, input, at: localTick, view: pastTick };
       outbox.push(entry);
       unacked.push(entry);
       if (unacked.length > MAX_UNACKED) unacked = unacked.slice(-MAX_UNACKED);
       // 묶음이 찼거나 멈췄으면 보낸다 (멈춘 입력을 오래 들고 있지 않게)
       if (outbox.length >= INPUT_BATCH || idle) sendOutbox();
     }
-    advancePast();
     emit(); // 판은 틱마다 한 틱 나아간다
   };
 
@@ -224,6 +265,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       unacked = [];
       base = null;
       past.clear();
+      decoded.clear();
       pastTick = undefined;
     },
   };

@@ -2,7 +2,7 @@
 // 입력은 틱마다 하나씩 보내고, 나·허수아비는 가장 최근 스냅샷에서 지금 시점까지 rules.step으로 예측하고,
 // 상대는 받은 스냅샷을 INTERP_TICKS틱 늦게 따라간다
 import { games } from "@hocade/games";
-import { INPUT_BATCH, JITTER_TARGET, MAX_QUEUE } from "@hocade/shared";
+import { INPUT_BATCH, JITTER_TARGET, MAX_QUEUE, MAX_REWIND_TICKS, rewindLag } from "@hocade/shared";
 import type { GameManifest, RealtimeRules } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import { INTERP_TICKS, MAX_AHEAD_TICKS, createRealtimeNet, type SnapIn } from "./realtimeNet";
@@ -28,7 +28,8 @@ const rules: RealtimeRules<unknown, State, Input> = {
   },
   isOver: () => false,
   ranking: () => [],
-  encode: (s) => (s.auto === undefined ? { pos: { ...s.pos } } : { pos: { ...s.pos }, auto: s.auto }),
+  encode: (s) =>
+    s.auto === undefined ? { pos: { ...s.pos } } : { pos: { ...s.pos }, auto: s.auto },
   decode: (d) => d as State,
 };
 
@@ -93,6 +94,29 @@ describe("입력 전송 (ADR-23)", () => {
     net.tick();
     expect(sent[0]!.i).toEqual([{ action1: true }]);
     expect(sent[1]!.i).toEqual([{ action1: false }]);
+  });
+
+  it("입력마다 그 틱 화면에 상대를 그리는 서버 틱(view)을 싣는다 — 스냅샷을 받기 전에는 싣지 않는다 (M4-22)", () => {
+    const views: (number | undefined)[] = [];
+    const net = createRealtimeNet({
+      rules: rules as RealtimeRules,
+      manifest,
+      me: "me",
+      send: (msg) => views.push(msg.view),
+      autoTick: false,
+    });
+    const past: unknown[] = [];
+    net.net.onSnapshot((_s, _c, p) => past.push(p));
+    net.net.send(right);
+    net.tick(); // 아직 스냅샷 없음
+    net.receive(snap(10, { me: 0, you: 10 })); // 과거 시점 10 − INTERP_TICKS = 8
+    for (let t = 11; t <= 13; t++) {
+      net.receive(snap(t, { me: 0, you: t }));
+      net.tick();
+    }
+    // 틱마다 과거 시점이 한 칸씩 나아가고, 그 틱 입력의 view가 그 시점이다 (화면의 상대 = 그 틱 상태)
+    expect(views).toEqual([undefined, 9, 10, 11]);
+    expect((past.at(-1) as State).pos["you"]).toBe(11);
   });
 });
 
@@ -171,6 +195,7 @@ describe("예측 (M4-16·M4-21, ADR-26)", () => {
  * 편도 oneWay·흔들림 jitter로 서버와 브라우저를 함께 돌린다. 서버는 room/realtimeRound.ts와 같은 규칙:
  * 내 입력은 줄에 쌓아 틱마다 하나씩 쓰고, 마르면 JITTER_TARGET개가 쌓일 때까지 기다리고, MAX_QUEUE를 넘으면 오래된 것을 버린다.
  * 상대(others)는 서버 틱마다 정해진 입력을 바로 쓴다. 스냅샷에는 ack를 싣는다.
+ * 되감기(M4-22)도 같다: 내가 마지막으로 쓴 입력의 lag(쓴 틱 − view)만큼 과거 상태를 views로 넘기고, 스냅샷에 lag를 싣는다.
  * 서버 타이머는 틱마다 0~jitter/15ms씩 늦고, 메시지 전달은 0~jitter ms 흔들린다 (양방향)
  */
 function simulate<S>(opts: {
@@ -187,13 +212,13 @@ function simulate<S>(opts: {
   let seed = opts.seed;
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   const delay = () => opts.oneWay + Math.round(rnd() * opts.jitter);
-  const toServer: { at: number; seq: number; i: unknown[] }[] = [];
+  const toServer: { at: number; seq: number; i: unknown[]; view?: number }[] = [];
   const net = createRealtimeNet({
     rules: opts.rules,
     manifest,
     me: "me",
     autoTick: false,
-    send: (m) => toServer.push({ at: clock + delay(), seq: m.seq, i: m.i }),
+    send: (m) => toServer.push({ at: clock + delay(), seq: m.seq, i: m.i, view: m.view }),
   });
   const shown: { t: number; s: S; past: S | undefined }[] = [];
   net.net.onSnapshot((s, _c, past) =>
@@ -206,9 +231,11 @@ function simulate<S>(opts: {
 
   let server = opts.start as unknown;
   const truth: { t: number; s: S }[] = [];
-  let queue: { seq: number; i: unknown }[] = [];
+  let queue: { seq: number; i: unknown; view?: number }[] = [];
   let last = 0;
   let ack: number | undefined;
+  let lag = 0;
+  const history = new Map<number, unknown>([[0, server]]);
   let buffering = true;
   let tick = 0;
   let nextTickAt = 50;
@@ -218,7 +245,7 @@ function simulate<S>(opts: {
       m.i.forEach((input, k) => {
         if (m.seq + k <= last) return;
         last = m.seq + k;
-        queue.push({ seq: last, i: input });
+        queue.push({ seq: last, i: input, view: m.view });
       });
       if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
     }
@@ -230,13 +257,17 @@ function simulate<S>(opts: {
         if (e) {
           input = e.i;
           ack = e.seq;
+          lag = rewindLag(tick + 1, e.view);
         } else buffering = true;
       }
       const others = opts.others?.(clock) ?? {};
       const frame: Record<string, unknown> = { ...others };
       if (input !== undefined) frame["me"] = input;
-      server = opts.rules.step(server, frame, 50, null as never);
+      const seen = lag > 0 ? history.get(tick + 1 - lag) : undefined;
+      server = opts.rules.step(server, frame, 50, null as never, seen ? { me: seen } : undefined);
       tick += 1;
+      history.set(tick, server);
+      history.delete(tick - MAX_REWIND_TICKS);
       truth.push({ t: clock, s: server as S });
       toClient.push({
         at: clock + delay(),
@@ -244,6 +275,7 @@ function simulate<S>(opts: {
           tick,
           s: opts.rules.encode(server),
           ...(ack === undefined ? {} : { ack: { me: ack } }),
+          ...(lag > 0 ? { lag: { me: lag } } : {}),
         },
       });
       nextTickAt += 50 + Math.round((rnd() * opts.jitter) / 15);
@@ -331,7 +363,8 @@ describe("실제 네트워크 지연에서 상대 캐릭터 (M4-21, ADR-26)", ()
       for (let rndSeed = 1; rndSeed <= 20; rndSeed++) {
         const { you, truth } = run(oneWay, rndSeed);
         const real = new Set(truth.map((x) => x.s.pos["you"]!.toFixed(9)));
-        for (const x of you) expect(real.has(x.x.toFixed(9)), `난수 ${rndSeed}, ${x.t}ms`).toBe(true);
+        for (const x of you)
+          expect(real.has(x.x.toFixed(9)), `난수 ${rndSeed}, ${x.t}ms`).toBe(true);
         // 따라잡을 때만 두 틱, 보통은 한 틱씩 (외삽했다 고치는 튐이 없다)
         const steps = you.slice(1).map((s, i) => Math.abs(s.x - you[i]!.x));
         expect(Math.max(...steps), `난수 ${rndSeed}`).toBeLessThanOrEqual(2 * STEP + 1e-9);
@@ -349,7 +382,9 @@ describe("실제 네트워크 지연에서 상대 캐릭터 (M4-21, ADR-26)", ()
           const truth = serverAt(x.t)!.pos["you"]!;
           // 꾸준히 오른쪽으로 가는 동안: 서버보다 뒤에 있되 lagTicks틱 넘게 뒤처지지 않는다
           expect(truth - x.x, `난수 ${rndSeed}, ${x.t}ms`).toBeGreaterThanOrEqual(-1e-9);
-          expect(truth - x.x, `난수 ${rndSeed}, ${x.t}ms`).toBeLessThanOrEqual(lagTicks * STEP + 1e-9);
+          expect(truth - x.x, `난수 ${rndSeed}, ${x.t}ms`).toBeLessThanOrEqual(
+            lagTicks * STEP + 1e-9,
+          );
         }
       }
     },
@@ -405,6 +440,85 @@ describe("과거 상태 따라가기 (M4-21)", () => {
     for (let t = 1; t <= 30; t++) net.receive(snap(t, { you: t }));
     net.tick();
     expect(pastOf(pasts)).toBe(30 - INTERP_TICKS);
+  });
+});
+
+describe("여의봉 되감기: 내 화면에서 맞으면 서버에서도 맞는다 (M4-22, ADR-28)", () => {
+  type Body = { id: string; x: number; y: number; fx: number; fy: number; stunMs: number };
+  type Poke = { bodies: Body[] };
+  const pokeRules = games["poke-out"].rules as unknown as RealtimeRules;
+  // 나는 (-2, 0)에서 오른쪽을 보고 가만히, 상대는 x=1에서 위아래로 오간다 (1.25초마다 방향을 바꾼다).
+  // 찌르는 순간에 따라 맞기도 하고 빗나가기도 한다
+  const start = (): Poke => {
+    const s = pokeRules.init(
+      [
+        { id: "me", index: 0 },
+        { id: "you", index: 1 },
+      ],
+      { int: () => 1 } as never,
+      null,
+    ) as Poke;
+    return {
+      ...s,
+      bodies: s.bodies.map((b) =>
+        b.id === "me" ? { ...b, x: -2, y: 0, fx: 1, fy: 0 } : { ...b, x: 1, y: -2.5, fx: 0, fy: 1 },
+      ),
+    };
+  };
+  const sway = (t: number) => ({
+    you: { move: { x: 0, y: Math.floor(t / 1250) % 2 === 0 ? 1 : -1 } },
+  });
+  const stunned = (s: Poke) => s.bodies.find((b) => b.id === "you")!.stunMs > 0;
+
+  /**
+   * 찌른 순간 40가지 × 난수 5가지: 내 화면(예측)에서 누른 뒤 (다음 브라우저 틱 + 다 늘어나는 150ms + 한 틱) 안에 맞았는지와
+   * 서버에서 맞았는지를 비교한다. 화면에서 늦게 맞은 것(서버 스냅샷으로 고쳐진 것)도 어긋남으로 센다
+   */
+  const compare = (oneWay: number, jitter: number) => {
+    let hits = 0;
+    const wrong: string[] = [];
+    for (let k = 0; k < 40; k++) {
+      const pressAt = 1013 + k * 37;
+      for (let rndSeed = 1; rndSeed <= 5; rndSeed++) {
+        const { shown, truth } = simulate<Poke>({
+          rules: pokeRules,
+          start: start(),
+          oneWay,
+          jitter,
+          seed: rndSeed,
+          presses: [
+            [pressAt, { action1: true }],
+            [pressAt + 60, { action1: false }],
+          ],
+          others: sway,
+          until: pressAt + 900,
+        });
+        const screen = shown.some((x) => x.t > pressAt && x.t <= pressAt + 250 && stunned(x.s));
+        const server = truth.some((x) => stunned(x.s));
+        if (server) hits++;
+        if (screen !== server)
+          wrong.push(`${pressAt}ms 난수 ${rndSeed}: 화면 ${screen} 서버 ${server}`);
+      }
+    }
+    return { hits, wrong };
+  };
+
+  it.each([1, 40, 70, 120])(
+    "편도 %ims, 흔들림 없음: 200번 모두 내 화면 명중과 서버 명중이 같고, 맞은 것은 바로 보인다",
+    (oneWay) => {
+      const { hits, wrong } = compare(oneWay, 0);
+      expect(wrong).toEqual([]);
+      expect(hits).toBeGreaterThan(40); // 맞는 경우와 빗나가는 경우가 모두 있다
+      expect(hits).toBeLessThan(160);
+    },
+  );
+
+  // 흔들려 서버 입력 줄이 한 틱 비면, 그 뒤 입력이 예측보다 한 틱 늦게 쓰여 진행 중인 찌르기의 되감기 시점이 한 틱 어긋난다.
+  // 경계에 선 상대만 결과가 바뀐다 (2026-11-28 측정: 200번 중 0~2번). 다음 스냅샷에서 서버 결과로 고쳐진다
+  it.each([1, 40, 70, 120])("편도 %ims, 흔들림 30ms: 200번 중 어긋남이 1% 이하", (oneWay) => {
+    const { hits, wrong } = compare(oneWay, 30);
+    expect(wrong.length, wrong.join("\n")).toBeLessThanOrEqual(2);
+    expect(hits).toBeGreaterThan(40);
   });
 });
 
@@ -469,7 +583,10 @@ describe("씬에 서버가 확인한 상태도 넘긴다 (M4-19)", () => {
     net.tick();
     net.tick();
     // 예측은 사물을 앞으로 진행하지만, 확인된 상태는 서버가 보낸 틱 1 그대로다
-    expect(seen.at(-1)!.slice(0, 2)).toEqual([{ pos: {}, auto: 2 * STEP }, { pos: {}, auto: 0 }]);
+    expect(seen.at(-1)!.slice(0, 2)).toEqual([
+      { pos: {}, auto: 2 * STEP },
+      { pos: {}, auto: 0 },
+    ]);
   });
 
   it("늦게 구독해도 확인된 상태를 같이 받는다", () => {

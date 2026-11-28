@@ -20,6 +20,7 @@ export type ContractCheck =
   | "determinism"
   | "roundtrip"
   | "step-rng"
+  | "step-pure"
   | "ranking"
   | "generate"
   | "score";
@@ -120,6 +121,9 @@ export function checkRealtimeContract<Cfg, State, Input>(
       const sr = checkStepIgnoresRng(rules, runA, dtMs);
       if (sr) issues.push({ check: "step-rng", message: `${label}: ${sr}` });
 
+      const sp = checkStepPure(rules, runA, dtMs);
+      if (sp) issues.push({ check: "step-pure", message: `${label}: ${sp}` });
+
       const rk = checkRanking(rules, runA.state, players);
       if (rk) issues.push({ check: "ranking", message: `${label}: ${rk}` });
     }
@@ -213,6 +217,28 @@ function checkStepIgnoresRng<Cfg, State, Input>(
     const b = rules.step(run.mid.state, inputs, dtMs, createRng(987654321));
     if (JSON.stringify(rules.encode(a)) !== JSON.stringify(rules.encode(b))) {
       return "rng가 다르면 step 결과가 다름 (B형 step은 rng를 쓰지 않는다, 시드는 상태에 담는다)";
+    }
+  } catch (e) {
+    return `step 중 오류: ${errorMessage(e)}`;
+  }
+  return undefined;
+}
+
+/**
+ * B형 step은 받은 상태를 바꾸지 않고 새 상태를 돌려준다: 서버는 지난 상태를 그대로 들고 있다가 되감기 판정에 쓰고(M4-22),
+ * 브라우저도 받은 스냅샷을 과거 상태로 그리며 그 위에서 예측한다
+ */
+function checkStepPure<Cfg, State, Input>(
+  rules: RealtimeRules<Cfg, State, Input>,
+  run: SimResult<State>,
+  dtMs: number,
+): string | undefined {
+  try {
+    const state = rules.decode(JSON.parse(JSON.stringify(rules.encode(run.mid.state))));
+    const before = JSON.stringify(rules.encode(state));
+    rules.step(state, run.mid.inputs as InputFrame<Input>, dtMs, createRng(1));
+    if (JSON.stringify(rules.encode(state)) !== before) {
+      return "step이 받은 상태를 바꿈 (새 상태를 만들어 돌려준다 — 서버가 지난 상태로 되감기 판정을 한다)";
     }
   } catch (e) {
     return `step 중 오류: ${errorMessage(e)}`;
