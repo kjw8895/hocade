@@ -58,7 +58,9 @@ async function handleSocket(request: Request, env: Env, input: string): Promise<
   if (!room) return unknownRoomSocket();
   // 방 DO는 처음 접속한 사람 근처 지역에 만든다 (힌트는 처음 만들 때만 쓰인다, region.ts)
   const id = env.GAME_ROOM.idFromString(room.roomId);
-  return env.GAME_ROOM.get(id, { locationHint: roomRegion(request.cf as IncomingRequestCfProperties | undefined) }).fetch(request);
+  return env.GAME_ROOM.get(id, {
+    locationHint: roomRegion(request.cf as IncomingRequestCfProperties | undefined),
+  }).fetch(request);
 }
 
 /** Next.js가 만든 404 페이지(out/404.html)를 404 상태로 돌려준다 */
