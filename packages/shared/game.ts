@@ -222,8 +222,11 @@ export interface GameSceneContext {
     /** 터치 버튼의 쿨타임 남은 비율: 1 = 방금 사용, 0 = 사용 가능 */
     setCooldown(action: "action1" | "action2", remaining: number): void;
   };
-  /** 게임 i18n 문구 */
-  t(key: string): string;
+  /**
+   * 게임 i18n 문구 (packages/games/<id>/i18n.ts). `{이름}` 자리는 vars로 채운다
+   * (예: `t("target", { seconds: "10.00" })`). 없는 키는 키 그대로 돌아온다
+   */
+  t(key: string, vars?: Record<string, string | number>): string;
 }
 
 export interface GameScene {

@@ -2,12 +2,14 @@
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RealtimeRules, RoomView } from "@hocade/shared";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
 import { createRealtimeNet, type RealtimeNet, type SnapIn } from "../../lib/netcode";
-import type { RoundInfo } from "../../lib/room-store";
+import type { Locale } from "../../lib/i18n/locale";
 import { gameT } from "../../lib/lobby";
+import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameCanvas } from "../GameCanvas";
@@ -52,6 +54,8 @@ export function GameStage({
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
 }) {
+  const t = useTranslations("match");
+  const lang = useLocale() as Locale;
   const game = games[round.gameId as keyof typeof games];
   const size = wide ? LANDSCAPE : PORTRAIT;
   const [scene, setScene] = useState<GameScene | null>(null);
@@ -130,7 +134,7 @@ export function GameStage({
           },
       events: { emit: () => {} },
       // 게임 문구 (여의봉 허수아비 이름표 등). 키 그대로 내보내면 "dummy"가 보인다
-      t: gameT(round.gameId),
+      t: gameT(round.gameId, lang),
     });
     return () => {
       input.dispose();
@@ -142,10 +146,10 @@ export function GameStage({
       }
       setCtx(null);
     };
-  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, snapSink]);
+  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, snapSink, lang]);
 
   if (!game) {
-    return <Notice>이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.</Notice>;
+    return <Notice>{t("sceneFailed")}</Notice>;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">

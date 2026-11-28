@@ -26,7 +26,7 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
 
   // 밥: 홈에서 소문자 코드 입력 → 같은 방
   const bob = await newPage(browser);
-  await bob.goto("/");
+  await bob.goto("/ko");
   await bob.getByLabel("방 코드로 들어가기").fill(code.toLowerCase());
   await bob.getByRole("button", { name: "입장" }).click();
   await expect(bob).toHaveURL(new RegExp(`/${code}$`));
@@ -83,9 +83,9 @@ test("닉네임 규칙에 맞지 않으면 입장하지 않고 안내", async ({
 });
 
 test("홈에서 형식이 틀린 코드는 이동하지 않고 안내", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/ko");
   await page.getByLabel("방 코드로 들어가기").fill("K0QM");
   await page.getByRole("button", { name: "입장" }).click();
   await expect(page.getByText(/코드는 4자리예요/)).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/ko$/); // 홈에 그대로 (M6-1부터 홈 주소에 lang이 붙는다)
 });

@@ -9,7 +9,7 @@
 //   1. packages/games/_template-{parallel,board,realtime}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
-//   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
+//   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/(shell)/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
 //   4. 쓴 파일에 prettier를 돌린다
 // 하나라도 이미 있으면 아무것도 쓰지 않고 멈춘다. 의존성 없음 (Node 22+).
 import { execFileSync } from "node:child_process";
@@ -131,11 +131,15 @@ function parallelDemo(id) {
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
-import { GameCanvas } from "../../../components/GameCanvas";
-import { createKeyboardInput } from "../../../lib/input/keyboard";
-import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";
-import { formatValue } from "../../../lib/resultText";
+import { GameCanvas } from "../../../../components/GameCanvas";
+import { createKeyboardInput } from "../../../../lib/input/keyboard";
+import { gameT } from "../../../../lib/lobby";
+import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
+import type { Locale } from "../../../../lib/i18n/locale";
+import { useValueText } from "../../../../lib/i18n/useValueText";
+import { formatValue } from "../../../../lib/resultText";
 
 // ${id} 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대). 경기 중에는 점수·정오를 보여 주지 않는다.
 const { manifest, rules } = games[${JSON.stringify(id)}];
@@ -144,6 +148,8 @@ const ME = "p0";
 const BASE_SEED = 1000;
 
 export default function ${pascal(id)}DemoPage() {
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
@@ -179,7 +185,7 @@ export default function ${pascal(id)}DemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
     setSetup({ loop, ctx });
@@ -232,7 +238,7 @@ export default function ${pascal(id)}DemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record)}</p>
+            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record, tValue, lang)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"
@@ -305,8 +311,8 @@ test("${id} 혼자 플레이: 정답을 내면 다음 문제로", async ({ page 
 function boardDemo(id) {
   return parallelDemo(id)
     .replace(
-      'import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";',
-      'import { createLocalBoardLoop, type LocalBoardLoop } from "../../../lib/localBoardLoop";',
+      'import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";',
+      'import { createLocalBoardLoop, type LocalBoardLoop } from "../../../../lib/localBoardLoop";',
     )
     .replace("loop: LocalParallelLoop;", "loop: LocalBoardLoop;")
     .replace("createLocalParallelLoop({", "createLocalBoardLoop({")
@@ -412,19 +418,25 @@ function realtimeDemo(id) {
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { GameCanvas } from "../../../components/GameCanvas";
-import { TouchControls } from "../../../components/TouchControls";
-import { createGameInput } from "../../../lib/input/game";
-import { createTouchState } from "../../../lib/input/touch";
-import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
-import { formatValue } from "../../../lib/resultText";
+import { GameCanvas } from "../../../../components/GameCanvas";
+import { TouchControls } from "../../../../components/TouchControls";
+import { createGameInput } from "../../../../lib/input/game";
+import { gameT } from "../../../../lib/lobby";
+import { createTouchState } from "../../../../lib/input/touch";
+import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";
+import type { Locale } from "../../../../lib/i18n/locale";
+import { useValueText } from "../../../../lib/i18n/useValueText";
+import { formatValue } from "../../../../lib/resultText";
 
 // ${id} 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대)
 const { manifest, rules } = games[${JSON.stringify(id)}];
 const ME = "p0";
 
 export default function ${pascal(id)}DemoPage() {
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
   const [result, setResult] = useState<RankEntry | null>(null);
@@ -460,7 +472,7 @@ export default function ${pascal(id)}DemoPage() {
       },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
     setSetup({ loop, ctx });
@@ -492,7 +504,7 @@ export default function ${pascal(id)}DemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record)}</p>
+            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record, tValue, lang)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"
@@ -551,7 +563,7 @@ const { id, kind } = args;
 const { template, title } = KINDS[kind];
 const templateDir = path.join(GAMES, `_${template}`);
 const gameDir = path.join(GAMES, id);
-const demoFile = path.join(ROOT, `apps/web/app/dev/${id}/page.dev.tsx`);
+const demoFile = path.join(ROOT, `apps/web/app/(shell)/dev/${id}/page.dev.tsx`);
 const specFile = path.join(ROOT, `apps/web/e2e/dev-${id}.spec.ts`);
 
 // 모두 확인한 뒤에 쓴다 (중간에 실패해서 반쯤 만들어진 상태를 남기지 않는다)

@@ -31,12 +31,14 @@ export function rankingRows(
   view: RoomView,
   ranking: readonly RankEntry[],
   format: (value: number) => string,
+  /** 방에 없는 사람에게 붙일 이름 (messages의 results.leftPlayer) */
+  leftLabel: string,
 ): ShareRow[] {
   return ranking.map((e) => {
     const player = view.players.find((p) => p.id === e.playerId);
     return {
       rank: e.rank,
-      nickname: player?.nickname ?? "나간 사람",
+      nickname: player?.nickname ?? leftLabel,
       value: format(e.value),
       color: PLAYER_COLORS[player?.index ?? 11]?.fill ?? "#9aa5b1",
     };
@@ -45,15 +47,15 @@ export function rankingRows(
 
 export function buildShareCard(args: {
   title: string;
-  /** 끝난 라운드 수 */
-  rounds: number;
+  /** 제목 아래 줄 ("3라운드"). 글은 화면이 만든다 */
+  subtitle: string;
   rows: ShareRow[];
   code: string;
   origin: string;
 }): ShareCard {
   return {
     title: args.title,
-    subtitle: `${args.rounds}라운드`,
+    subtitle: args.subtitle,
     rows: args.rows,
     code: args.code,
     link: `${args.origin}/${args.code}`,

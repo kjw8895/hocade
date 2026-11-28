@@ -77,7 +77,7 @@ export const scene: GameScene = {
         this.buildWatch();
 
         this.add
-          .text(W / 2, 180, `${format(this.cfg.targetMs)}초에 멈추기`, {
+          .text(W / 2, 180, ctx.t("target", { seconds: format(this.cfg.targetMs) }), {
             fontFamily: "sans-serif",
             fontSize: "52px",
             fontStyle: "bold",
@@ -111,14 +111,14 @@ export const scene: GameScene = {
           .setVisible(false);
 
         this.hint = this.add
-          .text(W / 2, H - 270, ctx.hud?.touch ? "A 버튼으로 멈추기" : "스페이스로 멈추기", {
+          .text(W / 2, H - 270, ctx.t(ctx.hud?.touch ? "stopTouch" : "stopKey"), {
             fontFamily: "sans-serif",
             fontSize: "44px",
             color: TEXT.dim,
           })
           .setOrigin(0.5);
         this.add
-          .text(W / 2, H - 200, "기회는 한 번", {
+          .text(W / 2, H - 200, ctx.t("oneTry"), {
             fontFamily: "sans-serif",
             fontSize: "36px",
             color: TEXT.dim,
@@ -165,7 +165,7 @@ export const scene: GameScene = {
           duration: POP_MS,
           ease: "Back.easeOut",
         });
-        this.hint.setText("멈췄어요! 결과를 기다리는 중");
+        this.hint.setText(ctx.t("stopped"));
       }
 
       private hide(on: boolean) {

@@ -143,7 +143,7 @@ hocade/
 | `manifest.ts` | 메타데이터 (순수 데이터) | 서버·웹·SEO 페이지 |
 | `rules.ts` | 규칙 (순수 함수) | 서버(판정), 브라우저(예측) |
 | `scene.ts` | Phaser 씬 | 웹 (동적 import로 코드 분할) |
-| `i18n.ts` | 게임 이름·설명·안내 문구 (ko, en, ja) | 웹 |
+| `i18n.ts` | 게임 이름·설명·안내 문구 (ko, en) | 웹 |
 | `art.ts`·`assets/` | SVG 아틀라스 생성 (쓰는 게임만). 캐릭터 도형·포즈는 `@hocade/shared/art` 공용이고 여기에는 게임 전용 그림과 시트 배치만 둔다 | 웹 (씬) |
 
 ### 5.1 매니페스트
@@ -229,7 +229,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, t, hud? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, t(key, vars?), hud? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -242,6 +242,7 @@ export interface GameScene {
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
+- `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 A형(`parallel`)·A형 판형(`board`)·B형(`realtime`) 중 무엇인지 정해진다
 
@@ -640,12 +641,21 @@ erDiagram
 
 ```
 apps/web/
-├ app/
+├ app/                             루트 레이아웃이 둘이다 (§11.4)
+│  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
 │  ├ [lang]/page.tsx              홈 (방 만들기, 코드 입력)
-│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성)
-│  ├ [lang]/(policy)/...          개인정보처리방침, 약관
-│  ├ room/page.tsx                방 (로비·게임·결과, 클라이언트 전용, noindex)
-│  └ dev/*/page.dev.tsx           개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
+│  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4)
+│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4)
+│  ├ [lang]/(policy)/...          개인정보처리방침, 약관 (M6-5)
+│  ├ (shell)/layout.tsx           주소에 lang이 없는 화면들의 <html>. 언어는 브라우저에서 고른다
+│  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)
+│  ├ (shell)/room/page.tsx        방 (로비·게임·결과, 클라이언트 전용, noindex)
+│  ├ (shell)/dev/*/page.dev.tsx   개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
+│  └ not-found.tsx                없는 주소 (out/404.html). 루트 레이아웃 밖이라 바탕을 직접 건다
+├ i18n/
+│  ├ routing.ts                   locales ko·en, localePrefix always (미들웨어 없음)
+│  ├ request.ts                   서버 컴포넌트용 문구 설정
+│  └ messages/{ko,en}.json        화면 문구 (게임 문구는 각 게임 i18n.ts)
 ├ components/
 │  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
@@ -653,6 +663,7 @@ apps/web/
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
+│  ├ Footer.tsx                   공개 페이지(홈·게임 소개)의 푸터: 게임 목록 링크·언어 전환 (정책 링크는 M6-5)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx
@@ -671,6 +682,7 @@ apps/web/
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
+   ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(숨김 제외)과 매니페스트 요약 (M6-4)
    ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수 (현재 꺼 둠 → FEATURES.reactions)
    └ i18n/
 ```
@@ -712,6 +724,28 @@ apps/web/
 - 키보드에서 반대 방향 키를 함께 누르면 **나중에 누른 쪽**으로 간다 (0으로 멈추지 않음). 좌우·상하 모두
 - 버튼 쿨타임 표시: 씬이 `GameSceneContext.hud.setCooldown(action, 남은 비율)`로 알리면 터치 버튼이 남은 만큼 어둡게 덮인다(프레임마다 DOM 스타일로, React state 아님). `hud.touch`가 false(키보드)면 화면에 버튼이 없으므로 씬이 직접 그린다
 
+### 11.4 다국어 (M6-1)
+
+문구는 `i18n/messages/{ko,en}.json`에 있고 화면은 next-intl의 `useTranslations`로 읽는다. 게임 이름·설명·씬 문구는 각 게임 `i18n.ts`가 갖고 `lib/lobby.ts`의 `gameName`·`gameT`·`gameIntro`가 언어를 받아 고른다.
+
+정적 내보내기(`output: "export"`)라 **미들웨어가 돌지 않는다.** 그래서 next-intl 제약을 그대로 받는다: lang 접두사 필수(`localePrefix: "always"`), 서버 언어 협상 없음, `pathnames` 사용 불가, 정적 렌더링 필수.
+
+| 화면 | 언어를 정하는 방법 |
+|---|---|
+| `/ko/*`, `/en/*` | 주소의 `[lang]`. 빌드 때 언어마다 HTML 한 벌씩 만든다 (`generateStaticParams`) |
+| `/` | 빈 페이지가 브라우저에서 `/ko` 또는 `/en`으로 보낸다 (`RootRedirect`) |
+| 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다 |
+
+루트 레이아웃이 **둘**인 것도 이 때문이다. `app/[lang]/layout.tsx`가 `<html lang={lang}>`을 렌더해 `/en` 정적 HTML에 `lang="en"`이 박히고, 주소에 lang이 없는 화면은 `app/(shell)/layout.tsx`가 맡는다 (`<html lang="ko">`로 그려 두고 붙은 뒤 `document.documentElement.lang`을 바꾼다).
+
+- 홈 푸터의 `LanguageSwitch`가 고른 언어를 저장하므로, 방 화면도 같은 언어로 열린다. 방 안에는 언어 전환을 두지 않는다
+- 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
+- 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
+- **씬이 그리는 글도 하드코딩하지 않는다.** 게임 `i18n.ts`에 키를 두고 `ctx.t(key, vars?)`로 읽는다 (§5). 언어마다 키가 같은지는 `packages/games/i18n.test.ts`가 지킨다
+- 게임 소개 페이지(M6-4)의 **규칙 본문은 게임 폴더가 아니라 `i18n/messages`의 `gameAbout`에 둔다.** 씬이 쓰지 않는 긴 글이라, 게임 `i18n.ts`에 넣으면 로비·경기 화면이 임포트하는 `texts`를 타고 방 화면 번들까지 따라 들어간다. 이름·목표·조작법은 게임 `i18n.ts`를 그대로 쓴다 (중복 없음)
+- hreflang·OG 주소는 절대 주소여야 해서 `[lang]/layout.tsx`에 `metadataBase`(`https://hocade.com`, SPEC Q1)를 둔다
+- E2E는 `playwright.config.ts`의 `locale: "ko-KR"`로 한국어 화면을 본다. 영어 화면은 `e2e/i18n.spec.ts`가 따로 본다
+
 ---
 
 ## 12. 공통 관심사
@@ -719,7 +753,7 @@ apps/web/
 | 항목 | 방식 |
 |---|---|
 | 원격 설정·기능 플래그 | KV: 게임 공개 상태, 지역별 노출, 최소 클라이언트 빌드, 광고 빈도 |
-| 다국어 | 웹: next-intl (ko, en, ja) / 게임 문구: 각 게임 `i18n.ts` |
+| 다국어 | 웹: next-intl (ko, en — SPEC Q5) / 게임 문구: 각 게임 `i18n.ts` |
 | 관측성 | Workers Logs, Sentry(웹·Worker), 게임별 지표(완주율, 평균 점수, 이탈 라운드) |
 | 남용 방지 | 방 생성 Turnstile, IP·게스트 단위 요청 제한, 닉네임 필터, 메시지 크기 제한 |
 | 테스트 | 게임 계약 테스트(결정성·직렬화), 점수·선택 함수 단위 테스트, 방 모듈 단위 테스트(가짜 RoomContext), GameRoom 시나리오 테스트(vitest-plugin), Playwright 4인 접속 E2E, 봇 부하 테스트 |

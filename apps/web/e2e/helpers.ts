@@ -74,7 +74,7 @@ export async function createRoom(request: APIRequestContext): Promise<string> {
 
 /** 홈에서 방 만들기 버튼으로 (Turnstile 위젯까지 운영과 같은 경로). 방 코드를 돌려준다 */
 export async function createRoomInUI(page: Page): Promise<string> {
-  await page.goto("/");
+  await page.goto("/ko");
   await page.getByRole("button", { name: "방 만들기" }).click();
   await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/);
   return new URL(page.url()).pathname.slice(1);

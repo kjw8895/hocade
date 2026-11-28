@@ -195,7 +195,7 @@ export const scene: GameScene = {
           (o as Phaser.GameObjects.Image).setVisible(phase === "memorize");
         for (const o of this.pickObjects)
           (o as Phaser.GameObjects.Image).setVisible(phase === "pick");
-        this.title.setText(phase === "memorize" ? "국기를 외우세요" : "본 국기를 고르세요");
+        this.title.setText(ctx.t(phase === "memorize" ? "memorize" : "pick"));
         if (phase === "memorize") this.showAnswer(0);
         else this.redraw();
       }
@@ -247,7 +247,9 @@ export const scene: GameScene = {
             24,
           );
         this.submitText.setText(
-          this.submitted ? "제출함" : `제출 (${this.picked.length}/${this.cfg.answers})`,
+          this.submitted
+            ? ctx.t("submitted")
+            : ctx.t("submit", { picked: this.picked.length, total: this.cfg.answers }),
         );
       }
     },

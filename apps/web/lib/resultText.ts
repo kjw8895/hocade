@@ -1,5 +1,13 @@
 // 라운드·최종 결과의 값 글 (components/room/Results.tsx, 데모 페이지, 공유 카드)
 import { games, texts } from "@hocade/games";
+import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
+
+/** 단위 문구 (messages의 value 묶음). 화면은 useValueText()로 만든다 */
+export interface ValueText {
+  points(value: number): string;
+  seconds(value: string): string;
+  labeled(label: string, value: string): string;
+}
 
 /**
  * 순위표 한 줄을 게임에 맞는 글로 바꾼다. main은 큰 글씨, sub는 곁들이는 글.
@@ -10,19 +18,28 @@ import { games, texts } from "@hocade/games";
 export function describeValue(
   gameId: string | null,
   value: number,
-  record?: number,
+  record: number | undefined,
+  t: ValueText,
+  lang: Locale = DEFAULT_LOCALE,
 ): { main: string; sub?: string } {
   const metric = gameId ? games[gameId as keyof typeof games]?.manifest.scoring.metric : "points";
-  if (metric === "points" || metric === undefined) return { main: `${value}점` };
-  const sec = (ms: number) => `${(ms / 1000).toFixed(metric === "time" ? 2 : 1)}초`;
-  const label = (texts[gameId as keyof typeof texts]?.ko as { valueLabel?: string } | undefined)
-    ?.valueLabel;
-  const labeled = label ? `${label} ${sec(value)}` : sec(value);
+  if (metric === "points" || metric === undefined) return { main: t.points(value) };
+  const sec = (ms: number) => t.seconds((ms / 1000).toFixed(metric === "time" ? 2 : 1));
+  const entry = texts[gameId as keyof typeof texts] as
+    Partial<Record<Locale, Record<string, string>>> | undefined;
+  const label = (entry?.[lang] ?? entry?.[DEFAULT_LOCALE])?.valueLabel;
+  const labeled = label ? t.labeled(label, sec(value)) : sec(value);
   return record === undefined ? { main: labeled } : { main: sec(record), sub: labeled };
 }
 
 /** describeValue를 한 줄로 ("9.77초 · 오차 0.23초") */
-export function formatValue(gameId: string | null, value: number, record?: number): string {
-  const { main, sub } = describeValue(gameId, value, record);
+export function formatValue(
+  gameId: string | null,
+  value: number,
+  record: number | undefined,
+  t: ValueText,
+  lang?: Locale,
+): string {
+  const { main, sub } = describeValue(gameId, value, record, t, lang);
   return sub ? `${main} · ${sub}` : main;
 }

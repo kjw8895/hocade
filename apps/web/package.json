@@ -8,12 +8,14 @@
     "build": "next build",
     "typecheck": "next typegen && tsc",
     "test:e2e": "playwright test",
+    "screenshots": "HOCADE_SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
     "test": "vitest run"
   },
   "dependencies": {
     "@hocade/games": "workspace:*",
     "@hocade/shared": "workspace:*",
     "next": "16.4.6",
+    "next-intl": "^4.16.2",
     "partysocket": "^1.3.0",
     "phaser": "catalog:",
     "qrcode": "^1.5.4",

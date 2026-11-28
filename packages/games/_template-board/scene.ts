@@ -119,7 +119,7 @@ export const scene: GameScene = {
       private buildSubmit() {
         this.submitBox = this.add.graphics();
         this.submitText = this.add
-          .text(SUBMIT.x, SUBMIT.y, "제출", {
+          .text(SUBMIT.x, SUBMIT.y, "", {
             fontFamily: "sans-serif",
             fontSize: "56px",
             fontStyle: "bold",
@@ -176,7 +176,9 @@ export const scene: GameScene = {
             24,
           );
         this.submitText.setText(
-          this.submitted ? "제출함" : `제출 (${this.picked.length}/${this.cfg.answers})`,
+          this.submitted
+            ? ctx.t("submitted")
+            : ctx.t("submit", { picked: this.picked.length, total: this.cfg.answers }),
         );
       }
     },

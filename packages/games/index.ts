@@ -44,7 +44,10 @@ export const texts = {
   "ten-seconds": tenSecondsI18n,
   flags: flagsI18n,
   "number-order": numberOrderI18n,
-} satisfies Record<keyof typeof games, { ko: { name: string; goal: string; howTo: string } }>;
+} satisfies Record<
+  keyof typeof games,
+  Record<"ko" | "en", { name: string; goal: string; howTo: string }>
+>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
 export const scenes = {

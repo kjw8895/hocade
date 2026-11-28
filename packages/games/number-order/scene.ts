@@ -60,7 +60,7 @@ export const scene: GameScene = {
       create() {
         this.cameras.main.setBackgroundColor(COLORS.bg);
         this.add
-          .text(W / 2, 170, "다음 숫자", {
+          .text(W / 2, 170, ctx.t("next"), {
             fontFamily: "sans-serif",
             fontSize: "44px",
             color: TEXT.dim,

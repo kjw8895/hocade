@@ -7,19 +7,24 @@ import {
   RANDOM_GAME,
   type RoomSettings,
 } from "@hocade/shared";
+import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
-/** 라운드 게임 선택지: 무작위 + 등록된 게임 */
-export const GAME_OPTIONS: { id: string; name: string }[] = [
-  { id: RANDOM_GAME, name: "무작위" },
-  ...Object.keys(games).map((id) => ({ id, name: texts[id as keyof typeof texts].ko.name })),
+/** 라운드 게임 선택지 id: 무작위 + 등록된 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
+export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(games)];
+
+/** 난이도 선택지 id: 등록된 게임들이 가진 값 */
+export const DIFFICULTY_IDS: string[] = [
+  ...new Set(Object.values(games).flatMap((g) => g.manifest.difficulties)),
 ];
 
-const DIFFICULTY_NAMES: Record<string, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
+/** 게임 i18n 한 벌. name·goal·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */
+type GameText = { name: string; goal: string; howTo: string; [key: string]: string };
 
-/** 난이도 선택지: 등록된 게임들이 가진 값 */
-export const DIFFICULTY_OPTIONS: { id: string; name: string }[] = [
-  ...new Set(Object.values(games).flatMap((g) => g.manifest.difficulties)),
-].map((id) => ({ id, name: DIFFICULTY_NAMES[id] ?? id }));
+/** 게임 문구 한 벌. 그 언어가 아직 없으면 기본 언어로 (게임별 en은 M6-2에서 채운다) */
+function textOf(id: string, lang: Locale): GameText | undefined {
+  const entry = texts[id as keyof typeof texts] as Partial<Record<Locale, GameText>> | undefined;
+  return entry?.[lang] ?? entry?.[DEFAULT_LOCALE];
+}
 
 /**
  * 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
@@ -39,8 +44,8 @@ export function badSettingsReason(
   playerCount: number,
 ): "capacity" | "rounds" | "difficulty" | null {
   if (settings.capacity < playerCount) return "capacity";
-  if (!settings.rounds.every((id) => GAME_OPTIONS.some((o) => o.id === id))) return "rounds";
-  if (!DIFFICULTY_OPTIONS.some((o) => o.id === settings.difficulty)) return "difficulty";
+  if (!settings.rounds.every((id) => GAME_OPTION_IDS.includes(id))) return "rounds";
+  if (!DIFFICULTY_IDS.includes(settings.difficulty)) return "difficulty";
   return null;
 }
 
@@ -65,25 +70,30 @@ export function withRoundGame(settings: RoomSettings, round: number, gameId: str
   return { ...settings, rounds: settings.rounds.map((g, i) => (i === round ? gameId : g)) };
 }
 
-export function gameName(id: string): string {
-  return GAME_OPTIONS.find((g) => g.id === id)?.name ?? id;
+/** 게임 이름. 미등록 id(무작위 포함)는 id 그대로 — 무작위 문구는 화면이 붙인다 */
+export function gameName(id: string, lang: Locale): string {
+  return textOf(id, lang)?.name ?? id;
 }
 
 /**
- * 씬 문구 함수 (GameSceneContext.t): 게임 i18n의 한국어 문구, 없으면 키 그대로.
- * 영어·일본어는 M6-2에서 언어를 받아 고른다
+ * 씬 문구 함수 (GameSceneContext.t): 그 언어의 게임 i18n, 없는 키는 키 그대로.
+ * `{이름}` 자리는 vars로 채운다 — 자리만 바꾸므로 언어마다 어순이 달라도 된다
  */
-export function gameT(id: string): (key: string) => string {
-  const ko = texts[id as keyof typeof texts]?.ko as Record<string, string> | undefined;
-  return (key) => ko?.[key] ?? key;
+export function gameT(
+  id: string,
+  lang: Locale,
+): (key: string, vars?: Record<string, string | number>) => string {
+  const text = textOf(id, lang);
+  return (key, vars) => {
+    const template = text?.[key] ?? key;
+    return vars
+      ? template.replace(/\{(\w+)\}/g, (all, name: string) => `${vars[name] ?? all}`)
+      : template;
+  };
 }
 
 /** 라운드 시작 전 설명 (M3-10). 무작위·미등록 id면 null */
-export function gameIntro(id: string): { goal: string; howTo: string } | null {
-  const text = texts[id as keyof typeof texts];
-  return text ? { goal: text.ko.goal, howTo: text.ko.howTo } : null;
-}
-
-export function difficultyName(id: string): string {
-  return DIFFICULTY_NAMES[id] ?? id;
+export function gameIntro(id: string, lang: Locale): { goal: string; howTo: string } | null {
+  const text = textOf(id, lang);
+  return text ? { goal: text.goal, howTo: text.howTo } : null;
 }
