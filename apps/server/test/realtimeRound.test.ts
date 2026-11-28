@@ -240,18 +240,21 @@ describe("입력 줄 (ADR-23)", () => {
     expect(snaps(sent).at(-1)!.in).toEqual({});
   });
 
-  it("줄이 마르면 그 틱은 제자리, 다시 JITTER_TARGET개가 쌓일 때까지 기다렸다 쓴다", async () => {
-    expect(JITTER_TARGET).toBe(2);
+  it("줄이 마르면 그 틱은 제자리, JITTER_TARGET(1)개가 오면 바로 다시 쓴다 (Q65)", async () => {
+    expect(JITTER_TARGET).toBe(1);
     const { ctx, sent } = started(["g_alice"]);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(1, { move: { x: 1 } }, 2));
     await ticks(3); // +1 +1, 세 번째 틱은 마름
     expect(lastState(sent).pos["g_alice"]).toBe(2);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(3, { move: { x: 1 } }));
-    await ticks(1); // 하나뿐이라 아직 기다린다
-    expect(lastState(sent).pos["g_alice"]).toBe(2);
-    realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(4, { move: { x: 1 } }));
-    await ticks(2); // 2개가 쌓였으니 순서대로
+    await ticks(1); // 하나만 와도 바로 쓴다
+    expect(lastState(sent).pos["g_alice"]).toBe(3);
+    // 흔들려 두 개가 한꺼번에 오면 한 틱에 하나씩: 남은 하나가 다음 흔들림을 흡수한다
+    realtimeRound.onMessage(ctx, GAME, as("g_alice"), hold(4, { move: { x: 1 } }, 2));
+    await ticks(1);
     expect(lastState(sent).pos["g_alice"]).toBe(4);
+    await ticks(1);
+    expect(lastState(sent).pos["g_alice"]).toBe(5);
   });
 
   it("이미 받은 번호(재전송·뒤처짐)는 버린다", async () => {

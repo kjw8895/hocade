@@ -56,14 +56,15 @@ const snap = (tick: number, pos: Record<string, number>, extra: Partial<SnapIn> 
 });
 
 describe("입력 전송 (ADR-23)", () => {
-  it("움직이는 동안 틱마다 입력 하나, INPUT_BATCH개씩 묶어 보낸다 (번호는 첫 입력의 seq)", () => {
+  it("움직이는 동안 틱마다 입력 하나를 바로 보낸다 (INPUT_BATCH 1, Q65)", () => {
     const { net, sent } = setup();
-    expect(INPUT_BATCH).toBe(2);
+    expect(INPUT_BATCH).toBe(1);
     net.net.send(right);
-    for (let i = 0; i < 4; i++) net.tick();
+    for (let i = 0; i < 3; i++) net.tick();
     expect(sent).toEqual([
-      { seq: 1, i: [right, right] },
-      { seq: 3, i: [right, right] },
+      { seq: 1, i: [right] },
+      { seq: 2, i: [right] },
+      { seq: 3, i: [right] },
     ]);
   });
 
@@ -75,8 +76,11 @@ describe("입력 전송 (ADR-23)", () => {
     net.tick();
     net.net.send(still);
     for (let i = 0; i < 10; i++) net.tick();
-    // 움직인 1틱 + 멈춘 첫 틱을 묶어서, 그 뒤로는 0건
-    expect(sent).toEqual([{ seq: 1, i: [right, still] }]);
+    // 움직인 1틱 + 멈춘 첫 틱, 그 뒤로는 0건
+    expect(sent).toEqual([
+      { seq: 1, i: [right] },
+      { seq: 2, i: [still] },
+    ]);
   });
 
   it("틱 사이에 눌렀다 뗀 버튼도 그 틱 입력에 담는다 (짧은 탭이 씹히지 않게)", () => {
@@ -85,8 +89,8 @@ describe("입력 전송 (ADR-23)", () => {
     net.net.send({ action1: false });
     net.tick();
     net.tick();
-    expect(sent[0]!.i[0]).toEqual({ action1: true });
-    expect(sent[0]!.i[1]).toEqual({ action1: false });
+    expect(sent[0]!.i).toEqual([{ action1: true }]);
+    expect(sent[1]!.i).toEqual([{ action1: false }]);
   });
 });
 

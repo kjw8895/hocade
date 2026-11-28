@@ -31,7 +31,7 @@ const DEFAULTS = {
 const PROTOCOL_VERSION = 3;
 /** 서버 틱 간격과 묶음 크기 (packages/shared/netcode.ts INPUT_BATCH, ADR-23) */
 const TICK_MS = 50;
-const INPUT_BATCH = 2;
+const INPUT_BATCH = 1;
 /** 이 반지름(무대 단위)보다 멀어지면 가운데로 돌아온다. 무대는 4 + 0.5×인원으로 시작한다 */
 const SAFE_RADIUS = 2;
 const MOVES = [
@@ -174,7 +174,7 @@ class Bot {
 
   setPhase(phase) {
     this.phase = phase;
-    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 움직이는 동안 틱마다 입력, 2개씩 묶어 초당 10회)
+    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 움직이는 동안 틱마다 입력, 초당 20회)
     if (phase === "playing") this.startInput();
     else this.stopInput();
   }

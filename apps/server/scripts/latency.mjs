@@ -17,7 +17,8 @@ if (!code) throw new Error("방 코드를 주세요");
 
 const PROTOCOL_VERSION = 3;
 const TICK_MS = 50;
-const BATCH = 2;
+/** 브라우저와 같게 (packages/shared/netcode.ts INPUT_BATCH) */
+const BATCH = 1;
 
 const post = async (path, body) => {
   const res = await fetch(`${origin}${path}`, {
