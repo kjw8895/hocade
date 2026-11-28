@@ -12,13 +12,15 @@ export const CORRECTION_MS = 100;
 export const DEFAULT_TICK_RATE = 20;
 
 /**
- * B형 입력 흐름 (ARCHITECTURE §7, ADR-23, SPEC Q58 임시값).
- * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(20Hz 틱이면 초당 10회).
- * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다.
- * 줄이 MAX_QUEUE를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다)
+ * B형 입력 흐름 (ARCHITECTURE §7, ADR-23·ADR-27, SPEC Q65).
+ * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(1이면 틱마다, 20Hz 틱이면 초당 20회).
+ * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다
+ * (1이면 오는 대로 바로 쓴다. 네트워크가 흔들려 한 번 마르면 그만큼 줄에 여유가 생겨 다음 흔들림을 흡수한다).
+ * 줄이 MAX_QUEUE를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다).
+ * 2026-11-28 staging 측정에서 묶음 2·기다림 2는 입력이 서버에 쓰이기까지 왕복 외에 약 75ms를 더했다 (M4-20)
  */
-export const INPUT_BATCH = 2;
-export const JITTER_TARGET = 2;
+export const INPUT_BATCH = 1;
+export const JITTER_TARGET = 1;
 export const MAX_QUEUE = 6;
 
 /**

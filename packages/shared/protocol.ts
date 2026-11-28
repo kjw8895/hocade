@@ -78,7 +78,7 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
     t: z.literal("input"),
     /** i[0]의 번호. 틱마다 1씩 늘고, 서버는 받은 순서대로 틱마다 하나씩 쓴다 (ADR-23) */
     seq: z.number().int().min(0),
-    /** 연속된 틱의 입력 (보통 2개씩 묶어 초당 10회, INPUT_BATCH). 한 메시지에 최대 4틱 */
+    /** 연속된 틱의 입력 (보통 틱마다 하나씩 초당 20회, INPUT_BATCH). 한 메시지에 최대 4틱 */
     i: z.array(z.unknown()).min(1).max(4),
   }),
   z.object({ t: z.literal("ping"), c: z.number() }),

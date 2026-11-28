@@ -1,7 +1,7 @@
 // B형 라운드 (ARCHITECTURE §6.1, §7): playing 동안만 틱 루프를 돌려 rules.step으로 상태를 진행하고
 // 틱마다 스냅샷을 모두에게 보낸다.
 //
-// 입력 흐름 (ADR-23): 브라우저는 틱마다 입력 하나를 만들어 번호(seq)를 붙이고 2개씩 묶어 초당 10회 보낸다.
+// 입력 흐름 (ADR-23·ADR-27): 브라우저는 틱마다 입력 하나를 만들어 번호(seq)를 붙여 보낸다 (INPUT_BATCH개씩, 지금은 틱마다).
 // 서버는 사람마다 받은 입력을 줄에 쌓아 **틱마다 하나씩, 받은 순서대로** 쓴다. 스냅샷에는 사람마다 쓴 마지막 seq(ack)를 실어,
 // 브라우저는 서버 상태 위에 ack 이후의 자기 입력을 한 틱씩 그대로 다시 적용한다 — 쓰는 입력·순서·틱 수가 같아
 // 지연이 있어도 예측이 어긋나지 않는다. 줄이 마르면 그 틱은 입력 없음(제자리)이고, JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다.
@@ -79,7 +79,7 @@ function stopTick(live: LiveRound | undefined): void {
 
 /**
  * 이 틱에 쓸 입력 한 벌: 사람마다 줄에서 하나씩 꺼낸다. 줄이 비었으면 그 사람은 키가 없다(입력 없음 = 제자리, game.ts InputFrame).
- * 줄이 마른 뒤에는 JITTER_TARGET개가 쌓일 때까지 기다린다 — 2개씩 묶여 오므로 하나 쓰고 바로 마르지 않게
+ * 줄이 마른 뒤에는 JITTER_TARGET개가 쌓일 때까지 기다린다 (지금은 1 = 오는 대로 바로, Q65)
  */
 function inputFrame(live: LiveRound): Record<PlayerId, unknown> {
   const frame: Record<PlayerId, unknown> = {};

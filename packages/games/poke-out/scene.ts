@@ -110,6 +110,11 @@ export const scene: GameScene = {
       private mePos?: { x: number; y: number };
       /** 떨어지는 효과를 이미 낸 타일 */
       private dropped = new Set<string>();
+      /**
+       * 서버가 떨어졌다고 확인한 몸 (SPEC M4-19). 낙사 연출은 되돌릴 수 없으므로 예측(snapshot)의 outAt이 아니라
+       * 이것으로 판단한다 — 예측은 상대가 가장자리로 계속 걷는다고 보거나 빨간 타일이 먼저 사라져 틀리게 떨어뜨릴 수 있다
+       */
+      private outIds = new Set<string>();
 
       constructor() {
         super("poke-out");
@@ -137,8 +142,11 @@ export const scene: GameScene = {
           .setOrigin(0, 0)
           .setDepth(10_000);
 
-        this.unsubscribe = ctx.net.onSnapshot((snap) => {
+        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed) => {
           const next = rules.decode(snap);
+          // 로컬 루프는 confirmed가 없다: 그릴 상태가 곧 판정이다
+          const server = confirmed === undefined ? next : rules.decode(confirmed);
+          for (const b of server.bodies) if (b.outAt !== null) this.outIds.add(b.id);
           const before = this.curr;
           if (before && next.t <= before.t) this.correct(before, next);
           else {
@@ -347,10 +355,11 @@ export const scene: GameScene = {
 
       private drawBody(b: Body, x: number, y: number, prev: Body) {
         const v = this.view(b);
-        if (b.outAt !== null) {
+        if (this.outIds.has(b.id)) {
           this.fall(v);
           return;
         }
+        // 예측에서만 떨어졌으면 서버가 확인할 때까지 그 자리에 서 있는 것으로 그린다 (M4-19)
         const s = this.toScreen(x, y);
         if (b.id === ctx.me) this.mePos = s;
         const scale = v.sprite.scaleX;
@@ -440,7 +449,7 @@ export const scene: GameScene = {
       private drawMe(s: PokeOutState) {
         const me = s.bodies.find((b) => b.id === ctx.me);
         const g = this.gauge.clear();
-        if (!me || me.outAt !== null || !this.mePos) {
+        if (!me || this.outIds.has(me.id) || !this.mePos) {
           ctx.hud?.setCooldown("action1", 0);
           return;
         }
