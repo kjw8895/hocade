@@ -80,6 +80,7 @@ const manifest: GameManifest = {
   durationSec: 60,
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
   input: { actions: ["move", "action1"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tickRate: DEFAULT_TICK_RATE,
   tags: [],

@@ -172,7 +172,11 @@ export function GameStage({
           )}
         </div>
       </div>
-      <TouchControls actions={game.manifest.input.actions} state={touch} />
+      <TouchControls
+        actions={game.manifest.input.actions}
+        stage={game.manifest.stage}
+        state={touch}
+      />
     </div>
   );
 }

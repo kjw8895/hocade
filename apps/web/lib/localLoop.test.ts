@@ -16,6 +16,7 @@ const manifest = {
   durationSec: 60,
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   input: { actions: ["move"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],

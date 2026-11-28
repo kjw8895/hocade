@@ -15,6 +15,7 @@ export const manifest = {
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
   // run: 이동 2연타로 달리기 (버튼 없음, lib/input/run.ts)
   input: { actions: ["move", "action1", "run"] },
+  stage: "dark",
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: ["versus", "action"],

@@ -104,6 +104,11 @@ export interface GameManifest<D extends string = string> {
     tieBreak: "earliest" | "shared";
   };
   input: { actions: readonly InputAction[] };
+  /**
+   * 무대 밝기. 씬 배경과 화면에 겹치는 조작부(TouchControls)가 같은 값을 본다 (M5-25).
+   * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay
+   */
+  stage: "light" | "dark";
   platforms: { keyboard: boolean; touch: boolean };
   /** realtime 전용, 기본 20 */
   tickRate?: number;

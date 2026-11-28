@@ -54,7 +54,7 @@ export default function TouchDemoPage() {
         ref={out}
         className="rounded bg-slate-900 p-4 text-slate-100"
       />
-      <TouchControls actions={actions} state={state} />
+      <TouchControls actions={actions} stage="dark" state={state} />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { NICKNAME_MAX_LENGTH, type NicknameCheck } from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { initialNickname, saveNickname } from "../../lib/nickname";
+import { Button } from "../ui/Button";
 
 type Reason = Extract<NicknameCheck, { ok: false }>["reason"];
 
@@ -47,12 +48,9 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
           {t(error, { max: NICKNAME_MAX_LENGTH })}
         </p>
       )}
-      <button
-        type="submit"
-        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none"
-      >
+      <Button type="submit" tone="primary" block>
         {t("submit")}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { InputAction } from "@hocade/shared";
+import type { GameManifest, InputAction } from "@hocade/shared";
 import { useEffect, useRef } from "react";
 import {
   joystickMag,
@@ -17,8 +17,33 @@ const RADIUS = 40;
 /** 쿨타임 음영. globals.css의 --color-ink(#1b1e2a)와 같은 색 (SPEC Q50) */
 const SHADE = "rgba(27, 30, 42, 0.6)";
 
+/*
+ * 무대 밝기별 조작부 색 (M5-25, SCENE_UI.overlay와 같은 값).
+ * Tailwind는 소스에서 클래스 문자열을 그대로 찾으므로 **완성된 리터럴**이어야 한다 —
+ * 템플릿 리터럴로 조립하면(`shadow-[...${color}]`) 추출되지 않아 그림자가 통째로 빠진다.
+ */
+const CLAY_LIGHT =
+  "shadow-[0_6px_14px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(255,255,255,0.95),inset_0_-4px_0_rgba(0,0,0,0.18)]";
+const CLAY_DARK =
+  "shadow-[0_6px_14px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(255,255,255,0.3),inset_0_-4px_0_rgba(0,0,0,0.4)]";
+
+const SKIN = {
+  light: {
+    ring: "bg-well-light shadow-[inset_0_3px_8px_rgba(0,0,0,0.22)]",
+    knob: `bg-pad-light ${CLAY_LIGHT}`,
+    pad: `bg-pad-light text-key ${CLAY_LIGHT}`,
+  },
+  dark: {
+    ring: "bg-well-dark shadow-[inset_0_3px_8px_rgba(0,0,0,0.6)]",
+    knob: `bg-pad-dark ${CLAY_DARK}`,
+    pad: `bg-pad-dark text-chalk ${CLAY_DARK}`,
+  },
+} as const;
+
 export interface TouchControlsProps {
   actions: readonly InputAction[];
+  /** 무대 밝기 (manifest.stage). 조작부가 무대에 녹아들도록 색을 고른다 */
+  stage: GameManifest["stage"];
   /** 갱신할 상태 객체. 프레임마다 바뀌므로 React state가 아니라 이 객체를 직접 바꾼다 */
   state: TouchState;
 }
@@ -28,11 +53,12 @@ export interface TouchControlsProps {
  * 매니페스트 input.actions에 선언된 것만 배치한다. 보이는 조건(터치 기기)은 부모가 정한다.
  * 버튼 쿨타임(state.cooldown)은 프레임마다 읽어 DOM 스타일로 직접 그린다 (React state를 거치지 않는다).
  *
- * 색은 씬이 그리는 버튼(@hocade/shared SCENE_UI)과 같은 불투명 톤이다. 반투명 흰색을 쓰면
- * 밝은 무대(10초세기)에서 글자가 바탕에 묻힌다 (M5-22).
+ * 색은 무대 밝기(manifest.stage)에 맞춘 불투명 톤이다 (SCENE_UI.overlay, M5-25). 반투명을 쓰면
+ * 밝은 무대(10초세기)에서 글자가 묻히고(M5-22), 어두운 조작부를 크림 무대에 올리면 구멍처럼 뚫려 보인다.
  */
-export function TouchControls({ actions, state }: TouchControlsProps) {
+export function TouchControls({ actions, stage, state }: TouchControlsProps) {
   const layout = touchLayout(actions);
+  const skin = SKIN[stage];
   const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -92,7 +118,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
           ref={ring}
           data-testid="touch-joystick"
           data-run="false"
-          className="pointer-events-auto border-chalk/45 bg-ink/30 data-[run=true]:border-gold data-[run=true]:bg-ink/50 relative flex h-32 w-32 touch-none items-center justify-center rounded-full border-2"
+          className={`pointer-events-auto ${skin.ring} data-[run=true]:ring-gold relative flex h-32 w-32 touch-none items-center justify-center rounded-full data-[run=true]:ring-4`}
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             origin.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, id: e.pointerId };
@@ -109,7 +135,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
           }}
           onPointerCancel={release}
         >
-          <div ref={knob} className="border-chalk/60 bg-key h-14 w-14 rounded-full border-2" />
+          <div ref={knob} className={`${skin.knob} h-14 w-14 rounded-full`} />
         </div>
       ) : (
         <div />
@@ -121,7 +147,7 @@ export function TouchControls({ actions, state }: TouchControlsProps) {
             type="button"
             data-testid={`touch-${action}`}
             aria-label={action}
-            className="pointer-events-auto border-chalk/60 bg-key text-chalk active:bg-key-down relative h-20 w-20 touch-none overflow-hidden rounded-full border-2 text-sm font-bold"
+            className={`pointer-events-auto ${skin.pad} relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold transition-transform duration-75 active:scale-95`}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               state[action] = true;

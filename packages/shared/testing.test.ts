@@ -29,6 +29,7 @@ const realtimeManifest: GameManifest = {
   durationSec: 5,
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
   input: { actions: ["move"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],

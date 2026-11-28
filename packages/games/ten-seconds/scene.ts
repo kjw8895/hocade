@@ -29,7 +29,7 @@ const durationMs = manifest.durationSec * 1000;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기와 같은 톤 */
-  bg: SCENE_UI.bg.light,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 몸체 테두리·꼭지는 앱 UI와 같은 어두운 톤 (SPEC Q50) */
   rim: SCENE_UI.button.panel,
   face: 0xfbf8f0,

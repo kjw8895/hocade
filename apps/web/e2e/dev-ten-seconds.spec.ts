@@ -1,3 +1,4 @@
+import { games } from "@hocade/games";
 import type { AnswerResult } from "@hocade/shared";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -16,7 +17,7 @@ interface Progress {
   hidden: boolean;
 }
 
-const DURATION_MS = 20_000;
+const DURATION_MS = games["ten-seconds"].manifest.durationSec * 1000;
 
 const state = (page: Page) =>
   page.evaluate(() => window.__hocade?.tenSeconds?.() as Progress | undefined);

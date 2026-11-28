@@ -6,6 +6,8 @@ import { manifest } from "./manifest";
 import { CONFIGS, rules, stopRecord } from "./rules";
 
 const cfg = rules.config("normal");
+/** 기록으로 받을 수 있는 상한 = 제한시간 */
+const DURATION_MS = manifest.durationSec * 1000;
 
 /** 0번 답 하나. value는 브라우저 기록, atMs는 서버가 받은 시각 */
 const stop = (value: number | undefined, atMs = value ?? 0): AnswerResult[] => [
@@ -19,7 +21,7 @@ describe("ten-seconds 계약", () => {
 
   it("오차가 작은 순(asc), 같으면 공동 순위, 기회는 한 번", () => {
     expect(manifest.scoring).toEqual({ metric: "time", order: "asc", tieBreak: "shared" });
-    expect(manifest.durationSec).toBe(20);
+    expect(manifest.durationSec).toBe(15);
     expect(manifest.input.actions).toEqual(["action1"]);
   });
 });
@@ -47,11 +49,22 @@ describe("ten-seconds value (브라우저 기록 받기)", () => {
   it("0 ~ 제한시간 안의 숫자만 받는다", () => {
     expect(rules.value({}, 0)).toBe(0);
     expect(rules.value({}, 9_876.5)).toBe(9_876.5);
-    expect(rules.value({}, 20_000)).toBe(20_000);
+    expect(rules.value({}, DURATION_MS)).toBe(DURATION_MS);
   });
 
   it("범위 밖·숫자가 아닌 답은 쓰지 않는다 (클라이언트 값을 믿지 않는다)", () => {
-    for (const bad of ["10000", null, undefined, {}, [], NaN, Infinity, -1, 20_001, true]) {
+    for (const bad of [
+      "10000",
+      null,
+      undefined,
+      {},
+      [],
+      NaN,
+      Infinity,
+      -1,
+      DURATION_MS + 1,
+      true,
+    ]) {
       expect(rules.value({}, bad)).toBeUndefined();
       expect(rules.check({}, bad)).toBe(false);
     }

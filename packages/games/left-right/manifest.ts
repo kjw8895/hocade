@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   // 방향키를 "누르는 순간 한 번"으로 받는다. 터치 방향 버튼은 씬이 그린다 (M5-15)
   input: { actions: ["direction"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["reflex"],
   status: "beta",

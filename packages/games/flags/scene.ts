@@ -30,7 +30,7 @@ const SUBMIT = { x: W / 2, y: H - 190, w: 420, h: 120 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
-  bg: SCENE_UI.bg.light,
+  bg: SCENE_UI.bg[manifest.stage],
   edge: SCENE_UI.button.panel,
   /** 고른 카드: 빨간 동그라미 (빨간 국기 위에서도 보이게 흰 테두리를 깐다) */
   picked: 0xe53935,

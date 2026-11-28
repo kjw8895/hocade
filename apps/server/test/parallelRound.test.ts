@@ -32,6 +32,7 @@ const manifest: GameManifest = {
   durationSec: 60,
   scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
   input: { actions: ["number"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
   status: "hidden",

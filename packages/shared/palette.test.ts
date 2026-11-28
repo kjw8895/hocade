@@ -40,4 +40,23 @@ describe("SCENE_UI 대비", () => {
     // 같은 글자를 불투명 버튼 위에 올리면 또렷하다
     expect(contrastRatio(SCENE_UI.text.on, SCENE_UI.button.panel)).toBeGreaterThan(8);
   });
+  // M5-25: 화면에 겹치는 조작부는 무대 밝기에 맞춰 고른다 (manifest.stage → SCENE_UI.overlay)
+  it("조작부 글자는 그 버튼면과 4.5:1 이상", () => {
+    for (const [stage, skin] of Object.entries(SCENE_UI.overlay)) {
+      expect(contrastRatio(skin.on, skin.pad), `overlay.${stage} 글자`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("조이스틱 홈은 버튼면과 구분된다 (1.2:1 이상)", () => {
+    for (const [stage, skin] of Object.entries(SCENE_UI.overlay)) {
+      expect(contrastRatio(skin.well, skin.pad), `overlay.${stage} 홈`).toBeGreaterThanOrEqual(1.2);
+    }
+  });
+
+  it("조작부는 제 무대에 녹아든다: 버튼면과 무대의 밝기 차가 크지 않다 (6:1 미만)", () => {
+    // 어두운 조작부를 크림 무대에 올리면 구멍처럼 뚫려 보인다 (2026-11-28 플레이 피드백).
+    // 형태는 그림자가 만들고, 색은 무대 쪽에 붙인다
+    expect(contrastRatio(SCENE_UI.overlay.light.pad, SCENE_UI.bg.light)).toBeLessThan(6);
+    expect(contrastRatio(SCENE_UI.overlay.dark.pad, SCENE_UI.bg.dark)).toBeLessThan(6);
+  });
 });

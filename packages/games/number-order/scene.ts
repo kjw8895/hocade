@@ -27,7 +27,7 @@ const SHAKE_PX = 12;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기·만국기와 같은 톤 */
-  bg: SCENE_UI.bg.light,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 타일은 앱 UI와 같은 어두운 톤 (SPEC Q50) */
   tile: SCENE_UI.button.panel,
   wrong: 0xd94a4f,

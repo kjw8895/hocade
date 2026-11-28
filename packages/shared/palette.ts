@@ -66,6 +66,16 @@ export const SCENE_UI = {
   outlineSoft: 0x6b7490,
   /** 강조 (여의봉과 같은 금색): 입력칸 테두리, 누른 숫자 키 */
   accent: 0xe8b030,
+  /**
+   * 화면에 겹치는 조작부(조이스틱·A·B 버튼)를 무대 밝기에 맞춘 색 (M5-25, manifest.stage).
+   * 씬이 그리는 입력 UI(숫자패드)와 달리 무대 위에 떠 있으므로 무대에 녹아들어야 한다 —
+   * 어두운 조작부를 크림 무대에 올리면 구멍처럼 뚫려 보인다.
+   * well은 조이스틱 바깥 홈, pad는 버튼면, on은 그 위 글자.
+   */
+  overlay: {
+    light: { pad: 0xfbf8f0, well: 0xd8d1bd, on: "#3f4860" },
+    dark: { pad: 0x3f4860, well: 0x262c3b, on: "#ffffff" },
+  },
   text: {
     /** 버튼 위 글자 */
     on: "#ffffff",

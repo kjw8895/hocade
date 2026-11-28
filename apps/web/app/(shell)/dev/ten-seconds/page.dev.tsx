@@ -146,7 +146,7 @@ export default function TenSecondsDemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} state={touch} />
+      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
     </>
   );
 }
