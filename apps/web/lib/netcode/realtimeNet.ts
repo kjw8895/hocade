@@ -1,6 +1,6 @@
 // B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4·M4-16, ADR-23·ADR-24).
 // 씬은 GameSceneContext.net만 본다 — 혼자 플레이의 로컬 루프(lib/localLoop.ts)와 모양이 같아 씬 코드는 그대로다.
-//   서버 snap → 가장 최근 것에서 판 전체를 지금 시점까지 rules.step으로 진행(예측) → 씬
+//   서버 snap → 가장 최근 것에서 판 전체를 지금 시점까지 rules.step으로 진행(예측) → 씬 (서버 상태도 같이, M4-19)
 //   씬 입력    → 지금 입력으로 들고 있다가 틱마다 하나씩 만들어 2개씩 묶어 전송 (가만히 있으면 안 만든다)
 //
 // "지금 시점"은 서버 틱 번호로 잡는다: 지금 만든 내 입력을 서버가 쓸 틱 = 브라우저 틱 + offset.
@@ -47,7 +47,7 @@ export interface RealtimeNet {
   receive(snap: SnapIn): void;
   /** 틱 하나: 지금 입력으로 입력 하나를 만들고 묶음이 차면 보낸 뒤, 한 틱 나아간 예측을 씬에 보낸다 */
   tick(): void;
-  /** 마지막으로 씬에 넘긴 스냅샷 (E2E·디버그용) */
+  /** 마지막으로 씬에 넘긴 스냅샷(예측) (E2E·디버그용) */
   lastSnapshot(): unknown;
   dispose(): void;
 }
@@ -55,7 +55,7 @@ export interface RealtimeNet {
 export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   const { rules, manifest, me, send } = opts;
   const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
-  const listeners = new Set<(s: unknown) => void>();
+  const listeners = new Set<(s: unknown, confirmed?: unknown) => void>();
 
   /** 씬이 마지막으로 알려 준 입력 */
   let current: unknown = {};
@@ -70,10 +70,11 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
   let unacked: TickInput[] = [];
   /** 직전 틱 입력이 가만히 있는 것이었나 (처음은 가만히) */
   let lastIdle = true;
-  /** 예측의 바탕: 가장 최근 서버 스냅샷. at은 받은 브라우저 틱 */
+  /** 예측의 바탕: 가장 최근 서버 스냅샷. at은 받은 브라우저 틱, raw는 서버가 보낸 그대로(씬의 confirmed) */
   let base: {
     tick: number;
     state: unknown;
+    raw: unknown;
     ack: number | undefined;
     held: Readonly<Record<string, unknown>>;
     at: number;
@@ -119,7 +120,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       tickMs,
     );
     last = rules.encode(predicted);
-    for (const cb of listeners) cb(last);
+    for (const cb of listeners) cb(last, base.raw);
   };
 
   const receive = (snap: SnapIn) => {
@@ -135,6 +136,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
     base = {
       tick: snap.tick,
       state: rules.decode(snap.s),
+      raw: snap.s,
       ack,
       held: snap.in ?? {},
       at: localTick,
@@ -174,7 +176,7 @@ export function createRealtimeNet(opts: RealtimeNetOptions): RealtimeNet {
       },
       onSnapshot(cb) {
         listeners.add(cb);
-        if (last !== undefined) cb(last); // 구독 즉시 지금 상태
+        if (last !== undefined) cb(last, base?.raw); // 구독 즉시 지금 상태
         return () => listeners.delete(cb);
       },
     },

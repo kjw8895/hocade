@@ -404,3 +404,59 @@ describe("여의봉 혼자 모드: 찌르면 허수아비가 바로 밀려난다
     },
   );
 });
+
+describe("씬에 서버가 확인한 상태도 넘긴다 (M4-19)", () => {
+  it("예측과 함께 마지막 서버 상태(받은 그대로)를 두 번째 인자로 준다", () => {
+    const { net } = setup();
+    const seen: [unknown, unknown][] = [];
+    net.net.onSnapshot((s, confirmed) => seen.push([s, confirmed]));
+    net.receive(snap(1, { you: 0 }, { in: { you: right } }));
+    net.tick();
+    net.tick();
+    // 예측은 상대를 앞으로 진행하지만, 확인된 상태는 서버가 보낸 틱 1 그대로다
+    expect(seen.at(-1)).toEqual([{ pos: { you: 2 * STEP } }, { pos: { you: 0 } }]);
+  });
+
+  it("늦게 구독해도 확인된 상태를 같이 받는다", () => {
+    const { net } = setup();
+    net.receive(snap(3, { me: 1 }));
+    const seen: [unknown, unknown][] = [];
+    net.net.onSnapshot((s, confirmed) => seen.push([s, confirmed]));
+    expect(seen).toEqual([[{ pos: { me: 1 } }, { pos: { me: 1 } }]]);
+  });
+
+  it("여의봉: 가장자리로 걷던 상대는 예측에서 떨어져도 확인된 상태에서는 살아 있다", () => {
+    type Body = { id: string; x: number; y: number; outAt: number | null };
+    type Poke = { startRadius: number; bodies: Body[] };
+    const pokeRules = games["poke-out"].rules as unknown as RealtimeRules;
+    const s0 = pokeRules.init(
+      [
+        { id: "me", index: 0 },
+        { id: "you", index: 1 },
+      ],
+      { int: () => 1 } as never,
+      null,
+    ) as Poke;
+    // 상대를 오른쪽 가장자리 바로 안쪽에 둔다 (무대 반지름 5, 타일 중심이 반지름 안인 칸까지가 무대)
+    const edge: Poke = {
+      ...s0,
+      bodies: s0.bodies.map((b) => (b.id === "you" ? { ...b, x: 4.3, y: 0.5 } : b)),
+    };
+    const shown: [Poke, Poke][] = [];
+    const net = createRealtimeNet({
+      rules: pokeRules,
+      manifest: games["poke-out"].manifest,
+      me: "me",
+      send: () => {},
+      autoTick: false,
+    });
+    net.net.onSnapshot((s, c) =>
+      shown.push([pokeRules.decode(s) as Poke, pokeRules.decode(c) as Poke]),
+    );
+    net.receive({ tick: 1, s: pokeRules.encode(edge), in: { you: { move: { x: 1, y: 0 } } } });
+    for (let i = 0; i < 8; i++) net.tick();
+    const [predicted, confirmed] = shown.at(-1)!;
+    expect(predicted.bodies.find((b) => b.id === "you")!.outAt).not.toBeNull();
+    expect(confirmed.bodies.find((b) => b.id === "you")!.outAt).toBeNull();
+  });
+});
