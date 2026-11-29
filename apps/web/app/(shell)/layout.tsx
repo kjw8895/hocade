@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { AdSenseScript } from "../../components/AdSenseScript";
 import { ClientIntlProvider } from "../../components/ClientIntlProvider";
 import { GuestInit } from "../../components/GuestInit";
 import { DEFAULT_LOCALE } from "../../lib/i18n/locale";
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
 export default function ShellLayout({ children }: { children: ReactNode }) {
   return (
     <html lang={DEFAULT_LOCALE}>
+      <head>
+        <AdSenseScript />
+      </head>
       <body className="bg-ground text-chalk min-h-dvh antialiased">
         <GuestInit />
         <ClientIntlProvider>{children}</ClientIntlProvider>

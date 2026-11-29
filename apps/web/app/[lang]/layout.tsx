@@ -3,6 +3,7 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { AdSenseScript } from "../../components/AdSenseScript";
 import { GuestInit } from "../../components/GuestInit";
 import { routing } from "../../i18n/routing";
 import { LOCALES } from "../../lib/i18n/locale";
@@ -35,6 +36,9 @@ export default async function LangLayout({
   setRequestLocale(lang);
   return (
     <html lang={lang}>
+      <head>
+        <AdSenseScript />
+      </head>
       <body className="bg-ground text-chalk min-h-dvh antialiased">
         <GuestInit />
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
