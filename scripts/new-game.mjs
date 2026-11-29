@@ -592,6 +592,15 @@ function laneDemo(id) {
       manifest,
       rules,
       me: { id: ME, index: 0 },`,
+    )
+    // 못 끝내면 기록 없음 (rankByFinish noRecord)
+    .replace(
+      'import { formatValue } from "../../../../lib/resultText";',
+      'import { formatEntry } from "../../../../lib/resultText";',
+    )
+    .replace(
+      "{formatValue(manifest.id, result.value, result.record, tValue, lang)}",
+      "{formatEntry(manifest.id, result, tValue, lang, true)}",
     );
 }
 

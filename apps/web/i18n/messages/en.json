@@ -131,7 +131,8 @@
   "value": {
     "points": "{value} pts",
     "seconds": "{value}s",
-    "labeled": "{label} {value}"
+    "labeled": "{label} {value}",
+    "noRecord": "No record"
   },
   "difficulty": {
     "easy": "Easy",
@@ -238,6 +239,17 @@
         "Tap it correctly and that tile becomes the highest number on the board plus one, staying where it is",
         "A wrong tap costs a point, but the number you are looking for and the board stay the same",
         "There is no difficulty setting — it is 20 seconds of how far you can get"
+      ]
+    },
+    "patience-stairs": {
+      "summary": "A climbing race: jump up the platforms and be the first to reach the top. Nobody bumps into anyone, so everyone climbs their own way.",
+      "rules": [
+        "Move left and right and jump to the platforms above. You can steer in mid-air too",
+        "You can jump up through platforms from below and land on them only when coming down",
+        "If you fall, you land on a lower platform (or the floor) — you never go back to the start",
+        "Hold the jump key to jump again every time you land",
+        "The first to reach the top wins. Anyone who doesn't make it in 60 seconds ties for last",
+        "You can see the others, but you pass right through each other"
       ]
     }
   }

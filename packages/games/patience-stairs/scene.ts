@@ -1,0 +1,297 @@
+// 인내의 계단 씬 (docs/GAMES.md "화면", SPEC M5-31). 스냅샷(LaneSnapshot)을 그리기만 한다: 판정은 rules.ts가 한다.
+// 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
+//
+// 나는 snapshot(예측 — 서버와 어긋나지 않는다, ADR-31)으로, 상대는 past(조금 과거의 서버 상태)로 그린다.
+// 무대는 스냅샷에 없다: 라운드 시드로 서버와 같은 world를 만든다. 카메라는 내 캐릭터를 따라 위아래로 움직인다
+import type { GameScene, GameSceneContext, LaneSnapshot, StandardInput } from "@hocade/shared";
+import { createRng, DEFAULT_TICK_RATE, lerpFactor, PLAYER_COLORS, SCENE_UI } from "@hocade/shared";
+import Phaser from "phaser";
+import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
+import atlasJson from "./assets/atlas.json";
+import { manifest } from "./manifest";
+import { type PatienceStairsBody, rules } from "./rules";
+
+const ATLAS = "patience-stairs";
+const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
+
+/** 숲 배경 (hocade 색, 참고한 게임 그림과 닮지 않게 — 단순한 둥근 나무 실루엣, SPEC M5-9) */
+const COLORS = {
+  sky: SCENE_UI.bg.light,
+  farTree: 0xcfd8bd,
+  nearTree: 0xb4c49c,
+  trunk: 0x9a8a6c,
+  wall: 0x8e9a76,
+  platform: 0x9a7b55,
+  platformTop: 0x7fb069,
+  platformEdge: 0x5f4a33,
+  goal: SCENE_UI.accent,
+  floor: 0x7fb069,
+  bar: 0x3f4860,
+  me: 0x1f2433,
+};
+
+/** 무대 폭 + 양옆 여백이 화면 폭에 들어가게 (세로 720px이면 1칸 ≈ 84px, 위아래 약 15칸) */
+const VIEW_UNITS_X = 8.6;
+/** 내 발을 화면 위에서 이 비율 높이에 둔다 (위쪽을 더 많이 보이게) */
+const ME_AT = 0.62;
+/** 바닥 윗면을 화면 위에서 이 비율보다 위로 올리지 않는다 */
+const FLOOR_AT = 0.9;
+/** 카메라가 내 높이를 따라가는 빠르기 (초당, 클수록 바짝 따라간다) */
+const CAMERA_FOLLOW = 8;
+/** 걷기 그림 전환 간격 (ms) */
+const WALK_MS = 140;
+/** 발판 두께 (칸) */
+const PLATFORM_THICK = 0.28;
+/** 높이 막대: 화면 오른쪽 여백(px), 위아래 여백(px), 두께(px) */
+const BAR_RIGHT = 22;
+const BAR_PAD = 90;
+const BAR_W = 6;
+
+interface View {
+  sprite: Phaser.GameObjects.Image;
+  /** 받은 이전·지금 몸과 받은 시각 (두 스냅샷 사이를 보간한다) */
+  prev: PatienceStairsBody;
+  curr: PatienceStairsBody;
+  at: number;
+  key: string;
+}
+
+export const scene: GameScene = {
+  create: (ctx: GameSceneContext) =>
+    class PatienceStairsScene extends Phaser.Scene {
+      private world = rules.world(createRng(ctx.seed), rules.config(ctx.difficulty));
+      private views = new Map<string, View>();
+      private done = new Set<string>();
+      private bg!: Phaser.GameObjects.Graphics;
+      private stage!: Phaser.GameObjects.Graphics;
+      private hud!: Phaser.GameObjects.Graphics;
+      private ppu = 1;
+      private camY = 0;
+      private lastSent = "";
+      private unsubscribe?: () => void;
+
+      constructor() {
+        super(manifest.id);
+      }
+
+      preload() {
+        // 아틀라스 JSON은 번들에 들어 있으므로 객체로 넘긴다
+        this.load.atlas(ATLAS, atlasUrl, atlasJson);
+      }
+
+      create() {
+        this.cameras.main.setBackgroundColor(COLORS.sky);
+        this.bg = this.add.graphics().setDepth(-3);
+        this.stage = this.add.graphics().setDepth(-1);
+        this.hud = this.add.graphics().setDepth(10);
+        // 로컬 루프는 past가 없다 → snapshot이 곧 확인된 상태다
+        this.unsubscribe = ctx.net.onSnapshot((snap, _confirmed, past) => {
+          const now = snap as LaneSnapshot;
+          const old = (past as LaneSnapshot | undefined) ?? now;
+          for (const [id, raw] of Object.entries(now.bodies)) {
+            const from = id === ctx.me ? raw : old.bodies[id];
+            if (from !== undefined) this.receive(id, from);
+          }
+          for (const id of Object.keys(now.done ?? {})) this.done.add(id);
+          for (const id of Object.keys(old.done ?? {})) this.done.add(id);
+        });
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
+        this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
+      }
+
+      /** 몸 하나를 받는다. 같은 몸이 다시 오면(예측을 다시 보냄) 보간을 끊지 않는다 */
+      private receive(id: string, raw: unknown) {
+        const key = JSON.stringify(raw);
+        const v = this.views.get(id);
+        if (v?.key === key) return;
+        const body = rules.decode(raw);
+        if (!v) {
+          const sprite = this.add
+            .image(0, 0, ATLAS, frameName(body.index % PLAYER_COLORS.length, "idle"))
+            .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
+            .setDepth(id === ctx.me ? 2 : 1);
+          this.views.set(id, { sprite, prev: body, curr: body, at: this.time.now, key });
+          if (id === ctx.me) this.camY = body.y;
+          return;
+        }
+        v.prev = v.curr;
+        v.curr = body;
+        v.at = this.time.now;
+        v.key = key;
+      }
+
+      override update(_time: number, delta: number) {
+        this.sendInput(ctx.input.read());
+        const { width, height } = this.scale;
+        this.ppu = width / VIEW_UNITS_X;
+        const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
+
+        const drawn = new Map<string, { x: number; y: number }>();
+        for (const [id, v] of this.views) {
+          const landed = v.curr.on !== null && v.prev.on !== v.curr.on;
+          const k = landed ? 1 : lerpFactor(v.at, this.time.now, tickMs);
+          // 착지·바닥으로 순간 이동한 걸음(서 있는 곳이 바뀜)도 보간하면 발판 속으로 잠깐 파고든다 → 그대로 둔다
+          const lerp = (a: number, b: number) => a + (b - a) * k;
+          drawn.set(id, { x: lerp(v.prev.x, v.curr.x), y: lerp(v.prev.y, v.curr.y) });
+        }
+
+        // 카메라: 내 높이를 부드럽게 따라간다 (내 몸은 고쳐지지 않으므로 흔들리지 않는다)
+        const mine = drawn.get(ctx.me);
+        if (mine) {
+          const follow = Math.min(1, (delta / 1000) * CAMERA_FOLLOW);
+          this.camY += (mine.y - this.camY) * follow;
+        }
+        const toX = (x: number) => width / 2 + x * this.ppu;
+        // 바닥 근처에서는 카메라를 내리지 않는다: 바닥이 화면 아래 FLOOR_AT 밑으로만 보이게 (빈 땅이 화면을 덮지 않게)
+        const camY = Math.max(this.camY, (height * (FLOOR_AT - ME_AT)) / this.ppu);
+        const toY = (y: number) => height * ME_AT - (y - camY) * this.ppu;
+
+        this.drawBackground(width, height);
+        this.drawStage(width, height, toX, toY);
+
+        const scale = this.ppu / PX_PER_UNIT;
+        for (const [id, v] of this.views) {
+          const p = drawn.get(id)!;
+          const pose = this.pose(id, v.curr);
+          v.sprite
+            .setFrame(frameName(v.curr.index % PLAYER_COLORS.length, pose))
+            .setFlipX(v.curr.facing < 0)
+            .setScale(scale)
+            .setPosition(toX(p.x), toY(p.y));
+        }
+        this.drawHud(width, height, toX, toY, drawn);
+      }
+
+      private pose(id: string, b: PatienceStairsBody): StairsPose {
+        if (this.done.has(id)) return "cheer";
+        if (b.on === null) return "jump";
+        if (b.moving) return Math.floor(this.time.now / WALK_MS) % 2 === 0 ? "walk" : "idle";
+        return "idle";
+      }
+
+      /** 숲: 멀고 가까운 나무 두 겹. 카메라보다 느리게 움직여 깊이가 느껴지게 */
+      private drawBackground(width: number, height: number) {
+        const g = this.bg.clear();
+        const layer = (color: number, speed: number, spacing: number, r: number, seed: number) => {
+          const shift = (this.camY * this.ppu * speed) % spacing;
+          for (let row = -1; row * spacing < height + spacing; row++) {
+            const y = row * spacing + shift;
+            for (let i = 0; i < 4; i++) {
+              // 줄마다 조금씩 어긋나게 (고정된 의사 난수: 화면이 깜빡이지 않게)
+              const jitter =
+                ((Math.abs(row - Math.floor(this.camY * speed)) * 7 + i * 13 + seed) % 10) / 10;
+              const x = ((i + 0.5 + (jitter - 0.5) * 0.6) / 4) * width;
+              g.fillStyle(COLORS.trunk, 0.35).fillRect(x - r * 0.12, y, r * 0.24, r * 1.1);
+              g.fillStyle(color, 1).fillCircle(x, y, r);
+            }
+          }
+        };
+        layer(COLORS.farTree, 0.25, height / 3, width * 0.09, 3);
+        layer(COLORS.nearTree, 0.5, height / 2.4, width * 0.07, 7);
+      }
+
+      private drawStage(
+        width: number,
+        height: number,
+        toX: (x: number) => number,
+        toY: (y: number) => number,
+      ) {
+        const g = this.stage.clear();
+        const half = this.world.width / 2;
+        // 양옆 벽
+        g.fillStyle(COLORS.wall, 1);
+        g.fillRect(0, 0, toX(-half), height);
+        g.fillRect(toX(half), 0, width - toX(half), height);
+        // 바닥
+        const floorY = toY(0);
+        if (floorY < height)
+          g.fillStyle(COLORS.floor, 1).fillRect(0, floorY, width, height - floorY);
+        // 발판 (화면에 보이는 것만)
+        const top = this.world.platforms.length - 1;
+        this.world.platforms.forEach((p, k) => {
+          const y = toY(p.y);
+          if (y < -this.ppu || y > height + this.ppu) return;
+          const x0 = toX(p.x - p.w / 2);
+          const w = p.w * this.ppu;
+          const thick = PLATFORM_THICK * this.ppu;
+          const r = Math.min(thick / 2, 8);
+          g.fillStyle(COLORS.platformEdge, 1).fillRoundedRect(x0, y, w, thick + 3, r);
+          g.fillStyle(k === top ? COLORS.goal : COLORS.platform, 1).fillRoundedRect(
+            x0,
+            y,
+            w,
+            thick,
+            r,
+          );
+          g.fillStyle(k === top ? COLORS.goal : COLORS.platformTop, 1).fillRect(
+            x0 + r,
+            y,
+            w - 2 * r,
+            4,
+          );
+          if (k === top) {
+            // 꼭대기 깃발
+            const fx = toX(p.x);
+            g.fillStyle(COLORS.platformEdge, 1).fillRect(
+              fx - 2,
+              y - this.ppu * 1.4,
+              4,
+              this.ppu * 1.4,
+            );
+            g.fillStyle(COLORS.goal, 1).fillTriangle(
+              fx + 2,
+              y - this.ppu * 1.4,
+              fx + 2 + this.ppu * 0.7,
+              y - this.ppu * 1.15,
+              fx + 2,
+              y - this.ppu * 0.9,
+            );
+          }
+        });
+      }
+
+      /** 오른쪽 높이 막대(모두의 위치)와 내 캐릭터 표시 */
+      private drawHud(
+        width: number,
+        height: number,
+        toX: (x: number) => number,
+        toY: (y: number) => number,
+        drawn: Map<string, { x: number; y: number }>,
+      ) {
+        const g = this.hud.clear();
+        const goal = this.world.platforms.at(-1)!.y;
+        const x = width - BAR_RIGHT;
+        const y0 = height - BAR_PAD;
+        const y1 = BAR_PAD;
+        g.fillStyle(COLORS.bar, 0.35).fillRoundedRect(x - BAR_W / 2, y1, BAR_W, y0 - y1, BAR_W / 2);
+        g.fillStyle(COLORS.goal, 1).fillCircle(x, y1, BAR_W);
+        const at = (h: number) => y0 - (Math.max(0, Math.min(goal, h)) / goal) * (y0 - y1);
+        for (const [id, p] of drawn) {
+          if (id === ctx.me) continue;
+          const v = this.views.get(id)!;
+          g.fillStyle(colorOf(v.curr.index), 1).fillCircle(x, at(p.y), 6);
+        }
+        const mine = drawn.get(ctx.me);
+        if (!mine) return;
+        const v = this.views.get(ctx.me)!;
+        g.lineStyle(3, COLORS.me, 1).fillStyle(colorOf(v.curr.index), 1);
+        g.fillCircle(x, at(mine.y), 9).strokeCircle(x, at(mine.y), 9);
+        // 내 캐릭터 머리 위 작은 삼각형 (겹쳐도 나를 찾을 수 있게)
+        const hx = toX(mine.x);
+        const hy = toY(mine.y) - this.ppu * 1.35;
+        const s = this.ppu * 0.16;
+        g.fillStyle(COLORS.me, 1).fillTriangle(hx - s, hy - s, hx + s, hy - s, hx, hy + s * 0.6);
+      }
+
+      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 틱마다 보낸다 (ARCHITECTURE §7.1) */
+      private sendInput(input: StandardInput) {
+        const key = JSON.stringify(input);
+        if (key === this.lastSent) return;
+        this.lastSent = key;
+        ctx.net.send(input);
+      }
+    },
+};
+
+const colorOf = (index: number) =>
+  Phaser.Display.Color.HexStringToColor(PLAYER_COLORS[index % PLAYER_COLORS.length]!.fill).color;

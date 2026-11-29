@@ -74,6 +74,11 @@ export interface RankEntry {
    * 10초세기는 value가 오차, record가 멈춘 기록이다 (ParallelRules.record)
    */
   record?: number;
+  /**
+   * 보여 줄 기록이 없다 (인내의 계단: 제한시간 안에 못 오름). 화면은 값 글 없이 순위만 보여 준다.
+   * value는 순위·점수 계산에 쓰이지 않는 자리값이다
+   */
+  noRecord?: true;
 }
 
 /** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */

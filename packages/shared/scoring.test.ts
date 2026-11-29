@@ -273,6 +273,7 @@ describe("rankByFinish (M5-30, SPEC Q70·Q71)", () => {
       { playerId: "a", rank: 2, value: 1500 },
       { playerId: "c", rank: 2, value: 1500 },
     ]);
+    expect(r.some((e) => e.noRecord)).toBe(false);
   });
 
   it("못 끝낸 사람은 모두 rank = 인원 수라 0점이다 (Q45 동점 규칙의 예외)", () => {
@@ -285,11 +286,11 @@ describe("rankByFinish (M5-30, SPEC Q70·Q71)", () => {
       ],
       50,
     );
-    expect(r.map((e) => [e.playerId, e.rank, e.value])).toEqual([
-      ["b", 1, 500],
-      ["a", 4, 0],
-      ["c", 4, 0],
-      ["d", 4, 0],
+    expect(r.map((e) => [e.playerId, e.rank, e.value, e.noRecord])).toEqual([
+      ["b", 1, 500, undefined],
+      ["a", 4, 0, true],
+      ["c", 4, 0, true],
+      ["d", 4, 0, true],
     ]);
     expect(roundScores(r)).toEqual({ b: 3, a: 0, c: 0, d: 0 });
   });

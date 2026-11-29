@@ -15,6 +15,7 @@ declare global {
       lastSnap?: () => unknown;
       flags?: () => unknown;
       numberOrder?: () => unknown;
+      patienceStairs?: () => unknown;
     };
   }
 }

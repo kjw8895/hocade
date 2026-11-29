@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "../../lib/i18n/locale";
 import { useValueText } from "../../lib/i18n/useValueText";
 import { gameName } from "../../lib/lobby";
-import { describeValue, formatValue, type ValueText } from "../../lib/resultText";
+import { describeEntry, formatEntry, formatValue, type ValueText } from "../../lib/resultText";
 import { useRoomStore } from "../../lib/room-store";
 import { rankingRows, type ShareRow } from "../../lib/shareCard";
 import type { AppMsg } from "../../lib/ws";
@@ -63,7 +63,8 @@ export function Scoreboard({
           <span className="truncate">{nicknameOf(view, e.playerId, t("leftPlayer"))}</span>
           {e.playerId === me && <span className="shrink-0 text-xs opacity-70">{t("me")}</span>}
           <span className="ml-auto shrink-0 font-bold tabular-nums">
-            {formatValue(gameId, e.value, e.record, tValue, lang)}
+            {/* 기록이 없으면(못 끝냄) 순위만 (SPEC M5-31) */}
+            {formatEntry(gameId, e, tValue, lang)}
           </span>
         </li>
       ))}
@@ -82,7 +83,7 @@ export function RoundResult({ view, me }: { view: RoomView; me: string | null })
   if (!result) return null;
 
   const mine = result.ranking.find((e) => e.playerId === me);
-  const shown = describeValue(round?.gameId ?? null, mine?.value ?? 0, mine?.record, tValue, lang);
+  const shown = describeEntry(round?.gameId ?? null, mine, tValue, lang, true);
   const last = round !== null && round.round >= view.settings.rounds.length;
 
   return (
@@ -218,5 +219,5 @@ function formatMine(
   lang: Locale,
 ): string {
   const mine = ranking.find((e) => e.playerId === me);
-  return formatValue(gameId, mine?.value ?? 0, mine?.record, tValue, lang);
+  return formatEntry(gameId, mine, tValue, lang, true);
 }

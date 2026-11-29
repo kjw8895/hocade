@@ -44,7 +44,7 @@ export function rankByValue(
 /**
  * 사람마다 진행(lane)의 "먼저 끝낸 순" 순위 (SPEC Q70·Q71). 끝낸 걸음 수가 적을수록 앞이고, 같으면 공동 순위.
  * value는 끝낸 시각(ms) = 걸음 × dtMs. **못 끝낸 사람은 모두 rank = 인원 수(공동 꼴찌)** 라 0점이다 —
- * 동점자가 높은 쪽 점수를 받는 규칙(Q45)의 예외로, 게임이 꼴찌 순위를 준다. 못 끝낸 사람의 value는 0
+ * 동점자가 높은 쪽 점수를 받는 규칙(Q45)의 예외로, 게임이 꼴찌 순위를 준다. 못 끝낸 사람은 `noRecord`(화면은 순위만, value 0)
  */
 export function rankByFinish(entries: readonly LaneEntry[], dtMs: number): RankEntry[] {
   const step = (e: LaneEntry) => e.finishedStep ?? Number.POSITIVE_INFINITY;
@@ -56,6 +56,7 @@ export function rankByFinish(entries: readonly LaneEntry[], dtMs: number): RankE
           ? entries.length
           : 1 + entries.filter((o) => step(o) < step(e)).length,
       value: e.finishedStep === undefined ? 0 : e.finishedStep * dtMs,
+      ...(e.finishedStep === undefined ? { noRecord: true as const } : {}),
     }))
     .sort((a, b) => a.rank - b.rank);
 }

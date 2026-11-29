@@ -258,7 +258,8 @@ export interface LaneRules<Cfg, World, Body, Input> {
 }
 ```
 
-- 시간은 서버 시계가 아니라 **그 사람의 걸음 수**다 (`finishedStep` = 끝낸 걸음). "먼저 끝낸 순"은 `rankByFinish(entries, dtMs)`가 매긴다: 걸음이 적을수록 앞, 같으면 공동, **못 끝낸 사람은 모두 rank = 인원 수(0점)** — Q45 동점 규칙의 예외 (SPEC Q70·Q71)
+- 시간은 서버 시계가 아니라 **그 사람의 걸음 수**다 (`finishedStep` = 끝낸 걸음). "먼저 끝낸 순"은 `rankByFinish(entries, dtMs)`가 매긴다: 걸음이 적을수록 앞, 같으면 공동, **못 끝낸 사람은 모두 rank = 인원 수(0점)이고 `noRecord`** — Q45 동점 규칙의 예외 (SPEC Q70·Q71)
+- `step`은 `cfg`를 받지 않는다. 난이도가 있는 게임은 `world`에 값을 담는다 (인내의 계단은 난이도가 없어 상수를 쓴다)
 - 스냅샷 `s`는 `LaneSnapshot` = `{ bodies: { [playerId]: encode(몸) }, done?: { [playerId]: 끝낸 걸음 } }`. 씬이 받는 snapshot·confirmed·past도 같은 모양이다
 - 계약 검사는 `checkLaneContract` (난이도별 world 결정성·금지 API, 최대 인원 start, 같은 입력열 → 같은 몸, 몸 왕복, 이상한 입력, ranking에 참가자 한 번씩)
 
@@ -276,7 +277,7 @@ export interface GameScene {
 
 보조 타입은 `packages/shared/game.ts`에 있다. 모르고 쓰면 틀리기 쉬운 약속만 적는다.
 
-- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록)
+- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록). 선택 필드 `noRecord: true`는 보여 줄 기록이 없다는 뜻이다 (인내의 계단에서 못 오른 사람, `rankByFinish`) — 결과 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`(없으면 "기록 없음")을 보여 준다 (SPEC M5-31)
 - `AnswerResult.value`는 게임의 `value` 훅이 답에서 뽑은 숫자다. 서버·로컬 루프가 채점할 때 함께 저장한다 (Storage 스키마에도 있다)
 - `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
@@ -291,7 +292,7 @@ export interface GameScene {
 
 ```ts
 // packages/games/index.ts
-export const games = { gugudan, "poke-out": pokeOut /* ... */ };              // manifest + rules (서버·웹)
+export const games = { gugudan, "poke-out": pokeOut, "patience-stairs": patienceStairs /* ... */ };  // manifest + rules (서버·웹)
 export const scenes = {
   gugudan: () => import("./gugudan/scene"),
   "poke-out": () => import("./poke-out/scene"),
@@ -467,7 +468,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·여의봉·10초세기), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. A형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. B형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 최종 순위에는 `record`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). 최종 순위에는 `record`·`noRecord`를 싣지 않는다
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다
 
 ### 6.5 연결·이탈
@@ -510,12 +511,12 @@ B형 runner는 서버 틱마다 입력을 하나씩 쓰고 줄이 비면 입력 
 
 | 항목 | 결정 |
 |---|---|
-| 입력 메시지 | B형과 같은 `{t: "input", seq, i}`. 첫 스냅샷(tick 0, 플레이 시작)을 받은 뒤부터 **가만히 있어도 틱마다 하나씩** 보낸다 (초당 20회, 묶지 않음 — SPEC Q71). seq n = 그 사람의 n번째 걸음. `view`는 쓰지 않는다 |
+| 입력 메시지 | B형과 같은 `{t: "input", seq, i}`. 첫 스냅샷(tick 0, 플레이 시작)을 받은 뒤부터 **가만히 있어도 틱마다 하나씩** 보낸다 (초당 20회, 묶지 않음 — SPEC Q71). seq n = 그 사람의 n번째 걸음. `view`는 쓰지 않는다. 타이머가 늦게 불려(느린 기기, 부하 — 창 6개 동시에서 50ms 타이머가 45%만 불렸다) 시계보다 뒤처졌으면 그 틱에 밀린 걸음을 한꺼번에 진행해 `INPUT_MAX_PER_MESSAGE`(4)개씩 나눠 보낸다 (한 틱에 `LANE_MAX_BEHIND_TICKS`까지). 시계는 첫 스냅샷을 받은 시각이 기준이다 — 따라잡지 않으면 1초 넘게 뒤처져 서버가 입력 없음으로 채우고 늦게 온 진짜 입력을 버려 캐릭터가 멈춘다 |
 | 서버 적용 | 받는 즉시 그 사람 몸에 걸음마다 `step`. 이미 쓴 번호는 버리고, 번호가 비면(끊긴 동안 보낸 것) 빈 걸음은 입력 없음. 끝낸(`finished`) 뒤 입력은 받지 않는다 |
 | 앞섬 한도 | 실제 흐른 서버 틱(`(지금 − 플레이 시작) / dtMs`) + `LANE_MAX_AHEAD_TICKS`(10, 0.5초)를 넘는 걸음, 제한시간의 걸음 수(`durationSec × tickRate`)를 넘는 걸음은 버린다 (속도 조작 방지) |
 | 뒤처짐 한도 | 흐른 틱보다 `LANE_MAX_BEHIND_TICKS`(20, 1초) 넘게 뒤처진 사람은 틱마다 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 스냅샷 `ack`가 자기 번호보다 앞서면 거기서 이어 간다. 멈춰서 벌 수 있는 시간도 이것이 상한이다 |
 | 스냅샷 | 틱 타이머(`playing`에서만)가 20Hz로 `{tick, s: LaneSnapshot, ack: 사람마다 걸음 수}`를 보낸다. 모두 끝나면 마지막 스냅샷을 한 번 더 보내고 `finishRoundNow`로 마감을 당긴다 |
-| 내 몸 (브라우저) | 서버 몸 + ack 이후 내 입력을 다시 적용. 서버도 같은 입력을 같은 순서로 쓰므로 **고쳐지는 일이 없다** (서버가 뒤처진 나를 채웠을 때만 바뀐다). 지연 시뮬레이션(지연 0~400ms 흔들림)에서 고쳐짐 0번 (`laneNet.test.ts`) |
+| 내 몸 (브라우저) | 서버 몸 + ack 이후 내 입력을 다시 적용. 서버도 같은 입력을 같은 순서로 쓰므로 **고쳐지는 일이 없다** (서버가 뒤처진 나를 채웠을 때만 바뀐다). 지연 시뮬레이션(지연 0~400ms 흔들림, 타이머가 절반만 불리는 경우 포함)에서 고쳐짐 0번 (`laneNet.test.ts`) |
 | 상대 (브라우저) | B형과 같이 받은 스냅샷을 `INTERP_TICKS`틱 늦게 한 틱씩 따라간다 (실제 0~2틱, SPEC M4-24). 씬은 나를 snapshot, 상대를 past로 그린다 |
 | 혼자 플레이 | `lib/localLaneLoop.ts`가 서버 역할 (틱마다 내 몸 한 걸음, 끝나거나 제한시간이면 순위) |
 | 라운드 상태 | B형과 같이 메모리에만 둔다 (SPEC Q53) |

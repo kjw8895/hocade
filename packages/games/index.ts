@@ -21,6 +21,9 @@ import { rules as flagsRules } from "./flags/rules";
 import { i18n as numberOrderI18n } from "./number-order/i18n";
 import { manifest as numberOrderManifest } from "./number-order/manifest";
 import { rules as numberOrderRules } from "./number-order/rules";
+import { i18n as patienceStairsI18n } from "./patience-stairs/i18n";
+import { manifest as patienceStairsManifest } from "./patience-stairs/manifest";
+import { rules as patienceStairsRules } from "./patience-stairs/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -30,6 +33,7 @@ export const games = {
   "ten-seconds": { manifest: tenSecondsManifest, rules: tenSecondsRules },
   flags: { manifest: flagsManifest, rules: flagsRules },
   "number-order": { manifest: numberOrderManifest, rules: numberOrderRules },
+  "patience-stairs": { manifest: patienceStairsManifest, rules: patienceStairsRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -44,6 +48,7 @@ export const texts = {
   "ten-seconds": tenSecondsI18n,
   flags: flagsI18n,
   "number-order": numberOrderI18n,
+  "patience-stairs": patienceStairsI18n,
 } satisfies Record<
   keyof typeof games,
   Record<"ko" | "en", { name: string; goal: string; howTo: string }>
@@ -58,4 +63,5 @@ export const scenes = {
   "ten-seconds": () => import("./ten-seconds/scene"),
   flags: () => import("./flags/scene"),
   "number-order": () => import("./number-order/scene"),
+  "patience-stairs": () => import("./patience-stairs/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;
