@@ -434,7 +434,7 @@ stateDiagram-v2
 
 | 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
 |---|---|---|
-| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다) |
+| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 문제 풀이형(A형·판형)은 설명 화면, **실시간 게임(B형·사람마다 진행)은 게임 화면을 먼저 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 설명 2초 → 3·2·1을 겹친다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
 | playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
 | roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |
@@ -728,7 +728,7 @@ apps/web/
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
-│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
+│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·언어 전환 (정책 링크는 M6-5)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
