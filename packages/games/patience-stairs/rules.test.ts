@@ -43,6 +43,7 @@ const floorBody = (x = 0): PatienceStairsBody => ({
   coyote: 0,
   t: 0,
   hit: 0,
+  kx: 0,
 });
 /** 입력을 n걸음 */
 function run(world: PatienceStairsWorld, body: PatienceStairsBody, input: unknown, n: number) {
@@ -203,19 +204,45 @@ describe("장애물 (M5-39, Q73)", () => {
     expect(rules.step(up, onA(0), still, DT).hit).toBe(0);
   });
 
-  it("맞으면 발판을 통과해 아래로 떨어지고, 무적 동안 다시 맞지 않는다", () => {
+  it("맞으면 닿은 반대쪽으로 밀리며 살짝 뜨고, 밀려서 발판을 벗어나면 떨어진다", () => {
+    const w = withObstacle(roller(0.25)); // 가운데에 있는 돌
+    // 돌의 오른쪽에서 맞으면 오른쪽으로 밀린다
+    const right = rules.step(w, onA(0.4), still, DT);
+    expect(right).toMatchObject({ on: null, hit: O.invulnSteps });
+    expect(right.kx).toBe(O.knock.speed);
+    expect(right.vy).toBe(O.knock.up);
+    // 왼쪽에서 맞으면 왼쪽으로
+    expect(rules.step(w, onA(-0.4), still, DT).kx).toBe(-O.knock.speed);
+    // 밀려서 발판(폭 1.6 + 발 걸침 0.1) 밖으로 나가 떨어진다
+    let b = right;
+    for (let k = 0; k < 30 && b.on === null; k++) b = rules.step(w, b, still, DT);
+    expect(b.x).toBeGreaterThan(EDGE);
+    expect(b.on).toBe(-1); // 바닥까지
+  });
+
+  it("밀림은 걸음마다 줄어 0이 된다", () => {
+    const w = withObstacle(roller(0.25));
+    let b = rules.step(w, onA(0.4), still, DT);
+    const seen: number[] = [b.kx];
+    for (let k = 0; k < 15; k++) {
+      b = rules.step(w, b, still, DT);
+      seen.push(Math.round(b.kx * 100) / 100);
+    }
+    expect(seen[0]).toBe(O.knock.speed);
+    // 감속 10칸/초² → 0.6초(12걸음)에 멈춘다
+    expect(seen.filter((v) => v > 0)).toHaveLength(12);
+    expect(seen.at(-1)).toBe(0);
+  });
+
+  it("무적 동안에는 다시 맞지 않는다", () => {
     const w = withObstacle(roller(0.25));
     let b = rules.step(w, onA(0), still, DT);
-    expect(b).toMatchObject({ on: null, hit: O.invulnSteps });
     const seen: number[] = [];
     for (let k = 0; k < O.invulnSteps; k++) {
       b = rules.step(w, b, still, DT);
       seen.push(b.hit);
     }
-    // 무적은 한 번만 켜진다 (다시 맞아 10으로 돌아가지 않는다)
     expect(seen).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
-    expect(b.y).toBeLessThan(1); // 서 있던 발판(1.0)을 지나 내려갔다
-    expect(b.on).toBe(-1); // 바닥까지
   });
 
   it("무적이 끝나면 다시 맞는다", () => {
@@ -443,6 +470,7 @@ describe("꼭대기와 순위 (Q70)", () => {
       coyote: 1,
       t: 37,
       hit: 3,
+      kx: -2.5,
     };
     expect(rules.decode(JSON.parse(JSON.stringify(rules.encode(b))))).toEqual(b);
     expect(() => rules.decode({ x: "1" })).toThrow();

@@ -54,8 +54,8 @@ export interface ObstacleConfig {
   every: number;
   /** 충돌을 보는 몸 높이 (발 기준). 그림(약 1.2칸)보다 작게 잡아 억울한 피격을 줄인다 */
   hitHeight: number;
-  /** 피격 뒤 발판을 통과하며 떨어지는 걸음 수 */
-  fallSteps: number;
+  /** 피격 때 밀려나는 힘: 수평 속도(칸/초), 수평 감속(칸/초²), 살짝 떠오르는 속도(칸/초) */
+  knock: { speed: number; decay: number; up: number };
   /** 피격 뒤 무적 걸음 수 (씬이 이 동안 반짝인다). fallSteps를 포함한다 */
   invulnSteps: number;
   /** 발판 위를 좌우로 왕복한다. 제자리 점프로 넘는다 */
@@ -86,7 +86,7 @@ export const DEFAULT_CONFIG = {
     to: 25,
     every: 3,
     hitHeight: 0.7,
-    fallSteps: 4,
+    knock: { speed: 6, decay: 10, up: 7 },
     invulnSteps: 10,
     roller: { w: 0.3, h: 0.25, speed: 1.6 },
     riser: { w: 0.25, h: 0.6, period: 3 },
@@ -159,6 +159,8 @@ export interface PatienceStairsBody {
   t: number;
   /** 피격 뒤 남은 무적 걸음 (0이면 평소) */
   hit: number;
+  /** 밀려나는 수평 속도 (칸/초, 오른쪽 +). 걸음마다 줄어든다 */
+  kx: number;
 }
 
 /** 점프 초속: 정점 높이 = v² / 2g */
@@ -264,6 +266,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 const platformBound = (cfg: PatienceStairsConfig) => cfg.width / 2 - cfg.platformWidth / 2;
 const TICK_MS = 1000 / (manifest.tickRate ?? 20);
 const C = DEFAULT_CONFIG;
+const K = C.obstacles.knock;
 
 /** x에 서 있으면 발판에 걸치는가 (몸 가운데가 발판 폭 + 발 걸침 안) */
 const over = (p: Platform, x: number) => Math.abs(x - p.x) <= p.w / 2 + C.foot;
@@ -321,6 +324,7 @@ export const rules = {
       coyote: 0,
       t: 0,
       hit: 0,
+      kx: 0,
     };
   },
 
@@ -330,8 +334,8 @@ export const rules = {
    * → 떨어지기 → 장애물 판정.
    * 발판은 위에서 내려올 때만 선다: 이번 걸음에 발이 지나간 구간 [새 높이, 이전 높이]에 윗면이 있는
    * 발판 중 가장 높은 것 — 빠르게 떨어져도 뚫고 지나가지 않는다. 아래에서는 뚫고 올라간다.
-   * 장애물에 닿으면(무적이 아닐 때) 발판에서 떨어진다: 처음 fallSteps걸음은 발판을 통과하며 떨어지고
-   * (안 그러면 서 있던 발판에 바로 다시 선다), invulnSteps 동안 무적이다 (M5-39)
+   * 장애물에 닿으면(무적이 아닐 때) 반대쪽으로 밀리며(kx) 살짝 뜬다 — 밀려서 발판 끝을 벗어나면 그대로
+   * 떨어진다. 밀림은 걸음마다 줄고, invulnSteps 동안 무적이다 (M5-39, 사용자 결정: 물리대로)
    */
   step(
     world: PatienceStairsWorld,
@@ -343,13 +347,15 @@ export const rules = {
     const i = input as StandardInput | undefined;
     const dt = dtMs / 1000;
     const t = body.t + 1;
+    const hitCfg = cfg.obstacles;
     let hit = Math.max(0, body.hit - 1);
-    /** 피격 직후: 발판을 통과하며 떨어진다 */
-    const through = hit > cfg.obstacles.invulnSteps - cfg.obstacles.fallSteps;
 
     const mx = axis(i?.move?.x);
     const half = world.width / 2 - cfg.radius;
-    const x = Math.max(-half, Math.min(half, body.x + mx * cfg.speed * dt));
+    // 밀려나는 속도는 걸음마다 줄어든다 (마찰). 조작과 더해져 옆으로 쓸려 간다
+    let kx = body.kx;
+    const x = Math.max(-half, Math.min(half, body.x + (mx * cfg.speed + kx) * dt));
+    kx = Math.sign(kx) * Math.max(0, Math.abs(kx) - hitCfg.knock.decay * dt);
     const facing: 1 | -1 = mx > 0 ? 1 : mx < 0 ? -1 : body.facing;
     const moving = x !== body.x;
 
@@ -358,20 +364,15 @@ export const rules = {
     let coyote = body.coyote;
     let y = body.y;
 
-    if (through) {
+    // 서 있던 발판 끝을 (걸어서든 밀려서든) 벗어나면 떨어진다. 그 걸음부터 coyoteSteps걸음은 아직 뛸 수 있다
+    if (on !== null && on !== FLOOR && !over(world.platforms[on]!, x)) {
       on = null;
+      coyote = cfg.coyoteSteps;
+    }
+    if ((on !== null || coyote > 0) && i?.action1 === true) {
+      on = null;
+      vy = jumpSpeed(cfg);
       coyote = 0;
-    } else {
-      // 서 있던 발판 끝을 걸어 나가면 떨어진다. 떠나는 이 걸음부터 coyoteSteps걸음 동안은 아직 뛸 수 있다
-      if (on !== null && on !== FLOOR && !over(world.platforms[on]!, x)) {
-        on = null;
-        coyote = cfg.coyoteSteps;
-      }
-      if ((on !== null || coyote > 0) && i?.action1 === true) {
-        on = null;
-        vy = jumpSpeed(cfg);
-        coyote = 0;
-      }
     }
 
     if (on !== null) {
@@ -385,25 +386,22 @@ export const rules = {
       vy = next;
       if (vy <= 0) {
         let land: number | null = null;
-        if (!through) {
-          world.platforms.forEach((p, k) => {
-            if (
-              p.y <= body.y &&
-              p.y >= y &&
-              over(p, x) &&
-              (land === null || p.y > world.platforms[land]!.y)
-            ) {
-              land = k;
-            }
-          });
-        }
+        world.platforms.forEach((p, k) => {
+          if (
+            p.y <= body.y &&
+            p.y >= y &&
+            over(p, x) &&
+            (land === null || p.y > world.platforms[land]!.y)
+          ) {
+            land = k;
+          }
+        });
         if (land !== null) {
           y = world.platforms[land]!.y;
           vy = 0;
           on = land;
           coyote = 0;
         } else if (y <= 0) {
-          // 바닥은 피격 중에도 받는다 (땅 밑으로 꺼지지 않게)
           y = 0;
           vy = 0;
           on = FLOOR;
@@ -412,18 +410,22 @@ export const rules = {
       }
     }
 
+    // 장애물에 닿으면(무적이 아닐 때) 닿은 반대쪽으로 밀리며 살짝 뜬다 — 발판 끝 쪽이면 그대로 떨어진다 (M5-39)
     if (hit === 0) {
       for (const o of world.obstacles) {
-        if (!touches(obstacleBox(o, t, dtMs), { x, y }, cfg)) continue;
-        hit = cfg.obstacles.invulnSteps;
+        const box = obstacleBox(o, t, dtMs);
+        if (!touches(box, { x, y }, cfg)) continue;
+        hit = hitCfg.invulnSteps;
+        const away = x === box.x ? (o.kind === "roller" ? 1 : 0) : Math.sign(x - box.x);
+        kx = away * hitCfg.knock.speed;
+        vy = hitCfg.knock.up;
         on = null;
-        vy = Math.min(vy, 0);
         coyote = 0;
         break;
       }
     }
 
-    return { index: body.index, x, y, vy, on, facing, moving, coyote, t, hit };
+    return { index: body.index, x, y, vy, on, facing, moving, coyote, t, hit, kx };
   },
 
   /** 꼭대기(마지막 발판)에 내려섰다 */
@@ -458,6 +460,7 @@ export const rules = {
       coyote: num(b.coyote) ? Math.max(0, Math.min(C.coyoteSteps, Math.floor(b.coyote))) : 0,
       t: num(b.t) ? Math.max(0, Math.floor(b.t)) : 0,
       hit: num(b.hit) ? Math.max(0, Math.min(C.obstacles.invulnSteps, Math.floor(b.hit))) : 0,
+      kx: num(b.kx) ? Math.max(-K.speed, Math.min(K.speed, b.kx)) : 0,
     };
   },
 } satisfies LaneRules<PatienceStairsConfig, PatienceStairsWorld, PatienceStairsBody, unknown>;
