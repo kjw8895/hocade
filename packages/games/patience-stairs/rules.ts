@@ -261,6 +261,9 @@ function touches(
   body: { x: number; y: number },
   cfg: PatienceStairsConfig,
 ): boolean {
+  // 높이 0인 상자(숨은 기둥)는 없는 것이다. 이 줄이 없으면 발판 밑에서 뛰어 올라와 머리가 그 높이에 닿을 때
+  // 기둥이 숨어 있는데도 맞는다 (M5-41 사용자 지적)
+  if (box.y1 <= box.y0) return false;
   return (
     Math.abs(body.x - box.x) < box.w + cfg.radius &&
     body.y < box.y1 &&

@@ -234,6 +234,18 @@ describe("장애물 (M5-39, Q73)", () => {
     }
   });
 
+  it("숨은 기둥은 아예 없다: 발판 밑에서 올라와 머리가 닿아도 안 맞는다 (M5-41)", () => {
+    const down = withObstacle(riser(0)); // 숨은 상태
+    const up = withObstacle(riser(0.5)); // 솟은 상태
+    // 발이 발판(1.0) 아래 0.7칸 안 → 머리가 발판 높이에 닿는 자리들
+    for (const dy of [-0.65, -0.4, -0.2, -0.05]) {
+      const rising: PatienceStairsBody = { ...floorBody(0.8), y: 1 + dy, vy: 5, on: null };
+      expect({ dy, hit: rules.step(down, rising, still, DT).hit }).toEqual({ dy, hit: 0 });
+      // 솟아 있으면 맞는다 (보이는 기둥에 부딪히는 것은 맞다)
+      expect(rules.step(up, rising, still, DT).hit).toBe(O.invulnSteps);
+    }
+  });
+
   it("riser는 있거나 없거나 둘 중 하나다 (M5-41: 보이는 것과 판정이 같아야 한다)", () => {
     const o = riser(0);
     const steps = Math.round((O.riser.period * 1000) / DT);
