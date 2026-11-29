@@ -153,7 +153,9 @@ describe("움직임 (Q72)", () => {
     expect(body).toMatchObject({ y: 0, on: -1 }); // 오른쪽으로 걸어 a(가운데)도 지나쳐 바닥
   });
 
-  it("몸 가운데가 발판 폭 + 0.25칸 안이면 서 있다 (발이 걸쳐 있으면 떨어지지 않는다)", () => {
+  it("몸 가운데가 발판 폭 + 0.1칸 안이면 서 있다 (계단 쪽 발이 절반쯤 걸쳐 있을 때까지)", () => {
+    // 그림의 양발 바깥 끝은 가운데에서 약 0.17칸: 그보다 넓히면 발이 다 밖인데 서 있다 (M5-34 사용자 지적)
+    expect(EDGE).toBeCloseTo(0.8 + 0.1, 9);
     const at = (x: number) => rules.step(twoUp, { ...floorBody(x), y: 2, on: 1 }, still, DT).on;
     expect(at(EDGE)).toBe(1);
     expect(at(EDGE + 0.01)).toBeNull();

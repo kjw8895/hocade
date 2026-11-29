@@ -57,12 +57,8 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
 
   // 카운트다운부터 게임 화면이 뜨고 설명·3·2·1이 그 위에 겹친다 (SPEC M5-35)
   await waitPhase(all, "countdown");
-  for (const page of all) {
-    await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
-      timeout: CANVAS_TIMEOUT,
-    });
-    await expect(page.locator("[data-stage-preview]")).toBeVisible();
-  }
+  // 겹친 화면(React)은 바로 뜬다. 캔버스(Phaser 청크)는 부하가 걸리면 카운트다운 5초를 넘길 수 있어 그 뒤에 기다린다
+  for (const page of all) await expect(page.locator("[data-stage-preview]")).toBeVisible();
   await host.screenshot({ path: info.outputPath("0-countdown.png") });
   // 카운트다운 중에 누른 키는 버려진다: 시작하면 모두 규칙의 시작 자리에 그대로 있다
   for (const code of ["ArrowRight", "Space"]) {
@@ -71,6 +67,11 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   }
   await waitPhase(all, "playing");
   await expect(host.locator("[data-stage-preview]")).toHaveCount(0);
+  for (const page of all) {
+    await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
+      timeout: CANVAS_TIMEOUT,
+    });
+  }
 
   // 둘 다 서버 스냅샷을 받는다: 두 사람이 바닥에 서 있다
   let start: Record<string, Body> | null = null;

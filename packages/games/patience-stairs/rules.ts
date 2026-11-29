@@ -46,7 +46,7 @@ export const DEFAULT_CONFIG = {
   radius: 0.4,
   platforms: 30,
   platformWidth: 1.6,
-  foot: 0.25,
+  foot: 0.1,
   coyoteSteps: 2,
   rise: { min: 0.5, max: 0.9 },
   rise2Min: 1.4,
