@@ -58,10 +58,16 @@ export interface ObstacleConfig {
   knock: { speed: number; decay: number; up: number };
   /** 피격 뒤 무적 걸음 수 (씬이 이 동안 반짝인다). fallSteps를 포함한다 */
   invulnSteps: number;
-  /** 발판 위를 좌우로 왕복한다. 제자리 점프로 넘는다 */
-  roller: { w: number; h: number; speed: number };
+  /**
+   * 발판 위를 좌우로 왕복한다. 제자리 점프로 넘는다. 돌아다니는 범위는 **들어오는 쪽 절반**이다 —
+   * 발판 반폭(0.9칸)이 좁아 발판 전체를 돌면 설 자리가 없어 무조건 맞는다 (M5-41 사용자 지적).
+   * far는 뛰는 쪽으로 돌이 갈 수 있는 가장 먼 자리(발판 가운데 기준), travel은 왕복 폭
+   */
+  roller: { w: number; h: number; speed: number; far: number; travel: number };
   /**
    * 발판의 **나가는 쪽 끝**에서 솟았다 사라진다. 내려갔을 때 끝으로 나가 뛴다.
+   * 발이 발판 높이와 같아 조금만 솟아도 닿으므로 **단번에** 솟고 단번에 사라진다 — 천천히 솟으면 눈에
+   * 보이기 전에 맞는다 (M5-41 사용자 지적). 대신 씬이 솟을 자리를 늘 표시하고 솟기 직전에 깜빡인다
    * 발판 위 공중에 두면 아래 발판에서 뛰는 사람까지 맞는다 (발판 간격 0.5~0.9칸 < 점프 1.3칸) — 발판 높이에만 둔다
    */
   riser: { w: number; h: number; period: number };
@@ -88,7 +94,7 @@ export const DEFAULT_CONFIG = {
     hitHeight: 0.7,
     knock: { speed: 6, decay: 10, up: 7 },
     invulnSteps: 10,
-    roller: { w: 0.3, h: 0.25, speed: 1.6 },
+    roller: { w: 0.3, h: 0.25, speed: 0.9, far: -0.1, travel: 0.5 },
     riser: { w: 0.25, h: 0.6, period: 3 },
   },
 } as const satisfies PatienceStairsConfig;
@@ -121,6 +127,7 @@ export interface Obstacle {
   h: number;
   /** roller의 좌우 왕복 반경 (riser는 0) */
   span: number;
+
   /** 한 번 오가는 데 걸리는 시간 (초) */
   period: number;
   /** 시작 위상 (0~1) */
@@ -187,12 +194,17 @@ function makeObstacles(rng: Rng, cfg: PatienceStairsConfig, platforms: Platform[
     const p = platforms[k]!;
     const q = platforms[k + 1]!;
     const phase = round2(rng.next());
-    if (rng.next() < 0.5) {
-      const span = round2(p.w / 2 - c.roller.w);
+    // 계단이 이 발판에서 꺾이면 "나가는 쪽"이 곧 "올라온 쪽"이다 → 기둥을 두면 아래에서 뛰어 올라오는
+    // 머리에 부딪힌다. 그런 발판에는 돌만 둔다 (M5-41 사용자 지적)
+    const straight = Math.sign(q.x - p.x) === Math.sign(p.x - platforms[k - 1]!.x);
+    if (!straight || rng.next() < 0.5) {
+      // 들어오는 쪽 절반만 돈다: 뛰는 쪽 끝(나가는 방향)에 설 자리를 남긴다
+      const away = -Math.sign(q.x - p.x);
+      const span = round2(c.roller.travel / 2);
       list.push({
         kind: "roller",
         platform: k,
-        x: p.x,
+        x: round2(p.x - away * (c.roller.far - span)),
         y: round2(p.y + c.roller.h),
         w: c.roller.w,
         h: c.roller.h,
@@ -204,7 +216,8 @@ function makeObstacles(rng: Rng, cfg: PatienceStairsConfig, platforms: Platform[
       list.push({
         kind: "riser",
         platform: k,
-        x: round2(p.x + Math.sign(q.x - p.x) * (p.w / 2)),
+        // 발판 끝에서 돌 반폭만큼 안쪽 — 기둥이 발판 위에 온전히 선다 (끝에 걸치면 허공에 뜬 것처럼 보인다)
+        x: round2(p.x + Math.sign(q.x - p.x) * (p.w / 2 - c.riser.w)),
         y: p.y,
         w: c.riser.w,
         h: c.riser.h,
@@ -238,9 +251,8 @@ export function obstacleBox(
   if (o.kind === "roller") {
     return { x: o.x + d * o.span, w: o.w, y0: o.y - o.h, y1: o.y + o.h };
   }
-  // 솟은 높이 0~h. 발이 발판 높이와 같아 조금만 솟아도 닿으므로, 주기의 절반은 아예 내려가 있게 한다
-  // (삼각파가 음수인 동안 높이 0 → 1.5초 내려감 → 0.4초 솟음 → 0.75초 서 있음 → 0.4초 내려감)
-  return { x: o.x, w: o.w, y0: o.y, y1: o.y + Math.max(0, Math.min(1, 2 * d)) * o.h };
+  // 있거나 없거나 둘 중 하나다 (주기의 절반씩). 중간 높이를 두면 눈에 안 보이는 얇은 상태에서 맞는다 (M5-41)
+  return { x: o.x, w: o.w, y0: o.y, y1: o.y + (d > 0 ? o.h : 0) };
 }
 
 /** 몸이 장애물에 닿았는가 (몸은 x 반지름 radius, 발에서 hitHeight까지) */

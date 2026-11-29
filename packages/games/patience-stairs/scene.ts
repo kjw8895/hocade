@@ -51,8 +51,10 @@ const MEASURE_MS = 250;
 const CAMERA_FOLLOW = 8;
 /** 걷기 그림 전환 간격 (ms) */
 const WALK_MS = 140;
-/** 피격 뒤 반짝임 주기 (ms) */
+/** 피격 뒤 반짝임·기둥 예고 깜빡임 주기 (ms) */
 const BLINK_MS = 90;
+/** 기둥이 솟기 이만큼 전부터 자리 표시가 깜빡인다 (ms) */
+const WARN_MS = 500;
 /** 발판 두께 (칸) */
 const PLATFORM_THICK = 0.28;
 /** 높이 막대: 화면 오른쪽 여백(px), 위아래 여백(px), 두께(px) */
@@ -283,14 +285,27 @@ export const scene: GameScene = {
         if (myT !== null) {
           for (const o of this.world.obstacles) {
             const box = obstacleBox(o, myT, tickMs);
+            const x0 = toX(box.x - box.w);
+            const w = 2 * box.w * this.ppu;
+            // 솟을 자리는 발판에 **파인 구멍**으로 늘 보여 준다 (발판 위로 튀어나오면 장애물 잔해처럼 보인다).
+            // 곧 솟으면(WARN_MS 안) 밝아진다 — 단번에 솟으므로 예고가 필요하다 (M5-41)
+            if (o.kind === "riser") {
+              const mark = toY(o.y);
+              if (mark > -this.ppu && mark < height + this.ppu) {
+                const soon =
+                  box.y1 <= box.y0 && obstacleBox(o, myT + WARN_MS / tickMs, tickMs).y1 > box.y0;
+                const blink = soon && Math.floor(this.time.now / BLINK_MS) % 2 === 0;
+                g.fillStyle(blink ? COLORS.obstacle : COLORS.obstacleEdge, blink ? 1 : 0.7);
+                g.fillRect(x0, mark + 1, w, PLATFORM_THICK * this.ppu - 1);
+              }
+            }
             if (box.y1 <= box.y0) continue; // 다 내려가 없는 상태
             const y1 = toY(box.y1);
             const y0 = toY(box.y0);
             if (y1 > height + this.ppu || y0 < -this.ppu) continue;
-            const x0 = toX(box.x - box.w);
-            const w = 2 * box.w * this.ppu;
             const h = y0 - y1;
-            const r = Math.min(w, h) / 2;
+            // 돌은 둥글게, 기둥은 각지게 (모양으로 구분된다)
+            const r = o.kind === "roller" ? Math.min(w, h) / 2 : Math.min(w, h) / 5;
             g.fillStyle(COLORS.obstacleEdge, 1).fillRoundedRect(x0, y1, w, h + 3, r);
             g.fillStyle(COLORS.obstacle, 1).fillRoundedRect(x0, y1, w, h, r);
           }

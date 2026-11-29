@@ -134,8 +134,8 @@ describe("장애물 (M5-39, Q73)", () => {
     y: 1 + O.roller.h,
     w: O.roller.w,
     h: O.roller.h,
-    span: 0.5,
-    period: 1.25,
+    span: 0.25,
+    period: 1.11,
     phase,
   });
   const riser = (phase = 0): Obstacle => ({
@@ -203,6 +203,46 @@ describe("장애물 (M5-39, Q73)", () => {
     expect(rules.step(down, onA(0.8), still, DT).hit).toBe(0);
     // 발판 안쪽은 솟아 있어도 안전하다 (기다릴 자리가 있다)
     expect(rules.step(up, onA(0), still, DT).hit).toBe(0);
+  });
+
+  it("기둥이 선 발판에는 아래에서 뛰어 올라와도 기둥에 맞지 않는다 (M5-41: 계단이 꺾이면 기둥을 두지 않는다)", () => {
+    for (const w of worlds) {
+      for (const o of w.obstacles) {
+        if (o.kind !== "riser" || o.platform < 1) continue;
+        const [prev, p] = [w.platforms[o.platform - 1]!, w.platforms[o.platform]!];
+        const dir = Math.sign(p.x - prev.x);
+        // 아래 발판 끝에서 뛰어 올라온다. 기둥 주기를 통째로 훑는다 (어느 위상에 뛰어도 안 맞아야 한다)
+        for (let start = 0; start < (O.riser.period * 1000) / DT; start += 2) {
+          let b: PatienceStairsBody = {
+            ...floorBody(prev.x + dir * (prev.w / 2 + C.foot - 0.1)),
+            y: prev.y,
+            on: o.platform - 1,
+            t: start,
+          };
+          const go = { move: { x: dir, y: 0 }, action1: true };
+          b = rules.step(w, b, go, DT);
+          for (let n = 0; n < 60 && b.on === null && b.hit === 0; n++) {
+            b = rules.step(w, b, { move: { x: dir, y: 0 } }, DT);
+          }
+          expect({ platform: o.platform, start, hit: b.hit }).toEqual({
+            platform: o.platform,
+            start,
+            hit: 0,
+          });
+        }
+      }
+    }
+  });
+
+  it("riser는 있거나 없거나 둘 중 하나다 (M5-41: 보이는 것과 판정이 같아야 한다)", () => {
+    const o = riser(0);
+    const steps = Math.round((O.riser.period * 1000) / DT);
+    const heights = Array.from(
+      { length: steps },
+      (_, k) => Math.round((obstacleBox(o, k, DT).y1 - o.y) * 1000) / 1000,
+    );
+    expect([...new Set(heights)].sort()).toEqual([0, O.riser.h]);
+    expect(heights.filter((h) => h === 0).length / steps).toBeCloseTo(0.5, 1);
   });
 
   it("맞으면 닿은 반대쪽으로 밀리며 살짝 뜨고, 밀려서 발판을 벗어나면 떨어진다", () => {
