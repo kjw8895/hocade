@@ -42,7 +42,7 @@ const SAMPLE_POS = [
 /** 줄: 맨 앞은 아래쪽에 크게, 뒤 캐릭터는 위로 작게 겹쳐 쌓인다 */
 const QUEUE_SHOWN = 6;
 const QUEUE_FRONT = { x: W / 2, y: 780 };
-const QUEUE_GAP = 88;
+const QUEUE_GAP = 64;
 const FRONT_SCALE = 1;
 const BEHIND_SCALE = 0.72;
 const BEHIND_ALPHA = 0.8;
