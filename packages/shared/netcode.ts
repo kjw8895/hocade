@@ -26,6 +26,15 @@ export const MAX_QUEUE = 6;
  */
 export const MAX_REWIND_TICKS = 8;
 
+/**
+ * 사람마다 진행(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 틱마다 보낸다.
+ * - LANE_MAX_AHEAD_TICKS: 실제 흐른 서버 틱보다 이만큼 넘게 앞선 걸음은 버린다 (속도 조작 방지, 20Hz면 0.5초)
+ * - LANE_MAX_BEHIND_TICKS: 이만큼 넘게 뒤처지면 서버가 입력 없음으로 채운다 (끊긴 사람, 20Hz면 1초).
+ *   멈춰서 벌 수 있는 시간도 이것이 상한이다
+ */
+export const LANE_MAX_AHEAD_TICKS = 10;
+export const LANE_MAX_BEHIND_TICKS = 20;
+
 /** 입력을 쓰는 틱(tick)과 그 입력의 view로 되감을 틱 수. view가 없으면 0 (서버·브라우저 예측 공용) */
 export function rewindLag(tick: number, view: number | undefined): number {
   if (view === undefined || !Number.isFinite(view)) return 0;

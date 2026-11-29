@@ -18,6 +18,7 @@ import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext } from "./context";
 import { boardRound } from "./boardRound";
+import { laneRound } from "./laneRound";
 import { admitWaiting } from "./lobby";
 import { parallelRound } from "./parallelRound";
 import { realtimeRound } from "./realtimeRound";
@@ -50,11 +51,12 @@ export interface RoundRunner {
   end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
 
-/** 게임 형태(A형·A형 판형·B형) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
+/** 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
 export const runners: Record<GameKind, RoundRunner> = {
   parallel: parallelRound,
   board: boardRound,
   realtime: realtimeRound,
+  lane: laneRound,
 };
 
 /**

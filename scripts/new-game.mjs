@@ -3,10 +3,11 @@
 //   pnpm new:game rock-paper-scissors                 # A형 (기본)
 //   pnpm new:game sumo --kind realtime                # B형
 //   pnpm new:game flags --kind board                  # A형 판형 (판 하나에 수를 둔다)
+//   pnpm new:game stairs --kind lane                  # 사람마다 진행 (부딪히지 않는 실시간)
 //   pnpm new:game rock-paper-scissors --dry-run       # 만들 파일·바꿀 곳만 출력
 //
 // 하는 일:
-//   1. packages/games/_template-{parallel,board,realtime}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
+//   1. packages/games/_template-{parallel,board,realtime,lane}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
 //   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/(shell)/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
@@ -32,6 +33,7 @@ const KINDS = {
   parallel: { template: "template-parallel", title: "A형" },
   board: { template: "template-board", title: "A형 판형" },
   realtime: { template: "template-realtime", title: "B형" },
+  lane: { template: "template-lane", title: "사람마다 진행" },
 };
 
 function fail(message) {
@@ -52,9 +54,9 @@ function parseArgs(argv) {
     else fail(`id는 하나만 (${args.id}, ${a})`);
   }
   if (args.id === null) {
-    fail("사용법: pnpm new:game <id> [--kind parallel|board|realtime] [--dry-run]");
+    fail("사용법: pnpm new:game <id> [--kind parallel|board|realtime|lane] [--dry-run]");
   }
-  if (!(args.kind in KINDS)) fail(`--kind는 parallel·board·realtime 중 하나 (${args.kind})`);
+  if (!(args.kind in KINDS)) fail(`--kind는 parallel·board·realtime·lane 중 하나 (${args.kind})`);
   if (args.id.length > 32 || !ID_RE.test(args.id)) {
     fail(`id는 소문자로 시작하는 케밥 표기, 32자 이하 (예: rock-paper-scissors): ${args.id}`);
   }
@@ -515,7 +517,7 @@ export default function ${pascal(id)}DemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} state={touch} />
+      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
     </>
   );
 }
@@ -551,6 +553,59 @@ test("${id} 혼자 플레이: 방향키로 움직인다", async ({ page }, info)
   await page.keyboard.down("ArrowRight");
   await expect.poll(async () => (await me(page))!.x).toBeGreaterThan(x0 + 0.3);
   await page.keyboard.up("ArrowRight");
+  await page.screenshot({ path: info.outputPath("moved.png") });
+});
+`;
+}
+
+/** 사람마다 진행 데모: realtimeDemo와 같고 루프만 createLocalLaneLoop */
+function laneDemo(id) {
+  return realtimeDemo(id)
+    .replace(
+      'import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";',
+      'import { createLocalLaneLoop, type LocalLaneLoop } from "../../../../lib/localLaneLoop";',
+    )
+    .replace("loop: LocalLoop;", "loop: LocalLaneLoop;")
+    .replace(
+      `    const loop = createLocalLoop({
+      manifest,
+      rules,
+      players: [{ id: ME, index: 0 }],
+      me: ME,`,
+      `    const loop = createLocalLaneLoop({
+      manifest,
+      rules,
+      me: { id: ME, index: 0 },`,
+    );
+}
+
+function laneSpec(id) {
+  const c = camel(id);
+  return `import { expect, type Page, test } from "@playwright/test";
+
+// ${id}: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대). 게임에 맞게 몸 모양과 시나리오를 바꾼다.
+// 시간이 아니라 상태 도달로 판단한다 (키를 N ms 누르기 대신 목표 위치에 도달하면 떼기)
+interface Lane {
+  body: { x: number; y: number };
+  steps: number;
+  finishedStep?: number;
+}
+
+const lane = (page: Page) =>
+  page.evaluate(() => window.__hocade?.${c}?.() as Lane | undefined);
+
+async function ready(page: Page) {
+  await page.goto("/dev/${id}");
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  await expect.poll(async () => (await lane(page))?.steps ?? 0).toBeGreaterThan(0);
+}
+
+test("${id} 혼자 플레이: 위로 올라간다", async ({ page }, info) => {
+  await ready(page);
+  const y0 = (await lane(page))!.body.y;
+  await page.keyboard.down("ArrowUp");
+  await expect.poll(async () => (await lane(page))!.body.y).toBeGreaterThan(y0 + 0.3);
+  await page.keyboard.up("ArrowUp");
   await page.screenshot({ path: info.outputPath("moved.png") });
 });
 `;
@@ -595,6 +650,7 @@ const MAKERS = {
   parallel: [parallelDemo, parallelSpec],
   board: [boardDemo, boardSpec],
   realtime: [realtimeDemo, realtimeSpec],
+  lane: [laneDemo, laneSpec],
 };
 writes.set(demoFile, MAKERS[kind][0](id));
 writes.set(specFile, MAKERS[kind][1](id));

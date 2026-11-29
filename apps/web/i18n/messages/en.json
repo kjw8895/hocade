@@ -158,7 +158,8 @@
     "kind": {
       "parallel": "Same puzzles, everyone at once",
       "board": "One board to pick from",
-      "realtime": "Live head-to-head"
+      "realtime": "Live head-to-head",
+      "lane": "Live race, no bumping"
     },
     "howTo": "Controls",
     "rules": "Rules",

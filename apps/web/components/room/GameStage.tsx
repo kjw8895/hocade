@@ -1,12 +1,25 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import type { GameScene, GameSceneContext, RealtimeRules, RoomView } from "@hocade/shared";
+import type {
+  GameModule,
+  GameScene,
+  GameSceneContext,
+  LaneRules,
+  RealtimeRules,
+  RoomView,
+} from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
-import { createRealtimeNet, type RealtimeNet, type SnapIn } from "../../lib/netcode";
+import {
+  createLaneNet,
+  createRealtimeNet,
+  type LaneNet,
+  type RealtimeNet,
+  type SnapIn,
+} from "../../lib/netcode";
 import type { Locale } from "../../lib/i18n/locale";
 import { gameT } from "../../lib/lobby";
 import type { RoundInfo } from "../../lib/room-store";
@@ -56,7 +69,8 @@ export function GameStage({
 }) {
   const t = useTranslations("match");
   const lang = useLocale() as Locale;
-  const game = games[round.gameId as keyof typeof games];
+  // 넓은 타입으로 받는다: 아직 등록된 게임이 없는 형태(lane)도 분기에서 좁힐 수 있게
+  const game = games[round.gameId as keyof typeof games] as GameModule | undefined;
   const size = wide ? LANDSCAPE : PORTRAIT;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [ctx, setCtx] = useState<GameSceneContext | null>(null);
@@ -82,8 +96,8 @@ export function GameStage({
     if (!game) return;
     // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
     const input = createGameInput(game.manifest.input.actions, touch);
-    // B형: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5)
-    let realtime: RealtimeNet | null = null;
+    // B형·사람마다 진행: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5)
+    let realtime: RealtimeNet | LaneNet | null = null;
     if (game.manifest.kind === "realtime") {
       realtime = createRealtimeNet({
         rules: game.rules as RealtimeRules,
@@ -91,6 +105,17 @@ export function GameStage({
         me,
         send: (msg) => latest.current.send(msg),
       });
+    } else if (game.manifest.kind === "lane") {
+      realtime = createLaneNet({
+        rules: game.rules as LaneRules,
+        manifest: game.manifest,
+        me,
+        seed: round.seed,
+        difficulty: round.difficulty,
+        send: (msg) => latest.current.send(msg),
+      });
+    }
+    if (realtime) {
       snapSink.current = (snap) => realtime?.receive(snap);
       // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
       window.__hocade = { ...window.__hocade, lastSnap: () => realtime?.lastSnapshot() };

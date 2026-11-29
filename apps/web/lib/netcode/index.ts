@@ -3,3 +3,5 @@ export { latchButtons, predictWorld } from "./predict";
 export type { TickInput } from "./predict";
 export { createRealtimeNet } from "./realtimeNet";
 export type { RealtimeNet, RealtimeNetOptions, SnapIn } from "./realtimeNet";
+export { createLaneNet } from "./laneNet";
+export type { LaneNet, LaneNetOptions } from "./laneNet";

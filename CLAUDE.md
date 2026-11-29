@@ -29,7 +29,7 @@
 - 쓰지 않는 것: 헥사고날(포트·어댑터), Effect 패턴, Feature-Sliced Design, Turborepo, 패키지 세분화
 - 게임 하나 = `packages/games/<id>/` 폴더 하나 (`manifest.ts`, `rules.ts`, `scene.ts`, `i18n.ts`). 게임 추가 시 방 로직은 수정하지 않는다
 - 게임 규칙은 결정적 순수 함수. `packages/shared`와 게임 `rules.ts`·`manifest.ts`에서 Phaser·React·Cloudflare·DOM import 금지
-- 서버 방 로직은 `apps/server/room/` 모듈로 분리 (`GameRoom.ts`는 분배만, `lobby`·`match`·`parallelRound`·`boardRound`·`realtimeRound`). 게임 형태(A형·A형 판형·B형) 분기는 `match.ts`의 runner 선택 한 곳에만
+- 서버 방 로직은 `apps/server/room/` 모듈로 분리 (`GameRoom.ts`는 분배만, `lobby`·`match`·`parallelRound`·`boardRound`·`realtimeRound`·`laneRound`). 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 `match.ts`의 runner 선택 한 곳에만
 - 서버 권위: 판정·점수는 서버가 한다. 클라이언트 값은 표시용
 - 프레임마다 바뀌는 값은 React state에 넣지 않는다
 - 로비 등 `playing`이 아닌 페이즈에서 틱 타이머를 돌리지 않는다 (DO 과금)

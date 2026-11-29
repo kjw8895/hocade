@@ -158,7 +158,8 @@
     "kind": {
       "parallel": "같은 문제를 각자 풀기",
       "board": "판 하나에서 고르기",
-      "realtime": "실시간 대결"
+      "realtime": "실시간 대결",
+      "lane": "각자 달리는 실시간 대결"
     },
     "howTo": "조작",
     "rules": "규칙",
