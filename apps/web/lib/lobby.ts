@@ -5,16 +5,25 @@ import {
   MAX_ROUNDS,
   MIN_CAPACITY,
   RANDOM_GAME,
+  selectableGames,
   type RoomSettings,
 } from "@hocade/shared";
+import { SHOW_HIDDEN_GAMES } from "./gameInfo";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
-/** 라운드 게임 선택지 id: 무작위 + 등록된 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
-export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(games)];
+/**
+ * 고를 수 있는 게임 (숨김 제외, M5-28). 서버 ctx.games와 같은 기준이다.
+ * 이름·설명·난이도 고정 표시는 아래에서 전체 목록을 쓴다 — 저장된 설정이나 진행 중 라운드에
+ * 숨김 게임이 남아 있을 수 있다
+ */
+export const SELECTABLE_GAMES = selectableGames(games, SHOW_HIDDEN_GAMES);
 
-/** 난이도 선택지 id: 등록된 게임들이 가진 값 */
+/** 라운드 게임 선택지 id: 무작위 + 고를 수 있는 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
+export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(SELECTABLE_GAMES)];
+
+/** 난이도 선택지 id: 고를 수 있는 게임들이 가진 값 */
 export const DIFFICULTY_IDS: string[] = [
-  ...new Set(Object.values(games).flatMap((g) => g.manifest.difficulties)),
+  ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => g.manifest.difficulties)),
 ];
 
 /** 게임 i18n 한 벌. name·goal·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */

@@ -1,6 +1,5 @@
 "use client";
 
-import { games } from "@hocade/games";
 import {
   blockedRounds,
   PLAYER_COLORS,
@@ -17,6 +16,7 @@ import {
   DIFFICULTY_IDS,
   GAME_OPTION_IDS,
   ROUND_COUNTS,
+  SELECTABLE_GAMES,
   badSettingsReason,
   capacityOptions,
   gameName,
@@ -224,7 +224,7 @@ function Settings({
   }
 
   // 지금 인원으로 할 수 없는 라운드를 선택칸에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
-  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, games));
+  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES));
   const field = "flex items-center justify-between gap-3";
   const select = "rounded-lg border-2 border-ink bg-ground-up text-chalk px-2 py-1";
   return (
@@ -317,7 +317,7 @@ function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => bo
   const t = useTranslations("lobby");
   const pending = useRoomStore((s) => s.pendingSettings);
   const settings = pending ?? view.settings;
-  const blocked = blockedRounds(settings.rounds, view.players.length, games);
+  const blocked = blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES);
 
   return (
     <div className="flex flex-col gap-2">

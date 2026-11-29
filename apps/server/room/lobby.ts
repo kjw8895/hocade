@@ -7,10 +7,10 @@ import {
   REACTION_LIMIT,
   type ClientMsg,
   type EmojiId,
+  type GameRegistry,
   type RoomSettings,
   type RoomView,
 } from "@hocade/shared";
-import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext, RoomState } from "./context";
 
@@ -56,16 +56,24 @@ export const WATCH_MS = 10 * 60 * 1000;
 /** 연결 점검 예약. key가 없어 방마다 하나뿐이다 */
 const WATCH_EVENT = "connectionCheck";
 
-/** 등록된 게임 id + random만, 난이도는 등록된 게임들이 가진 값만 받는다 (SPEC Q37) */
-const GAME_IDS = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
-const DIFFICULTIES = new Set<string>(Object.values(games).flatMap((g) => g.manifest.difficulties));
-
-/** 설정이 이 방에 맞는지. 형식(정원 2~12, 라운드 1~5개)은 zod가 먼저 확인한다 */
-export function settingsAllowed(settings: RoomSettings, playerCount: number): boolean {
+/**
+ * 설정이 이 방에 맞는지. 형식(정원 2~12, 라운드 1~5개)은 zod가 먼저 확인한다.
+ * 고를 수 있는 게임 id는 random + 넘겨받은 레지스트리뿐이고, 난이도도 그 게임들이 가진 값만 받는다
+ * (SPEC Q37). 레지스트리는 숨김 게임을 뺀 ctx.games라 숨긴 게임은 여기서 거부된다 (M5-28)
+ */
+export function settingsAllowed(
+  games: GameRegistry,
+  settings: RoomSettings,
+  playerCount: number,
+): boolean {
+  const ids = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
+  const difficulties = new Set<string>(
+    Object.values(games).flatMap((g) => g.manifest.difficulties),
+  );
   return (
     settings.capacity >= playerCount &&
-    settings.rounds.every((id) => GAME_IDS.has(id)) &&
-    DIFFICULTIES.has(settings.difficulty)
+    settings.rounds.every((id) => ids.has(id)) &&
+    difficulties.has(settings.difficulty)
   );
 }
 
@@ -227,7 +235,7 @@ export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): P
 async function changeSettings(ctx: RoomContext, player: Player, settings: RoomSettings) {
   const state = ctx.state;
   if (state.hostId !== player.playerId) return ctx.send(player.playerId, notHost);
-  if (!settingsAllowed(settings, state.players.length)) {
+  if (!settingsAllowed(ctx.games, settings, state.players.length)) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
   state.settings = settings;

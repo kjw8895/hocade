@@ -72,6 +72,8 @@ function fakeRoom(players: string[], difficulty = "normal") {
   const sent: ServerMsg[] = [];
   const ctx: RoomContext = {
     state,
+    // runner는 ctx.games를 보지 않는다. 게임은 match가 인자로 넘긴다
+    games: {},
     send: (_to, msg) => sent.push(msg),
     broadcast: (msg) => sent.push(msg),
     live: () => new Set(),

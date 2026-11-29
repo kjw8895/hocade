@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { RoomHub } from "../RoomHub";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
-import { DEFAULT_SETTINGS } from "../room/lobby";
+import { DEFAULT_SETTINGS, settingsAllowed } from "../room/lobby";
 import { guest, join, newRoom, roomStub, type Client } from "./ws";
+import { games } from "@hocade/games";
+import { selectableGames } from "@hocade/shared";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -101,6 +103,36 @@ describe("입장", () => {
     expect(last.state.players.map((p) => p.index)).toEqual([...Array(12).keys()]);
     const extra = await join(code, roomId, guest("g_extra"));
     expect(await extra.next()).toEqual({ t: "error", code: "roomFull" });
+  });
+});
+
+describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
+  // DO는 wrangler.jsonc 루트 설정(HIDDEN_GAMES "show")으로 돌아 숨김 게임도 받는다.
+  // 배포(staging·prod)는 "hide"라 ctx.games에서 빠지므로, 그 레지스트리를 직접 넣어 확인한다
+  const open = selectableGames(games, false);
+  const base = { capacity: 12, difficulty: "normal" };
+
+  it("숨긴 게임(여의봉)을 지정하면 거부한다", () => {
+    expect(settingsAllowed(open, { ...base, rounds: ["poke-out"] }, 2)).toBe(false);
+    expect(settingsAllowed(open, { ...base, rounds: ["random", "poke-out"] }, 2)).toBe(false);
+  });
+
+  it("플래그를 켠 레지스트리(로컬·E2E)에서는 그대로 받는다", () => {
+    expect(settingsAllowed(games, { ...base, rounds: ["poke-out"] }, 2)).toBe(true);
+  });
+
+  it("남은 게임과 random은 그대로 받는다", () => {
+    expect(settingsAllowed(open, { ...base, rounds: ["gugudan", "random"] }, 2)).toBe(true);
+  });
+
+  it("정원이 현재 인원보다 작으면 거부한다 (순서: 정원 → 게임 → 난이도)", () => {
+    expect(settingsAllowed(open, { ...base, capacity: 2, rounds: ["random"] }, 3)).toBe(false);
+  });
+
+  it("등록된 게임이 가지지 않은 난이도는 거부한다", () => {
+    expect(settingsAllowed(open, { ...base, difficulty: "insane", rounds: ["random"] }, 2)).toBe(
+      false,
+    );
   });
 });
 

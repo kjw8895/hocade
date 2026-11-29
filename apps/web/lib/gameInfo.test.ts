@@ -1,22 +1,21 @@
 // M6-4: 소개 페이지에 싣는 게임과 그 정보
 import { games } from "@hocade/games";
+import { selectableGames } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { gameFacts, manifestOf, publicGameIds, visibleIds } from "./gameInfo";
-
-describe("visibleIds", () => {
-  it("숨긴 게임만 빼고 등록 순서를 그대로 쓴다", () => {
-    expect(visibleIds({ a: "stable", b: "hidden", c: "beta" })).toEqual(["a", "c"]);
-  });
-
-  it("전부 숨기면 빈 목록", () => {
-    expect(visibleIds({ a: "hidden" })).toEqual([]);
-  });
-});
+import { SHOW_HIDDEN_GAMES, gameFacts, manifestOf, publicGameIds } from "./gameInfo";
 
 describe("publicGameIds", () => {
-  it("지금은 숨긴 게임이 없어 등록된 게임이 모두 실린다", () => {
+  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돈다 — 배포 빌드만 false다
+  it("플래그가 켜져 있으면 등록된 게임이 모두 실린다 (숨긴 여의봉 포함)", () => {
+    expect(SHOW_HIDDEN_GAMES).toBe(true);
     expect(publicGameIds()).toEqual(Object.keys(games));
-    expect(publicGameIds().length).toBeGreaterThan(0);
+    expect(publicGameIds()).toContain("poke-out");
+  });
+
+  it("플래그를 끄면 숨긴 게임이 빠진다 (배포 빌드, M5-28)", () => {
+    const ids = Object.keys(selectableGames(games, false));
+    expect(ids).not.toContain("poke-out");
+    expect(ids).toEqual(Object.keys(games).filter((id) => id !== "poke-out"));
   });
 });
 

@@ -19,5 +19,6 @@ export const manifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: ["versus", "action"],
-  status: "beta",
+  // 비활성화 (M5-28): 로비 선택지·무작위 후보·소개 페이지에서 빠진다. 다시 켜려면 "beta"로 되돌린다
+  status: "hidden",
 } as const satisfies GameManifest;
