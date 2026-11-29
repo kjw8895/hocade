@@ -46,6 +46,9 @@ export function MatchScreen({
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
   const ready = preview && view.phase === "countdown" && countdownMs <= STAGE_READY_MS;
+  // 설명 화면의 숫자는 **설명이 끝나는 시각**까지 센다. 플레이 시작까지 재면 실시간 게임은 설명 중에 5·4만
+  // 보이고 3부터 게임 화면으로 넘어간다 (M5-42 사용자 지적)
+  const introEndsAt = view.endsAt === null ? null : view.endsAt - (preview ? STAGE_READY_MS : 0);
   const staged = view.phase === "playing" || ready;
   const wideNow = wide && staged;
 
@@ -71,7 +74,9 @@ export function MatchScreen({
       */}
       <ReactionBar send={send} />
 
-      {view.phase === "countdown" && !ready && <Countdown view={view} serverNow={serverNow} />}
+      {view.phase === "countdown" && !ready && (
+        <Countdown view={view} endsAt={introEndsAt} serverNow={serverNow} />
+      )}
       {staged &&
         (round && me ? (
           // 카운트다운 → playing에서 같은 자리·같은 GameStage를 쓴다: 씬을 다시 만들지 않는다
@@ -100,11 +105,20 @@ export function MatchScreen({
 }
 
 /**
- * 카운트다운: 남은 초와 이번 게임 설명 (이름·목표·조작법, M3-10).
+ * 게임 설명 화면 10초: 이름·목표·조작법 (M3-10)과 마지막 5초의 큰 숫자.
  * 문구는 게임마다 자기 i18n에 둔다 (packages/games/<id>/i18n.ts)
  */
-function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
-  const ms = useRemainingMs(view.endsAt, serverNow);
+function Countdown({
+  view,
+  endsAt,
+  serverNow,
+}: {
+  view: RoomView;
+  /** 설명이 끝나는 시각 (실시간 게임은 플레이 시작보다 STAGE_READY_MS 이르다) */
+  endsAt: number | null;
+  serverNow: () => number;
+}) {
+  const ms = useRemainingMs(endsAt, serverNow);
 
   return (
     <section

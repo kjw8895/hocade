@@ -17,6 +17,7 @@ import {
 } from "./rules";
 
 const DT = 50;
+const round2 = (v: number) => Math.round(v * 100) / 100;
 const jump = { move: { x: 0, y: 0 }, action1: true };
 const still = { move: { x: 0, y: 0 } };
 const right = { move: { x: 1, y: 0 } };
@@ -163,6 +164,49 @@ describe("장애물 (M5-39, Q73)", () => {
     }
     const kinds = new Set(worlds.flatMap((w) => w.obstacles.map((o) => o.kind)));
     expect([...kinds].sort()).toEqual(["riser", "roller"]);
+  });
+
+  it("가로질러 가야 하는 발판에는 기둥, 꺾이는 발판에는 돌 (M5-42: 길을 막으면 피할 수 없다)", () => {
+    for (const w of worlds) {
+      for (const o of w.obstacles) {
+        const [prev, p, q] = [
+          w.platforms[o.platform - 1]!,
+          w.platforms[o.platform]!,
+          w.platforms[o.platform + 1]!,
+        ];
+        const straight = Math.sign(q.x - p.x) === Math.sign(p.x - prev.x);
+        expect({ platform: o.platform, kind: o.kind }).toEqual({
+          platform: o.platform,
+          kind: straight ? "riser" : "roller",
+        });
+      }
+    }
+  });
+
+  it("돌이 선 발판에는 기다릴 자리가 있다 (벽에 잘리지 않게)", () => {
+    const half = C.width / 2 - C.radius;
+    for (const w of worlds) {
+      for (const o of w.obstacles) {
+        if (o.kind !== "roller") continue;
+        const p = w.platforms[o.platform]!;
+        // 발판 끝까지 몸이 갈 수 있어야 한다 (벽에 막히면 안쪽에 못 선다)
+        expect(Math.abs(p.x) + p.w / 2 + C.foot).toBeLessThanOrEqual(half + 1e-9);
+        const safe = [];
+        for (let d = -0.9; d <= 0.9001; d += 0.1) {
+          const x = round2(p.x + d);
+          let hit = false;
+          for (let n = 0; n < 60 && !hit; n++) {
+            const b: PatienceStairsBody = { ...floorBody(x), y: p.y, on: o.platform, t: n };
+            if (rules.step(w, b, still, DT).hit > 0) hit = true;
+          }
+          if (!hit) safe.push(x);
+        }
+        expect({ platform: o.platform, safe: safe.length > 0 }).toEqual({
+          platform: o.platform,
+          safe: true,
+        });
+      }
+    }
   });
 
   it("같은 시드면 장애물도 같다", () => {

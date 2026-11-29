@@ -59,11 +59,11 @@ export interface ObstacleConfig {
   /** 피격 뒤 무적 걸음 수 (씬이 이 동안 반짝인다). fallSteps를 포함한다 */
   invulnSteps: number;
   /**
-   * 발판 위를 좌우로 왕복한다. 제자리 점프로 넘는다. 돌아다니는 범위는 **들어오는 쪽 절반**이다 —
-   * 발판 반폭(0.9칸)이 좁아 발판 전체를 돌면 설 자리가 없어 무조건 맞는다 (M5-41 사용자 지적).
-   * far는 뛰는 쪽으로 돌이 갈 수 있는 가장 먼 자리(발판 가운데 기준), travel은 왕복 폭
+   * 발판 위를 좌우로 왕복한다. 제자리 점프로 넘거나 반대쪽 절반에서 기다린다. 돌아다니는 범위는
+   * **사람이 오르내리는 쪽 절반**이다 — 발판 반폭(0.9칸)이 좁아 발판 전체를 돌면 설 자리가 없어
+   * 무조건 맞는다 (M5-41 사용자 지적). near는 발판 가운데에서 그 쪽으로 가장 가까운 자리, travel은 왕복 폭
    */
-  roller: { w: number; h: number; speed: number; far: number; travel: number };
+  roller: { w: number; h: number; speed: number; near: number; travel: number };
   /**
    * 발판의 **나가는 쪽 끝**에서 솟았다 사라진다. 내려갔을 때 끝으로 나가 뛴다.
    * 발이 발판 높이와 같아 조금만 솟아도 닿으므로 **단번에** 솟고 단번에 사라진다 — 천천히 솟으면 눈에
@@ -94,7 +94,7 @@ export const DEFAULT_CONFIG = {
     hitHeight: 0.7,
     knock: { speed: 6, decay: 10, up: 7 },
     invulnSteps: 10,
-    roller: { w: 0.3, h: 0.25, speed: 0.9, far: -0.1, travel: 0.5 },
+    roller: { w: 0.3, h: 0.25, speed: 0.9, near: 0.1, travel: 0.5 },
     riser: { w: 0.25, h: 0.6, period: 3 },
   },
 } as const satisfies PatienceStairsConfig;
@@ -190,21 +190,23 @@ export function reach(cfg: PatienceStairsConfig, rise: number): number {
 function makeObstacles(rng: Rng, cfg: PatienceStairsConfig, platforms: Platform[]): Obstacle[] {
   const c = cfg.obstacles;
   const list: Obstacle[] = [];
+  // 발판마다 **피할 수 있는** 장애물을 고른다 (M5-42 사용자 지적): 가로질러 가야 하는 발판에 돌을 두면
+  // 길이 막혀 피할 수 없다 → 기둥. 꺾이는 발판은 올라온 끝에서 바로 다시 뛰므로 기둥을 못 두고 → 돌
   for (let k = c.from; k < Math.min(c.to, platforms.length - 1); k += c.every) {
     const p = platforms[k]!;
     const q = platforms[k + 1]!;
     const phase = round2(rng.next());
-    // 계단이 이 발판에서 꺾이면 "나가는 쪽"이 곧 "올라온 쪽"이다 → 기둥을 두면 아래에서 뛰어 올라오는
-    // 머리에 부딪힌다. 그런 발판에는 돌만 둔다 (M5-41 사용자 지적)
-    const straight = Math.sign(q.x - p.x) === Math.sign(p.x - platforms[k - 1]!.x);
-    if (!straight || rng.next() < 0.5) {
-      // 들어오는 쪽 절반만 돈다: 뛰는 쪽 끝(나가는 방향)에 설 자리를 남긴다
-      const away = -Math.sign(q.x - p.x);
+    const dir = Math.sign(q.x - p.x);
+    /** 계단이 이 발판에서 꺾이지 않는다 = 발판을 **가로질러 가야 한다** */
+    const straight = dir === Math.sign(p.x - platforms[k - 1]!.x);
+    if (!straight) {
+      // 꺾이는 발판: 올라온 쪽 끝에 내려서 그 자리에서 다시 뛴다. 돌이 그 끝을 돌고,
+      // 반대쪽 절반이 기다릴 자리다. (기둥을 두면 올라오는 머리에 부딪힌다 — M5-41)
       const span = round2(c.roller.travel / 2);
       list.push({
         kind: "roller",
         platform: k,
-        x: round2(p.x - away * (c.roller.far - span)),
+        x: round2(p.x + dir * (c.roller.near + span)),
         y: round2(p.y + c.roller.h),
         w: c.roller.w,
         h: c.roller.h,
@@ -213,11 +215,13 @@ function makeObstacles(rng: Rng, cfg: PatienceStairsConfig, platforms: Platform[
         phase,
       });
     } else {
+      // 가로질러 가야 하는 발판: 돌을 두면 지나갈 길이 막혀 피할 수 없다 (사용자 지적). 기둥은 나가는 쪽
+      // 끝에만 있어 가로지르는 길을 막지 않는다 — 끝에서 내려갈 때까지 기다렸다 뛴다
       list.push({
         kind: "riser",
         platform: k,
-        // 발판 끝에서 돌 반폭만큼 안쪽 — 기둥이 발판 위에 온전히 선다 (끝에 걸치면 허공에 뜬 것처럼 보인다)
-        x: round2(p.x + Math.sign(q.x - p.x) * (p.w / 2 - c.riser.w)),
+        // 발판 끝에서 기둥 반폭만큼 안쪽 — 기둥이 발판 위에 온전히 선다 (끝에 걸치면 허공에 뜬 것처럼 보인다)
+        x: round2(p.x + dir * (p.w / 2 - c.riser.w)),
         y: p.y,
         w: c.riser.w,
         h: c.riser.h,
@@ -277,8 +281,12 @@ function axis(v: unknown): number {
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
-/** 발판 가운데가 갈 수 있는 x 한계 (발판이 벽 안에) */
-const platformBound = (cfg: PatienceStairsConfig) => cfg.width / 2 - cfg.platformWidth / 2;
+/**
+ * 발판 가운데가 갈 수 있는 x 한계. **발판 끝까지 설 수 있는** 자리에만 놓는다 — 몸은 벽에서 radius만큼
+ * 떨어져 멈추므로, 발판을 벽에 붙이면 바깥쪽에 못 서서 돌을 피할 자리가 사라진다 (M5-42 사용자 지적)
+ */
+const platformBound = (cfg: PatienceStairsConfig) =>
+  cfg.width / 2 - cfg.radius - (cfg.platformWidth / 2 + cfg.foot);
 const TICK_MS = 1000 / (manifest.tickRate ?? 20);
 const C = DEFAULT_CONFIG;
 const K = C.obstacles.knock;
