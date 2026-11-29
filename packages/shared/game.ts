@@ -8,9 +8,10 @@ export type PlayerId = string;
 
 /**
  * A형(parallel): 같은 문제열을 각자 푼다 · A형 판형(board): 라운드에 판 하나를 모두 같이 받고 각자 수를 둔다 ·
- * B형(realtime): 한 무대에서 실시간으로 겨룬다
+ * B형(realtime): 한 무대에서 실시간으로 겨룬다 ·
+ * 사람마다 진행(lane): 같은 무대를 실시간으로 달리지만 서로 부딪히지 않아, 서버가 사람마다 자기 입력 순서대로 진행한다
  */
-export type GameKind = "parallel" | "board" | "realtime";
+export type GameKind = "parallel" | "board" | "realtime" | "lane";
 
 /**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
@@ -73,6 +74,11 @@ export interface RankEntry {
    * 10초세기는 value가 오차, record가 멈춘 기록이다 (ParallelRules.record)
    */
   record?: number;
+  /**
+   * 보여 줄 기록이 없다 (인내의 계단: 제한시간 안에 못 오름). 화면은 값 글 없이 순위만 보여 준다.
+   * value는 순위·점수 계산에 쓰이지 않는 자리값이다
+   */
+  noRecord?: true;
 }
 
 /** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
@@ -110,7 +116,7 @@ export interface GameManifest<D extends string = string> {
    */
   stage: "light" | "dark";
   platforms: { keyboard: boolean; touch: boolean };
-  /** realtime 전용, 기본 20 */
+  /** realtime·lane 전용, 기본 20 */
   tickRate?: number;
   tags: readonly string[];
   status: "stable" | "beta" | "hidden";
@@ -192,11 +198,56 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   decode(data: unknown): State;
 }
 
+// ── 5.3b 규칙 — 사람마다 진행 ────────────────────────────
+
+/** 순위를 매길 때 사람마다 넘기는 것. finishedStep은 끝난(finished가 처음 참이 된) 걸음 수, 못 끝냈으면 없다 */
+export interface LaneEntry<Body = unknown> {
+  playerId: PlayerId;
+  body: Body;
+  finishedStep?: number;
+}
+
+/**
+ * 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대(world)를 받고, 몸(body)끼리는 부딪히지 않는다.
+ * 그래서 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음(dtMs)씩 진행한다. 네트워크가 늦어도
+ * 같은 입력 순서 → 같은 결과라 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (B형은 줄이 비면 서버가 입력 없음으로
+ * 진행해 어긋난다). 시간은 서버 시계가 아니라 그 사람의 걸음 수로 센다
+ */
+export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input = unknown> {
+  config(difficulty: string): Cfg;
+  /** 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다) */
+  world(rng: Rng, cfg: Cfg): World;
+  /** 자리마다 시작 몸 */
+  start(world: World, slot: PlayerSlot, cfg: Cfg): Body;
+  /**
+   * 한 걸음. 결정적이고 난수를 쓰지 않으며 받은 body를 바꾸지 않는다 (서버·브라우저 예측 공용).
+   * input은 클라이언트가 보낸 값이라 모양을 믿지 않는다. undefined는 입력 없음
+   */
+  step(world: World, body: Body, input: Input | undefined, dtMs: number): Body;
+  /** 끝났는지 (꼭대기 도착 등). 한 번 참이 되면 그 사람은 더 진행하지 않는다 */
+  finished(world: World, body: Body): boolean;
+  /** 라운드 순위. 플레이 시작 때 자리에 있던 사람 모두가 들어온다 */
+  ranking(entries: readonly LaneEntry<Body>[], cfg: Cfg): RankEntry[];
+  /** 스냅샷 직렬화 (몸 하나) */
+  encode(body: Body): object;
+  decode(data: unknown): Body;
+}
+
+/**
+ * 사람마다 진행의 스냅샷 (서버 snap의 s, 씬이 받는 snapshot·confirmed·past 모두 이 모양).
+ * bodies는 사람마다 encode한 몸, done은 끝낸 사람의 걸음 수. 무대는 싣지 않는다 (씬이 시드로 world를 만든다)
+ */
+export interface LaneSnapshot {
+  bodies: Record<PlayerId, unknown>;
+  done?: Record<PlayerId, number>;
+}
+
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
 export type GameModule =
   | { manifest: GameManifest & { kind: "parallel" }; rules: ParallelRules }
   | { manifest: GameManifest & { kind: "board" }; rules: BoardRules }
-  | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules };
+  | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules }
+  | { manifest: GameManifest & { kind: "lane" }; rules: LaneRules };
 
 // ── 5.4 씬 ─────────────────────────────────────────────
 

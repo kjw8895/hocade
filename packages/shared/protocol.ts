@@ -56,6 +56,9 @@ export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
 
 // ── 클라이언트 → 서버 ──────────────────────────────────
 
+/** input 메시지 하나에 실을 수 있는 틱 수 (사람마다 진행 브라우저가 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다) */
+export const INPUT_MAX_PER_MESSAGE = 4;
+
 export const ClientMsgSchema = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
@@ -78,8 +81,8 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
     t: z.literal("input"),
     /** i[0]의 번호. 틱마다 1씩 늘고, 서버는 받은 순서대로 틱마다 하나씩 쓴다 (ADR-23) */
     seq: z.number().int().min(0),
-    /** 연속된 틱의 입력 (보통 틱마다 하나씩 초당 20회, INPUT_BATCH). 한 메시지에 최대 4틱 */
-    i: z.array(z.unknown()).min(1).max(4),
+    /** 연속된 틱의 입력 (보통 틱마다 하나씩 초당 20회, INPUT_BATCH). 한 메시지에 최대 INPUT_MAX_PER_MESSAGE틱 */
+    i: z.array(z.unknown()).min(1).max(INPUT_MAX_PER_MESSAGE),
     /**
      * 이 입력을 만들 때 화면에 상대를 그리던 서버 틱. 서버는 (이 입력을 쓰는 틱 − view)만큼 이 사람의 판정을 되감는다
      * (MAX_REWIND_TICKS로 자른다, M4-22). 없으면 되감지 않는다
@@ -145,6 +148,8 @@ export const RankEntrySchema = z.object({
   value: z.number(),
   /** 순위와 함께 보여 줄 기록(ms). 선택 필드라 이전 클라이언트는 버리고 value만 보여 준다 */
   record: z.number().optional(),
+  /** 보여 줄 기록이 없다 (못 끝냄). 선택 필드라 이전 클라이언트는 버리고 value를 보여 준다 */
+  noRecord: z.literal(true).optional(),
 });
 
 export const ServerMsgSchema = z.discriminatedUnion("t", [
