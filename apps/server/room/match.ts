@@ -25,11 +25,14 @@ import { admitWaiting } from "./lobby";
 import { parallelRound } from "./parallelRound";
 import { realtimeRound } from "./realtimeRound";
 
-/** 라운드 시작 전 카운트다운. 이 동안 웹이 게임 설명(이름·목표·조작법)을 보여 준다 (SPEC Q43) */
-export const COUNTDOWN_MS = 5_000;
 /**
- * 실시간 게임(B형·사람마다 진행)은 설명 뒤에 게임 화면을 띄우고 3·2·1을 더 센다 (STAGE_READY_MS, SPEC M5-37).
- * 다같이 준비할 시간이라 설명 시간을 줄이지 않고 뒤에 붙인다
+ * 라운드 시작 전 **게임 설명** 시간. 웹이 이름·목표·조작법을 보여 주고, 마지막 COUNT_FROM_MS(5초)부터
+ * 큰 숫자를 센다 (SPEC Q43, M5-42에서 5초 → 10초)
+ */
+export const COUNTDOWN_MS = 10_000;
+/**
+ * 실시간 게임(B형·사람마다 진행)은 설명이 끝나면 **따로** 게임 화면을 띄우고 3·2·1을 더 센다
+ * (STAGE_READY_MS, SPEC M5-37·M5-42 사용자 결정: 설명 10초 + 준비 3초). 다같이 준비할 시간이다
  */
 const countdownMs = (game: GameModule) =>
   COUNTDOWN_MS + (previewsStage(game.manifest) ? STAGE_READY_MS : 0);

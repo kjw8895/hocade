@@ -9,7 +9,7 @@ import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./hel
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
 const gugudanText = texts.gugudan;
 
-// 한 판이 라운드마다 카운트다운 5초 + 플레이 20초 + 결과 6초라 3라운드에 약 100초 걸린다
+// 한 판이 라운드마다 게임 설명 10초 + 플레이 20초 + 결과 6초라 3라운드에 약 2분 걸린다 (M5-42)
 test.setTimeout(240_000);
 
 /** 게임 캔버스가 뜰 때까지. 씬 청크(Phaser) 동적 import라 부하가 걸리면 기본 5초로는 모자란다 */

@@ -21,10 +21,13 @@ export const previewsStage = (manifest: GameManifest | undefined) =>
   manifest?.kind === "realtime" || manifest?.kind === "lane";
 
 /**
- * 그런 게임의 카운트다운은 이만큼 길다: 앞은 다른 게임과 같은 설명 화면(5초), 마지막 STAGE_READY_MS 동안
- * 게임 화면 위에 3·2·1을 띄운다. 서버(room/match.ts)와 웹(MatchScreen)이 같은 값을 본다 (SPEC Q43)
+ * 설명이 끝난 뒤 **따로** 그 게임의 화면을 띄우고 3·2·1만 겹치는 시간 (SPEC Q43, M5-42: 설명 10초 + 준비 3초).
+ * 서버(room/match.ts)가 카운트다운 길이에 더하고, 웹(MatchScreen)이 남은 시간으로 가른다
  */
 export const STAGE_READY_MS = 3_000;
+
+/** 카운트다운 중 **마지막 이만큼**부터 큰 숫자를 센다 (앞쪽은 숫자 없이 설명만, 사용자 결정 M5-42) */
+export const COUNT_FROM_MS = 5_000;
 
 /**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.

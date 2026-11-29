@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
-import { previewsStage, STAGE_READY_MS } from "@hocade/shared";
+import { COUNT_FROM_MS, previewsStage, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
@@ -16,10 +16,12 @@ import { ReactionBar } from "./Reactions";
 import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
-// 카운트다운 5초 → 플레이 → 라운드 결과 6초 → (다음 라운드 | 최종 결과 30초) — SPEC Q43.
-// 실시간 게임(B형·사람마다 진행)만 카운트다운이 8초다: 앞 5초는 다른 게임과 같은 설명 화면, 마지막
-// STAGE_READY_MS(3초)는 게임 화면을 띄워 시작 위치를 보여 주고 그 위에 3·2·1을 겹친다. 움직임은 playing부터다
-// (SPEC M5-35·M5-37). 길이는 서버가 정하고(room/match.ts countdownMs) 화면은 남은 시간으로 둘을 가른다
+// 카운트다운 → 플레이 → 라운드 결과 6초 → (다음 라운드 | 최종 결과 30초) — SPEC Q43.
+// 카운트다운은 **게임 설명 10초**이고, 실시간 게임(B형·사람마다 진행)은 그 뒤에 **준비 3초**가 따로 붙는다
+// (SPEC M5-35·M5-37·M5-42). 길이는 서버가 정하고(room/match.ts countdownMs) 화면은 남은 시간으로 가른다:
+//   설명 화면 — 큰 숫자는 마지막 COUNT_FROM_MS(5초)부터. 그 전에는 설명을 읽는 시간이라 숫자가 없다
+//   준비 화면(실시간만) — 마지막 STAGE_READY_MS(3초). 게임 화면을 띄우고 3·2·1을 겹쳐 다같이 준비한다.
+//   움직임은 playing부터다
 
 export function MatchScreen({
   view,
@@ -103,14 +105,20 @@ export function MatchScreen({
  */
 function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
   const ms = useRemainingMs(view.endsAt, serverNow);
-  const seconds = Math.max(1, Math.ceil(ms / 1000));
 
   return (
     <section
       className="flex flex-1 flex-col items-center justify-center gap-3 text-center"
       data-testid="countdown"
     >
-      <BigNumber seconds={seconds} />
+      {/* 숫자는 마지막 5초부터 (M5-42 사용자 결정). 그 전에는 자리만 잡아 둬 설명이 위아래로 움직이지 않는다 */}
+      {ms <= COUNT_FROM_MS ? (
+        <BigNumber seconds={Math.max(1, Math.ceil(ms / 1000))} />
+      ) : (
+        <p className="text-8xl leading-none" aria-hidden>
+          {"\u00a0"}
+        </p>
+      )}
       <Intro view={view} />
     </section>
   );

@@ -55,11 +55,11 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.getByTestId("start").click();
 
-  // 카운트다운 8초: 앞 5초는 다른 게임과 같은 설명 화면, 마지막 3초는 게임 화면 + 3·2·1 (SPEC M5-35·M5-37)
+  // 카운트다운 13초: 설명 10초(숫자는 마지막 5초부터) + 준비 3초(게임 화면 + 3·2·1) — SPEC M5-35·M5-37·M5-42
   await waitPhase(all, "countdown");
   for (const page of all) await expect(page.getByTestId("game-intro")).toBeVisible();
   for (const page of all) {
-    await expect(page.locator("[data-stage-preview]")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("[data-stage-preview]")).toBeVisible({ timeout: 20_000 });
   }
   await host.screenshot({ path: info.outputPath("0-countdown.png") });
   // 카운트다운 중에 누른 키는 버려진다: 시작하면 모두 규칙의 시작 자리에 그대로 있다
