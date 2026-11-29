@@ -11,7 +11,8 @@
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
 //   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/(shell)/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
-//   4. 쓴 파일에 prettier를 돌린다
+//   4. 소개 페이지(/games/<id>)가 빌드되도록 ko·en 문구(gameAbout)와 스크린샷 크기(public/games/sizes.json)에 자리를 만든다
+//   5. 쓴 파일에 prettier를 돌린다
 // 하나라도 이미 있으면 아무것도 쓰지 않고 멈춘다. 의존성 없음 (Node 22+).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,6 +23,21 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GAMES = path.join(ROOT, "packages/games");
 const INDEX = path.join(GAMES, "index.ts");
 const DEBUG_D_TS = path.join(ROOT, "apps/web/lib/debug.d.ts");
+const MESSAGES = ["ko", "en"].map((lang) => ({
+  lang,
+  file: path.join(ROOT, `apps/web/i18n/messages/${lang}.json`),
+}));
+const SIZES = path.join(ROOT, "apps/web/public/games/sizes.json");
+/**
+ * 스크린샷을 찍기 전 자리 크기 (세로 캔버스를 찍은 크기, 다른 게임과 같다).
+ * `pnpm --filter @hocade/web screenshots`가 실제 그림과 크기로 바꾼다
+ */
+const DEFAULT_SIZE = [630, 1120];
+/** 소개 문구 자리. 규칙(docs/GAMES.md)을 쓴 뒤 바꾼다 */
+const ABOUT_PLACEHOLDER = {
+  ko: { summary: "(소개 문구를 쓴다)", rules: ["(규칙을 한 줄씩 쓴다)"] },
+  en: { summary: "(Write the summary)", rules: ["(One rule per line)"] },
+};
 
 /**
  * 게임 id: 프로토콜 GameIdSchema(`^[a-z0-9-]{1,32}$`)보다 조금 좁다.
@@ -646,6 +662,19 @@ writes.set(
     "before",
   ),
 );
+// 소개 페이지 문구·스크린샷 크기 (없으면 /games/<id> 정적 생성이 실패한다)
+for (const { lang, file } of MESSAGES) {
+  const messages = JSON.parse(readFileSync(file, "utf8"));
+  if (!messages.gameAbout) fail(`${path.relative(ROOT, file)}에 gameAbout이 없음`);
+  if (messages.gameAbout[id]) fail(`${path.relative(ROOT, file)}에 이미 gameAbout.${id}가 있음`);
+  messages.gameAbout[id] = ABOUT_PLACEHOLDER[lang];
+  writes.set(file, `${JSON.stringify(messages, null, 2)}\n`);
+}
+const sizes = JSON.parse(readFileSync(SIZES, "utf8"));
+if (sizes[id]) fail(`${path.relative(ROOT, SIZES)}에 이미 ${id}가 있음`);
+sizes[id] = DEFAULT_SIZE;
+writes.set(SIZES, `${JSON.stringify(sizes, null, 2)}\n`);
+
 const MAKERS = {
   parallel: [parallelDemo, parallelSpec],
   board: [boardDemo, boardSpec],
@@ -679,6 +708,8 @@ if (existsSync(prettier)) {
 console.log(`
 다음 할 일:
   - docs/GAMES.md에 ${id} 규칙 절을 쓰고, SPEC.md에 작업 행이 있는지 확인
+  - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
+  - 스크린샷: pnpm --filter @hocade/web screenshots (public/games/${id}.png, sizes.json)
   - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.status는 다 만들면 beta)
   - apps/web/e2e/dev-${id}.spec.ts 의 시나리오를 게임에 맞게 늘린다
   - 확인: pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e
