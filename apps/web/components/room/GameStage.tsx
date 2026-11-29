@@ -178,7 +178,12 @@ export function GameStage({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TimerBar endsAt={round.endsAt} total={game.manifest.durationSec * 1000} now={serverNow} />
+      <TimerBar
+        endsAt={round.endsAt}
+        total={game.manifest.durationSec * 1000}
+        now={serverNow}
+        hideSeconds={game.manifest.hideTimerSeconds === true}
+      />
       {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
       <div className="flex min-h-0 flex-1 items-center justify-center">
         {/* 가로 캔버스는 남는 공간을 다 쓰고 Scale.FIT이 16:9로 맞춘다 */}
@@ -206,8 +211,21 @@ export function GameStage({
   );
 }
 
-/** 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다 */
-function TimerBar({ endsAt, total, now }: { endsAt: number; total: number; now: () => number }) {
+/**
+ * 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다.
+ * hideSeconds면 게이지만 남긴다 (manifest.hideTimerSeconds — 10초세기)
+ */
+function TimerBar({
+  endsAt,
+  total,
+  now,
+  hideSeconds,
+}: {
+  endsAt: number;
+  total: number;
+  now: () => number;
+  hideSeconds: boolean;
+}) {
   const ms = useRemainingMs(endsAt, now);
   const percent = total > 0 ? Math.min(100, (ms / total) * 100) : 0;
   return (
@@ -215,9 +233,11 @@ function TimerBar({ endsAt, total, now }: { endsAt: number; total: number; now: 
       <div className="bg-ground-up border-ink h-3 flex-1 overflow-hidden rounded-full border-2">
         <div className="bg-gold h-full" style={{ width: `${percent}%` }} />
       </div>
-      <span className="w-8 text-right text-lg font-bold tabular-nums" data-seconds>
-        {Math.ceil(ms / 1000)}
-      </span>
+      {!hideSeconds && (
+        <span className="w-8 text-right text-lg font-bold tabular-nums" data-seconds>
+          {Math.ceil(ms / 1000)}
+        </span>
+      )}
     </div>
   );
 }

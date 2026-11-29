@@ -171,6 +171,7 @@ export interface GameManifest<D extends string = string> {
   };
   input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
+  hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime 전용, 기본 20
   tags: readonly string[];        // "math", "reflex", "versus" ...

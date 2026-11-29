@@ -115,6 +115,11 @@ export interface GameManifest<D extends string = string> {
    * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay
    */
   stage: "light" | "dark";
+  /**
+   * 상단 남은 시간을 게이지만 보여 주고 숫자는 감춘다. 남은 초가 곧 답이 되는 게임용 —
+   * 10초세기는 제한시간 15초라 남은 5초가 경과 10.00초다 (어려움의 숫자 가림도 무력해진다)
+   */
+  hideTimerSeconds?: boolean;
   platforms: { keyboard: boolean; touch: boolean };
   /** realtime·lane 전용, 기본 20 */
   tickRate?: number;
