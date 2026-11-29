@@ -77,7 +77,7 @@ test.describe("영어 브라우저", () => {
 
 // M6-4: 게임 소개 정적 페이지
 test.describe("게임 소개 페이지", () => {
-  test("목록에서 게임 상세로 들어가 규칙과 방 만들기 버튼을 본다", async ({ page }) => {
+  test("목록에서 게임 상세로 들어가 규칙을 본다 (방 만들기 버튼은 없다)", async ({ page }) => {
     await page.goto("/ko/games");
     await expect(page.getByRole("heading", { level: 1, name: "게임" })).toBeVisible();
     // 등록된 게임이 모두 카드로 있다
@@ -87,7 +87,8 @@ test.describe("게임 소개 페이지", () => {
     await expect(page).toHaveURL(/\/ko\/games\/gugudan$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(texts.gugudan.ko.name);
     await expect(page.getByRole("list").filter({ hasText: "정답 +1점" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "방 만들기" })).toHaveAttribute("href", "/ko");
+    // 방 만들기 버튼은 M6-15에서 뺐다 (홈에서만 만든다)
+    await expect(page.getByRole("link", { name: "방 만들기" })).toHaveCount(0);
   });
 
   test("어느 페이지에서든 홈과 게임 목록으로 갈 수 있다 (지금 보는 페이지 링크는 없다)", async ({
