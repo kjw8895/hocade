@@ -29,7 +29,10 @@ export interface PatienceStairsConfig {
   /** 바로 아래 발판과의 높이 차. 연달은 두 발판의 높이 차 합은 rise2Min 이상 (두 칸 건너 똑바로 뛰어 오르는 지름길 막기) */
   rise: { min: number; max: number };
   rise2Min: number;
-  /** 끝에서 뛰었을 때 닿는 최대 거리보다 이만큼 가깝게 놓는다 (작을수록 끝에서 뛰어야 한다) */
+  /**
+   * 끝에서 뛰었을 때 닿는 최대 거리보다 이만큼 가깝게 놓는다. **성공하는 위치의 폭이 곧 이 값이다** —
+   * 작을수록 발판 끝에서 정확히 뛰어야 한다 (M5-38에서 0.25~0.4 → 0.6~0.8로 완화, 1~3걸음 → 3~5걸음)
+   */
   slack: { min: number; max: number };
   /** 좌우 이동 (칸/초). 공중에서도 같다 */
   speed: number;
@@ -50,7 +53,7 @@ export const DEFAULT_CONFIG = {
   coyoteSteps: 2,
   rise: { min: 0.5, max: 0.9 },
   rise2Min: 1.4,
-  slack: { min: 0.25, max: 0.4 },
+  slack: { min: 0.6, max: 0.8 },
   speed: 4,
   jumpHeight: 1.3,
   gravity: 60,

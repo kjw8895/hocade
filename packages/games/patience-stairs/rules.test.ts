@@ -82,14 +82,14 @@ describe("발판 생성 (Q72)", () => {
     }
   });
 
-  it("가운데 사이 거리 = 끝에서 뛰어 닿는 최대 거리 − 여유 0.25~0.4", () => {
+  it(`가운데 사이 거리 = 끝에서 뛰어 닿는 최대 거리 − 여유 ${C.slack.min}~${C.slack.max}`, () => {
     for (const w of worlds) {
       for (let k = 1; k < w.platforms.length; k++) {
         const [p, q] = [w.platforms[k - 1]!, w.platforms[k]!];
         const max = reach(C, q.y - p.y) + 2 * EDGE;
         const slack = max - Math.abs(q.x - p.x);
-        expect(slack).toBeGreaterThanOrEqual(0.25 - 0.02);
-        expect(slack).toBeLessThanOrEqual(0.4 + 0.02);
+        expect(slack).toBeGreaterThanOrEqual(C.slack.min - 0.02);
+        expect(slack).toBeLessThanOrEqual(C.slack.max + 0.02);
       }
     }
   });
@@ -248,13 +248,24 @@ describe("꼭대기와 순위 (Q70)", () => {
     }
   });
 
-  it("끝보다 0.6칸 안쪽에서 뛰면 못 닿는다 (끝에서 뛰어야 건넌다)", () => {
+  it("성공하는 위치의 폭이 여유(slack)만큼이고, 발판 안쪽 끝에서는 못 닿는다 (M5-38)", () => {
+    const widths: number[] = [];
     for (const w of seeds) {
       for (let k = 0; k + 1 < w.platforms.length; k++) {
         const [p, q] = [w.platforms[k]!, w.platforms[k + 1]!];
-        expect(leap(w, k, edgeX(p, q, 0.6))).not.toBe(k + 1);
+        // 발판 바깥 끝에서 안쪽으로 훑어 닿는 가장 안쪽 자리를 찾는다
+        let inside = 0;
+        while (inside <= 2 * EDGE && leap(w, k, edgeX(p, q, inside)) === k + 1) inside += 0.02;
+        widths.push(inside);
+        // 다음 발판 반대쪽 끝에서는 못 닿는다 — 끝 쪽으로 걸어가야 하는 게 이 게임이다
+        expect(leap(w, k, edgeX(p, q, 2 * EDGE))).not.toBe(k + 1);
       }
     }
+    // 창은 slack만큼이다 (한 걸음 0.2칸이라 조금 넓게 나온다). 걸음 수로 3~6
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(C.slack.min - 0.05);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(C.slack.max + 0.3);
+    const steps = (v: number) => v / (C.speed * (DT / 1000));
+    expect(steps(Math.min(...widths))).toBeGreaterThanOrEqual(3);
   });
 
   it("끝에서 뛰는 봇은 60초 안에 꼭대기까지 오른다", () => {
