@@ -68,7 +68,7 @@ describe("사람마다 진행 DO 시나리오 (인내의 계단)", () => {
     expect(start.ack).toEqual({ g_alice: 0, g_bob: 0 });
     expect(Object.keys(start.s.bodies).sort()).toEqual(["g_alice", "g_bob"]);
     expect(rules.decode(start.s.bodies.g_alice)).toEqual(
-      rules.start(world, { id: "g_alice", index: 0 }, rules.config("normal")),
+      rules.start(world, { id: "g_alice", index: 0 }),
     );
   });
 

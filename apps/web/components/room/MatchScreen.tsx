@@ -5,9 +5,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
-import type { GameModule } from "@hocade/shared";
+import { previewsStage, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
-import { previewsStage, type SnapIn } from "../../lib/netcode";
+import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -17,11 +17,9 @@ import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
 // 카운트다운 5초 → 플레이 → 라운드 결과 6초 → (다음 라운드 | 최종 결과 30초) — SPEC Q43.
-// 실시간 게임(B형·사람마다 진행)은 카운트다운부터 게임 화면을 띄워 시작 위치를 보여 주고, 그 위에 설명 2초 → 3·2·1을
-// 겹친다. 움직임은 playing부터다 (SPEC M5-35). 문제 풀이형은 문제가 미리 보이므로 지금처럼 설명 화면만 보여 준다
-
-/** 카운트다운 마지막 이만큼은 설명 대신 큰 숫자 3·2·1 */
-const COUNT_MS = 3_000;
+// 실시간 게임(B형·사람마다 진행)만 카운트다운이 8초다: 앞 5초는 다른 게임과 같은 설명 화면, 마지막
+// STAGE_READY_MS(3초)는 게임 화면을 띄워 시작 위치를 보여 주고 그 위에 3·2·1을 겹친다. 움직임은 playing부터다
+// (SPEC M5-35·M5-37). 길이는 서버가 정하고(room/match.ts countdownMs) 화면은 남은 시간으로 둘을 가른다
 
 export function MatchScreen({
   view,
@@ -42,9 +40,11 @@ export function MatchScreen({
   const gameId = round?.gameId;
   const roundNo = round?.round;
   const wide = useMemo(() => (gameId ? wideStage(gameId) : false), [gameId, roundNo]);
-  const preview = previewsStage(games[gameId as keyof typeof games] as GameModule | undefined);
-  // 게임 화면을 띄우는 페이즈: playing, 실시간 게임은 카운트다운부터
-  const staged = view.phase === "playing" || (preview && view.phase === "countdown");
+  const preview = previewsStage(games[gameId as keyof typeof games]?.manifest);
+  const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
+  // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
+  const ready = preview && view.phase === "countdown" && countdownMs <= STAGE_READY_MS;
+  const staged = view.phase === "playing" || ready;
   const wideNow = wide && staged;
 
   return (
@@ -69,7 +69,7 @@ export function MatchScreen({
       */}
       <ReactionBar send={send} />
 
-      {view.phase === "countdown" && !preview && <Countdown view={view} serverNow={serverNow} />}
+      {view.phase === "countdown" && !ready && <Countdown view={view} serverNow={serverNow} />}
       {staged &&
         (round && me ? (
           // 카운트다운 → playing에서 같은 자리·같은 GameStage를 쓴다: 씬을 다시 만들지 않는다
@@ -117,25 +117,18 @@ function Countdown({ view, serverNow }: { view: RoomView; serverNow: () => numbe
 }
 
 /**
- * 실시간 게임 카운트다운: 게임 화면 위에 겹친다. 처음 2초는 설명, 마지막 3초는 큰 숫자 3·2·1 (SPEC M5-35).
+ * 실시간 게임 카운트다운 마지막 3초: 게임 화면 위에 3·2·1만 겹친다 (설명은 앞 5초 설명 화면에서 봤다, SPEC M5-37).
  * 조작은 막지 않는다 — 화면 뒤 입력은 playing 전까지 버려진다 (GameStage live)
  */
 function CountdownOverlay({ view, serverNow }: { view: RoomView; serverNow: () => number }) {
   const ms = useRemainingMs(view.endsAt, serverNow);
-  const counting = ms <= COUNT_MS;
   return (
     <section
       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center"
       data-testid="countdown"
       data-stage-preview
     >
-      {counting ? (
-        <BigNumber seconds={Math.max(1, Math.ceil(ms / 1000))} />
-      ) : (
-        <div className="bg-ground/85 flex flex-col items-center gap-3 rounded-2xl px-4 py-5">
-          <Intro view={view} />
-        </div>
-      )}
+      <BigNumber seconds={Math.max(1, Math.ceil(ms / 1000))} />
     </section>
   );
 }

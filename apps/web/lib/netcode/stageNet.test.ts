@@ -3,7 +3,8 @@
 import { games } from "@hocade/games";
 import { createRng, type GameModule, type GameSceneContext } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { createStageNet, previewSnapshot, previewsStage } from "./stageNet";
+import { previewsStage } from "@hocade/shared";
+import { createStageNet, previewSnapshot } from "./stageNet";
 
 const players = [
   { id: "a", index: 0 },
@@ -73,10 +74,10 @@ describe("previewSnapshot", () => {
   const poke = games["poke-out"] as GameModule;
 
   it("실시간 대결·사람마다 진행만 화면을 먼저 보여 준다", () => {
-    expect(previewsStage(stairs)).toBe(true);
-    expect(previewsStage(poke)).toBe(true);
-    expect(previewsStage(games.gugudan as GameModule)).toBe(false);
-    expect(previewsStage(games.flags as GameModule)).toBe(false);
+    expect(previewsStage(stairs.manifest)).toBe(true);
+    expect(previewsStage(poke.manifest)).toBe(true);
+    expect(previewsStage(games.gugudan.manifest)).toBe(false);
+    expect(previewsStage(games.flags.manifest)).toBe(false);
     expect(previewSnapshot(games.gugudan as GameModule, 1, "normal", players)).toBeUndefined();
   });
 
@@ -86,8 +87,8 @@ describe("previewSnapshot", () => {
     const world = rules.world(createRng(5), cfg);
     expect(previewSnapshot(stairs, 5, "normal", players)).toEqual({
       bodies: {
-        a: rules.encode(rules.start(world, players[0]!, cfg)),
-        b: rules.encode(rules.start(world, players[1]!, cfg)),
+        a: rules.encode(rules.start(world, players[0]!)),
+        b: rules.encode(rules.start(world, players[1]!)),
       },
     });
   });

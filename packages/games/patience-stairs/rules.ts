@@ -29,7 +29,10 @@ export interface PatienceStairsConfig {
   /** 바로 아래 발판과의 높이 차. 연달은 두 발판의 높이 차 합은 rise2Min 이상 (두 칸 건너 똑바로 뛰어 오르는 지름길 막기) */
   rise: { min: number; max: number };
   rise2Min: number;
-  /** 끝에서 뛰었을 때 닿는 최대 거리보다 이만큼 가깝게 놓는다 (작을수록 끝에서 뛰어야 한다) */
+  /**
+   * 끝에서 뛰었을 때 닿는 최대 거리보다 이만큼 가깝게 놓는다. **성공하는 위치의 폭이 곧 이 값이다** —
+   * 작을수록 발판 끝에서 정확히 뛰어야 한다 (M5-38에서 0.25~0.4 → 0.6~0.8로 완화, 1~3걸음 → 3~5걸음)
+   */
   slack: { min: number; max: number };
   /** 좌우 이동 (칸/초). 공중에서도 같다 */
   speed: number;
@@ -39,22 +42,55 @@ export interface PatienceStairsConfig {
   gravity: number;
   /** 낙하 최고 속도 (칸/초) */
   maxFall: number;
+  /** 장애물 (M5-39, SPEC Q73) */
+  obstacles: ObstacleConfig;
+}
+
+export interface ObstacleConfig {
+  /** 이 발판 번호 구간에만 둔다 (from 이상 to 미만). 앞쪽은 조작을 익히는 구간 */
+  from: number;
+  to: number;
+  /** 몇 발판마다 하나 */
+  every: number;
+  /** 충돌을 보는 몸 높이 (발 기준). 그림(약 1.2칸)보다 작게 잡아 억울한 피격을 줄인다 */
+  hitHeight: number;
+  /** 피격 때 밀려나는 힘: 수평 속도(칸/초), 수평 감속(칸/초²), 살짝 떠오르는 속도(칸/초) */
+  knock: { speed: number; decay: number; up: number };
+  /** 피격 뒤 무적 걸음 수 (씬이 이 동안 반짝인다). fallSteps를 포함한다 */
+  invulnSteps: number;
+  /** 발판 위를 좌우로 왕복한다. 제자리 점프로 넘는다 */
+  roller: { w: number; h: number; speed: number };
+  /**
+   * 발판의 **나가는 쪽 끝**에서 솟았다 사라진다. 내려갔을 때 끝으로 나가 뛴다.
+   * 발판 위 공중에 두면 아래 발판에서 뛰는 사람까지 맞는다 (발판 간격 0.5~0.9칸 < 점프 1.3칸) — 발판 높이에만 둔다
+   */
+  riser: { w: number; h: number; period: number };
 }
 
 export const DEFAULT_CONFIG = {
   width: 8,
   radius: 0.4,
-  platforms: 30,
+  platforms: 20,
   platformWidth: 1.6,
   foot: 0.1,
   coyoteSteps: 2,
   rise: { min: 0.5, max: 0.9 },
   rise2Min: 1.4,
-  slack: { min: 0.25, max: 0.4 },
+  slack: { min: 0.6, max: 0.8 },
   speed: 4,
   jumpHeight: 1.3,
   gravity: 60,
   maxFall: 15,
+  obstacles: {
+    from: 4,
+    to: 17,
+    every: 3,
+    hitHeight: 0.7,
+    knock: { speed: 6, decay: 10, up: 7 },
+    invulnSteps: 10,
+    roller: { w: 0.3, h: 0.25, speed: 1.6 },
+    riser: { w: 0.25, h: 0.6, period: 3 },
+  },
 } as const satisfies PatienceStairsConfig;
 
 export const CONFIGS = {
@@ -70,10 +106,34 @@ export interface Platform {
   w: number;
 }
 
+/**
+ * 장애물 (M5-39). 삼각파로 되풀이한다 — roller는 발판 위를 좌우로 오가고(넘어서 지나간다),
+ * riser는 발판 나가는 쪽 끝에서 솟았다 사라진다(내려갈 때까지 기다렸다 나간다).
+ * 위치는 **그 사람의 걸음 수**로 정한다 (obstacleBox): 서버 시계로 움직이면 브라우저가 예측하지 못해 내 캐릭터가 튄다
+ */
+export interface Obstacle {
+  kind: "roller" | "riser";
+  /** roller: 왕복 가운데 x·y. riser: 솟는 자리 x(발판 끝)와 **발판 높이** y */
+  x: number;
+  y: number;
+  /** 반폭. roller는 반높이 h, riser는 다 솟았을 때 높이 h */
+  w: number;
+  h: number;
+  /** roller의 좌우 왕복 반경 (riser는 0) */
+  span: number;
+  /** 한 번 오가는 데 걸리는 시간 (초) */
+  period: number;
+  /** 시작 위상 (0~1) */
+  phase: number;
+  /** 붙어 있는 발판 번호 (riser는 그 발판과 다음 발판 사이) */
+  platform: number;
+}
+
 export interface PatienceStairsWorld {
   width: number;
   /** 아래에서 위 순서. 마지막이 꼭대기 */
   platforms: Platform[];
+  obstacles: Obstacle[];
 }
 
 /** 서 있는 곳: -1 바닥, 그 밖은 발판 번호 */
@@ -95,6 +155,12 @@ export interface PatienceStairsBody {
   moving: boolean;
   /** 걸어서 발판을 떠난 뒤 남은 점프 가능 걸음 (0이면 못 뛴다) */
   coyote: number;
+  /** 이 사람의 걸음 수. 장애물 위치를 정한다 (서버·브라우저가 같은 값을 쓴다) */
+  t: number;
+  /** 피격 뒤 남은 무적 걸음 (0이면 평소) */
+  hit: number;
+  /** 밀려나는 수평 속도 (칸/초, 오른쪽 +). 걸음마다 줄어든다 */
+  kx: number;
 }
 
 /** 점프 초속: 정점 높이 = v² / 2g */
@@ -109,6 +175,87 @@ export function reach(cfg: PatienceStairsConfig, rise: number): number {
   return (cfg.speed * (v + Math.sqrt(Math.max(0, v * v - 2 * cfg.gravity * rise)))) / cfg.gravity;
 }
 
+/**
+ * 장애물 놓기 (M5-39): from~to 발판에 every마다 하나씩, 시드로 roller(발판 위 좌우 왕복)와
+ * riser(나가는 쪽 끝에서 솟음)를 반반 고른다. 둘 다 **그 발판 높이**에만 있다 — 아래 발판에서 뛰는 사람을
+ * 때리지 않게 (발판 간격보다 점프가 높아 발판 위 공중은 아래 사람의 길이다)
+ */
+function makeObstacles(rng: Rng, cfg: PatienceStairsConfig, platforms: Platform[]): Obstacle[] {
+  const c = cfg.obstacles;
+  const list: Obstacle[] = [];
+  for (let k = c.from; k < Math.min(c.to, platforms.length - 1); k += c.every) {
+    const p = platforms[k]!;
+    const q = platforms[k + 1]!;
+    const phase = round2(rng.next());
+    if (rng.next() < 0.5) {
+      const span = round2(p.w / 2 - c.roller.w);
+      list.push({
+        kind: "roller",
+        platform: k,
+        x: p.x,
+        y: round2(p.y + c.roller.h),
+        w: c.roller.w,
+        h: c.roller.h,
+        span,
+        period: round2((4 * span) / c.roller.speed),
+        phase,
+      });
+    } else {
+      list.push({
+        kind: "riser",
+        platform: k,
+        x: round2(p.x + Math.sign(q.x - p.x) * (p.w / 2)),
+        y: p.y,
+        w: c.riser.w,
+        h: c.riser.h,
+        span: 0,
+        period: c.riser.period,
+        phase,
+      });
+    }
+  }
+  return list;
+}
+
+/** 왕복 삼각파: 위상 u에서 −1 → 1 → −1 */
+function tri(u: number): number {
+  const z = (((u % 1) + 1) % 1) * 2;
+  return z < 1 ? z * 2 - 1 : 3 - z * 2;
+}
+
+/**
+ * 걸음 t에서 장애물이 차지하는 칸 (x 가운데·반폭, 아래·위 높이). **그 사람의 걸음 수**로 정하므로
+ * 서버 판정과 브라우저 예측이 같다 (ADR-31). 사람마다 걸음 수가 ±1초 안에서 다르므로 상대 화면과는
+ * 위상이 조금 어긋날 수 있다 (SPEC Q73)
+ */
+export function obstacleBox(
+  o: Obstacle,
+  t: number,
+  dtMs: number,
+): { x: number; w: number; y0: number; y1: number } {
+  const u = o.period > 0 ? o.phase + (t * dtMs) / 1000 / o.period : o.phase;
+  const d = tri(u);
+  if (o.kind === "roller") {
+    return { x: o.x + d * o.span, w: o.w, y0: o.y - o.h, y1: o.y + o.h };
+  }
+  // 솟은 높이 0~h. 발이 발판 높이와 같아 조금만 솟아도 닿으므로, 주기의 절반은 아예 내려가 있게 한다
+  // (삼각파가 음수인 동안 높이 0 → 1.5초 내려감 → 0.4초 솟음 → 0.75초 서 있음 → 0.4초 내려감)
+  return { x: o.x, w: o.w, y0: o.y, y1: o.y + Math.max(0, Math.min(1, 2 * d)) * o.h };
+}
+
+/** 몸이 장애물에 닿았는가 (몸은 x 반지름 radius, 발에서 hitHeight까지) */
+function touches(
+  box: { x: number; w: number; y0: number; y1: number },
+  body: { x: number; y: number },
+  cfg: PatienceStairsConfig,
+): boolean {
+  return (
+    Math.abs(body.x - box.x) < box.w + cfg.radius &&
+    body.y < box.y1 &&
+    body.y + cfg.obstacles.hitHeight > box.y0
+  );
+}
+
 /** 클라이언트가 보낸 이동 값은 믿지 않는다: 숫자가 아니면 0, -1~1로 자른다 */
 function axis(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
@@ -119,6 +266,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 const platformBound = (cfg: PatienceStairsConfig) => cfg.width / 2 - cfg.platformWidth / 2;
 const TICK_MS = 1000 / (manifest.tickRate ?? 20);
 const C = DEFAULT_CONFIG;
+const K = C.obstacles.knock;
 
 /** x에 서 있으면 발판에 걸치는가 (몸 가운데가 발판 폭 + 발 걸침 안) */
 const over = (p: Platform, x: number) => Math.abs(x - p.x) <= p.w / 2 + C.foot;
@@ -133,7 +281,8 @@ export const rules = {
    * 가운데 사이 거리 = 끝에서 뛰어 닿는 최대 거리(reach) + 양쪽 발 걸침 포함 발판 폭 − 여유(slack).
    * 방향은 시드로, 벽에 막히면 반대쪽, 양쪽 다 막히면 넓은 쪽 벽에 붙인다 (그만큼 여유가 커지지만 slack 최대를 넘지 않는다).
    * 높이 차는 rise, 연달은 두 높이 차 합은 rise2Min 이상 — 점프 높이보다 커서 두 칸 위로 똑바로 뛰어 오를 수 없다.
-   * 첫 발판은 바닥에서 똑바로 뛰어 오르도록 아무 x에나
+   * 첫 발판은 바닥에서 똑바로 뛰어 오르도록 아무 x에나.
+   * 장애물은 발판을 다 놓은 뒤 makeObstacles가 얹는다
    */
   world(rng: Rng, cfg: PatienceStairsConfig): PatienceStairsWorld {
     const platforms: Platform[] = [];
@@ -156,26 +305,37 @@ export const rules = {
       const x = fits(dir) ? prev.x + dir * d : prev.x > 0 ? -bound : bound;
       platforms.push({ x: round2(x), y: round2(prev.y + rise), w: cfg.platformWidth });
     }
-    return { width: cfg.width, platforms };
+    return { width: cfg.width, platforms, obstacles: makeObstacles(rng, cfg, platforms) };
   },
 
-  /** 모두 바닥에서, 자리 순서대로 좌우로 벌려 선다 (부딪히지 않으므로 겹쳐도 된다) */
-  start(
-    world: PatienceStairsWorld,
-    slot: PlayerSlot,
-    cfg: PatienceStairsConfig,
-  ): PatienceStairsBody {
-    const half = world.width / 2 - cfg.radius;
-    const lanes = 6;
-    const x = round2(((slot.index % lanes) / (lanes - 1) - 0.5) * half * 1.6);
-    return { index: slot.index, x, y: 0, vy: 0, on: FLOOR, facing: 1, moving: false, coyote: 0 };
+  /**
+   * 모두 바닥 가운데에서 똑같이 시작한다 (사용자 결정, M5-36). 첫 발판 x는 시드로 정해지므로 자리마다 벌려 세우면
+   * 누구는 발판 아래에서, 누구는 멀리서 시작해 불공평했다. 부딪히지 않는 게임이라 겹쳐 서도 된다
+   */
+  start(_world: PatienceStairsWorld, slot: PlayerSlot): PatienceStairsBody {
+    return {
+      index: slot.index,
+      x: 0,
+      y: 0,
+      vy: 0,
+      on: FLOOR,
+      facing: 1,
+      moving: false,
+      coyote: 0,
+      t: 0,
+      hit: 0,
+      kx: 0,
+    };
   },
 
   /**
    * 한 걸음: 좌우 이동(공중에서도 같은 속도) → 점프(서 있거나 걸어서 떠난 지 coyoteSteps걸음 안이고 점프 키가
    * 눌려 있으면. 누르고 있으면 착지할 때마다 다시)
-   * → 떨어지기. 발판은 위에서 내려올 때만 선다: 이번 걸음에 발이 지나간 구간 [새 높이, 이전 높이]에 윗면이 있는
-   * 발판 중 가장 높은 것 — 빠르게 떨어져도 뚫고 지나가지 않는다. 아래에서는 뚫고 올라간다
+   * → 떨어지기 → 장애물 판정.
+   * 발판은 위에서 내려올 때만 선다: 이번 걸음에 발이 지나간 구간 [새 높이, 이전 높이]에 윗면이 있는
+   * 발판 중 가장 높은 것 — 빠르게 떨어져도 뚫고 지나가지 않는다. 아래에서는 뚫고 올라간다.
+   * 장애물에 닿으면(무적이 아닐 때) 반대쪽으로 밀리며(kx) 살짝 뜬다 — 밀려서 발판 끝을 벗어나면 그대로
+   * 떨어진다. 밀림은 걸음마다 줄고, invulnSteps 동안 무적이다 (M5-39, 사용자 결정: 물리대로)
    */
   step(
     world: PatienceStairsWorld,
@@ -186,16 +346,25 @@ export const rules = {
     const cfg = C;
     const i = input as StandardInput | undefined;
     const dt = dtMs / 1000;
+    const t = body.t + 1;
+    const hitCfg = cfg.obstacles;
+    let hit = Math.max(0, body.hit - 1);
+
     const mx = axis(i?.move?.x);
     const half = world.width / 2 - cfg.radius;
-    const x = Math.max(-half, Math.min(half, body.x + mx * cfg.speed * dt));
+    // 밀려나는 속도는 걸음마다 줄어든다 (마찰). 조작과 더해져 옆으로 쓸려 간다
+    let kx = body.kx;
+    const x = Math.max(-half, Math.min(half, body.x + (mx * cfg.speed + kx) * dt));
+    kx = Math.sign(kx) * Math.max(0, Math.abs(kx) - hitCfg.knock.decay * dt);
     const facing: 1 | -1 = mx > 0 ? 1 : mx < 0 ? -1 : body.facing;
     const moving = x !== body.x;
 
     let on = body.on;
     let vy = body.vy;
     let coyote = body.coyote;
-    // 서 있던 발판 끝을 걸어 나가면 떨어진다. 떠나는 이 걸음부터 coyoteSteps걸음 동안은 아직 뛸 수 있다
+    let y = body.y;
+
+    // 서 있던 발판 끝을 (걸어서든 밀려서든) 벗어나면 떨어진다. 그 걸음부터 coyoteSteps걸음은 아직 뛸 수 있다
     if (on !== null && on !== FLOOR && !over(world.platforms[on]!, x)) {
       on = null;
       coyote = cfg.coyoteSteps;
@@ -205,40 +374,58 @@ export const rules = {
       vy = jumpSpeed(cfg);
       coyote = 0;
     }
-    if (on !== null) return { ...body, x, vy: 0, on, facing, moving, coyote: 0 };
-    coyote = Math.max(0, coyote - 1);
 
-    // 한 걸음 동안의 평균 속도로 옮긴다: 정점이 점프 높이와 같다 (속도를 먼저 줄이고 옮기면 v·dt/2만큼 낮아진다)
-    const next = Math.max(-cfg.maxFall, vy - cfg.gravity * dt);
-    const y = body.y + ((vy + next) / 2) * dt;
-    vy = next;
-    if (vy <= 0) {
-      let land: number | null = null;
-      world.platforms.forEach((p, k) => {
-        if (
-          p.y <= body.y &&
-          p.y >= y &&
-          over(p, x) &&
-          (land === null || p.y > world.platforms[land]!.y)
-        ) {
-          land = k;
+    if (on !== null) {
+      vy = 0;
+      coyote = 0;
+    } else {
+      coyote = Math.max(0, coyote - 1);
+      // 한 걸음 동안의 평균 속도로 옮긴다: 정점이 점프 높이와 같다 (속도를 먼저 줄이고 옮기면 v·dt/2만큼 낮아진다)
+      const next = Math.max(-cfg.maxFall, vy - cfg.gravity * dt);
+      y = body.y + ((vy + next) / 2) * dt;
+      vy = next;
+      if (vy <= 0) {
+        let land: number | null = null;
+        world.platforms.forEach((p, k) => {
+          if (
+            p.y <= body.y &&
+            p.y >= y &&
+            over(p, x) &&
+            (land === null || p.y > world.platforms[land]!.y)
+          ) {
+            land = k;
+          }
+        });
+        if (land !== null) {
+          y = world.platforms[land]!.y;
+          vy = 0;
+          on = land;
+          coyote = 0;
+        } else if (y <= 0) {
+          y = 0;
+          vy = 0;
+          on = FLOOR;
+          coyote = 0;
         }
-      });
-      if (land !== null) {
-        return {
-          ...body,
-          x,
-          y: world.platforms[land]!.y,
-          vy: 0,
-          on: land,
-          facing,
-          moving,
-          coyote: 0,
-        };
       }
-      if (y <= 0) return { ...body, x, y: 0, vy: 0, on: FLOOR, facing, moving, coyote: 0 };
     }
-    return { ...body, x, y, vy, on: null, facing, moving, coyote };
+
+    // 장애물에 닿으면(무적이 아닐 때) 닿은 반대쪽으로 밀리며 살짝 뜬다 — 발판 끝 쪽이면 그대로 떨어진다 (M5-39)
+    if (hit === 0) {
+      for (const o of world.obstacles) {
+        const box = obstacleBox(o, t, dtMs);
+        if (!touches(box, { x, y }, cfg)) continue;
+        hit = hitCfg.invulnSteps;
+        const away = x === box.x ? (o.kind === "roller" ? 1 : 0) : Math.sign(x - box.x);
+        kx = away * hitCfg.knock.speed;
+        vy = hitCfg.knock.up;
+        on = null;
+        coyote = 0;
+        break;
+      }
+    }
+
+    return { index: body.index, x, y, vy, on, facing, moving, coyote, t, hit, kx };
   },
 
   /** 꼭대기(마지막 발판)에 내려섰다 */
@@ -271,6 +458,9 @@ export const rules = {
       facing: b.facing === -1 ? -1 : 1,
       moving: b.moving === true,
       coyote: num(b.coyote) ? Math.max(0, Math.min(C.coyoteSteps, Math.floor(b.coyote))) : 0,
+      t: num(b.t) ? Math.max(0, Math.floor(b.t)) : 0,
+      hit: num(b.hit) ? Math.max(0, Math.min(C.obstacles.invulnSteps, Math.floor(b.hit))) : 0,
+      kx: num(b.kx) ? Math.max(-K.speed, Math.min(K.speed, b.kx)) : 0,
     };
   },
 } satisfies LaneRules<PatienceStairsConfig, PatienceStairsWorld, PatienceStairsBody, unknown>;

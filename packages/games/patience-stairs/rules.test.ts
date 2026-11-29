@@ -7,8 +7,10 @@ import { manifest } from "./manifest";
 import {
   DEFAULT_CONFIG as C,
   jumpSpeed,
+  obstacleBox,
   reach,
   rules,
+  type Obstacle,
   type Platform,
   type PatienceStairsBody,
   type PatienceStairsWorld,
@@ -26,6 +28,7 @@ const twoUp: PatienceStairsWorld = {
     { x: 0, y: 1, w: 1.6 },
     { x: 0, y: 2, w: 1.6 },
   ],
+  obstacles: [],
 };
 /** 서 있을 수 있는 가장 바깥 (가운데에서) */
 const EDGE = 1.6 / 2 + C.foot;
@@ -38,6 +41,9 @@ const floorBody = (x = 0): PatienceStairsBody => ({
   facing: 1,
   moving: false,
   coyote: 0,
+  t: 0,
+  hit: 0,
+  kx: 0,
 });
 /** 입력을 n걸음 */
 function run(world: PatienceStairsWorld, body: PatienceStairsBody, input: unknown, n: number) {
@@ -63,9 +69,9 @@ describe("발판 생성 (Q72)", () => {
     expect(rules.world(createRng(7), C)).toEqual(rules.world(createRng(7), C));
   });
 
-  it("30개, 폭 1.6, 벽 안에, 바로 아래 발판과 높이 차 0.5~0.9, 연달은 두 높이 차 합 1.4 이상", () => {
+  it(`${C.platforms}개, 폭 1.6, 벽 안에, 바로 아래 발판과 높이 차 ${C.rise.min}~${C.rise.max}, 연달은 두 높이 차 합 ${C.rise2Min} 이상`, () => {
     for (const w of worlds) {
-      expect(w.platforms).toHaveLength(30);
+      expect(w.platforms).toHaveLength(C.platforms);
       let prev = 0;
       let prevRise = Infinity;
       for (const p of w.platforms) {
@@ -82,31 +88,168 @@ describe("발판 생성 (Q72)", () => {
     }
   });
 
-  it("가운데 사이 거리 = 끝에서 뛰어 닿는 최대 거리 − 여유 0.25~0.4", () => {
+  it(`가운데 사이 거리 = 끝에서 뛰어 닿는 최대 거리 − 여유 ${C.slack.min}~${C.slack.max}`, () => {
     for (const w of worlds) {
       for (let k = 1; k < w.platforms.length; k++) {
         const [p, q] = [w.platforms[k - 1]!, w.platforms[k]!];
         const max = reach(C, q.y - p.y) + 2 * EDGE;
         const slack = max - Math.abs(q.x - p.x);
-        expect(slack).toBeGreaterThanOrEqual(0.25 - 0.02);
-        expect(slack).toBeLessThanOrEqual(0.4 + 0.02);
+        expect(slack).toBeGreaterThanOrEqual(C.slack.min - 0.02);
+        expect(slack).toBeLessThanOrEqual(C.slack.max + 0.02);
       }
     }
   });
 
-  it("꼭대기는 약 21칸 (30 × 0.5~0.9)", () => {
+  it(`꼭대기는 발판 수 × 높이 차 (${C.platforms} × ${C.rise.min}~${C.rise.max})`, () => {
     const tops = worlds.map((w) => w.platforms.at(-1)!.y);
-    expect(Math.min(...tops)).toBeGreaterThanOrEqual(15);
-    expect(Math.max(...tops)).toBeLessThanOrEqual(27);
+    expect(Math.min(...tops)).toBeGreaterThanOrEqual(C.platforms * C.rise.min);
+    expect(Math.max(...tops)).toBeLessThanOrEqual(C.platforms * C.rise.max);
   });
 
-  it("모두 바닥에서 시작하고 벽 안에 선다 (12명)", () => {
-    const w = worlds[0]!;
-    for (let i = 0; i < 12; i++) {
-      const b = rules.start(w, { id: `p${i}`, index: i }, C);
-      expect(b).toMatchObject({ y: 0, vy: 0, on: -1 });
-      expect(Math.abs(b.x)).toBeLessThanOrEqual(w.width / 2 - C.radius);
+  it("12명이 모두 바닥 가운데 같은 자리에서 시작한다 (M5-36: 첫 발판까지 거리가 모두 같아야 한다)", () => {
+    for (const w of [worlds[0]!, worlds[7]!]) {
+      for (let i = 0; i < 12; i++) {
+        expect(rules.start(w, { id: `p${i}`, index: i })).toMatchObject({
+          index: i,
+          x: 0,
+          y: 0,
+          vy: 0,
+          on: -1,
+        });
+      }
     }
+  });
+});
+
+describe("장애물 (M5-39, Q73)", () => {
+  const worlds = Array.from({ length: 20 }, (_, s) => rules.world(createRng(s + 1), C));
+  const O = C.obstacles;
+
+  /** 장애물 하나만 둔 무대 (발판 a: 가운데 1.0, b: 가운데 2.0) */
+  const withObstacle = (o: Obstacle): PatienceStairsWorld => ({ ...twoUp, obstacles: [o] });
+  const roller = (phase = 0): Obstacle => ({
+    kind: "roller",
+    platform: 0,
+    x: 0,
+    y: 1 + O.roller.h,
+    w: O.roller.w,
+    h: O.roller.h,
+    span: 0.5,
+    period: 1.25,
+    phase,
+  });
+  const riser = (phase = 0): Obstacle => ({
+    kind: "riser",
+    platform: 0,
+    x: 0.8,
+    y: 1,
+    w: O.riser.w,
+    h: O.riser.h,
+    span: 0,
+    period: 3,
+    phase,
+  });
+  /** 발판 0 위 x에 선 몸 (걸음 t) */
+  const onA = (x: number, t = 0): PatienceStairsBody => ({ ...floorBody(x), y: 1, on: 0, t });
+
+  it(`발판 ${C.obstacles.from}~${C.obstacles.to}번에 ${C.obstacles.every}개마다 하나씩, roller·riser 두 가지가 다 나온다`, () => {
+    const count = Math.ceil((Math.min(O.to, C.platforms - 1) - O.from) / O.every);
+    for (const w of worlds) {
+      expect(w.obstacles).toHaveLength(count);
+      for (const [i, o] of w.obstacles.entries()) {
+        expect(o.platform).toBe(O.from + i * O.every);
+        expect(o.platform).toBeLessThan(O.to);
+      }
+    }
+    const kinds = new Set(worlds.flatMap((w) => w.obstacles.map((o) => o.kind)));
+    expect([...kinds].sort()).toEqual(["riser", "roller"]);
+  });
+
+  it("같은 시드면 장애물도 같다", () => {
+    expect(rules.world(createRng(9), C).obstacles).toEqual(rules.world(createRng(9), C).obstacles);
+  });
+
+  it("장애물은 그 발판 높이에만 있다 (아래 발판에서 뛰는 사람을 때리지 않게)", () => {
+    for (const w of worlds) {
+      for (const o of w.obstacles) {
+        const top = w.platforms[o.platform]!.y;
+        for (const t of [0, 7, 13, 25, 40]) {
+          const box = obstacleBox(o, t, DT);
+          expect(box.y0).toBeGreaterThanOrEqual(top - 1e-9);
+          expect(box.y1).toBeLessThanOrEqual(top + 0.9 + 1e-9);
+        }
+      }
+    }
+  });
+
+  it("roller: 서 있으면 맞고, 제자리 점프로 넘으면 안 맞는다", () => {
+    const w = withObstacle(roller(0.25)); // 위상 0.25 → 가운데
+    expect(obstacleBox(w.obstacles[0]!, 0, DT).x).toBeCloseTo(0, 9);
+    expect(rules.step(w, onA(0), still, DT).hit).toBe(O.invulnSteps);
+    // 먼저 뛰어 공중에 있으면 지나간다
+    let b = rules.step(withObstacle(roller(0.25)), { ...onA(0), x: 0.5 }, jump, DT);
+    expect(b.hit).toBe(0);
+    for (let k = 0; k < 4; k++) b = rules.step(w, b, { move: { x: -1, y: 0 } }, DT);
+    expect(b.y).toBeGreaterThan(1 + 2 * O.roller.h);
+    expect(b.hit).toBe(0);
+  });
+
+  it("riser: 솟아 있으면 끝에서 맞고, 내려가면 안 맞는다", () => {
+    const up = withObstacle(riser(0.5)); // 삼각파 꼭대기 → 다 솟음
+    const down = withObstacle(riser(0)); // 삼각파 바닥 → 없음
+    expect(obstacleBox(up.obstacles[0]!, 0, DT).y1).toBeCloseTo(1 + O.riser.h, 9);
+    expect(obstacleBox(down.obstacles[0]!, 0, DT).y1).toBeCloseTo(1, 9);
+    expect(rules.step(up, onA(0.8), still, DT).hit).toBe(O.invulnSteps);
+    expect(rules.step(down, onA(0.8), still, DT).hit).toBe(0);
+    // 발판 안쪽은 솟아 있어도 안전하다 (기다릴 자리가 있다)
+    expect(rules.step(up, onA(0), still, DT).hit).toBe(0);
+  });
+
+  it("맞으면 닿은 반대쪽으로 밀리며 살짝 뜨고, 밀려서 발판을 벗어나면 떨어진다", () => {
+    const w = withObstacle(roller(0.25)); // 가운데에 있는 돌
+    // 돌의 오른쪽에서 맞으면 오른쪽으로 밀린다
+    const right = rules.step(w, onA(0.4), still, DT);
+    expect(right).toMatchObject({ on: null, hit: O.invulnSteps });
+    expect(right.kx).toBe(O.knock.speed);
+    expect(right.vy).toBe(O.knock.up);
+    // 왼쪽에서 맞으면 왼쪽으로
+    expect(rules.step(w, onA(-0.4), still, DT).kx).toBe(-O.knock.speed);
+    // 밀려서 발판(폭 1.6 + 발 걸침 0.1) 밖으로 나가 떨어진다
+    let b = right;
+    for (let k = 0; k < 30 && b.on === null; k++) b = rules.step(w, b, still, DT);
+    expect(b.x).toBeGreaterThan(EDGE);
+    expect(b.on).toBe(-1); // 바닥까지
+  });
+
+  it("밀림은 걸음마다 줄어 0이 된다", () => {
+    const w = withObstacle(roller(0.25));
+    let b = rules.step(w, onA(0.4), still, DT);
+    const seen: number[] = [b.kx];
+    for (let k = 0; k < 15; k++) {
+      b = rules.step(w, b, still, DT);
+      seen.push(Math.round(b.kx * 100) / 100);
+    }
+    expect(seen[0]).toBe(O.knock.speed);
+    // 감속 10칸/초² → 0.6초(12걸음)에 멈춘다
+    expect(seen.filter((v) => v > 0)).toHaveLength(12);
+    expect(seen.at(-1)).toBe(0);
+  });
+
+  it("무적 동안에는 다시 맞지 않는다", () => {
+    const w = withObstacle(roller(0.25));
+    let b = rules.step(w, onA(0), still, DT);
+    const seen: number[] = [];
+    for (let k = 0; k < O.invulnSteps; k++) {
+      b = rules.step(w, b, still, DT);
+      seen.push(b.hit);
+    }
+    expect(seen).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  });
+
+  it("무적이 끝나면 다시 맞는다", () => {
+    const w = withObstacle(roller(0.25));
+    const hurt = { ...onA(0), hit: 1 };
+    expect(rules.step(w, hurt, still, DT).hit).toBe(O.invulnSteps);
   });
 });
 
@@ -231,11 +374,13 @@ describe("꼭대기와 순위 (Q70)", () => {
     return b.on;
   }
   const seeds = Array.from({ length: 20 }, (_, s) => rules.world(createRng(s + 1), C));
+  /** 점프 기하만 보는 테스트용: 장애물을 걷어낸 같은 무대 */
+  const bare = seeds.map((w) => ({ ...w, obstacles: [] }));
   const edgeX = (p: Platform, q: Platform, inside: number) =>
     p.x + Math.sign(q.x - p.x) * (EDGE - inside);
 
-  it("모든 발판에서 끝(한 걸음 0.2칸 안쪽까지)에서 뛰면 다음 발판에 닿는다", () => {
-    for (const w of seeds) {
+  it("모든 발판에서 끝(한 걸음 0.2칸 안쪽까지)에서 뛰면 다음 발판에 닿는다 (장애물 없을 때)", () => {
+    for (const w of bare) {
       for (let k = 0; k + 1 < w.platforms.length; k++) {
         const [p, q] = [w.platforms[k]!, w.platforms[k + 1]!];
         for (const inside of [0, 0.1, 0.19]) expect(leap(w, k, edgeX(p, q, inside))).toBe(k + 1);
@@ -243,19 +388,34 @@ describe("꼭대기와 순위 (Q70)", () => {
     }
   });
 
-  it("끝보다 0.6칸 안쪽에서 뛰면 못 닿는다 (끝에서 뛰어야 건넌다)", () => {
-    for (const w of seeds) {
+  it("성공하는 위치의 폭이 여유(slack)만큼이고, 발판 안쪽 끝에서는 못 닿는다 (M5-38)", () => {
+    const widths: number[] = [];
+    for (const w of bare) {
       for (let k = 0; k + 1 < w.platforms.length; k++) {
         const [p, q] = [w.platforms[k]!, w.platforms[k + 1]!];
-        expect(leap(w, k, edgeX(p, q, 0.6))).not.toBe(k + 1);
+        // 발판 바깥 끝에서 안쪽으로 훑어 닿는 가장 안쪽 자리를 찾는다
+        let inside = 0;
+        while (inside <= 2 * EDGE && leap(w, k, edgeX(p, q, inside)) === k + 1) inside += 0.02;
+        widths.push(inside);
+        // 다음 발판 반대쪽 끝에서는 못 닿는다 — 끝 쪽으로 걸어가야 하는 게 이 게임이다
+        expect(leap(w, k, edgeX(p, q, 2 * EDGE))).not.toBe(k + 1);
       }
     }
+    // 창은 slack만큼이다 (한 걸음 0.2칸이라 조금 넓게 나온다). 걸음 수로 3~6
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(C.slack.min - 0.05);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(C.slack.max + 0.3);
+    const steps = (v: number) => v / (C.speed * (DT / 1000));
+    expect(steps(Math.min(...widths))).toBeGreaterThanOrEqual(3);
   });
 
-  it("끝에서 뛰는 봇은 60초 안에 꼭대기까지 오른다", () => {
+  /**
+   * 경로 자체가 완주 가능한지만 본다 (장애물 없는 무대). 장애물까지 낀 완주는 사람이 참고 기다리는 판단이라
+   * 봇으로 고정하지 않고 플레이 테스트로 본다 (SPEC M5-39)
+   */
+  it("끝에서 뛰는 봇은 장애물 없는 무대를 60초 안에 오른다", () => {
     const times: number[] = [];
-    for (const w of seeds) {
-      let b = rules.start(w, { id: "p0", index: 0 }, C);
+    for (const w of bare) {
+      let b = rules.start(w, { id: "p0", index: 0 });
       let steps = 0;
       /** 마지막으로 서 있던 발판 (바닥 -1) */
       let last = -1;
@@ -263,13 +423,13 @@ describe("꼭대기와 순위 (Q70)", () => {
         if (b.on !== null) last = b.on;
         const next = w.platforms[last + 1]!;
         const dx = next.x - b.x;
+        const walk = { move: { x: Math.sign(dx), y: 0 } };
         let input: unknown;
         if (last === -1) {
           // 바닥: 첫 발판 아래로 가서 똑바로 뛴다
-          input = Math.abs(dx) < 0.3 ? jump : { move: { x: Math.sign(dx), y: 0 } };
+          input = Math.abs(dx) < 0.3 ? jump : walk;
         } else {
           // 다음 발판 쪽으로 걷다가 끝을 떠나는 걸음에 뛴다, 공중에서도 계속 그쪽으로
-          const walk = { move: { x: Math.sign(dx), y: 0 } };
           const leaves = b.on !== null && rules.step(w, b, walk, DT).on === null;
           input = leaves ? { ...walk, action1: true } : walk;
         }
@@ -279,7 +439,6 @@ describe("꼭대기와 순위 (Q70)", () => {
       expect(rules.finished(w, b)).toBe(true);
       times.push(steps / 20);
     }
-    // 실수 없이 오르는 시간 (사람은 이보다 오래 걸린다)
     console.log(`bot climb seconds: min ${Math.min(...times)} max ${Math.max(...times)}`);
   });
 
@@ -310,6 +469,9 @@ describe("꼭대기와 순위 (Q70)", () => {
       facing: -1,
       moving: true,
       coyote: 1,
+      t: 37,
+      hit: 3,
+      kx: -2.5,
     };
     expect(rules.decode(JSON.parse(JSON.stringify(rules.encode(b))))).toEqual(b);
     expect(() => rules.decode({ x: "1" })).toThrow();

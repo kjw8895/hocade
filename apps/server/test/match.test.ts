@@ -1,6 +1,7 @@
 // M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
+import { previewsStage, STAGE_READY_MS } from "@hocade/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
@@ -10,6 +11,9 @@ import { guest, join, newRoom, roomStub, type Client } from "./ws";
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
 const POKE_OUT = games["poke-out"].manifest;
+/** 카운트다운 길이: 실시간 게임은 설명 5초 뒤에 게임 화면 3·2·1이 붙어 8초다 (SPEC M5-37, room/match.ts countdownMs) */
+const countdownOf = (id: string) =>
+  COUNTDOWN_MS + (previewsStage(games[id as keyof typeof games]?.manifest) ? STAGE_READY_MS : 0);
 
 type Row = { at: number; kind: string; data: string };
 
@@ -118,7 +122,7 @@ async function playRound(
     difficulty: "normal",
   });
   expect(Number.isInteger(announce.seed)).toBe(true);
-  const countdownEnds = await expectPhase(clients, "countdown", COUNTDOWN_MS);
+  const countdownEnds = await expectPhase(clients, "countdown", countdownOf(game.id));
   // 플레이 종료 시각은 카운트다운 마감 + 제한시간으로 미리 알린다
   expect(announce.endsAt).toBe(countdownEnds + playMs);
   await expectPhaseEvent(roomId, countdownEnds, "countdown", round);
@@ -210,8 +214,12 @@ describe("경기 진행", () => {
   it("경기 중 재접속한 사람의 welcome에 지금 페이즈와 마감 시각이 담긴다", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob();
     alice.send({ t: "start" });
-    await everyone([alice, bob]);
-    const countdownEnds = await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    const announce = await everyone([alice, bob]);
+    const countdownEnds = await expectPhase(
+      [alice, bob],
+      "countdown",
+      countdownOf((announce as { gameId: string }).gameId),
+    );
     // 같은 참가자가 다시 붙으면 새 연결이 자리를 차지한다 (SPEC Q38)
     const back = await join(code, roomId, BOB);
     expect(await back.next()).toMatchObject({
@@ -231,7 +239,7 @@ describe("경기 중 입장", () => {
     const room = await roomWithAliceAndBob(["poke-out", "poke-out"]);
     room.alice.send({ t: "start" });
     await everyone([room.alice, room.bob]);
-    await expectPhase([room.alice, room.bob], "countdown", COUNTDOWN_MS);
+    await expectPhase([room.alice, room.bob], "countdown", countdownOf("poke-out"));
     return room;
   }
 
@@ -315,7 +323,7 @@ describe("경기 중 입장", () => {
     await everyone([alice, bob]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
 
     const carol = await join(code, roomId, CAROL);
     expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
@@ -342,7 +350,7 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
     alice.send({ t: "start" });
     const announce = await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
 
     const back = await join(code, roomId, BOB);
     expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "countdown" } });
@@ -353,7 +361,7 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
     alice.send({ t: "start" });
     const announce = await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
     await elapse(roomId);
     await everyone([alice, bob]);
 
@@ -366,7 +374,7 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", COUNTDOWN_MS);
+    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
     await elapse(roomId); // playing
     await everyone([alice, bob]);
     await elapse(roomId); // roundResult
@@ -426,7 +434,7 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
       const msg = await everyone(clients);
       expect(msg).toMatchObject({ t: "round", round });
       announced.push((msg as { gameId: string }).gameId);
-      await expectPhase(clients, "countdown", COUNTDOWN_MS);
+      await expectPhase(clients, "countdown", countdownOf(announced.at(-1)!));
       await elapse(roomId);
       expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "playing" } });
       await elapse(roomId);

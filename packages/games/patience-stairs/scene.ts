@@ -9,7 +9,7 @@ import Phaser from "phaser";
 import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
-import { type PatienceStairsBody, rules } from "./rules";
+import { obstacleBox, type PatienceStairsBody, rules } from "./rules";
 
 const ATLAS = "patience-stairs";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
@@ -28,18 +28,31 @@ const COLORS = {
   floor: 0x7fb069,
   bar: 0x3f4860,
   me: 0x1f2433,
+  /** 장애물 (M5-39): 발판·나무와 섞이지 않게 붉은 돌 느낌 */
+  obstacle: 0x9c4a3c,
+  obstacleEdge: 0x6d3127,
 };
 
 /** 무대 폭 + 양옆 여백이 화면 폭에 들어가게 (세로 720px이면 1칸 ≈ 84px, 위아래 약 15칸) */
 const VIEW_UNITS_X = 8.6;
 /** 내 발을 화면 위에서 이 비율 높이에 둔다 (위쪽을 더 많이 보이게) */
 const ME_AT = 0.62;
-/** 바닥 윗면을 화면 위에서 이 비율보다 위로 올리지 않는다 */
+/** 바닥 윗면을 화면 위에서 이 비율보다 위로 올리지 않는다 (터치 기기는 TOUCH_SAFE_PX만큼 더 올린다) */
 const FLOOR_AT = 0.9;
+/**
+ * 터치 조작부가 덮는 **화면 아래** 높이 (CSS px). 조이스틱 쪽이 더 크다: TouchControls의 p-6(24) + h-32(128).
+ * 캔버스가 이 띠까지 내려오면 그만큼 바닥을 올린다 — 안 그러면 시작 지점과 아래 발판이 조이스틱 뒤에 들어간다
+ * (M5-36 사용자 지적). 캔버스가 띠 위에서 끝나는 화면(데모 페이지·넓은 창)에서는 올리지 않는다
+ */
+const TOUCH_SAFE_PX = 160;
+/** 조작부와 겹치는 양을 다시 재는 간격 (ms). 프레임마다 재면 레이아웃을 자꾸 계산하게 된다 */
+const MEASURE_MS = 250;
 /** 카메라가 내 높이를 따라가는 빠르기 (초당, 클수록 바짝 따라간다) */
 const CAMERA_FOLLOW = 8;
 /** 걷기 그림 전환 간격 (ms) */
 const WALK_MS = 140;
+/** 피격 뒤 반짝임 주기 (ms) */
+const BLINK_MS = 90;
 /** 발판 두께 (칸) */
 const PLATFORM_THICK = 0.28;
 /** 높이 막대: 화면 오른쪽 여백(px), 위아래 여백(px), 두께(px) */
@@ -67,6 +80,9 @@ export const scene: GameScene = {
       private hud!: Phaser.GameObjects.Graphics;
       private ppu = 1;
       private camY = 0;
+      /** 조작부와 겹쳐 가려지는 캔버스 아래 높이 (캔버스 px). 가려지지 않으면 0 */
+      private safe = 0;
+      private measuredAt = -Infinity;
       private lastSent = "";
       private unsubscribe?: () => void;
 
@@ -144,12 +160,19 @@ export const scene: GameScene = {
           this.camY += (mine.y - this.camY) * follow;
         }
         const toX = (x: number) => width / 2 + x * this.ppu;
+        this.measureSafe(height);
         // 바닥 근처에서는 카메라를 내리지 않는다: 바닥이 화면 아래 FLOOR_AT 밑으로만 보이게 (빈 땅이 화면을 덮지 않게)
-        const camY = Math.max(this.camY, (height * (FLOOR_AT - ME_AT)) / this.ppu);
+        const camY = Math.max(this.camY, (height * (FLOOR_AT - ME_AT) - this.safe) / this.ppu);
         const toY = (y: number) => height * ME_AT - (y - camY) * this.ppu;
 
         this.drawBackground(width, height);
-        this.drawStage(width, height, toX, toY);
+        // 장애물은 **내 걸음 수**로 움직인다 (rules와 같은 값). 걸음 사이는 보간해 부드럽게 그린다
+        const mineView = this.views.get(ctx.me);
+        const myT = mineView
+          ? mineView.prev.t +
+            (mineView.curr.t - mineView.prev.t) * lerpFactor(mineView.at, this.time.now, tickMs)
+          : null;
+        this.drawStage(width, height, toX, toY, myT, tickMs);
 
         const scale = this.ppu / PX_PER_UNIT;
         for (const [id, v] of this.views) {
@@ -159,7 +182,9 @@ export const scene: GameScene = {
             .setFrame(frameName(v.curr.index % PLAYER_COLORS.length, pose))
             .setFlipX(v.curr.facing < 0)
             .setScale(scale)
-            .setPosition(toX(p.x), toY(p.y));
+            .setPosition(toX(p.x), toY(p.y))
+            // 피격 뒤 무적 동안 반짝인다 (M5-39)
+            .setAlpha(v.curr.hit > 0 && Math.floor(this.time.now / BLINK_MS) % 2 === 0 ? 0.3 : 1);
         }
         this.drawHud(width, height, toX, toY, drawn);
       }
@@ -197,6 +222,9 @@ export const scene: GameScene = {
         height: number,
         toX: (x: number) => number,
         toY: (y: number) => number,
+        /** 장애물을 그릴 걸음 수 (아직 스냅샷이 없으면 null) */
+        myT: number | null,
+        tickMs: number,
       ) {
         const g = this.stage.clear();
         const half = this.world.width / 2;
@@ -250,9 +278,42 @@ export const scene: GameScene = {
             );
           }
         });
+
+        // 장애물 (M5-39): 내 걸음 수로 자리를 잡는다. roller는 둥근 돌, riser는 발판 끝에서 솟는 기둥
+        if (myT !== null) {
+          for (const o of this.world.obstacles) {
+            const box = obstacleBox(o, myT, tickMs);
+            if (box.y1 <= box.y0) continue; // 다 내려가 없는 상태
+            const y1 = toY(box.y1);
+            const y0 = toY(box.y0);
+            if (y1 > height + this.ppu || y0 < -this.ppu) continue;
+            const x0 = toX(box.x - box.w);
+            const w = 2 * box.w * this.ppu;
+            const h = y0 - y1;
+            const r = Math.min(w, h) / 2;
+            g.fillStyle(COLORS.obstacleEdge, 1).fillRoundedRect(x0, y1, w, h + 3, r);
+            g.fillStyle(COLORS.obstacle, 1).fillRoundedRect(x0, y1, w, h, r);
+          }
+        }
       }
 
       /** 오른쪽 높이 막대(모두의 위치)와 내 캐릭터 표시 */
+      /**
+       * 조작부(화면 아래 TOUCH_SAFE_PX)가 캔버스를 얼마나 덮는지 재서 캔버스 px로 바꾼다.
+       * 내 캐릭터 자리(ME_AT)보다 위로는 올리지 않는다
+       */
+      private measureSafe(height: number) {
+        if (!ctx.hud?.touch) return ((this.safe = 0), undefined);
+        if (this.time.now - this.measuredAt < MEASURE_MS) return;
+        this.measuredAt = this.time.now;
+        const rect = this.scale.canvas.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        // 보이는 화면 높이 (scene은 window를 쓰지 않는다 — 서버 타입 검사에도 걸린다)
+        const view = this.scale.canvas.ownerDocument.documentElement.clientHeight;
+        const hidden = Math.max(0, rect.bottom - (view - TOUCH_SAFE_PX));
+        this.safe = Math.min(FLOOR_AT - ME_AT, hidden / rect.height) * height;
+      }
+
       private drawHud(
         width: number,
         height: number,
@@ -263,7 +324,8 @@ export const scene: GameScene = {
         const g = this.hud.clear();
         const goal = this.world.platforms.at(-1)!.y;
         const x = width - BAR_RIGHT;
-        const y0 = height - BAR_PAD;
+        // 막대 아래끝도 조작부 위로 올린다 (A 버튼이 오른쪽 아래를 덮는다)
+        const y0 = height - BAR_PAD - this.safe;
         const y1 = BAR_PAD;
         g.fillStyle(COLORS.bar, 0.35).fillRoundedRect(x - BAR_W / 2, y1, BAR_W, y0 - y1, BAR_W / 2);
         g.fillStyle(COLORS.goal, 1).fillCircle(x, y1, BAR_W);

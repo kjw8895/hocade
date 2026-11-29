@@ -92,7 +92,3 @@ export function previewSnapshot(
   }
   return undefined;
 }
-
-/** 카운트다운 동안 화면을 먼저 보여 주는 게임인가 (실시간 대결·사람마다 진행) */
-export const previewsStage = (game: GameModule | undefined) =>
-  game?.manifest.kind === "realtime" || game?.manifest.kind === "lane";

@@ -14,6 +14,19 @@ export type PlayerId = string;
 export type GameKind = "parallel" | "board" | "realtime" | "lane";
 
 /**
+ * 카운트다운 끝에 게임 화면을 먼저 보여 주는 형태인가 (실시간으로 겨루는 둘). 무대와 모두의 시작 위치를 보여 주고
+ * 3·2·1을 겹쳐 다같이 준비하게 한다 (SPEC M5-35·M5-37). 문제 풀이형은 첫 문제가 미리 보여서 하지 않는다
+ */
+export const previewsStage = (manifest: GameManifest | undefined) =>
+  manifest?.kind === "realtime" || manifest?.kind === "lane";
+
+/**
+ * 그런 게임의 카운트다운은 이만큼 길다: 앞은 다른 게임과 같은 설명 화면(5초), 마지막 STAGE_READY_MS 동안
+ * 게임 화면 위에 3·2·1을 띄운다. 서버(room/match.ts)와 웹(MatchScreen)이 같은 값을 본다 (SPEC Q43)
+ */
+export const STAGE_READY_MS = 3_000;
+
+/**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
  * run은 버튼이 아니라 이동 2연타 동작이라 터치 버튼이 생기지 않는다 (move와 함께 선언).
  * direction·number는 터치 UI를 자동 배치하지 않는다 — 씬이 직접 그린다.
