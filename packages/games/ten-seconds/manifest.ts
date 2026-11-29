@@ -17,6 +17,8 @@ export const manifest = {
   // 스페이스(키보드)·A 버튼(터치)으로 멈춘다. 누른 순간의 시각은 action1At으로 받는다
   input: { actions: ["action1"] },
   stage: "light",
+  // 남은 초(15 → 5)가 경과 10.00초를 그대로 알려 준다. 상단은 게이지만 보여 준다
+  hideTimerSeconds: true,
   platforms: { keyboard: true, touch: true },
   tags: ["timing"],
   status: "beta",

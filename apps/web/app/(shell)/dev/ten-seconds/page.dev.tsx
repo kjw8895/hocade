@@ -16,6 +16,8 @@ import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib
 
 // M5-11 데모: 서버 없이 혼자 10초세기. 스페이스(또는 A 버튼)로 한 번 멈춘다.
 // 남은 시간은 M3-6에서 React가 맡을 몫이라, 여기서는 확인용으로만 띄운다.
+// 실제 화면(GameStage)과 같게 숫자 없이 게이지만 줄인다 — 남은 초를 보면 경과 10초를 역산할 수 있다
+// (manifest.hideTimerSeconds).
 const { manifest, rules } = games["ten-seconds"];
 const ME = "p0";
 const SEED = 5000;
@@ -33,7 +35,7 @@ export default function TenSecondsDemoPage() {
   const [round, setRound] = useState(0);
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
   const [result, setResult] = useState<RankEntry | null>(null);
-  const [left, setLeft] = useState<number>(manifest.durationSec);
+  const [leftMs, setLeftMs] = useState<number>(manifest.durationSec * 1000);
   const touch = useRef(createTouchState()).current;
   const [setup, setSetup] = useState<{ loop: LocalParallelLoop; ctx: GameSceneContext } | null>(
     null,
@@ -81,11 +83,11 @@ export default function TenSecondsDemoPage() {
     window.__hocade = { ...window.__hocade, tenSeconds: () => ({ ...loop.peek(), ...events }) };
     setSetup({ loop, ctx });
     setResult(null);
-    setLeft(manifest.durationSec);
+    setLeftMs(manifest.durationSec * 1000);
 
     const tick = setInterval(() => {
       const endsAt = loop.peek().endsAt;
-      if (endsAt !== null) setLeft(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+      if (endsAt !== null) setLeftMs(Math.max(0, endsAt - Date.now()));
     }, 200);
 
     return () => {
@@ -103,7 +105,12 @@ export default function TenSecondsDemoPage() {
         어려움은 3초부터 숫자가 가려집니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
-        <span data-testid="time-left">남은 시간 {left}초</span>
+        <span className="h-3 w-40 overflow-hidden rounded-full bg-slate-200" data-testid="time-left">
+          <span
+            className="block h-full bg-slate-900"
+            style={{ width: `${(leftMs / (manifest.durationSec * 1000)) * 100}%` }}
+          />
+        </span>
         {manifest.difficulties.map((d) => (
           <button
             key={d}
