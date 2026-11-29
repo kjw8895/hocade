@@ -1,6 +1,7 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
+import { createRng } from "@hocade/shared";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
 import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +18,13 @@ import { formatEntry } from "../../../../lib/resultText";
 // patience-stairs 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대)
 const { manifest, rules } = games["patience-stairs"];
 const ME = "p0";
+
+/** 이 시드에 돌·기둥이 몇 개씩인지 (어느 시드에 기둥이 있는지 보고 고르려고) */
+function obstacleMix(seed: number) {
+  const { obstacles } = rules.world(createRng(seed), rules.config(manifest.defaultDifficulty));
+  const riser = obstacles.filter((o) => o.kind === "riser").length;
+  return { riser, roller: obstacles.length - riser };
+}
 
 export default function PatienceStairsDemoPage() {
   const tValue = useValueText();
@@ -69,7 +77,24 @@ export default function PatienceStairsDemoPage() {
 
   return (
     <>
-      <h1 className="mb-2 text-xl font-bold">인내의 계단 혼자 플레이</h1>
+      <div className="mb-2 flex items-center gap-3">
+        <h1 className="text-xl font-bold">인내의 계단 혼자 플레이</h1>
+        {/* 시드마다 발판·장애물 배치가 다르다. 기둥은 계단이 꺾이지 않는 발판에만 서므로 시드를 넘겨 가며 본다 */}
+        <span className="text-sm" data-testid="dev-seed">
+          시드 {round + 1} · 돌 {obstacleMix(round + 1).roller} 기둥 {obstacleMix(round + 1).riser}
+        </span>
+        {[-1, 1].map((d) => (
+          <button
+            key={d}
+            type="button"
+            data-testid={d < 0 ? "seed-prev" : "seed-next"}
+            className="rounded bg-slate-700 px-2 py-1 text-sm font-bold text-white"
+            onClick={() => setRound((r) => Math.max(0, r + d))}
+          >
+            {d < 0 ? "◀ 이전 시드" : "다음 시드 ▶"}
+          </button>
+        ))}
+      </div>
       <div className="relative mx-auto aspect-[9/16] h-[70vh]">
         {scene && setup && (
           <GameCanvas
