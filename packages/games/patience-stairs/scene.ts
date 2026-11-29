@@ -9,7 +9,7 @@ import Phaser from "phaser";
 import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
-import { type PatienceStairsBody, rules } from "./rules";
+import { obstacleBox, type PatienceStairsBody, rules } from "./rules";
 
 const ATLAS = "patience-stairs";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
@@ -28,6 +28,9 @@ const COLORS = {
   floor: 0x7fb069,
   bar: 0x3f4860,
   me: 0x1f2433,
+  /** 장애물 (M5-39): 발판·나무와 섞이지 않게 붉은 돌 느낌 */
+  obstacle: 0x9c4a3c,
+  obstacleEdge: 0x6d3127,
 };
 
 /** 무대 폭 + 양옆 여백이 화면 폭에 들어가게 (세로 720px이면 1칸 ≈ 84px, 위아래 약 15칸) */
@@ -48,6 +51,8 @@ const MEASURE_MS = 250;
 const CAMERA_FOLLOW = 8;
 /** 걷기 그림 전환 간격 (ms) */
 const WALK_MS = 140;
+/** 피격 뒤 반짝임 주기 (ms) */
+const BLINK_MS = 90;
 /** 발판 두께 (칸) */
 const PLATFORM_THICK = 0.28;
 /** 높이 막대: 화면 오른쪽 여백(px), 위아래 여백(px), 두께(px) */
@@ -161,7 +166,13 @@ export const scene: GameScene = {
         const toY = (y: number) => height * ME_AT - (y - camY) * this.ppu;
 
         this.drawBackground(width, height);
-        this.drawStage(width, height, toX, toY);
+        // 장애물은 **내 걸음 수**로 움직인다 (rules와 같은 값). 걸음 사이는 보간해 부드럽게 그린다
+        const mineView = this.views.get(ctx.me);
+        const myT = mineView
+          ? mineView.prev.t +
+            (mineView.curr.t - mineView.prev.t) * lerpFactor(mineView.at, this.time.now, tickMs)
+          : null;
+        this.drawStage(width, height, toX, toY, myT, tickMs);
 
         const scale = this.ppu / PX_PER_UNIT;
         for (const [id, v] of this.views) {
@@ -171,7 +182,9 @@ export const scene: GameScene = {
             .setFrame(frameName(v.curr.index % PLAYER_COLORS.length, pose))
             .setFlipX(v.curr.facing < 0)
             .setScale(scale)
-            .setPosition(toX(p.x), toY(p.y));
+            .setPosition(toX(p.x), toY(p.y))
+            // 피격 뒤 무적 동안 반짝인다 (M5-39)
+            .setAlpha(v.curr.hit > 0 && Math.floor(this.time.now / BLINK_MS) % 2 === 0 ? 0.3 : 1);
         }
         this.drawHud(width, height, toX, toY, drawn);
       }
@@ -209,6 +222,9 @@ export const scene: GameScene = {
         height: number,
         toX: (x: number) => number,
         toY: (y: number) => number,
+        /** 장애물을 그릴 걸음 수 (아직 스냅샷이 없으면 null) */
+        myT: number | null,
+        tickMs: number,
       ) {
         const g = this.stage.clear();
         const half = this.world.width / 2;
@@ -262,6 +278,23 @@ export const scene: GameScene = {
             );
           }
         });
+
+        // 장애물 (M5-39): 내 걸음 수로 자리를 잡는다. roller는 둥근 돌, riser는 발판 끝에서 솟는 기둥
+        if (myT !== null) {
+          for (const o of this.world.obstacles) {
+            const box = obstacleBox(o, myT, tickMs);
+            if (box.y1 <= box.y0) continue; // 다 내려가 없는 상태
+            const y1 = toY(box.y1);
+            const y0 = toY(box.y0);
+            if (y1 > height + this.ppu || y0 < -this.ppu) continue;
+            const x0 = toX(box.x - box.w);
+            const w = 2 * box.w * this.ppu;
+            const h = y0 - y1;
+            const r = Math.min(w, h) / 2;
+            g.fillStyle(COLORS.obstacleEdge, 1).fillRoundedRect(x0, y1, w, h + 3, r);
+            g.fillStyle(COLORS.obstacle, 1).fillRoundedRect(x0, y1, w, h, r);
+          }
+        }
       }
 
       /** 오른쪽 높이 막대(모두의 위치)와 내 캐릭터 표시 */
