@@ -434,7 +434,7 @@ stateDiagram-v2
 
 | 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
 |---|---|---|
-| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 문제 풀이형(A형·판형)은 설명 화면, **실시간 게임(B형·사람마다 진행)은 게임 화면을 먼저 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 설명 2초 → 3·2·1을 겹친다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
+| countdown | 5초, **실시간 게임(B형·사람마다 진행)은 8초** (SPEC Q43·M5-37, `room/match.ts countdownMs`) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 문제 풀이형(A형·판형)은 5초 내내 설명 화면. **실시간 게임은 앞 5초가 같은 설명 화면이고, 마지막 `STAGE_READY_MS`(3초)에 게임 화면을 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 3·2·1을 겹친다 — 무대와 모두의 시작 위치를 보며 다같이 준비한다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
 | playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
 | roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |

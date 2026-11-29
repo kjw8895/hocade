@@ -100,12 +100,17 @@ describe("발판 생성 (Q72)", () => {
     expect(Math.max(...tops)).toBeLessThanOrEqual(27);
   });
 
-  it("모두 바닥에서 시작하고 벽 안에 선다 (12명)", () => {
-    const w = worlds[0]!;
-    for (let i = 0; i < 12; i++) {
-      const b = rules.start(w, { id: `p${i}`, index: i }, C);
-      expect(b).toMatchObject({ y: 0, vy: 0, on: -1 });
-      expect(Math.abs(b.x)).toBeLessThanOrEqual(w.width / 2 - C.radius);
+  it("12명이 모두 바닥 가운데 같은 자리에서 시작한다 (M5-36: 첫 발판까지 거리가 모두 같아야 한다)", () => {
+    for (const w of [worlds[0]!, worlds[7]!]) {
+      for (let i = 0; i < 12; i++) {
+        expect(rules.start(w, { id: `p${i}`, index: i })).toMatchObject({
+          index: i,
+          x: 0,
+          y: 0,
+          vy: 0,
+          on: -1,
+        });
+      }
     }
   });
 });
@@ -255,7 +260,7 @@ describe("꼭대기와 순위 (Q70)", () => {
   it("끝에서 뛰는 봇은 60초 안에 꼭대기까지 오른다", () => {
     const times: number[] = [];
     for (const w of seeds) {
-      let b = rules.start(w, { id: "p0", index: 0 }, C);
+      let b = rules.start(w, { id: "p0", index: 0 });
       let steps = 0;
       /** 마지막으로 서 있던 발판 (바닥 -1) */
       let last = -1;

@@ -159,16 +159,12 @@ export const rules = {
     return { width: cfg.width, platforms };
   },
 
-  /** 모두 바닥에서, 자리 순서대로 좌우로 벌려 선다 (부딪히지 않으므로 겹쳐도 된다) */
-  start(
-    world: PatienceStairsWorld,
-    slot: PlayerSlot,
-    cfg: PatienceStairsConfig,
-  ): PatienceStairsBody {
-    const half = world.width / 2 - cfg.radius;
-    const lanes = 6;
-    const x = round2(((slot.index % lanes) / (lanes - 1) - 0.5) * half * 1.6);
-    return { index: slot.index, x, y: 0, vy: 0, on: FLOOR, facing: 1, moving: false, coyote: 0 };
+  /**
+   * 모두 바닥 가운데에서 똑같이 시작한다 (사용자 결정, M5-36). 첫 발판 x는 시드로 정해지므로 자리마다 벌려 세우면
+   * 누구는 발판 아래에서, 누구는 멀리서 시작해 불공평했다. 부딪히지 않는 게임이라 겹쳐 서도 된다
+   */
+  start(_world: PatienceStairsWorld, slot: PlayerSlot): PatienceStairsBody {
+    return { index: slot.index, x: 0, y: 0, vy: 0, on: FLOOR, facing: 1, moving: false, coyote: 0 };
   },
 
   /**

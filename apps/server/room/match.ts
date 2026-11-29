@@ -7,6 +7,8 @@ import {
   difficultyFor,
   finalRanking,
   pickRoundGame,
+  previewsStage,
+  STAGE_READY_MS,
   roundScores,
   type ClientMsg,
   type GameKind,
@@ -25,6 +27,12 @@ import { realtimeRound } from "./realtimeRound";
 
 /** 라운드 시작 전 카운트다운. 이 동안 웹이 게임 설명(이름·목표·조작법)을 보여 준다 (SPEC Q43) */
 export const COUNTDOWN_MS = 5_000;
+/**
+ * 실시간 게임(B형·사람마다 진행)은 설명 뒤에 게임 화면을 띄우고 3·2·1을 더 센다 (STAGE_READY_MS, SPEC M5-37).
+ * 다같이 준비할 시간이라 설명 시간을 줄이지 않고 뒤에 붙인다
+ */
+const countdownMs = (game: GameModule) =>
+  COUNTDOWN_MS + (previewsStage(game.manifest) ? STAGE_READY_MS : 0);
 /** 라운드 결과 화면 뒤 자동 진행 (SPEC Q18) */
 export const ROUND_RESULT_MS = 6_000;
 /** 최종 결과에서 방장이 다시하기를 누르지 않으면 이 시간 뒤 로비로 돌아간다 (SPEC Q43) */
@@ -176,7 +184,7 @@ async function nextRound(ctx: RoomContext): Promise<void> {
 async function enterCountdown(ctx: RoomContext, round: number, game: GameModule): Promise<void> {
   const state = ctx.state;
   const seed = newSeed();
-  const endsAt = Date.now() + COUNTDOWN_MS;
+  const endsAt = Date.now() + countdownMs(game);
   state.phase = "countdown";
   state.endsAt = endsAt;
   state.match = {

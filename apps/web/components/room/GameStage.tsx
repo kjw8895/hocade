@@ -1,6 +1,7 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
+import { previewsStage } from "@hocade/shared";
 import type {
   GameModule,
   GameScene,
@@ -18,7 +19,6 @@ import {
   createRealtimeNet,
   createStageNet,
   previewSnapshot,
-  previewsStage,
   type LaneNet,
   type RealtimeNet,
   type SnapIn,
@@ -109,7 +109,7 @@ export function GameStage({
     // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
     const input = createGameInput(game.manifest.input.actions, touch);
     // B형·사람마다 진행: 카운트다운 동안은 시작 상태만 보여 주고 입력은 버린다. playing이 되면 아래 효과가 진짜 연결을 잇는다
-    const stage = previewsStage(game) ? createStageNet() : null;
+    const stage = previewsStage(game.manifest) ? createStageNet() : null;
     stageNet.current = stage;
     stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
     setCtx({
