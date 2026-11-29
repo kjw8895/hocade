@@ -146,8 +146,6 @@
     "title": "Games",
     "subtitle": "Mini games you join from a single link and start right away. No install, no sign-up",
     "all": "See all games",
-    "play": "Create a room",
-    "playHint": "Make a room, send the link, and your friends are in",
     "playersLabel": "Players",
     "players": "{min}–{max}",
     "solo": "Playable solo",

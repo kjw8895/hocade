@@ -204,6 +204,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [ ] M6-12 | AdSense 사이트 심사 신청 (코드·ads.txt는 M6-14). 개인정보처리방침(M6-5)이 있어야 해서 그 뒤에 신청한다 | M6-4, M6-5, M6-14 | 승인 |
 | [ ] M6-13 | 영어 문구 검수 (UI·게임 안내·정책 페이지). 초안은 작업 중에 쓰고, 출시 전에 한 번 훑는다 | M6-2, M6-5 | 검수 완료 기록 |
 | [x] M6-14 | 애드센스 스크립트(`components/AdSenseScript.tsx`)를 두 루트 레이아웃 `<head>`에, `public/ads.txt`를 사이트 루트에. 빌드 플래그 `HOCADE_ADS="true"`일 때만 스크립트를 넣는다 (기본 끔, production만 켬, staging은 `"false"`). 광고를 실제로 띄울지·빈도는 M6-8·M6-9에서 KV로 | M0-10 | `HOCADE_ADS=true` 빌드의 `out/index.html`·`ko.html`·`en.html`·`room.html` `<head>`에 `ca-pub-5369359731987332`, 플래그 없이 빌드하면 없음, `out/ads.txt` 내용 일치 — **위 4장과 `ko/games/gugudan.html` `<head>`에 1개씩(`data-nscript` 없음, 404는 0), 플래그 없이 0, 로컬 `wrangler dev`에서 `/ads.txt` 200 `text/plain`, 크롬에서 `/ko`·`/en/games/gugudan`·방 셸이 `adsbygoogle.js`를 불러옴 (2026-11-29)** |
+| [x] M6-15 | 게임 소개 페이지(`/[lang]/games/[id]`)에서 "방 만들기" 버튼과 안내 문구를 뺀다 (M6-4의 바로 시작 버튼 제거). 쓰지 않게 된 `games.play`·`games.playHint` 메시지도 지운다 | M6-4 | `pnpm typecheck`·`lint`·`format:check`·`test` 통과, 빌드한 `out/ko/games/flags.html`·`out/en/games/gugudan.html`에 버튼(`bg-gold` 링크) 0개 (2026-11-29) |
 
 ## M7. 운영·출시 (비회원 웹 정식 오픈)
 

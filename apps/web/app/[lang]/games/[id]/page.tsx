@@ -108,16 +108,6 @@ export default async function GamePage({
         </ul>
       </section>
 
-      <section className="flex flex-col items-center gap-2">
-        <Link
-          className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] px-6 py-3 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)]"
-          href={`/${lang}`}
-        >
-          {t("play")}
-        </Link>
-        <p className="text-chalk-faint text-xs">{t("playHint")}</p>
-      </section>
-
       <Footer />
     </main>
   );
