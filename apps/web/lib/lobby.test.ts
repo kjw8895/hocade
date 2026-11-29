@@ -1,8 +1,10 @@
 import { games, texts } from "@hocade/games";
+import { RANDOM_GAME, selectableGames } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import {
   DIFFICULTY_IDS,
   GAME_OPTION_IDS,
+  SELECTABLE_GAMES,
   badSettingsReason,
   capacityOptions,
   gameName,
@@ -46,6 +48,35 @@ describe("로비 설정 계산", () => {
     expect(DIFFICULTY_IDS).toEqual(["normal", "hard"]);
     expect(gameName("poke-out", "ko")).toBe("여의봉 게임");
     expect(gameName("gugudan", "ko")).toBe(texts.gugudan.ko.name);
+  });
+});
+
+describe("숨긴 게임은 선택지에서 빠진다 (M5-28)", () => {
+  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돌아 SELECTABLE_GAMES가 전체와 같다.
+  // 배포 빌드의 동작은 같은 함수에 false를 넣어 확인한다
+  it("플래그가 켜져 있으면 전체와 같다", () => {
+    expect(Object.keys(SELECTABLE_GAMES)).toEqual(Object.keys(games));
+  });
+
+  it("플래그를 끈 선택지에는 여의봉이 없다 (무작위는 남는다)", () => {
+    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(games, false))];
+    expect(ids).not.toContain("poke-out");
+    expect(ids[0]).toBe("random");
+    expect(ids).toContain("gugudan");
+  });
+
+  it("난이도 선택지는 그대로다 (여의봉의 normal은 다른 게임도 갖고 있다)", () => {
+    const difficulties = [
+      ...new Set(
+        Object.values(selectableGames(games, false)).flatMap((g) => g.manifest.difficulties),
+      ),
+    ];
+    expect(difficulties).toEqual(["normal", "hard"]);
+  });
+
+  it("숨겨도 이름·설명은 그대로 나온다 (저장된 설정·진행 중 라운드가 쓴다)", () => {
+    expect(gameName("poke-out", "ko")).toBe("여의봉 게임");
+    expect(isDifficultyFixed("poke-out")).toBe(true);
   });
 });
 

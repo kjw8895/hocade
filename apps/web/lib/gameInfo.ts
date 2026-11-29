@@ -1,23 +1,17 @@
 // 게임 소개 페이지(M6-4)가 쓰는 계산. 매니페스트에서 읽으므로 게임이 늘면 페이지도 따라 늘어난다
 import { games } from "@hocade/games";
-import type { GameManifest } from "@hocade/shared";
+import { selectableGames, type GameManifest } from "@hocade/shared";
 
 /**
- * 소개 페이지에 싣는 게임 id (등록 순서).
- * `status: "hidden"`만 뺀다 — 지역별·원격 숨김은 KV 설정(M5-7)이 따로 맡는다
+ * 숨김 게임(`manifest.status === "hidden"`)을 보여 줄지 (M5-28). 로비 선택지(lib/lobby.ts)와
+ * 소개 페이지가 같은 값을 본다. 빌드 때 next.config.ts가 박아 넣고, 배포(staging·prod)만 false다.
+ * 지역별·원격 숨김은 KV 설정(M5-7)이 따로 맡는다
  */
-export function visibleIds(statuses: Record<string, GameManifest["status"]>): string[] {
-  return Object.entries(statuses)
-    .filter(([, status]) => status !== "hidden")
-    .map(([id]) => id);
-}
+export const SHOW_HIDDEN_GAMES = process.env.HOCADE_HIDDEN_GAMES !== "false";
 
+/** 소개 페이지에 싣는 게임 id (등록 순서) */
 export function publicGameIds(): string[] {
-  return visibleIds(
-    Object.fromEntries(
-      Object.entries(games).map(([id, game]) => [id, (game.manifest as GameManifest).status]),
-    ),
-  );
+  return Object.keys(selectableGames(games, SHOW_HIDDEN_GAMES));
 }
 
 export function manifestOf(id: string): GameManifest | null {

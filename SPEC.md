@@ -149,7 +149,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [ ] M5-4 | `packages/games/memory-cards` (A형 판형, 카드 짝맞추기) | M1-3, M5-17 | 계약 테스트 |
 | — M5-5 | **삭제** — 개구리 사탕 먹기는 만들지 않는다 (docs/GAMES.md에 규칙 없음). 번호는 비워 둔다 | — | — |
 | — M5-6 | **삭제** — HP 깎기는 만들지 않는다 (docs/GAMES.md에 규칙 없음). 번호는 비워 둔다 | — | — |
-| [ ] M5-7 | KV 원격 설정: 게임 `status`(stable/beta/hidden), 지역별 노출 | M0-9 | KV 값 변경만으로 게임 숨김 |
+| [ ] M5-7 | KV 원격 설정: 게임 `status`(stable/beta/hidden), 지역별 노출. 게이트 자체는 M5-28에서 만들었고 여기서는 값의 출처를 배포 설정 → KV로 옮긴다 | M0-9, M5-28 | KV 값 변경만으로 게임 숨김 (배포 없이) |
 | [x] M5-8 | 게임 추가 템플릿 스크립트 `pnpm new:game <id> [--kind realtime]` (게임이 3개를 넘은 시점에 작성). A형·B형 템플릿 폴더(`packages/games/_template-*`)를 복사해 등록·데모 페이지·E2E 뼈대까지 만든다. 로비 목록·무작위 선택 테스트는 게임 목록을 따라가게 고친다 | M5-2 | 생성 직후 계약 테스트·빌드 통과 |
 | [ ] M5-9 | 게임 규칙 독창성 검토 (텐텐 규칙과 다른 선택·배열인지 체크리스트) | 각 게임 | 게임별 체크리스트 기록 |
 | [ ] M5-10 | `packages/games/rock-paper-scissors` (A형, 가위바위보) | M1-3 | 계약 테스트 |
@@ -170,6 +170,7 @@ M4가 끝나면 지인·사내 소프트 런칭(M7-10)을 먼저 해도 된다.
 | [x] M5-25 | **버튼 색·디자인 통일** (Q50 후속). 공용 `ui/Button`이 3개 파일에서만 쓰이고 나머지 7곳이 제각각이다 (모서리 full·xl·lg, 테두리 3px·2px·반투명, 눌림 피드백 4곳 없음, 비활성 처리 2가지). 게임 내 버튼(`TouchControls`·Phaser 씬)까지 한 디자인 언어로 맞춘다. 시안 3안을 `/dev/buttons`에서 비교해 고른 뒤 적용하고, 결정을 Q50에 적는다. 시장 조사 결과는 ARCHITECTURE ADR에 한 줄 | M5-22, M3-19 | 시안 결정 기록, 비-dev 파일에서 직접 `<button>` 스타일 0개, 터치 타겟 ≥44px, `lobby`·`room-shell`·`match`·`dev-touch`·`i18n` E2E 통과 |
 | [x] M5-26 | 구구단 무대만 어두운 문제 (2026-11-28). 첫 게임(M3-5)이라 네이비 `#2f3647`로 정했고, M3-6이 "게임 캔버스가 이미 어둡다"는 근거로 앱 톤을 맞췄다 — 그 뒤 게임들이 모두 모래색을 쓰면서 전제가 뒤집혔는데 구구단만 남았다. 숫자패드 대비가 1.33(큐브세기는 7.04)이라 패드가 배경에 묻혔다. `SCENE_UI.bg.light` + 진한 글자로 바꾸고 소개 페이지 스크린샷을 다시 찍는다 | M5-25 | 숫자패드 대비 7.04, `dev-gugudan`·`match` E2E 통과, `public/games/gugudan.png` 갱신 |
 | [x] M5-27 | 입력칸도 버튼과 같은 톤으로 (M5-25 잔여). 홈 방 코드·닉네임·로비 링크 칸이 `border-ink border-2`라 어두운 바탕에서 테두리 대비가 1.48이었다. 공용 `ui/Input`으로 빼고 **눌려 들어간 홈**(안쪽 그림자)으로 — 떠 있는 버튼과 방향만 반대다. 시안 페이지(`/dev/buttons`)는 결정이 끝나 지웠다 | M5-25 | 비-dev 파일에서 직접 `<input>` 스타일 0개, `lobby`·`match`·`guest`·`i18n` E2E 통과 |
+| [x] M5-28 | **여의봉(poke-out) 비활성화.** `manifest.status: "hidden"`을 로비 선택지·무작위 후보·소개 페이지의 **실제 게이트**로 만든다 (지금은 소개 페이지만 본다). 필터는 `packages/shared`의 `selectableGames` 하나, 서버는 `ctx.games`로 받아 `settingsAllowed`·`blockedRounds`·`pickRoundGame`에 쓰고 진행 중 라운드 조회는 전체 레지스트리를 그대로 쓴다. 숨김은 서버까지 강제하고, 로컬·E2E만 `HIDDEN_GAMES=show`·`HOCADE_HIDDEN_GAMES`로 풀어 B형 E2E를 계속 돌린다 (ADR-30). 게임 폴더·스크린샷·문구·테스트는 지우지 않는다 — 되돌리는 지점은 `status` 한 줄 | M6-4 | 플래그를 끈 빌드에서 `/ko/games`에 **게임 6종**(상세 12장), `/ko/games/poke-out` 없음, 로비 라운드 선택지에 여의봉 없음, `settings`로 `rounds: ["poke-out"]`을 보내면 `badSettings`. 플래그를 켠 기본 빌드에서 `poke-out`·`lobby`·`match` E2E 통과 |
 
 ## M6. 공개 준비 (다국어·SEO·광고·정책)
 

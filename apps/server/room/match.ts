@@ -64,6 +64,10 @@ export const runners: Record<GameKind, RoundRunner> = {
 const PHASE_EVENT = "phaseEnd";
 const PhaseEndSchema = z.object({ phase: RoomPhaseSchema, round: z.number().int() });
 
+/**
+ * 전체 레지스트리. **진행 중 라운드의 게임을 찾는 데만 쓴다** — 숨기기 전에 시작된 라운드가 살아야 한다.
+ * 고를 수 있는 게임(숨김 제외)은 ctx.games다 (M5-28)
+ */
 const registered: GameRegistry = games;
 
 function newSeed(): number {
@@ -90,7 +94,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   }
   if (msg.t === "rematch") return backToLobby(ctx);
   // 지정 게임이 지금 인원과 맞지 않거나 1인 후보가 없으면 시작하지 않는다 (SPEC Q15·Q17, 웹은 버튼을 막는다)
-  if (blockedRounds(state.settings.rounds, state.players.length, registered).length > 0) {
+  if (blockedRounds(state.settings.rounds, state.players.length, ctx.games).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
   return nextRound(ctx);
@@ -157,8 +161,8 @@ async function nextRound(ctx: RoomContext): Promise<void> {
   const rng = createRng(newSeed());
   for (let round = (state.match?.round ?? 0) + 1; round <= state.settings.rounds.length; round++) {
     const slot = state.settings.rounds[round - 1]!;
-    const id = pickRoundGame(slot, state.players.length, played, registered, rng);
-    if (id) return enterCountdown(ctx, round, registered[id]!);
+    const id = pickRoundGame(slot, state.players.length, played, ctx.games, rng);
+    if (id) return enterCountdown(ctx, round, ctx.games[id]!);
   }
   return enterFinal(ctx);
 }

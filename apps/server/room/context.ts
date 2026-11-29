@@ -5,6 +5,7 @@ import {
   RoomPlayerSchema,
   RoomSettingsSchema,
   type ErrorCode,
+  type GameRegistry,
   type PlayerId,
   type ServerMsg,
 } from "@hocade/shared";
@@ -113,6 +114,12 @@ export type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<v
 
 export interface RoomContext {
   readonly state: RoomState;
+  /**
+   * 로비 선택지·무작위 후보에 쓸 수 있는 게임 (숨김 제외, M5-28). GameRoom이 env로 정해 넣는다.
+   * 진행 중 라운드의 게임은 전체 레지스트리에서 찾는다 (match.ts의 registered) — 숨기기 전에
+   * 시작된 라운드가 살아야 한다
+   */
+  readonly games: GameRegistry;
   /** hello를 마친 연결에만 보낸다 (자리가 없는 대기자에게도 간다 — welcome·waiting이 이 경로다) */
   send(to: PlayerId, msg: ServerMsg): void;
   /** 자리가 있는 참가자에게만 보낸다. 경기 중 대기자는 방 상태·경기 내용을 받지 않는다 (SPEC Q7) */

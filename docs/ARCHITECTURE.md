@@ -172,9 +172,22 @@ export interface GameManifest<D extends string = string> {
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime 전용, 기본 20
   tags: readonly string[];        // "math", "reflex", "versus" ...
-  status: "stable" | "beta" | "hidden";
+  status: "stable" | "beta" | "hidden";  // hidden은 로비 선택지·무작위 후보·소개 페이지에서 뺀다 (아래)
 }
 ```
+
+**`status: "hidden"` (게임 비활성화, M5-28).** 숨긴 게임은 세 곳에서 한꺼번에 빠진다 — 로비 라운드 선택지, 무작위 라운드 후보, 게임 소개 페이지. 필터는 `packages/shared/selection.ts`의 `selectableGames(games, includeHidden)` 하나뿐이고, 서버는 `ctx.games`(GameRoom이 env로 만들어 넣는다), 웹은 `lib/lobby.ts`의 `SELECTABLE_GAMES`와 `lib/gameInfo.ts`의 `publicGameIds()`가 그 결과를 쓴다. 숨김은 **서버까지 강제한다** — `settingsAllowed`가 거부하고 `blockedRounds`가 막아, 설정 메시지를 직접 보내도 그 라운드는 시작되지 않는다.
+
+전체 레지스트리(`@hocade/games`의 `games`)는 그대로 남는다. 진행 중 라운드의 게임 조회(`match.ts`의 `registered`), 게임 이름·설명(`gameName`·`gameIntro`), 데모 페이지가 이것을 쓴다 — 숨기기 전에 시작된 라운드와 저장된 방 설정이 그대로 읽혀야 한다.
+
+`includeHidden`은 **로컬 개발·E2E에서만 true**다. 그래서 숨긴 게임도 테스트로 계속 검증된다.
+
+| 곳 | 값 | 어디서 |
+|---|---|---|
+| 서버 | `env.HIDDEN_GAMES` `"show"`/`"hide"` | `apps/server/wrangler.jsonc` — 루트(로컬·E2E) `show`, staging·prod `hide`. vars는 환경에 상속되지 않아 세 곳에 적는다 |
+| 웹 | `process.env.HOCADE_HIDDEN_GAMES !== "false"` | `apps/web/next.config.ts`의 `env`로 빌드에 박힌다. 배포 워크플로가 `"false"`를 준다 (`HOCADE_DEV_PAGES`와 같은 방식) |
+
+숨긴 게임이 **로비에 머물던 방의 저장된 설정**에 남아 있으면 그 라운드가 `blockedRounds`에 걸려 시작 버튼이 비활성화되고 `<select>`가 빈칸으로 보인다. 방장이 다른 게임으로 바꾸면 풀린다.
 
 ### 5.2 규칙 — A형 (parallel)
 
@@ -268,7 +281,7 @@ export const scenes = {
 2. `manifest`, `rules`, `scene`, `i18n`을 규칙에 맞게 바꾼다 (`manifest.status`는 다 만들면 `beta`). 숫자 입력이 필요하면 `_ui/numpad.ts`를 쓴다. `generate`에서 판정을 만족할 때까지 다시 뽑는다면 그 판정에 `Math.sin`·`cos`처럼 엔진마다 끝자리가 다를 수 있는 함수를 쓰지 않는다 (ADR-20)
 3. 계약 테스트 통과: 게임 테스트에서 `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열 (매니페스트 값, 결정성·`Math.random`·`Date.now` 금지, `players.min`·`max` 인원, 직렬화 왕복, 순위 형식). 테스트 전용이라 `@hocade/shared` 본체에서는 내보내지 않는다
 4. 로비 게임 목록·무작위 선택 테스트는 등록된 게임 목록을 따라가므로 고치지 않는다
-5. 원격 설정(KV)에서 `status: beta`로 공개 → 지표 확인 후 `stable`
+5. `manifest.status`로 공개 범위를 정한다: `hidden`이면 로비·무작위·소개 페이지에서 빠지고(§5.1), `beta`로 공개 → 지표 확인 후 `stable`. 지금은 코드(배포)로 바꾸고, 배포 없이 바꾸는 KV 원격 설정은 M5-7
 
 ---
 
@@ -806,6 +819,7 @@ apps/web/
 | ADR-27 | B형 입력은 **묶지 않고 틱마다 보내고**(`INPUT_BATCH` 1, 움직이는 동안 사람당 초당 20회), 서버 줄은 마른 뒤 **하나만 와도 바로 쓴다**(`JITTER_TARGET` 1). 메시지 모양은 같아 `PROTOCOL_VERSION`은 그대로 (SPEC M4-20, Q65) | ADR-23의 2개 묶음·기다림 2 유지 | 2026-11-28 staging 측정에서 묶음 대기(평균 25ms)와 줄 대기(평균 약 50ms)가 왕복 144ms 위에 더해져, 내 입력이 서버에 쓰이기까지 약 220ms였다. 이 지연만큼 상대 화면의 보정이 커진다. 대가는 받는 메시지 2배(INFRA §5) — 사용자 결정. 기다림 1은 흔들릴 때 서버 쪽 내 캐릭터가 한 틱 멈출 수 있지만, 그때 줄에 여유가 생겨 다음 흔들림은 흡수한다 |
 | ADR-28 | B형 명중은 **찌른 사람 화면에 보이던 상대 위치로** 서버가 되감아 판정한다 (lag compensation). 입력에 그때 화면에 상대를 그리던 서버 틱(`view`)을 싣고, 서버는 지난 8틱 상태 중 (틱 − view)만큼 과거를 `step`의 `views`로 넘긴다. 스냅샷 `lag`로 브라우저 예측도 같게 되감는다. `PROTOCOL_VERSION` 5, 여의봉 `manifest.version` 11 (SPEC M4-22, Q67) | 지금 위치로 판정(되감지 않음), 입력에 "내 틱 − 보던 틱"(상대 차이)을 싣기, 스냅샷에 lag를 싣지 않기 | 상대를 과거로 그리니(ADR-26) 지금 위치로 판정하면 화면에서 맞았는데 빗나간다. 상대 차이를 실으면 줄 때문에 입력이 예측보다 이르게 쓰일 때 되감는 시점도 같이 밀려 어긋났다 (지연 시뮬레이션 흔들림 30ms: 편도 40ms에서 200번 중 3번, 70·120ms에서는 늦게 고쳐지는 명중 → 절대 틱으로 편도 1·40·70·120ms에서 0·0·2·1번, 흔들림이 없으면 모두 0번). 스냅샷 lag가 없으면 상대 찌르기에 내가 맞는지를 브라우저는 지금 위치로, 서버는 과거 위치로 판정해 "피했다가 늦게 맞음"이 잦다 (과금되는 메시지 수는 그대로). 대가: 지연이 큰 상대에게는 피한 뒤 맞을 수 있다 — 상한 8틱 (0.4초). 사용자 결정 |
 | ADR-29 | B형 내 찌르기에 맞은 상대는 **넉백을 미리 그리지 않고 타격 정지(그 자리에서 흔들기)로 서버 넉백을 기다린다** (SPEC M4-23, Q68·Q69) | 예측한 넉백 거리를 과거 위치에 더해 먼저 밀어 보이기 | 먼저 밀어 보이면 서버가 빗나감으로 판정하거나 상대가 먼저 찔러 내 찌르기가 끊긴 경우 밀려났던 몸이 되돌아온다. 흔들기는 위치를 바꾸지 않아 어느 쪽으로 끝나도 되돌림이 없다 (총게임의 명중 표시, 액션 게임의 히트스톱과 같은 방식). 대가: 밀려나기 시작하는 시점은 그대로 (왕복 + 줄 + 보간 지연, staging 약 0.15~0.25초). 사용자 결정 |
+| ADR-30 | 게임 비활성화는 `manifest.status: "hidden"`을 **로비 선택지·무작위 후보·소개 페이지의 실제 게이트**로 만들어 하고, 서버까지 강제한다. 값의 출처는 지금 배포 설정(`HIDDEN_GAMES`·`HOCADE_HIDDEN_GAMES`)이고 로컬·E2E에서만 숨김이 풀린다 (SPEC M5-28, 여의봉) | 레지스트리에서 등록 해제·폴더 삭제, 웹 UI에서만 숨기기, KV 원격 설정(M5-7)을 먼저 하기 | 등록 해제는 진행 중 라운드의 게임 조회·이름 표시·데모 페이지가 함께 깨지고 되돌리려면 커밋을 되돌려야 한다. UI에서만 숨기면 설정 메시지를 직접 보내 우회할 수 있다. `status`는 이미 있던 필드라 되돌리는 지점이 한 줄이고, 나중에 값의 출처만 env → KV로 바꾸면 M5-7이 된다. 대가: 배포 환경과 로컬·E2E의 게임 목록이 다르다 — 숨김 쪽은 단위 테스트로 고정한다 |
 
 ---
 
