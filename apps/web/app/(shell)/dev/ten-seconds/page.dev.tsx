@@ -105,7 +105,10 @@ export default function TenSecondsDemoPage() {
         어려움은 3초부터 숫자가 가려집니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
-        <span className="h-3 w-40 overflow-hidden rounded-full bg-slate-200" data-testid="time-left">
+        <span
+          className="h-3 w-40 overflow-hidden rounded-full bg-slate-200"
+          data-testid="time-left"
+        >
           <span
             className="block h-full bg-slate-900"
             style={{ width: `${(leftMs / (manifest.durationSec * 1000)) * 100}%` }}
