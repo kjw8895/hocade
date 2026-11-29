@@ -126,13 +126,15 @@ export const scene: GameScene = {
         this.ppu = width / VIEW_UNITS_X;
         const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
 
-        const drawn = new Map<string, { x: number; y: number }>();
+        const drawn = new Map<string, { x: number; y: number; landing: boolean }>();
         for (const [id, v] of this.views) {
-          const landed = v.curr.on !== null && v.prev.on !== v.curr.on;
-          const k = landed ? 1 : lerpFactor(v.at, this.time.now, tickMs);
-          // 착지·바닥으로 순간 이동한 걸음(서 있는 곳이 바뀜)도 보간하면 발판 속으로 잠깐 파고든다 → 그대로 둔다
+          // 착지한 걸음도 이어서 그린다: 착지는 내려오는 중에만 일어나 직전 위치가 늘 발판보다 위라 발판 속으로 파고들지 않는다.
+          // 건너뛰면 한 걸음(약 0.6칸) 위에서 발판으로 한 프레임에 달라붙는다 (M5-34 사용자 지적)
+          const k = lerpFactor(v.at, this.time.now, tickMs);
           const lerp = (a: number, b: number) => a + (b - a) * k;
-          drawn.set(id, { x: lerp(v.prev.x, v.curr.x), y: lerp(v.prev.y, v.curr.y) });
+          // 그림이 발판에 닿기 전(보간 중)에는 아직 점프 포즈
+          const landing = k < 1 && v.prev.on === null && v.curr.on !== null;
+          drawn.set(id, { x: lerp(v.prev.x, v.curr.x), y: lerp(v.prev.y, v.curr.y), landing });
         }
 
         // 카메라: 내 높이를 부드럽게 따라간다 (내 몸은 고쳐지지 않으므로 흔들리지 않는다)
@@ -152,7 +154,7 @@ export const scene: GameScene = {
         const scale = this.ppu / PX_PER_UNIT;
         for (const [id, v] of this.views) {
           const p = drawn.get(id)!;
-          const pose = this.pose(id, v.curr);
+          const pose = p.landing ? "jump" : this.pose(id, v.curr);
           v.sprite
             .setFrame(frameName(v.curr.index % PLAYER_COLORS.length, pose))
             .setFlipX(v.curr.facing < 0)
