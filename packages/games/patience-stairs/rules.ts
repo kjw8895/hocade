@@ -70,7 +70,7 @@ export interface ObstacleConfig {
 export const DEFAULT_CONFIG = {
   width: 8,
   radius: 0.4,
-  platforms: 30,
+  platforms: 20,
   platformWidth: 1.6,
   foot: 0.1,
   coyoteSteps: 2,
@@ -82,8 +82,8 @@ export const DEFAULT_CONFIG = {
   gravity: 60,
   maxFall: 15,
   obstacles: {
-    from: 5,
-    to: 25,
+    from: 4,
+    to: 17,
     every: 3,
     hitHeight: 0.7,
     knock: { speed: 6, decay: 10, up: 7 },

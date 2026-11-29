@@ -69,9 +69,9 @@ describe("발판 생성 (Q72)", () => {
     expect(rules.world(createRng(7), C)).toEqual(rules.world(createRng(7), C));
   });
 
-  it("30개, 폭 1.6, 벽 안에, 바로 아래 발판과 높이 차 0.5~0.9, 연달은 두 높이 차 합 1.4 이상", () => {
+  it(`${C.platforms}개, 폭 1.6, 벽 안에, 바로 아래 발판과 높이 차 ${C.rise.min}~${C.rise.max}, 연달은 두 높이 차 합 ${C.rise2Min} 이상`, () => {
     for (const w of worlds) {
-      expect(w.platforms).toHaveLength(30);
+      expect(w.platforms).toHaveLength(C.platforms);
       let prev = 0;
       let prevRise = Infinity;
       for (const p of w.platforms) {
@@ -100,10 +100,10 @@ describe("발판 생성 (Q72)", () => {
     }
   });
 
-  it("꼭대기는 약 21칸 (30 × 0.5~0.9)", () => {
+  it(`꼭대기는 발판 수 × 높이 차 (${C.platforms} × ${C.rise.min}~${C.rise.max})`, () => {
     const tops = worlds.map((w) => w.platforms.at(-1)!.y);
-    expect(Math.min(...tops)).toBeGreaterThanOrEqual(15);
-    expect(Math.max(...tops)).toBeLessThanOrEqual(27);
+    expect(Math.min(...tops)).toBeGreaterThanOrEqual(C.platforms * C.rise.min);
+    expect(Math.max(...tops)).toBeLessThanOrEqual(C.platforms * C.rise.max);
   });
 
   it("12명이 모두 바닥 가운데 같은 자리에서 시작한다 (M5-36: 첫 발판까지 거리가 모두 같아야 한다)", () => {
@@ -152,9 +152,10 @@ describe("장애물 (M5-39, Q73)", () => {
   /** 발판 0 위 x에 선 몸 (걸음 t) */
   const onA = (x: number, t = 0): PatienceStairsBody => ({ ...floorBody(x), y: 1, on: 0, t });
 
-  it("발판 5~25번에 3개마다 하나씩, roller·riser 두 가지가 다 나온다", () => {
+  it(`발판 ${C.obstacles.from}~${C.obstacles.to}번에 ${C.obstacles.every}개마다 하나씩, roller·riser 두 가지가 다 나온다`, () => {
+    const count = Math.ceil((Math.min(O.to, C.platforms - 1) - O.from) / O.every);
     for (const w of worlds) {
-      expect(w.obstacles).toHaveLength(7);
+      expect(w.obstacles).toHaveLength(count);
       for (const [i, o] of w.obstacles.entries()) {
         expect(o.platform).toBe(O.from + i * O.every);
         expect(o.platform).toBeLessThan(O.to);
