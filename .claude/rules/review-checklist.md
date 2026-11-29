@@ -78,12 +78,13 @@ grep -rn "{이름}" --include='*.ts' --include='*.tsx' --include='*.md' apps pac
 ### 1-7. 테스트
 
 ```bash
-pnpm typecheck   # 전체 타입 검사
-pnpm lint        # 의존 규칙 포함
-pnpm test        # 게임 계약 테스트, shared 단위 테스트, room 모듈 테스트, DO 시나리오 테스트
+pnpm typecheck      # 전체 타입 검사
+pnpm lint           # 의존 규칙 포함
+pnpm format:check   # Prettier. CI의 lint job이 돌리므로 빠뜨리면 푸시 뒤에 깨진다 (M5-33에서 겪음)
+pnpm test           # 게임 계약 테스트, shared 단위 테스트, room 모듈 테스트, DO 시나리오 테스트
 ```
 
-루트 `package.json` 스크립트가 바뀌면 이 목록도 같이 고친다. 테스트가 **실제로 실행됐는지**(테스트 이름이 결과에 찍혔는지) 확인한다.
+CI(`ci.yml`)도 이 네 가지를 돌린다 (그 밖에 `pnpm build`와 전체 E2E까지). 루트 `package.json` 스크립트가 바뀌면 이 목록도 같이 고친다. 테스트가 **실제로 실행됐는지**(테스트 이름이 결과에 찍혔는지) 확인한다. 포맷이 어긋나면 `pnpm format`으로 고친다.
 
 #### E2E는 바꾼 범위만 돌린다
 

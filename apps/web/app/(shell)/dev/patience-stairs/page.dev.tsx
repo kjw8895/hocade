@@ -87,9 +87,7 @@ export default function PatienceStairsDemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">
-              {formatEntry(manifest.id, result, tValue, lang, true)}
-            </p>
+            <p data-testid="result-value">{formatEntry(manifest.id, result, tValue, lang, true)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"

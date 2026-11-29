@@ -576,32 +576,34 @@ test("${id} 혼자 플레이: 방향키로 움직인다", async ({ page }, info)
 
 /** 사람마다 진행 데모: realtimeDemo와 같고 루프만 createLocalLaneLoop */
 function laneDemo(id) {
-  return realtimeDemo(id)
-    .replace(
-      'import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";',
-      'import { createLocalLaneLoop, type LocalLaneLoop } from "../../../../lib/localLaneLoop";',
-    )
-    .replace("loop: LocalLoop;", "loop: LocalLaneLoop;")
-    .replace(
-      `    const loop = createLocalLoop({
+  return (
+    realtimeDemo(id)
+      .replace(
+        'import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";',
+        'import { createLocalLaneLoop, type LocalLaneLoop } from "../../../../lib/localLaneLoop";',
+      )
+      .replace("loop: LocalLoop;", "loop: LocalLaneLoop;")
+      .replace(
+        `    const loop = createLocalLoop({
       manifest,
       rules,
       players: [{ id: ME, index: 0 }],
       me: ME,`,
-      `    const loop = createLocalLaneLoop({
+        `    const loop = createLocalLaneLoop({
       manifest,
       rules,
       me: { id: ME, index: 0 },`,
-    )
-    // 못 끝내면 기록 없음 (rankByFinish noRecord)
-    .replace(
-      'import { formatValue } from "../../../../lib/resultText";',
-      'import { formatEntry } from "../../../../lib/resultText";',
-    )
-    .replace(
-      "{formatValue(manifest.id, result.value, result.record, tValue, lang)}",
-      "{formatEntry(manifest.id, result, tValue, lang, true)}",
-    );
+      )
+      // 못 끝내면 기록 없음 (rankByFinish noRecord)
+      .replace(
+        'import { formatValue } from "../../../../lib/resultText";',
+        'import { formatEntry } from "../../../../lib/resultText";',
+      )
+      .replace(
+        "{formatValue(manifest.id, result.value, result.record, tValue, lang)}",
+        "{formatEntry(manifest.id, result, tValue, lang, true)}",
+      )
+  );
 }
 
 function laneSpec(id) {
