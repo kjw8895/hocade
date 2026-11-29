@@ -183,27 +183,41 @@ describe("장애물 (M5-39, Q73)", () => {
     }
   });
 
-  it("돌이 선 발판에는 기다릴 자리가 있다 (벽에 잘리지 않게)", () => {
+  it("돌은 발판 끝에서 끝까지 돈다: 어느 순간에도 비어 있는 자리가 있고, 뛰는 자리도 자주 빈다 (M5-44)", () => {
     const half = C.width / 2 - C.radius;
     for (const w of worlds) {
       for (const o of w.obstacles) {
         if (o.kind !== "roller") continue;
         const p = w.platforms[o.platform]!;
-        // 발판 끝까지 몸이 갈 수 있어야 한다 (벽에 막히면 안쪽에 못 선다)
+        const dir = Math.sign(w.platforms[o.platform + 1]!.x - p.x);
+        // 발판 끝까지 몸이 갈 수 있어야 한다 (벽에 막히면 피할 자리가 잘린다)
         expect(Math.abs(p.x) + p.w / 2 + C.foot).toBeLessThanOrEqual(half + 1e-9);
-        const safe = [];
-        for (let d = -0.9; d <= 0.9001; d += 0.1) {
-          const x = round2(p.x + d);
-          let hit = false;
-          for (let n = 0; n < 60 && !hit; n++) {
-            const b: PatienceStairsBody = { ...floorBody(x), y: p.y, on: o.platform, t: n };
-            if (rules.step(w, b, still, DT).hit > 0) hit = true;
+        const steps = Math.round((o.period * 1000) / DT);
+        let edgeFree = 0;
+        for (let n = 0; n < steps; n++) {
+          const free = [];
+          for (let d = -0.9; d <= 0.9001; d += 0.1) {
+            const b: PatienceStairsBody = {
+              ...floorBody(round2(p.x + dir * d)),
+              y: p.y,
+              on: o.platform,
+              t: n,
+            };
+            if (rules.step(w, b, still, DT).hit === 0) free.push(round2(d));
           }
-          if (!hit) safe.push(x);
+          // 1) 어느 순간에도 설 자리가 있다
+          expect({ platform: o.platform, n, free: free.length > 0 }).toEqual({
+            platform: o.platform,
+            n,
+            free: true,
+          });
+          // 2) 뛰는 자리(끝에서 한 걸음 안쪽)가 비어 있는 걸음 수
+          if (free.some((d) => d >= 0.7)) edgeFree++;
         }
-        expect({ platform: o.platform, safe: safe.length > 0 }).toEqual({
+        // 주기의 3분의 1 이상은 끝에서 뛸 수 있다
+        expect({ platform: o.platform, ok: edgeFree / steps >= 1 / 3 }).toEqual({
           platform: o.platform,
-          safe: true,
+          ok: true,
         });
       }
     }
