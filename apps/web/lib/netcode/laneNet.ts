@@ -56,7 +56,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const world = rules.world(createRng(opts.seed), cfg);
   const listeners = new Set<(s: unknown, confirmed?: unknown, past?: unknown) => void>();
   const now = opts.now ?? (() => performance.now());
-  /** 시계로 본 걸음 0의 시각 (첫 스냅샷을 받을 때 정한다) */
+  /** 시계로 본 걸음 0의 시각 (스냅샷마다 다시 재어 앞으로만 당긴다) */
   let clockStart: number | undefined;
 
   let current: unknown = {};
@@ -126,13 +126,20 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     const raw = snap.s as LaneSnapshot;
     const ack = snap.ack?.[me] ?? 0;
     unacked = unacked.filter((e) => e.seq > ack);
-    // 서버가 뒤처진 나를 채웠다 (탭이 멈췄던 등): 서버 걸음에서 이어 간다
-    if (ack > seq) seq = ack;
+    // 시계는 앞으로만 당긴다: 스냅샷 틱만큼은 서버가 이미 흘렀다 (첫 스냅샷 처리가 늦었으면 그만큼 늦게 시작한 셈이라
+    // 1초 넘게 뒤처진 채로 서버가 계속 입력 없음으로 채우고 진짜 입력을 버린다 — 부하 E2E에서 찾음, M5-34)
+    const serverAt = now() - snap.tick * dtMs;
+    clockStart = clockStart === undefined ? serverAt : Math.min(clockStart, serverAt);
+    // 서버가 뒤처진 나를 채웠다 (탭이 멈췄던 등): 서버 걸음에서 이어 간다. 서버는 흐른 걸음 − LANE_MAX_BEHIND_TICKS까지만
+    // 채우므로 흐른 걸음은 적어도 ack + 그만큼이다 → 시계도 거기까지 당긴다
+    if (ack > seq) {
+      seq = ack;
+      clockStart = Math.min(clockStart, now() - (ack + LANE_MAX_BEHIND_TICKS) * dtMs);
+    }
     base = { tick: snap.tick, raw, ack };
     past.set(snap.tick, raw);
     for (const t of past.keys()) if (t < snap.tick - PAST_KEEP) past.delete(t);
     pastTick ??= Math.max(0, snap.tick - INTERP_TICKS);
-    clockStart ??= now() - snap.tick * dtMs;
     repredict();
     emit();
   };

@@ -434,7 +434,7 @@ stateDiagram-v2
 
 | 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
 |---|---|---|
-| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다) |
+| countdown | 5초 (SPEC Q43) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 문제 풀이형(A형·판형)은 설명 화면, **실시간 게임(B형·사람마다 진행)은 게임 화면을 먼저 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 설명 2초 → 3·2·1을 겹친다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
 | playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
 | roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |
@@ -512,10 +512,10 @@ B형 runner는 서버 틱마다 입력을 하나씩 쓰고 줄이 비면 입력 
 
 | 항목 | 결정 |
 |---|---|
-| 입력 메시지 | B형과 같은 `{t: "input", seq, i}`. 첫 스냅샷(tick 0, 플레이 시작)을 받은 뒤부터 **가만히 있어도 틱마다 하나씩** 보낸다 (초당 20회, 묶지 않음 — SPEC Q71). seq n = 그 사람의 n번째 걸음. `view`는 쓰지 않는다. 타이머가 늦게 불려(느린 기기, 부하 — 창 6개 동시에서 50ms 타이머가 45%만 불렸다) 시계보다 뒤처졌으면 그 틱에 밀린 걸음을 한꺼번에 진행해 `INPUT_MAX_PER_MESSAGE`(4)개씩 나눠 보낸다 (한 틱에 `LANE_MAX_BEHIND_TICKS`까지). 시계는 첫 스냅샷을 받은 시각이 기준이다 — 따라잡지 않으면 1초 넘게 뒤처져 서버가 입력 없음으로 채우고 늦게 온 진짜 입력을 버려 캐릭터가 멈춘다 |
+| 입력 메시지 | B형과 같은 `{t: "input", seq, i}`. 첫 스냅샷(tick 0, 플레이 시작)을 받은 뒤부터 **가만히 있어도 틱마다 하나씩** 보낸다 (초당 20회, 묶지 않음 — SPEC Q71). seq n = 그 사람의 n번째 걸음. `view`는 쓰지 않는다. 타이머가 늦게 불려(느린 기기, 부하 — 창 6개 동시에서 50ms 타이머가 45%만 불렸다) 시계보다 뒤처졌으면 그 틱에 밀린 걸음을 한꺼번에 진행해 `INPUT_MAX_PER_MESSAGE`(4)개씩 나눠 보낸다 (한 틱에 `LANE_MAX_BEHIND_TICKS`까지). 시계(걸음 0의 시각)는 스냅샷마다 `지금 − tick × dtMs`로 재어 **앞으로만 당긴다** — 첫 스냅샷 처리가 늦으면(화면을 불러오는 중) 그만큼 늦게 시작한 셈이 되어, 당기지 않으면 1초 넘게 뒤처진 채로 서버가 입력 없음으로 채우고 늦게 온 진짜 입력을 버려 점프가 씹힌다 (M5-34 손보기) |
 | 서버 적용 | 받는 즉시 그 사람 몸에 걸음마다 `step`. 이미 쓴 번호는 버리고, 번호가 비면(끊긴 동안 보낸 것) 빈 걸음은 입력 없음. 끝낸(`finished`) 뒤 입력은 받지 않는다 |
 | 앞섬 한도 | 실제 흐른 서버 틱(`(지금 − 플레이 시작) / dtMs`) + `LANE_MAX_AHEAD_TICKS`(10, 0.5초)를 넘는 걸음, 제한시간의 걸음 수(`durationSec × tickRate`)를 넘는 걸음은 버린다 (속도 조작 방지) |
-| 뒤처짐 한도 | 흐른 틱보다 `LANE_MAX_BEHIND_TICKS`(20, 1초) 넘게 뒤처진 사람은 틱마다 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 스냅샷 `ack`가 자기 번호보다 앞서면 거기서 이어 간다. 멈춰서 벌 수 있는 시간도 이것이 상한이다 |
+| 뒤처짐 한도 | 흐른 틱보다 `LANE_MAX_BEHIND_TICKS`(20, 1초) 넘게 뒤처진 사람은 틱마다 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 스냅샷 `ack`가 자기 번호보다 앞서면 거기서 이어 가고, 시계도 `ack + LANE_MAX_BEHIND_TICKS`걸음까지 당긴다 (채웠다는 것은 흐른 걸음이 적어도 그만큼이라는 뜻). 멈춰서 벌 수 있는 시간도 이것이 상한이다 |
 | 스냅샷 | 틱 타이머(`playing`에서만)가 20Hz로 `{tick, s: LaneSnapshot, ack: 사람마다 걸음 수}`를 보낸다. 모두 끝나면 마지막 스냅샷을 한 번 더 보내고 `finishRoundNow`로 마감을 당긴다 |
 | 내 몸 (브라우저) | 서버 몸 + ack 이후 내 입력을 다시 적용. 서버도 같은 입력을 같은 순서로 쓰므로 **고쳐지는 일이 없다** (서버가 뒤처진 나를 채웠을 때만 바뀐다). 지연 시뮬레이션(지연 0~400ms 흔들림, 타이머가 절반만 불리는 경우 포함)에서 고쳐짐 0번 (`laneNet.test.ts`) |
 | 상대 (브라우저) | B형과 같이 받은 스냅샷을 `INTERP_TICKS`틱 늦게 한 틱씩 따라간다 (실제 0~2틱, SPEC M4-24). 씬은 나를 snapshot, 상대를 past로 그린다 |
@@ -728,7 +728,7 @@ apps/web/
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
-│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운), GameStage(남은 시간 바 + 캔버스 + answer 전송),
+│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·언어 전환 (정책 링크는 M6-5)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴

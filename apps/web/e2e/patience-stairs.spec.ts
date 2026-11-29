@@ -55,8 +55,18 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.getByTestId("start").click();
 
+  // 카운트다운부터 게임 화면이 뜨고 설명·3·2·1이 그 위에 겹친다 (SPEC M5-35)
   await waitPhase(all, "countdown");
+  // 겹친 화면(React)은 바로 뜬다. 캔버스(Phaser 청크)는 부하가 걸리면 카운트다운 5초를 넘길 수 있어 그 뒤에 기다린다
+  for (const page of all) await expect(page.locator("[data-stage-preview]")).toBeVisible();
+  await host.screenshot({ path: info.outputPath("0-countdown.png") });
+  // 카운트다운 중에 누른 키는 버려진다: 시작하면 모두 규칙의 시작 자리에 그대로 있다
+  for (const code of ["ArrowRight", "Space"]) {
+    await host.keyboard.down(code);
+    await host.keyboard.up(code);
+  }
   await waitPhase(all, "playing");
+  await expect(host.locator("[data-stage-preview]")).toHaveCount(0);
   for (const page of all) {
     await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
       timeout: CANVAS_TIMEOUT,
@@ -72,6 +82,15 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
     .toBe(2);
   await expect.poll(async () => Object.keys((await bodies(guest)) ?? {}).length).toBe(2);
   for (const b of Object.values(start!)) expect(b).toMatchObject({ y: 0, on: -1 });
+  // 두 사람의 x가 자리 0·1의 시작 x 그대로다 (카운트다운 중 누른 방향키가 쓰이지 않았다)
+  const cfg = rules.config("normal");
+  const world0 = rules.world(createRng(await seedOf(host)), cfg);
+  const startXs = [0, 1].map((index) => rules.start(world0, { id: "-", index }, cfg).x);
+  expect(
+    Object.values(start!)
+      .map((b) => b.x)
+      .sort(),
+  ).toEqual(startXs.sort());
 
   // 방장의 id: 오른쪽 키를 누르면 방장 화면에서 움직이는 쪽 (예측이라 바로 보인다)
   const world = rules.world(createRng(await seedOf(host)), rules.config("normal"));

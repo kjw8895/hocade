@@ -116,6 +116,31 @@ describe("타이머가 늦게 불릴 때 (느린 기기, 부하)", () => {
     expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(LANE_MAX_BEHIND_TICKS);
   });
 
+  it("첫 스냅샷 처리가 늦었어도 다음 스냅샷의 틱으로 시계를 당겨 따라잡는다", () => {
+    const { net, sent, mine, clock } = setup();
+    // 화면을 불러오느라 틱 0 스냅샷을 1.5초 늦게 처리했다
+    clock.ms = 1500;
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    // 바로 다음 스냅샷은 서버 틱 31: 서버는 이미 31걸음 흘렀다
+    clock.ms = 1550;
+    net.receive(snap(31, { me: { y: 0, n: 0 } }, { me: 0 }));
+    net.net.send(up);
+    net.tick();
+    net.tick();
+    expect(sent.flatMap((m) => m.i)).toHaveLength(31);
+    expect(mine()).toEqual({ y: 31, n: 31 });
+  });
+
+  it("시계는 앞으로만 당긴다: 늦게 온 스냅샷이 시계를 늦추지 않는다", () => {
+    const { net, sent, clock } = setup();
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    // 틱 5 스냅샷이 1초 늦게 도착했다 (흐른 걸음 25)
+    clock.ms = 1250;
+    net.receive(snap(5, { me: { y: 0, n: 0 } }, { me: 0 }));
+    net.tick();
+    expect(sent.flatMap((m) => m.i)).toHaveLength(LANE_MAX_BEHIND_TICKS);
+  });
+
   it("누른 순간은 몰아 진행한 첫 걸음에만, 나머지는 지금 누르고 있는 그대로", () => {
     const { net, sent, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
@@ -194,9 +219,11 @@ describe("내 몸 예측", () => {
     net.tick(); // seq 1
     net.receive(snap(30, { me: { y: 0, n: 10 } }, { me: 10 }));
     expect(mine()).toEqual({ y: 0, n: 10 });
+    // 채웠다는 것은 서버가 적어도 10 + LANE_MAX_BEHIND_TICKS(=30)걸음 흘렀다는 뜻: 11번부터 30번까지 따라잡는다
     net.tick();
-    expect(sent.at(-1)!.seq).toBe(11);
-    expect(mine()).toEqual({ y: 1, n: 11 });
+    expect(sent.filter((m) => m.seq > 10).flatMap((m) => m.i)).toHaveLength(20);
+    expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(30);
+    expect(mine()).toEqual({ y: 20, n: 30 });
   });
 
   it("지연이 흔들려도 내 몸이 한 번도 고쳐지지 않는다 (지연 0~8틱, 300틱)", () => {

@@ -4,7 +4,7 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "patience-stairs",
   // 규칙(수치 포함)이 바뀌면 올린다
-  version: 1,
+  version: 2,
   kind: "lane",
   // 혼자면 꼭대기까지 걸린 시간을 보여 준다
   players: { min: 1, max: 12 },
