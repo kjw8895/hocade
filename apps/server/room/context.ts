@@ -130,8 +130,6 @@ export interface RoomContext {
   live(): ReadonlySet<PlayerId>;
   /** to의 연결에 error를 보내고 닫는다 (정원 초과, 강퇴) */
   reject(to: PlayerId, code: ErrorCode): void;
-  /** 첫 입장 때 RoomHub에 알려 코드의 10분 만료를 푼다 (SPEC Q27) */
-  activateCode(): Promise<void>;
   /** 마지막 참가자가 빠지면 코드를 해제하고 저장된 방 상태·예약을 모두 지운다 (SPEC Q27) */
   closeRoom(): Promise<void>;
   /** at(서버 절대 시각, ms)에 event를 처리한다. DO alarm 하나를 가장 이른 예약에 맞춘다 */

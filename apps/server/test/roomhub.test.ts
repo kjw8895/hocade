@@ -80,7 +80,7 @@ describe("RoomHub", () => {
   it("activate하면 만료가 풀려 10분이 지나도 조회된다", async () => {
     const hub = freshHub();
     const { code, roomId } = await hub.create();
-    expect(await hub.activate(code)).toBe(true);
+    expect(await hub.activate(code, roomId)).toBe(true);
     const expiresAt = await runInDurableObject(
       hub,
       (_h, state) =>
@@ -94,18 +94,35 @@ describe("RoomHub", () => {
 
   it("이미 만료된 코드는 activate할 수 없다", async () => {
     const hub = freshHub();
-    const { code } = await hub.create();
+    const { code, roomId } = await hub.create();
     await setExpiresAt(hub, code, Date.now() - 1);
-    expect(await hub.activate(code)).toBe(false);
-    expect(await hub.activate("ZZZZ")).toBe(false);
+    expect(await hub.activate(code, roomId)).toBe(false);
+    expect(await hub.activate("ZZZZ", roomId)).toBe(false);
   });
 
   it("release하면 사용 중인 코드도 해제된다", async () => {
     const hub = freshHub();
-    const { code } = await hub.create();
-    await hub.activate(code);
-    await hub.release(code);
+    const { code, roomId } = await hub.create();
+    await hub.activate(code, roomId);
+    await hub.release(code, roomId);
     expect(await hub.resolve(code)).toBeNull();
+  });
+
+  it("다른 방 ID로는 activate·release가 아무것도 바꾸지 않는다 (M7-18)", async () => {
+    const hub = freshHub();
+    const { code, roomId } = await hub.create();
+    const other = env.GAME_ROOM.newUniqueId().toString();
+    expect(await hub.activate(code, other)).toBe(false);
+    const expiresAt = await runInDurableObject(
+      hub,
+      (_h, state) =>
+        state.storage.sql
+          .exec<{ e: number | null }>("SELECT expires_at AS e FROM rooms WHERE code = ?", code)
+          .one().e,
+    );
+    expect(expiresAt).not.toBeNull();
+    await hub.release(code, other);
+    expect(await hub.resolve(code)).toBe(roomId);
   });
 
   it("알람: 만료된 코드만 지우고, 남은 만료 예정 중 가장 이른 시각으로 다시 잡는다", async () => {
@@ -113,7 +130,7 @@ describe("RoomHub", () => {
     const a = await hub.create();
     const b = await hub.create();
     const c = await hub.create();
-    await hub.activate(c.code); // 만료 없음
+    await hub.activate(c.code, c.roomId); // 만료 없음
     const later = Date.now() + 5 * 60 * 1000;
     await setExpiresAt(hub, a.code, Date.now() - 1);
     await setExpiresAt(hub, b.code, later);

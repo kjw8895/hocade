@@ -3,9 +3,19 @@ import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { PROTOCOL_VERSION } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
+import type { RoomHub } from "../RoomHub";
+import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
 import { TICKET_TTL_MS } from "../token";
-import { connect, guest, hello, newRoom, ticketFor as ticketForPlayer } from "./ws";
+import {
+  connect,
+  connectDirect,
+  guest,
+  hello,
+  newRoom,
+  roomStub,
+  ticketFor as ticketForPlayer,
+} from "./ws";
 
 const ticketFor = (roomId: string, now = Date.now()) =>
   ticketForPlayer(roomId, guest("g_alice"), now);
@@ -126,5 +136,49 @@ describe("/ws/:code 접속 허용 (유효한 티켓)", () => {
       state.storage.get("state"),
     );
     expect(saved).toMatchObject({ code });
+  });
+});
+
+describe("첫 입장 때 코드가 이 방에 묶여 있는지 확인 (M7-18)", () => {
+  const hub = () => env.ROOM_HUB.getByName(ROOM_HUB_NAME);
+
+  it("정리된 방(코드 해제됨)에 아직 유효한 티켓으로 오면 badTicket, 방이 되살아나지 않는다", async () => {
+    const { code, roomId } = await newRoom();
+    const ticket = await ticketFor(roomId);
+    await hub().release(code, roomId);
+    const c = await connectDirect(roomId, code);
+    c.send(hello(ticket));
+    expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
+    expect(await c.closed()).toEqual({ code: 1008, reason: "badTicket" });
+    const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.storage.get("state"),
+    );
+    expect(saved).toBeUndefined();
+  });
+
+  it("접속 주소의 코드가 다른 방 코드면 badTicket, 그 방 코드의 만료를 풀지 않는다", async () => {
+    const mine = await newRoom();
+    const other = await newRoom();
+    const c = await connectDirect(mine.roomId, other.code);
+    c.send(hello(await ticketFor(mine.roomId)));
+    expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
+    const otherExpiresAt = await runInDurableObject(
+      hub(),
+      (_hub: RoomHub, state) =>
+        state.storage.sql.exec("SELECT expires_at FROM rooms WHERE code = ?", other.code).one()
+          .expires_at,
+    );
+    expect(otherExpiresAt).not.toBeNull();
+  });
+
+  it("입장한 뒤로는 RoomHub를 다시 확인하지 않는다 (두 번째 참가자는 코드 해제와 상관없이 들어온다)", async () => {
+    const { code, roomId } = await newRoom();
+    const alice = await connectDirect(roomId, code);
+    alice.send(hello(await ticketFor(roomId)));
+    expect(await alice.message(0)).toMatchObject({ t: "welcome" });
+    await hub().release(code, roomId);
+    const bob = await connectDirect(roomId, code);
+    bob.send(hello(await ticketForPlayer(roomId, guest("g_bob"))));
+    expect(await bob.message(0)).toMatchObject({ t: "welcome", you: "g_bob" });
   });
 });

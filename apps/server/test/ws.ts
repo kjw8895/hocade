@@ -37,9 +37,23 @@ export type Client = Awaited<ReturnType<typeof connect>>;
 
 /** WebSocket 접속. 받은 메시지와 닫힘을 기록한다 */
 export async function connect(code: string) {
-  const res = await exports.default.fetch(`https://hocade.test/ws/${code}`, {
-    headers: { Upgrade: "websocket" },
-  });
+  return open(
+    await exports.default.fetch(`https://hocade.test/ws/${code}`, {
+      headers: { Upgrade: "websocket" },
+    }),
+  );
+}
+
+/** Worker·RoomHub를 거치지 않고 GameRoom에 바로 접속한다. 접속 주소의 코드는 아무 값이나 넣을 수 있다 */
+export async function connectDirect(roomId: string, code: string) {
+  return open(
+    await roomStub(roomId).fetch(`https://hocade.test/ws/${code}`, {
+      headers: { Upgrade: "websocket" },
+    }),
+  );
+}
+
+async function open(res: Response) {
   expect(res.status).toBe(101);
   const ws = res.webSocket!;
   const received: unknown[] = [];

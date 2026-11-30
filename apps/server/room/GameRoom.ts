@@ -137,13 +137,15 @@ export class GameRoom extends DurableObject<Env> {
     const player = await this.ctx.blockConcurrencyWhile(async () => {
       if (!secret) return null;
       const identity = await verifyTicket(secret, msg.ticket, this.ctx.id.toString(), Date.now());
-      if (identity) {
-        // 같은 참가자의 이전 연결(다른 창, 끊긴 줄 모르는 연결)은 닫고 새 연결이 자리를 차지한다 (SPEC Q38)
-        this.rejectPlayer(identity.playerId, "replaced");
-        const { code } = attachmentOf(ws);
-        ws.serializeAttachment({ code, player: identity } satisfies Attachment);
-        this.state.code ??= code; // 첫 입장 때 정해지고 join의 save로 저장된다
-      }
+      if (!identity) return null;
+      const { code } = attachmentOf(ws);
+      // 첫 입장: 접속 주소의 코드가 지금 이 방에 묶여 있는지 RoomHub에서 확인하고 만료를 푼다 (SPEC Q27, M7-18).
+      // 정리된 방에 아직 유효한 티켓으로 온 연결, 다른 방의 코드로 온 연결은 여기서 거부된다
+      if (!this.state.activated && !(code && (await this.activateCode(code)))) return null;
+      // 같은 참가자의 이전 연결(다른 창, 끊긴 줄 모르는 연결)은 닫고 새 연결이 자리를 차지한다 (SPEC Q38)
+      this.rejectPlayer(identity.playerId, "replaced");
+      ws.serializeAttachment({ code, player: identity } satisfies Attachment);
+      this.state.code ??= code; // 첫 입장 때 정해지고 join의 save로 저장된다
       return identity;
     });
     if (!player) return reject(ws, "badTicket");
@@ -175,10 +177,6 @@ export class GameRoom extends DurableObject<Env> {
       live: () => new Set(this.players().map(({ player }) => player.playerId)),
       reject: (to, code) => this.rejectPlayer(to, code),
       closeRoom: () => this.closeRoom(),
-      activateCode: async () => {
-        if (this.state.code)
-          await this.env.ROOM_HUB.getByName(ROOM_HUB_NAME).activate(this.state.code);
-      },
       schedule: (at, event) => this.scheduler.add(at, event),
       cancel: (kind, key) => this.scheduler.cancel(kind, key),
       save: () => this.save(),
@@ -215,7 +213,16 @@ export class GameRoom extends DurableObject<Env> {
     this.state = lobby.initialState();
     await this.ctx.storage.deleteAll();
     this.scheduler.ensureTable();
-    if (code) await this.env.ROOM_HUB.getByName(ROOM_HUB_NAME).release(code);
+    if (code) await this.hub().release(code, this.ctx.id.toString());
+  }
+
+  /** 코드가 이 방에 묶여 있으면 만료를 풀고 true (SPEC Q27, M7-18) */
+  private activateCode(code: string): Promise<boolean> {
+    return this.hub().activate(code, this.ctx.id.toString());
+  }
+
+  private hub() {
+    return this.env.ROOM_HUB.getByName(ROOM_HUB_NAME);
   }
 
   private async save(): Promise<void> {

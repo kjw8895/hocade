@@ -318,7 +318,7 @@ export const scenes = {
 |---|---|
 | `index.ts` | HTTP 라우팅, 게스트 토큰 발급, 접속 티켓 발급, WebSocket을 GameRoom으로 전달 |
 | `token.ts` | HMAC 서명·검증. 게스트 토큰(30일, 방문 시 갱신)과 접속 티켓이 키 하나(`AUTH_SECRET`)를 쓰고, 서명 내용에 용도를 넣어 서로 바꿔 쓸 수 없다 |
-| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27) |
+| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장(hello 확인, welcome 전) 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27). 둘 다 **코드와 GameRoom ID가 함께 맞을 때만** 바꾸고, `activate`가 false면 그 hello를 `badTicket`으로 거부한다 — 정리된 방이 아직 유효한 티켓으로 되살아나거나, 같은 코드를 다시 받은 다른 방의 코드를 지우지 않게 (M7-18) |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
@@ -343,7 +343,6 @@ export interface RoomContext {
   broadcast(msg: ServerMsg, except?: PlayerId): void;
   live(): ReadonlySet<PlayerId>;                // 지금 살아 있는 연결의 참가자 (연결 점검, SPEC Q59)
   reject(to: PlayerId, code: ErrorCode): void;  // error 후 연결 종료 (정원 초과, 강퇴)
-  activateCode(): Promise<void>;                // 첫 입장 때 RoomHub 코드 만료 해제 (SPEC Q27)
   closeRoom(): Promise<void>;                   // 마지막 참가자가 빠지면 코드 해제 + Storage 삭제
   schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
   cancel(kind: string, key?: string): Promise<void>;
