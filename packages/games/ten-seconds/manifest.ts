@@ -3,12 +3,12 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "ten-seconds",
-  // 규칙(목표 시각·허용 차이·가림 시각)이 바뀌면 올린다
-  version: 1,
+  // 규칙(목표 시각·허용 차이·가림 시각)이 바뀌면 올린다. 2: 보통도 5초부터 가린다 (M5-22)
+  version: 2,
   kind: "parallel",
   // 혼자서도 할 수 있다 (1인 경기는 순위 대신 자기 기록을 보여 준다, SPEC Q17)
   players: { min: 1, max: 12 },
-  // 보통은 숫자가 끝까지 보이고, 어려움은 3초부터 가려진다 — docs/GAMES.md
+  // 보통은 5초부터, 어려움은 3초부터 숫자가 가려진다 — docs/GAMES.md
   difficulties: ["normal", "hard"],
   defaultDifficulty: "normal",
   durationSec: 20,

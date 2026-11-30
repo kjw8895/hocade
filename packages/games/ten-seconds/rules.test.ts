@@ -25,11 +25,11 @@ describe("ten-seconds 계약", () => {
 });
 
 describe("ten-seconds config", () => {
-  it("보통은 끝까지 보이고, 어려움은 3초부터 가린다. 목표 10초·허용 2초는 같다", () => {
+  it("보통은 5초, 어려움은 3초부터 가린다. 목표 10초·허용 2초는 같다", () => {
     expect(rules.config("normal")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
-      hideAfterMs: null,
+      hideAfterMs: 5_000,
     });
     expect(rules.config("hard")).toEqual({
       targetMs: 10_000,

@@ -94,7 +94,7 @@ export default function TenSecondsDemoPage() {
       <h1 className="mb-2 text-xl font-bold">10초세기 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
         스톱워치가 10.00초가 되는 순간 스페이스(터치는 A 버튼)를 누르세요. 기회는 한 번입니다.
-        어려움은 3초부터 숫자가 가려집니다.
+        숫자는 보통 5초, 어려움 3초부터 가려집니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>
