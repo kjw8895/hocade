@@ -3,35 +3,32 @@
 import {
   blockedRounds,
   PLAYER_COLORS,
-  RANDOM_GAME,
   type ErrorCode,
   type RoomSettings,
   type RoomView,
 } from "@hocade/shared";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
-import type { Locale } from "../../lib/i18n/locale";
 import {
   DIFFICULTY_IDS,
-  GAME_OPTION_IDS,
   ROUND_COUNTS,
   SELECTABLE_GAMES,
   badSettingsReason,
   capacityOptions,
-  gameName,
-  isDifficultyFixed,
   withRoundCount,
   withRoundGame,
 } from "../../lib/lobby";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
+import { RoundGames } from "./GamePicker";
 import { ReactionBar } from "./Reactions";
 import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
+// 라운드별 게임은 그림·설명이 있는 목록과 고르기 시트로 보여 준다 (GamePicker, SPEC M5-57).
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
 // 반영 전까지 먼저 보여 준다. 시작 버튼은 방장에게만 보이고, 지금 인원으로 할 수 없는 라운드가 있으면
 // blockedRounds로 표시하고 누르지 못하게 한다 (SPEC Q15) — 서버도 같은 함수로 막는다.
@@ -183,11 +180,6 @@ function Players({
   );
 }
 
-/** 선택칸에 보일 이름. 무작위는 UI 문구, 나머지는 게임 i18n의 이름 */
-function gameLabel(id: string, lang: Locale, randomLabel: string): string {
-  return id === RANDOM_GAME ? randomLabel : gameName(id, lang);
-}
-
 /**
  * 설정 거부 사유 문구 키 (messages의 lobby.rejected). 서버는 badSettings 코드 하나만 보내므로
  * 무엇이 걸렸는지는 거부된 설정과 지금 인원으로 가린다 (서버 settingsAllowed와 같은 순서)
@@ -208,8 +200,6 @@ function Settings({
 }) {
   const t = useTranslations("lobby");
   const tDifficulty = useTranslations("difficulty");
-  const tGame = useTranslations("game");
-  const lang = useLocale() as Locale;
   const rejected = useRoomStore((s) => s.rejected);
   const rejectedSettings = useRoomStore((s) => s.rejectedSettings);
   const pending = useRoomStore((s) => s.pendingSettings);
@@ -231,24 +221,16 @@ function Settings({
       <section className="flex flex-col gap-1 text-sm" data-settings="readonly">
         <h2 className="mb-1 font-bold">{t("settings")}</h2>
         <p>{t("readCapacity", { n: settings.capacity })}</p>
-        <p>
-          {t("readRounds", {
-            n: settings.rounds.length,
-            games: settings.rounds
-              .map((id) => {
-                const name = gameLabel(id, lang, tGame("random"));
-                return isDifficultyFixed(id) ? t("gameWithFixedDifficulty", { name }) : name;
-              })
-              .join(", "),
-          })}
-        </p>
+        <div className="my-1">
+          <RoundGames rounds={settings.rounds} />
+        </div>
         <p>{t("readDifficulty", { name: tDifficulty(settings.difficulty) })}</p>
         <p className="text-chalk-dim mt-2">{t("waitingHost")}</p>
       </section>
     );
   }
 
-  // 지금 인원으로 할 수 없는 라운드를 선택칸에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
+  // 지금 인원으로 할 수 없는 라운드를 라운드 목록에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
   const blocked = new Set(blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES));
   const field = "flex items-center justify-between gap-3";
   const select = "rounded-lg border-2 border-ink bg-ground-up text-chalk px-2 py-1";
@@ -283,33 +265,12 @@ function Settings({
           ))}
         </select>
       </label>
-      {settings.rounds.map((gameId, i) => (
-        // 배지는 label 밖에 둔다. 안에 넣으면 select 이름이 "N라운드 게임 난이도 고정"이 돼
-        // 난이도 라벨과 겹친다. 그래서 select 이름은 aria-label로 직접 준다
-        <div key={i} className={field} data-blocked={blocked.has(i) || undefined}>
-          <span>{t("roundGame", { n: i + 1 })}</span>
-          <span className="flex items-center gap-2">
-            <select
-              aria-label={t("roundGame", { n: i + 1 })}
-              className={blocked.has(i) ? `${select} border-coral text-coral` : select}
-              value={gameId}
-              onChange={(e) => change((s) => withRoundGame(s, i, e.target.value))}
-            >
-              {GAME_OPTION_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {gameLabel(id, lang, tGame("random"))}
-                </option>
-              ))}
-            </select>
-            {/* 난이도가 하나뿐인 게임은 방 난이도를 무시한다 (SPEC Q3) */}
-            {isDifficultyFixed(gameId) && (
-              <span className="text-chalk-dim text-xs" data-fixed-difficulty>
-                {t("fixedDifficulty")}
-              </span>
-            )}
-          </span>
-        </div>
-      ))}
+      {/* 라운드별 게임: 아이콘·이름·한 줄 소개, 누르면 고르기 시트 (SPEC M5-57) */}
+      <RoundGames
+        rounds={settings.rounds}
+        blocked={blocked}
+        onPick={(round, gameId) => change((s) => withRoundGame(s, round, gameId))}
+      />
       <label className={field}>
         {t("difficulty")}
         <select

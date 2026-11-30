@@ -11,7 +11,8 @@
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
 //   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/(shell)/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
-//   4. 소개 페이지(/games/<id>)가 빌드되도록 ko·en 문구(gameAbout)와 스크린샷 크기(public/games/sizes.json)에 자리를 만든다
+//   4. 소개 페이지(/games/<id>)가 빌드되도록 ko·en 문구(gameAbout)와 스크린샷 크기(public/games/sizes.json)에 자리를 만든다.
+//      로비 게임 고르기의 아이콘(public/games/icons/<id>.svg, M5-57)도 자리 그림을 둔다
 //   5. 쓴 파일에 prettier를 돌린다
 // 하나라도 이미 있으면 아무것도 쓰지 않고 멈춘다. 의존성 없음 (Node 22+).
 import { execFileSync } from "node:child_process";
@@ -33,6 +34,12 @@ const SIZES = path.join(ROOT, "apps/web/public/games/sizes.json");
  * `pnpm --filter @hocade/web screenshots`가 실제 그림과 크기로 바꾼다
  */
 const DEFAULT_SIZE = [630, 1120];
+const ICONS = path.join(ROOT, "apps/web/public/games/icons");
+/** 로비 아이콘 자리 (점선 네모 + 물음표). 다른 아이콘처럼 64×64 흰 선 그림으로 바꾼다 */
+const ICON_PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="10" y="10" width="44" height="44" rx="6" stroke-dasharray="4 5"/><path d="M26 26c0-8 12-8 12-1 0 4-6 5-6 9"/><circle cx="32" cy="41" r="1.4" fill="#fff"/>
+</svg>
+`;
 /** 소개 문구 자리. 규칙(docs/GAMES.md)을 쓴 뒤 바꾼다 */
 const ABOUT_PLACEHOLDER = {
   ko: { summary: "(소개 문구를 쓴다)", rules: ["(규칙을 한 줄씩 쓴다)"] },
@@ -647,9 +654,10 @@ const templateDir = path.join(GAMES, `_${template}`);
 const gameDir = path.join(GAMES, id);
 const demoFile = path.join(ROOT, `apps/web/app/(shell)/dev/${id}/page.dev.tsx`);
 const specFile = path.join(ROOT, `apps/web/e2e/dev-${id}.spec.ts`);
+const iconFile = path.join(ICONS, `${id}.svg`);
 
 // 모두 확인한 뒤에 쓴다 (중간에 실패해서 반쯤 만들어진 상태를 남기지 않는다)
-for (const p of [gameDir, path.dirname(demoFile), specFile]) {
+for (const p of [gameDir, path.dirname(demoFile), specFile, iconFile]) {
   if (existsSync(p)) fail(`이미 있음: ${path.relative(ROOT, p)}`);
 }
 const writes = new Map();
@@ -685,6 +693,7 @@ const sizes = JSON.parse(readFileSync(SIZES, "utf8"));
 if (sizes[id]) fail(`${path.relative(ROOT, SIZES)}에 이미 ${id}가 있음`);
 sizes[id] = DEFAULT_SIZE;
 writes.set(SIZES, `${JSON.stringify(sizes, null, 2)}\n`);
+writes.set(iconFile, ICON_PLACEHOLDER);
 
 const MAKERS = {
   parallel: [parallelDemo, parallelSpec],
@@ -709,7 +718,9 @@ for (const [p, text] of writes) {
 }
 const prettier = path.join(ROOT, "node_modules/.bin/prettier");
 if (existsSync(prettier)) {
-  execFileSync(prettier, ["--write", "--log-level", "warn", ...writes.keys()], {
+  // SVG는 prettier가 다루지 않는다 (넘기면 "No parser" 오류로 멈춘다)
+  const formattable = [...writes.keys()].filter((p) => !p.endsWith(".svg"));
+  execFileSync(prettier, ["--write", "--log-level", "warn", ...formattable], {
     stdio: "inherit",
   });
 } else {
@@ -721,6 +732,7 @@ console.log(`
   - docs/GAMES.md에 ${id} 규칙 절을 쓰고, SPEC.md에 작업 행이 있는지 확인
   - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
   - 스크린샷: pnpm --filter @hocade/web screenshots (public/games/${id}.png, sizes.json)
+  - 로비 아이콘: apps/web/public/games/icons/${id}.svg 자리 그림을 게임 그림으로 바꾼다 (64×64 흰 선)
   - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.status는 다 만들면 beta)
   - apps/web/e2e/dev-${id}.spec.ts 의 시나리오를 게임에 맞게 늘린다
   - 확인: pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e

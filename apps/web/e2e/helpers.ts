@@ -91,3 +91,16 @@ export async function enter(page: Page, nickname: string): Promise<void> {
   await submitNickname(page, nickname);
   await expect(page.locator("[data-room-status=lobby]")).toBeVisible();
 }
+
+/**
+ * 로비 라운드 게임 고르기 (SPEC M5-57). round는 1부터. 라운드 줄을 눌러 시트를 열고 게임을 누른 뒤
+ * 시트가 닫히고 그 줄이 바뀐 것까지 본다
+ */
+export async function pickRoundGame(page: Page, round: number, gameId: string): Promise<void> {
+  const row = page.locator(`[data-settings=host] [data-round="${round - 1}"]`);
+  await row.getByRole("button").click();
+  const sheet = page.getByTestId("game-picker");
+  await sheet.locator(`[data-game-option="${gameId}"]`).click();
+  await expect(sheet).toBeHidden();
+  await expect(row).toHaveAttribute("data-game", gameId);
+}

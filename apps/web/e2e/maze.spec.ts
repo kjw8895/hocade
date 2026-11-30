@@ -3,7 +3,7 @@
 // 라운드 완주(60초)는 하지 않는다 — 순위는 room·결과 단위 테스트가 고정한다
 import type { LaneSnapshot } from "@hocade/shared";
 import { devices, type Page } from "@playwright/test";
-import { createRoomInUI, enter, expect, newPage, test } from "./helpers";
+import { createRoomInUI, enter, expect, newPage, pickRoundGame, test } from "./helpers";
 import { bodyOf, breakWall, planBreak, walkThrough, walkToWall, type MazeBodyView } from "./maze";
 
 test.setTimeout(120_000);
@@ -40,7 +40,7 @@ test("2명 미로탈출: 방장이 부순 벽을 상대가 지나간다", async 
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
 
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "미로탈출" });
+  await pickRoundGame(host, 1, "maze");
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.getByTestId("start").click();
 
@@ -115,7 +115,7 @@ test("모바일: 혼자 미로탈출 라운드 화면", async ({ browser }, info
   await createRoomInUI(host);
   await enter(host, "앨리스");
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "미로탈출" });
+  await pickRoundGame(host, 1, "maze");
   await host.getByTestId("start").click();
   await waitPhase([host], "playing");
   await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {

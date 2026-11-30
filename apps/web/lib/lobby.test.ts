@@ -1,5 +1,7 @@
 import { games, texts } from "@hocade/games";
 import { type GameRegistry, RANDOM_GAME, selectableGames } from "@hocade/shared";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DIFFICULTY_IDS,
@@ -7,9 +9,11 @@ import {
   SELECTABLE_GAMES,
   badSettingsReason,
   capacityOptions,
+  gameIconSrc,
   gameName,
   gameT,
   isDifficultyFixed,
+  isRegisteredGame,
   withRoundCount,
   withRoundGame,
 } from "./lobby";
@@ -88,6 +92,25 @@ describe("난이도 고정 표시 (SPEC Q3)", () => {
   it("무작위·미등록 라운드는 고정이 아니다 (어느 게임이 나올지 라운드 시작 때 정해진다)", () => {
     expect(isDifficultyFixed("random")).toBe(false);
     expect(isDifficultyFixed("없는-게임")).toBe(false);
+  });
+});
+
+describe("로비 게임 아이콘 (SPEC M5-57)", () => {
+  it("무작위와 등록된 게임마다 public/games/icons/<id>.svg가 있다", () => {
+    for (const id of [RANDOM_GAME, ...Object.keys(games)]) {
+      const src = gameIconSrc(id);
+      expect(src).toBe(`/games/icons/${id}.svg`);
+      expect(existsSync(fileURLToPath(new URL(`../public${src}`, import.meta.url))), src).toBe(
+        true,
+      );
+    }
+  });
+
+  it("미등록 id(지워진 게임이 저장된 설정에 남은 경우)는 무작위 그림", () => {
+    expect(isRegisteredGame("없는-게임")).toBe(false);
+    expect(isRegisteredGame(RANDOM_GAME)).toBe(false);
+    expect(isRegisteredGame("gugudan")).toBe(true);
+    expect(gameIconSrc("없는-게임")).toBe("/games/icons/random.svg");
   });
 });
 
