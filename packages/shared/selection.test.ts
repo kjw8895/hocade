@@ -8,6 +8,7 @@ import {
   difficultyFor,
   fitsPlayers,
   pickRoundGame,
+  selectableGames,
   type GameRegistry,
 } from "./selection";
 
@@ -22,6 +23,53 @@ const GAMES: GameRegistry = {
   duel: fake("duel", 2, 2), // 정확히 2명
 };
 const R = RANDOM_GAME;
+
+/** 숨김 여부까지 있는 가짜 게임 (selectableGames는 manifest.status만 본다) */
+function fakeWithStatus(id: string, status: "beta" | "hidden"): GameModule {
+  return {
+    manifest: { id, players: { min: 1, max: 12 }, status },
+    rules: {},
+  } as unknown as GameModule;
+}
+
+describe("selectableGames (숨김 게임 제외, M5-28)", () => {
+  const WITH_HIDDEN: GameRegistry = {
+    open: fakeWithStatus("open", "beta"),
+    gone: fakeWithStatus("gone", "hidden"),
+    also: fakeWithStatus("also", "beta"),
+  };
+
+  it("includeHidden이 false면 hidden만 빠지고 등록 순서는 그대로다", () => {
+    expect(Object.keys(selectableGames(WITH_HIDDEN, false))).toEqual(["open", "also"]);
+  });
+
+  it("includeHidden이 true면 받은 그대로 (로컬 개발·E2E)", () => {
+    expect(selectableGames(WITH_HIDDEN, true)).toBe(WITH_HIDDEN);
+  });
+
+  it("전부 숨기면 빈 목록", () => {
+    expect(selectableGames({ gone: fakeWithStatus("gone", "hidden") }, false)).toEqual({});
+  });
+
+  it("숨긴 게임을 지정한 라운드는 시작할 수 없다", () => {
+    const open = selectableGames(WITH_HIDDEN, false);
+    expect(blockedRounds(["gone", "open"], 2, open)).toEqual([0]);
+    expect(blockedRounds(["gone", "open"], 2, WITH_HIDDEN)).toEqual([]);
+  });
+
+  it("무작위 라운드에서 숨긴 게임은 어떤 시드로도 나오지 않는다", () => {
+    const open = selectableGames(WITH_HIDDEN, false);
+    const picked = Array.from({ length: 50 }, (_, seed) =>
+      pickRoundGame(R, 2, [], open, createRng(seed)),
+    );
+    expect(new Set(picked)).toEqual(new Set(["open", "also"]));
+  });
+
+  it("숨긴 게임을 지정해도 무작위로 대체된다 (저장된 옛 방 설정)", () => {
+    const open = selectableGames(WITH_HIDDEN, false);
+    expect(pickRoundGame("gone", 2, [], open, createRng(1))).not.toBe("gone");
+  });
+});
 
 describe("fitsPlayers", () => {
   it.each([

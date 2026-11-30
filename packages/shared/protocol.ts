@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 5;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -56,6 +56,9 @@ export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
 
 // ── 클라이언트 → 서버 ──────────────────────────────────
 
+/** input 메시지 하나에 실을 수 있는 틱 수 (사람마다 진행 브라우저가 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다) */
+export const INPUT_MAX_PER_MESSAGE = 4;
+
 export const ClientMsgSchema = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
@@ -78,8 +81,13 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
     t: z.literal("input"),
     /** i[0]의 번호. 틱마다 1씩 늘고, 서버는 받은 순서대로 틱마다 하나씩 쓴다 (ADR-23) */
     seq: z.number().int().min(0),
-    /** 연속된 틱의 입력 (보통 2개씩 묶어 초당 10회, INPUT_BATCH). 한 메시지에 최대 4틱 */
-    i: z.array(z.unknown()).min(1).max(4),
+    /** 연속된 틱의 입력 (보통 틱마다 하나씩 초당 20회, INPUT_BATCH). 한 메시지에 최대 INPUT_MAX_PER_MESSAGE틱 */
+    i: z.array(z.unknown()).min(1).max(INPUT_MAX_PER_MESSAGE),
+    /**
+     * 이 입력을 만들 때 화면에 상대를 그리던 서버 틱. 서버는 (이 입력을 쓰는 틱 − view)만큼 이 사람의 판정을 되감는다
+     * (MAX_REWIND_TICKS로 자른다, M4-22). 없으면 되감지 않는다
+     */
+    view: z.number().int().min(0).optional(),
   }),
   z.object({ t: z.literal("ping"), c: z.number() }),
   z.object({ t: z.literal("kick"), target: PlayerIdSchema }),
@@ -140,6 +148,8 @@ export const RankEntrySchema = z.object({
   value: z.number(),
   /** 순위와 함께 보여 줄 기록(ms). 선택 필드라 이전 클라이언트는 버리고 value만 보여 준다 */
   record: z.number().optional(),
+  /** 보여 줄 기록이 없다 (못 끝냄). 선택 필드라 이전 클라이언트는 버리고 value를 보여 준다 */
+  noRecord: z.literal(true).optional(),
 });
 
 export const ServerMsgSchema = z.discriminatedUnion("t", [
@@ -165,11 +175,8 @@ export const ServerMsgSchema = z.discriminatedUnion("t", [
     s: z.unknown(),
     /** 참가자별로 이 스냅샷에 반영된 마지막 입력 seq. 브라우저 예측이 아직 반영 안 된 입력을 구분한다 (ADR-23) */
     ack: z.record(PlayerIdSchema, z.number().int().min(0)).optional(),
-    /**
-     * 참가자별로 서버가 마지막으로 쓴 입력 (가만히 있는 사람은 뺀다). 브라우저는 상대가 이 입력을 계속 누르고 있다고 보고
-     * 판 전체를 지금 시점까지 미리 계산한다 (ADR-24)
-     */
-    in: z.record(PlayerIdSchema, z.unknown()).optional(),
+    /** 참가자별로 서버가 지금 쓰는 되감기 틱 수 (0은 뺀다). 브라우저 예측이 상대의 찌르기를 서버처럼 되감는다 (M4-22) */
+    lag: z.record(PlayerIdSchema, z.number().int().min(0)).optional(),
   }),
   z.object({
     t: z.literal("result"),

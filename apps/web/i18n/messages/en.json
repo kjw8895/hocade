@@ -1,0 +1,264 @@
+{
+  "common": {
+    "home": "Home",
+    "retryLater": "Please try again in a moment."
+  },
+  "language": {
+    "label": "Language",
+    "ko": "한국어",
+    "en": "English"
+  },
+  "home": {
+    "description": "Mini games you play with friends from a single link. No install, no sign-up — play 1 to 5 rounds and see who comes out on top",
+    "create": "Create room",
+    "creating": "Creating…",
+    "verifying": "Checking…",
+    "createFailed": "Couldn't create the room.",
+    "rateLimited": "Too many rooms. Try again in a moment.",
+    "turnstileFailed": "Bot check failed. Please refresh.",
+    "joinLabel": "Join with a room code",
+    "join": "Join",
+    "badCode": "Codes are 4 characters. (0, O, 1, I and L are never used)"
+  },
+  "notFound": {
+    "title": "This page doesn't exist",
+    "home": "Go to start"
+  },
+  "shell": {
+    "checking": "Looking for the room…",
+    "notFound": "Room not found. Check the code, or the room may have closed.",
+    "noCode": "No room code in the address.",
+    "error": "Please try again in a moment."
+  },
+  "nickname": {
+    "label": "Nickname",
+    "submit": "Join",
+    "empty": "Please enter a nickname.",
+    "tooLong": "Use {max} characters or fewer.",
+    "invalidChars": "That contains characters you can't use.",
+    "banned": "Please pick a different nickname."
+  },
+  "session": {
+    "connecting": "Joining…",
+    "reconnecting": "Connection lost — reconnecting…",
+    "waitingTitle": "A match is in progress",
+    "waitingBody": "You'll join automatically when it ends. Keep this screen open.",
+    "closed": {
+      "kicked": "The host removed you from the room.",
+      "replaced": "You opened this room in another window.",
+      "roomFull": "The room is full.",
+      "upgradeRequired": "A new version is out. Please refresh.",
+      "roomNotFound": "The room has closed.",
+      "badNickname": "Please enter your nickname again.",
+      "badGuest": "Please try again in a moment."
+    }
+  },
+  "lobby": {
+    "roomCode": "Room code",
+    "qrAlt": "QR code for the room link",
+    "linkLabel": "Room link",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "players": "Players {count}/{capacity}",
+    "host": "Host",
+    "me": "(you)",
+    "disconnected": "disconnected",
+    "kick": "Remove",
+    "settings": "Settings",
+    "capacity": "Room size",
+    "capacityValue": "{n} players",
+    "roundCount": "Rounds",
+    "rounds": "{n, plural, one {# round} other {# rounds}}",
+    "roundLabel": "Round {n}",
+    "roundGame": "Round {n} game",
+    "fixedDifficulty": "fixed difficulty",
+    "gameWithFixedDifficulty": "{name} (fixed difficulty)",
+    "difficulty": "Difficulty",
+    "readCapacity": "Room size {n}",
+    "readRounds": "{n} rounds: {games}",
+    "readDifficulty": "Difficulty {name}",
+    "waitingHost": "Waiting for the host to start…",
+    "start": "Start",
+    "blocked": "{rounds} can't be played with {count} players. Change the game or invite more friends.",
+    "rejected": {
+      "notHost": "Only the host can change this.",
+      "capacity": "The room size can't be smaller than the number of players.",
+      "rounds": "That game can't be chosen. Please refresh and try again.",
+      "difficulty": "That difficulty can't be chosen. Please refresh and try again.",
+      "unknown": "Those settings can't be used right now."
+    }
+  },
+  "match": {
+    "progress": "{round}R / {total}R",
+    "waitingRound": "Waiting for the next round…",
+    "solo": "Solo play",
+    "playerCount": "{count} players",
+    "sceneFailed": "Couldn't load this game. Please refresh."
+  },
+  "results": {
+    "leftPlayer": "Left the room",
+    "me": "(you)",
+    "roundEnd": "Round {round} over",
+    "roundEndPlain": "Round over",
+    "myRecord": "Your result",
+    "nextFinal": "Final results coming up",
+    "nextRound": "Round {round} coming up",
+    "soloTitle": "Solo play",
+    "finalTitle": "Final standings",
+    "roundsDone": "{count, plural, one {# round played} other {# rounds played}}",
+    "rematch": "Play again",
+    "waitingRematch": "Waiting for the host to start another match…",
+    "backToLobby": "Returning to the lobby shortly"
+  },
+  "share": {
+    "image": "Save image",
+    "imageDone": "Saved",
+    "text": "Copy results",
+    "textDone": "Copied",
+    "subtitle": "{rounds} rounds"
+  },
+  "reactions": {
+    "bar": "Send a reaction",
+    "like": "Nice",
+    "laugh": "Funny",
+    "scream": "Shocked",
+    "cry": "Crying",
+    "think": "Hmm",
+    "clap": "Clap",
+    "poop": "Poop",
+    "clown": "Clown"
+  },
+  "value": {
+    "points": "{value} pts",
+    "seconds": "{value}s",
+    "labeled": "{label} {value}",
+    "noRecord": "No record"
+  },
+  "difficulty": {
+    "easy": "Easy",
+    "normal": "Normal",
+    "hard": "Hard"
+  },
+  "game": {
+    "random": "Random"
+  },
+  "games": {
+    "title": "Games",
+    "subtitle": "Mini games you join from a single link and start right away. No install, no sign-up",
+    "all": "See all games",
+    "playersLabel": "Players",
+    "players": "{min}–{max}",
+    "solo": "Playable solo",
+    "durationLabel": "One round",
+    "duration": "{sec}s",
+    "difficultyLabel": "Difficulty",
+    "difficultyNone": "None",
+    "kindLabel": "Format",
+    "kind": {
+      "parallel": "Same puzzles, everyone at once",
+      "board": "One board to pick from",
+      "realtime": "Live head-to-head",
+      "lane": "Live race, no bumping"
+    },
+    "howTo": "Controls",
+    "rules": "Rules",
+    "screenshot": "{name} gameplay"
+  },
+  "gameAbout": {
+    "gugudan": {
+      "summary": "Everyone gets the same multiplication problems in the same order. See who solves the most in 20 seconds.",
+      "rules": [
+        "Once you answer, right or wrong, you move on. You can't retry a problem",
+        "+1 for a correct answer, −1 for a wrong one, so guessing fast won't help",
+        "Normal uses tables 1–9, Hard goes up to 15",
+        "Your score and whether you were right stay hidden during the round. You see it all at the end",
+        "Equal scores share the same rank"
+      ]
+    },
+    "cube-count": {
+      "summary": "A stack of cubes turns slowly on screen. Count how many cubes there are in total.",
+      "rules": [
+        "The stack keeps turning, one full turn every 6 seconds. You can't rotate or zoom it yourself",
+        "Cubes are stacked from the floor with no gaps — nothing floats and nothing is hollow",
+        "Every column is visible at least once per turn, so no cube is impossible to count",
+        "Normal is a 3×3 grid with 4–9 cubes, Hard is 4×4 with 10–18",
+        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+      ]
+    },
+    "left-right": {
+      "summary": "Characters wait in a line. Send the one at the front to the side they belong to.",
+      "rules": [
+        "Each side has its own colour and pose, with an example character standing at the edge of the screen",
+        "Press the direction of the side that matches the character at the front",
+        "Normal has one side on the left and one on the right; Hard has two on each side (four in all)",
+        "Right or wrong, the front character leaves the line and the next one steps up",
+        "Which side stands in which spot changes every round",
+        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+      ]
+    },
+    "poke-out": {
+      "summary": "Poke the others off a stage made of tiles. The longer you stay on, the higher you rank.",
+      "rules": [
+        "Your staff shoots out in the direction you face. Anyone hit is knocked back and stunned for a moment",
+        "Double-tap a direction to run. Poking while running pushes people further",
+        "After 10 seconds the outer tiles start flashing red and then drop away. Stand on a missing tile and you fall",
+        "The middle of the stage holds until the end; the last tile goes at 50 seconds",
+        "The earlier you fall, the lower you rank. Everyone still standing at 60 seconds shares first place",
+        "Playing solo puts three practice dummies on the stage (they don't take a rank)"
+      ]
+    },
+    "ten-seconds": {
+      "summary": "Stop the stopwatch at exactly 10.00 seconds. You only get one try.",
+      "rules": [
+        "The watch counts up from 0.00 when the round starts",
+        "Anything you press after stopping is ignored — there is no second try",
+        "Ranking is by how far you are from 10.00. Early or late makes no difference, only the gap",
+        "The digits hide after 5 seconds (3 on Hard), but the watch keeps running underneath",
+        "Never stopping counts as being 10.00 seconds off",
+        "Your time is measured in your own browser, so network lag never creeps into it"
+      ]
+    },
+    "flags": {
+      "summary": "Five flags are shown one at a time. Memorize them, then find them again among dozens of cards.",
+      "rules": [
+        "During the 18-second memorize phase the five answer flags are shown one by one, three times over. Country names are never shown",
+        "During the 20-second picking phase you choose up to five cards and submit. Tap a chosen card again to unpick it",
+        "Normal lays out 25 cards, Hard lays out 30",
+        "The cards mix in flags that look like the answers — near-twins such as Indonesia and Monaco show up together",
+        "Your score is how many of your picks were right. Wrong picks cost nothing",
+        "On a tie, whoever submitted first ranks higher"
+      ]
+    },
+    "number-order": {
+      "summary": "Tap the number tiles in order from 1. Each tile you tap turns into a bigger number, so the chain never ends.",
+      "rules": [
+        "Twenty tiles sit in a 4×5 grid, holding the numbers 1 to 20 at the start",
+        "The number you need next is shown at the top of the screen",
+        "Tap it correctly and that tile becomes the highest number on the board plus one, staying where it is",
+        "A wrong tap costs a point, but the number you are looking for and the board stay the same",
+        "There is no difficulty setting — it is 20 seconds of how far you can get"
+      ]
+    },
+    "patience-stairs": {
+      "summary": "A climbing race: jump up the platforms and be the first to reach the top. Nobody bumps into anyone, so everyone climbs their own way.",
+      "rules": [
+        "Move left and right and jump to the platforms above. You can steer in mid-air too",
+        "You can jump up through platforms from below and land on them only when coming down",
+        "If you fall, you land on a lower platform (or the floor) — you never go back to the start",
+        "Hold the jump key to jump again every time you land",
+        "The first to reach the top wins. Anyone who doesn't make it in 60 seconds ties for last",
+        "You can see the others, but you pass right through each other"
+      ]
+    },
+    "rock-paper-scissors": {
+      "summary": "Hands wait in a line. Throw the hand that beats the one at the front.",
+      "rules": [
+        "← Scissors, ↓ Rock, → Paper. The on-screen buttons follow the same order",
+        "Rock beats scissors, paper beats rock, scissors beat paper. A tie or a loss counts as wrong",
+        "Right or wrong, the front hand leaves the line and the next one steps up",
+        "On Normal each hand has its own ring colour; on Hard they are all plain white, so only the shape tells them apart",
+        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+      ]
+    }
+  }
+}

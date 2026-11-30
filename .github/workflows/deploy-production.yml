@@ -41,6 +41,10 @@ jobs:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           # 데모 페이지(app/dev/*) 제외 (SPEC Q23)
           HOCADE_DEV_PAGES: "false"
+          # 숨김 게임(manifest.status "hidden") 제외 (M5-28). 서버 쪽은 wrangler.jsonc의 HIDDEN_GAMES
+          HOCADE_HIDDEN_GAMES: "false"
+          # 애드센스 스크립트를 <head>에 넣는다 (SPEC M6-14)
+          HOCADE_ADS: "true"
       - run: pnpm --filter @hocade/server exec wrangler deploy --env prod
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

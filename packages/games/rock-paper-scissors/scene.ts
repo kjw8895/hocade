@@ -7,7 +7,7 @@
 // 모션은 **입력을 막지 않는다** (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
 // 논리 상태(q·서버 전송)는 누른 즉시 진행하고, 돌던 트윈은 다음 입력이 오면 그 자리에서 끝낸다.
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { handFrame } from "./art";
 import atlasJson from "./assets/atlas.json";
@@ -70,11 +70,11 @@ const BTN_LABEL_DY = 170;
 const FLASH_MS = 90;
 
 const COLORS = {
-  /** 밝은 바탕 (docs/ART.md "무대 색"). 어려움의 회색 손도 흰 테두리로 떠 보이는 연한 세이지 */
-  bg: 0xdfe7dc,
+  /** 밝은 바탕 (docs/ART.md "무대 색": A형은 모두 같은 모래색, manifest.stage로 고른다) */
+  bg: SCENE_UI.bg[manifest.stage],
   /** 버튼은 앱 UI와 같은 어두운 톤이라 밝은 바탕에서 또렷하다 (SPEC Q50) */
-  panel: 0x3f4860,
-  panelDown: 0x535e7c,
+  panel: SCENE_UI.button.panel,
+  panelDown: SCENE_UI.button.panelDown,
   /** 맨 앞 손 뒤 강조 */
   spot: 0xc79a2a,
   /** 오답 ✕ (palette red). 밝은 바탕이라 흰색 대신 먹색을 깐다 */
@@ -83,7 +83,7 @@ const COLORS = {
 };
 
 const TEXT = {
-  button: "#ffffff",
+  button: SCENE_UI.text.on,
   buttonDim: "#aeb6c8",
 };
 

@@ -3,14 +3,16 @@
 //   pnpm new:game rock-paper-scissors                 # A형 (기본)
 //   pnpm new:game sumo --kind realtime                # B형
 //   pnpm new:game flags --kind board                  # A형 판형 (판 하나에 수를 둔다)
+//   pnpm new:game stairs --kind lane                  # 사람마다 진행 (부딪히지 않는 실시간)
 //   pnpm new:game rock-paper-scissors --dry-run       # 만들 파일·바꿀 곳만 출력
 //
 // 하는 일:
-//   1. packages/games/_template-{parallel,board,realtime}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
+//   1. packages/games/_template-{parallel,board,realtime,lane}/ 를 packages/games/<id>/ 로 복사하고 이름을 바꾼다
 //      (템플릿은 실제로 컴파일·테스트되는 폴더라 계약이 바뀌면 템플릿도 같이 깨진다)
 //   2. packages/games/index.ts 의 games·texts·scenes 에 등록
-//   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
-//   4. 쓴 파일에 prettier를 돌린다
+//   3. apps/web/lib/debug.d.ts 에 디버그 훅, apps/web/app/(shell)/dev/<id>/ 데모 페이지, apps/web/e2e/dev-<id>.spec.ts
+//   4. 소개 페이지(/games/<id>)가 빌드되도록 ko·en 문구(gameAbout)와 스크린샷 크기(public/games/sizes.json)에 자리를 만든다
+//   5. 쓴 파일에 prettier를 돌린다
 // 하나라도 이미 있으면 아무것도 쓰지 않고 멈춘다. 의존성 없음 (Node 22+).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,6 +23,21 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GAMES = path.join(ROOT, "packages/games");
 const INDEX = path.join(GAMES, "index.ts");
 const DEBUG_D_TS = path.join(ROOT, "apps/web/lib/debug.d.ts");
+const MESSAGES = ["ko", "en"].map((lang) => ({
+  lang,
+  file: path.join(ROOT, `apps/web/i18n/messages/${lang}.json`),
+}));
+const SIZES = path.join(ROOT, "apps/web/public/games/sizes.json");
+/**
+ * 스크린샷을 찍기 전 자리 크기 (세로 캔버스를 찍은 크기, 다른 게임과 같다).
+ * `pnpm --filter @hocade/web screenshots`가 실제 그림과 크기로 바꾼다
+ */
+const DEFAULT_SIZE = [630, 1120];
+/** 소개 문구 자리. 규칙(docs/GAMES.md)을 쓴 뒤 바꾼다 */
+const ABOUT_PLACEHOLDER = {
+  ko: { summary: "(소개 문구를 쓴다)", rules: ["(규칙을 한 줄씩 쓴다)"] },
+  en: { summary: "(Write the summary)", rules: ["(One rule per line)"] },
+};
 
 /**
  * 게임 id: 프로토콜 GameIdSchema(`^[a-z0-9-]{1,32}$`)보다 조금 좁다.
@@ -32,6 +49,7 @@ const KINDS = {
   parallel: { template: "template-parallel", title: "A형" },
   board: { template: "template-board", title: "A형 판형" },
   realtime: { template: "template-realtime", title: "B형" },
+  lane: { template: "template-lane", title: "사람마다 진행" },
 };
 
 function fail(message) {
@@ -52,9 +70,9 @@ function parseArgs(argv) {
     else fail(`id는 하나만 (${args.id}, ${a})`);
   }
   if (args.id === null) {
-    fail("사용법: pnpm new:game <id> [--kind parallel|board|realtime] [--dry-run]");
+    fail("사용법: pnpm new:game <id> [--kind parallel|board|realtime|lane] [--dry-run]");
   }
-  if (!(args.kind in KINDS)) fail(`--kind는 parallel·board·realtime 중 하나 (${args.kind})`);
+  if (!(args.kind in KINDS)) fail(`--kind는 parallel·board·realtime·lane 중 하나 (${args.kind})`);
   if (args.id.length > 32 || !ID_RE.test(args.id)) {
     fail(`id는 소문자로 시작하는 케밥 표기, 32자 이하 (예: rock-paper-scissors): ${args.id}`);
   }
@@ -131,11 +149,15 @@ function parallelDemo(id) {
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
-import { GameCanvas } from "../../../components/GameCanvas";
-import { createKeyboardInput } from "../../../lib/input/keyboard";
-import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";
-import { formatValue } from "../../../lib/resultText";
+import { GameCanvas } from "../../../../components/GameCanvas";
+import { createKeyboardInput } from "../../../../lib/input/keyboard";
+import { gameT } from "../../../../lib/lobby";
+import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
+import type { Locale } from "../../../../lib/i18n/locale";
+import { useValueText } from "../../../../lib/i18n/useValueText";
+import { formatValue } from "../../../../lib/resultText";
 
 // ${id} 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대). 경기 중에는 점수·정오를 보여 주지 않는다.
 const { manifest, rules } = games[${JSON.stringify(id)}];
@@ -144,6 +166,8 @@ const ME = "p0";
 const BASE_SEED = 1000;
 
 export default function ${pascal(id)}DemoPage() {
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
@@ -179,7 +203,7 @@ export default function ${pascal(id)}DemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
     setSetup({ loop, ctx });
@@ -232,7 +256,7 @@ export default function ${pascal(id)}DemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record)}</p>
+            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record, tValue, lang)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"
@@ -305,8 +329,8 @@ test("${id} 혼자 플레이: 정답을 내면 다음 문제로", async ({ page 
 function boardDemo(id) {
   return parallelDemo(id)
     .replace(
-      'import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";',
-      'import { createLocalBoardLoop, type LocalBoardLoop } from "../../../lib/localBoardLoop";',
+      'import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";',
+      'import { createLocalBoardLoop, type LocalBoardLoop } from "../../../../lib/localBoardLoop";',
     )
     .replace("loop: LocalParallelLoop;", "loop: LocalBoardLoop;")
     .replace("createLocalParallelLoop({", "createLocalBoardLoop({")
@@ -412,19 +436,25 @@ function realtimeDemo(id) {
 
 import { games, scenes } from "@hocade/games";
 import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { GameCanvas } from "../../../components/GameCanvas";
-import { TouchControls } from "../../../components/TouchControls";
-import { createGameInput } from "../../../lib/input/game";
-import { createTouchState } from "../../../lib/input/touch";
-import { createLocalLoop, type LocalLoop } from "../../../lib/localLoop";
-import { formatValue } from "../../../lib/resultText";
+import { GameCanvas } from "../../../../components/GameCanvas";
+import { TouchControls } from "../../../../components/TouchControls";
+import { createGameInput } from "../../../../lib/input/game";
+import { gameT } from "../../../../lib/lobby";
+import { createTouchState } from "../../../../lib/input/touch";
+import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";
+import type { Locale } from "../../../../lib/i18n/locale";
+import { useValueText } from "../../../../lib/i18n/useValueText";
+import { formatValue } from "../../../../lib/resultText";
 
 // ${id} 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대)
 const { manifest, rules } = games[${JSON.stringify(id)}];
 const ME = "p0";
 
 export default function ${pascal(id)}DemoPage() {
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
   const [result, setResult] = useState<RankEntry | null>(null);
@@ -460,7 +490,7 @@ export default function ${pascal(id)}DemoPage() {
       },
       net: loop.net,
       events: { emit: () => {} },
-      t: (key) => key,
+      t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
     setSetup({ loop, ctx });
@@ -492,7 +522,7 @@ export default function ${pascal(id)}DemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record)}</p>
+            <p data-testid="result-value">{formatValue(manifest.id, result.value, result.record, tValue, lang)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"
@@ -503,7 +533,7 @@ export default function ${pascal(id)}DemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} state={touch} />
+      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
     </>
   );
 }
@@ -544,6 +574,70 @@ test("${id} 혼자 플레이: 방향키로 움직인다", async ({ page }, info)
 `;
 }
 
+/** 사람마다 진행 데모: realtimeDemo와 같고 루프만 createLocalLaneLoop */
+function laneDemo(id) {
+  return (
+    realtimeDemo(id)
+      .replace(
+        'import { createLocalLoop, type LocalLoop } from "../../../../lib/localLoop";',
+        'import { createLocalLaneLoop, type LocalLaneLoop } from "../../../../lib/localLaneLoop";',
+      )
+      .replace("loop: LocalLoop;", "loop: LocalLaneLoop;")
+      .replace(
+        `    const loop = createLocalLoop({
+      manifest,
+      rules,
+      players: [{ id: ME, index: 0 }],
+      me: ME,`,
+        `    const loop = createLocalLaneLoop({
+      manifest,
+      rules,
+      me: { id: ME, index: 0 },`,
+      )
+      // 못 끝내면 기록 없음 (rankByFinish noRecord)
+      .replace(
+        'import { formatValue } from "../../../../lib/resultText";',
+        'import { formatEntry } from "../../../../lib/resultText";',
+      )
+      .replace(
+        "{formatValue(manifest.id, result.value, result.record, tValue, lang)}",
+        "{formatEntry(manifest.id, result, tValue, lang, true)}",
+      )
+  );
+}
+
+function laneSpec(id) {
+  const c = camel(id);
+  return `import { expect, type Page, test } from "@playwright/test";
+
+// ${id}: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대). 게임에 맞게 몸 모양과 시나리오를 바꾼다.
+// 시간이 아니라 상태 도달로 판단한다 (키를 N ms 누르기 대신 목표 위치에 도달하면 떼기)
+interface Lane {
+  body: { x: number; y: number };
+  steps: number;
+  finishedStep?: number;
+}
+
+const lane = (page: Page) =>
+  page.evaluate(() => window.__hocade?.${c}?.() as Lane | undefined);
+
+async function ready(page: Page) {
+  await page.goto("/dev/${id}");
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  await expect.poll(async () => (await lane(page))?.steps ?? 0).toBeGreaterThan(0);
+}
+
+test("${id} 혼자 플레이: 위로 올라간다", async ({ page }, info) => {
+  await ready(page);
+  const y0 = (await lane(page))!.body.y;
+  await page.keyboard.down("ArrowUp");
+  await expect.poll(async () => (await lane(page))!.body.y).toBeGreaterThan(y0 + 0.3);
+  await page.keyboard.up("ArrowUp");
+  await page.screenshot({ path: info.outputPath("moved.png") });
+});
+`;
+}
+
 // ── 실행 ────────────────────────────────────────────
 
 const args = parseArgs(process.argv.slice(2));
@@ -551,7 +645,7 @@ const { id, kind } = args;
 const { template, title } = KINDS[kind];
 const templateDir = path.join(GAMES, `_${template}`);
 const gameDir = path.join(GAMES, id);
-const demoFile = path.join(ROOT, `apps/web/app/dev/${id}/page.dev.tsx`);
+const demoFile = path.join(ROOT, `apps/web/app/(shell)/dev/${id}/page.dev.tsx`);
 const specFile = path.join(ROOT, `apps/web/e2e/dev-${id}.spec.ts`);
 
 // 모두 확인한 뒤에 쓴다 (중간에 실패해서 반쯤 만들어진 상태를 남기지 않는다)
@@ -579,10 +673,24 @@ writes.set(
     "before",
   ),
 );
+// 소개 페이지 문구·스크린샷 크기 (없으면 /games/<id> 정적 생성이 실패한다)
+for (const { lang, file } of MESSAGES) {
+  const messages = JSON.parse(readFileSync(file, "utf8"));
+  if (!messages.gameAbout) fail(`${path.relative(ROOT, file)}에 gameAbout이 없음`);
+  if (messages.gameAbout[id]) fail(`${path.relative(ROOT, file)}에 이미 gameAbout.${id}가 있음`);
+  messages.gameAbout[id] = ABOUT_PLACEHOLDER[lang];
+  writes.set(file, `${JSON.stringify(messages, null, 2)}\n`);
+}
+const sizes = JSON.parse(readFileSync(SIZES, "utf8"));
+if (sizes[id]) fail(`${path.relative(ROOT, SIZES)}에 이미 ${id}가 있음`);
+sizes[id] = DEFAULT_SIZE;
+writes.set(SIZES, `${JSON.stringify(sizes, null, 2)}\n`);
+
 const MAKERS = {
   parallel: [parallelDemo, parallelSpec],
   board: [boardDemo, boardSpec],
   realtime: [realtimeDemo, realtimeSpec],
+  lane: [laneDemo, laneSpec],
 };
 writes.set(demoFile, MAKERS[kind][0](id));
 writes.set(specFile, MAKERS[kind][1](id));
@@ -611,6 +719,8 @@ if (existsSync(prettier)) {
 console.log(`
 다음 할 일:
   - docs/GAMES.md에 ${id} 규칙 절을 쓰고, SPEC.md에 작업 행이 있는지 확인
+  - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
+  - 스크린샷: pnpm --filter @hocade/web screenshots (public/games/${id}.png, sizes.json)
   - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.status는 다 만들면 beta)
   - apps/web/e2e/dev-${id}.spec.ts 의 시나리오를 게임에 맞게 늘린다
   - 확인: pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e

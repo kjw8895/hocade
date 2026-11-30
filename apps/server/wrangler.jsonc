@@ -27,6 +27,11 @@
   // AUTH_SECRET: 게스트 토큰·접속 티켓 HMAC 키 · TURNSTILE_SECRET_KEY: 방 생성 봇 검증
   "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
 
+  // HIDDEN_GAMES: manifest.status가 "hidden"인 게임을 로비 선택지·무작위 후보에 넣을지 (M5-28).
+  // 루트 설정은 로컬 개발·E2E용이라 "show", staging·prod는 아래에서 "hide".
+  // vars는 환경에 상속되지 않으므로 세 곳에 모두 적는다
+  "vars": { "HIDDEN_GAMES": "show" },
+
   // 요청 제한 (Rate Limiting 바인딩, 키는 IP). namespace_id는 계정 안에서 환경별로 다르게 둔다
   // ROOM_CREATE_LIMITER: 방 생성 IP당 분당 10회 (SPEC Q28)
   // ROOM_LOOKUP_LIMITER: 방 정보 조회·티켓 발급 IP당 분당 60회, 성공·실패 모두 셈 (SPEC Q34)
@@ -56,6 +61,7 @@
       },
       // secrets·ratelimits도 환경에 상속되지 않는다
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
+      "vars": { "HIDDEN_GAMES": "hide" },
       "ratelimits": [
         {
           "name": "ROOM_CREATE_LIMITER",
@@ -80,6 +86,7 @@
         ],
       },
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
+      "vars": { "HIDDEN_GAMES": "hide" },
       "ratelimits": [
         {
           "name": "ROOM_CREATE_LIMITER",

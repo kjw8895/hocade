@@ -40,3 +40,41 @@ test("터치 데모: 조이스틱을 끌면 move, 버튼을 누르면 action", a
   await page.mouse.up();
   await expect(state).toHaveText('{"move":{"x":0,"y":0},"action1":false,"action2":false}');
 });
+
+// M4-17: 달리기는 버튼이 아니라 "조이스틱을 바깥까지 밀기"다. 모바일에서 2연타(엄지를 조이스틱
+// 한가운데로 되돌렸다 다시 밀기)가 어려워 밀기 세기로 바꿨다. 값은 lib/input/touch.ts RUN_AT·RUN_OFF
+test("터치 데모: 조이스틱을 바깥까지 밀면 달리기, 당기면 풀린다", async ({ page }) => {
+  await page.goto("/dev/touch");
+  await page.getByRole("button", { name: "move + action1 + run", exact: true }).click();
+
+  const state = page.getByTestId("input-state");
+  const ring = page.getByTestId("touch-joystick");
+  await expect(state).toHaveText('{"move":{"x":0,"y":0},"run":false,"action1":false}');
+  await expect(ring).toHaveAttribute("data-run", "false");
+
+  const box = (await ring.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+
+  // RADIUS(40px) 밖이라 이동은 최고속이지만 아직 달리기 경계(RUN_AT = 50px) 안쪽이다
+  await page.mouse.move(cx + 45, cy);
+  await expect(state).toHaveText('{"move":{"x":1,"y":0},"run":false,"action1":false}');
+
+  // 경계를 넘기면 달린다
+  await page.mouse.move(cx + 55, cy);
+  await expect(state).toHaveText('{"move":{"x":1,"y":0},"run":true,"action1":false}');
+  await expect(ring).toHaveAttribute("data-run", "true");
+
+  // 히스테리시스: 켜진 뒤에는 RUN_OFF(42px) 안쪽까지 당겨야 풀린다 — 경계에서 깜빡이지 않는다
+  await page.mouse.move(cx + 45, cy);
+  await expect(state).toHaveText('{"move":{"x":1,"y":0},"run":true,"action1":false}');
+  await page.mouse.move(cx + 40, cy);
+  await expect(state).toHaveText('{"move":{"x":1,"y":0},"run":false,"action1":false}');
+
+  // 조이스틱을 놓으면 이동·달리기 모두 꺼진다
+  await page.mouse.up();
+  await expect(state).toHaveText('{"move":{"x":0,"y":0},"run":false,"action1":false}');
+  await expect(ring).toHaveAttribute("data-run", "false");
+});

@@ -8,9 +8,26 @@ export type PlayerId = string;
 
 /**
  * A형(parallel): 같은 문제열을 각자 푼다 · A형 판형(board): 라운드에 판 하나를 모두 같이 받고 각자 수를 둔다 ·
- * B형(realtime): 한 무대에서 실시간으로 겨룬다
+ * B형(realtime): 한 무대에서 실시간으로 겨룬다 ·
+ * 사람마다 진행(lane): 같은 무대를 실시간으로 달리지만 서로 부딪히지 않아, 서버가 사람마다 자기 입력 순서대로 진행한다
  */
-export type GameKind = "parallel" | "board" | "realtime";
+export type GameKind = "parallel" | "board" | "realtime" | "lane";
+
+/**
+ * 카운트다운 끝에 게임 화면을 먼저 보여 주는 형태인가 (실시간으로 겨루는 둘). 무대와 모두의 시작 위치를 보여 주고
+ * 3·2·1을 겹쳐 다같이 준비하게 한다 (SPEC M5-35·M5-37). 문제 풀이형은 첫 문제가 미리 보여서 하지 않는다
+ */
+export const previewsStage = (manifest: GameManifest | undefined) =>
+  manifest?.kind === "realtime" || manifest?.kind === "lane";
+
+/**
+ * 설명이 끝난 뒤 **따로** 그 게임의 화면을 띄우고 3·2·1만 겹치는 시간 (SPEC Q43, M5-42: 설명 10초 + 준비 3초).
+ * 서버(room/match.ts)가 카운트다운 길이에 더하고, 웹(MatchScreen)이 남은 시간으로 가른다
+ */
+export const STAGE_READY_MS = 3_000;
+
+/** 카운트다운 중 **마지막 이만큼**부터 큰 숫자를 센다 (앞쪽은 숫자 없이 설명만, 사용자 결정 M5-42) */
+export const COUNT_FROM_MS = 5_000;
 
 /**
  * 표준 입력 액션 (ARCHITECTURE §11.3). 게임은 필요한 것만 매니페스트에 선언한다.
@@ -73,6 +90,11 @@ export interface RankEntry {
    * 10초세기는 value가 오차, record가 멈춘 기록이다 (ParallelRules.record)
    */
   record?: number;
+  /**
+   * 보여 줄 기록이 없다 (인내의 계단: 제한시간 안에 못 오름). 화면은 값 글 없이 순위만 보여 준다.
+   * value는 순위·점수 계산에 쓰이지 않는 자리값이다
+   */
+  noRecord?: true;
 }
 
 /** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
@@ -104,8 +126,18 @@ export interface GameManifest<D extends string = string> {
     tieBreak: "earliest" | "shared";
   };
   input: { actions: readonly InputAction[] };
+  /**
+   * 무대 밝기. 씬 배경과 화면에 겹치는 조작부(TouchControls)가 같은 값을 본다 (M5-25).
+   * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay
+   */
+  stage: "light" | "dark";
+  /**
+   * 상단 남은 시간을 게이지만 보여 주고 숫자는 감춘다. 남은 초가 곧 답이 되는 게임용 —
+   * 10초세기는 제한시간 15초라 남은 5초가 경과 10.00초다 (어려움의 숫자 가림도 무력해진다)
+   */
+  hideTimerSeconds?: boolean;
   platforms: { keyboard: boolean; touch: boolean };
-  /** realtime 전용, 기본 20 */
+  /** realtime·lane 전용, 기본 20 */
   tickRate?: number;
   tags: readonly string[];
   status: "stable" | "beta" | "hidden";
@@ -168,8 +200,18 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   /**
    * 결정적: 같은 상태·입력·dtMs → 같은 결과. **rng는 쓰지 않는다** — 브라우저가 같은 step으로 판 전체를 미리 계산하는데
    * 서버의 rng 상태는 모른다 (ADR-24). 난수가 필요하면 init에서 시드를 뽑아 상태에 담는다 (계약 테스트 step-rng)
+   *
+   * `views`(선택): 사람마다 그 사람 화면에 상대가 보이던 과거 상태 (되감기 판정, M4-22·ADR-28). 상대를 맞히는 판정은
+   * 이 상태의 상대 위치로 하고, 결과(넉백 등)는 지금 상태에 적용한다. 없는 사람은 지금 상태로 판정한다 —
+   * 쓰지 않는 게임은 무시하면 된다. 서버와 브라우저 예측이 같은 views를 넘긴다
    */
-  step(state: State, inputs: InputFrame<Input>, dtMs: number, rng: Rng): State;
+  step(
+    state: State,
+    inputs: InputFrame<Input>,
+    dtMs: number,
+    rng: Rng,
+    views?: Readonly<Record<PlayerId, State>>,
+  ): State;
   isOver(state: State, elapsedMs: number): boolean;
   ranking(state: State): RankEntry[];
   /** 스냅샷 직렬화 */
@@ -177,11 +219,56 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   decode(data: unknown): State;
 }
 
+// ── 5.3b 규칙 — 사람마다 진행 ────────────────────────────
+
+/** 순위를 매길 때 사람마다 넘기는 것. finishedStep은 끝난(finished가 처음 참이 된) 걸음 수, 못 끝냈으면 없다 */
+export interface LaneEntry<Body = unknown> {
+  playerId: PlayerId;
+  body: Body;
+  finishedStep?: number;
+}
+
+/**
+ * 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대(world)를 받고, 몸(body)끼리는 부딪히지 않는다.
+ * 그래서 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음(dtMs)씩 진행한다. 네트워크가 늦어도
+ * 같은 입력 순서 → 같은 결과라 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (B형은 줄이 비면 서버가 입력 없음으로
+ * 진행해 어긋난다). 시간은 서버 시계가 아니라 그 사람의 걸음 수로 센다
+ */
+export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input = unknown> {
+  config(difficulty: string): Cfg;
+  /** 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다) */
+  world(rng: Rng, cfg: Cfg): World;
+  /** 자리마다 시작 몸 */
+  start(world: World, slot: PlayerSlot, cfg: Cfg): Body;
+  /**
+   * 한 걸음. 결정적이고 난수를 쓰지 않으며 받은 body를 바꾸지 않는다 (서버·브라우저 예측 공용).
+   * input은 클라이언트가 보낸 값이라 모양을 믿지 않는다. undefined는 입력 없음
+   */
+  step(world: World, body: Body, input: Input | undefined, dtMs: number): Body;
+  /** 끝났는지 (꼭대기 도착 등). 한 번 참이 되면 그 사람은 더 진행하지 않는다 */
+  finished(world: World, body: Body): boolean;
+  /** 라운드 순위. 플레이 시작 때 자리에 있던 사람 모두가 들어온다 */
+  ranking(entries: readonly LaneEntry<Body>[], cfg: Cfg): RankEntry[];
+  /** 스냅샷 직렬화 (몸 하나) */
+  encode(body: Body): object;
+  decode(data: unknown): Body;
+}
+
+/**
+ * 사람마다 진행의 스냅샷 (서버 snap의 s, 씬이 받는 snapshot·confirmed·past 모두 이 모양).
+ * bodies는 사람마다 encode한 몸, done은 끝낸 사람의 걸음 수. 무대는 싣지 않는다 (씬이 시드로 world를 만든다)
+ */
+export interface LaneSnapshot {
+  bodies: Record<PlayerId, unknown>;
+  done?: Record<PlayerId, number>;
+}
+
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
 export type GameModule =
   | { manifest: GameManifest & { kind: "parallel" }; rules: ParallelRules }
   | { manifest: GameManifest & { kind: "board" }; rules: BoardRules }
-  | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules };
+  | { manifest: GameManifest & { kind: "realtime" }; rules: RealtimeRules }
+  | { manifest: GameManifest & { kind: "lane" }; rules: LaneRules };
 
 // ── 5.4 씬 ─────────────────────────────────────────────
 
@@ -210,8 +297,17 @@ export interface GameSceneContext {
   /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */
   net: {
     send(input: unknown): void;
-    /** 구독 해제 함수를 돌려준다 */
-    onSnapshot(cb: (snapshot: unknown) => void): () => void;
+    /**
+     * 구독 해제 함수를 돌려준다.
+     * - `snapshot`: 그릴 상태. 멀티 B형에서는 서버 상태에서 지금 시점까지 진행한 예측이다 (ARCHITECTURE §7)
+     * - `confirmed`: 서버가 확인한 마지막 상태 (encode 형태). 예측은 틀릴 수 있으므로 낙사처럼 **되돌릴 수 없는
+     *   연출**은 이것으로 판단한다 (SPEC M4-19)
+     * - `past`: **상대**를 그릴 서버 상태 (encode 형태). 받은 스냅샷을 조금 늦게 한 틱씩 따라간다 — 상대 입력은 미리 알 수
+     *   없으므로 실제로 있던 자리만 그려야 튀지 않는다 (SPEC M4-21, ADR-26). 나와 입력 없는 것(허수아비)은 `snapshot`으로 그린다
+     *
+     * 로컬 루프처럼 그 자체가 판정인 곳에서는 `confirmed`·`past`가 없다 → `snapshot`이 확인된 상태다
+     */
+    onSnapshot(cb: (snapshot: unknown, confirmed?: unknown, past?: unknown) => void): () => void;
   };
   /** 씬 → React 알림 (점수 변화, 결과) */
   events: { emit(type: string, payload?: unknown): void };
@@ -222,8 +318,11 @@ export interface GameSceneContext {
     /** 터치 버튼의 쿨타임 남은 비율: 1 = 방금 사용, 0 = 사용 가능 */
     setCooldown(action: "action1" | "action2", remaining: number): void;
   };
-  /** 게임 i18n 문구 */
-  t(key: string): string;
+  /**
+   * 게임 i18n 문구 (packages/games/<id>/i18n.ts). `{이름}` 자리는 vars로 채운다
+   * (예: `t("target", { seconds: "10.00" })`). 없는 키는 키 그대로 돌아온다
+   */
+  t(key: string, vars?: Record<string, string | number>): string;
 }
 
 export interface GameScene {

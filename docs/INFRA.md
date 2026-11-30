@@ -49,7 +49,8 @@ flowchart TB
   R1 -. "경기 종료 시 결과" .-> W
 ```
 
-- GameRoom은 **처음 요청한 사용자 근처**에 생성되고 그 자리에 고정된다. 같은 사무실 사람들이 한 방에 모이므로 대부분 지연이 낮다.
+- GameRoom은 **처음 요청한 사용자(방장의 첫 WebSocket 접속) 근처**에 생성되고 그 자리에 고정된다. 방마다 새 DO라 위치도 방마다 정해진다. 같은 사무실 사람들이 한 방에 모이므로 대부분 지연이 낮다.
+- 첫 접속 때 `locationHint`로 지역을 준다 (`apps/server/region.ts`, SPEC M4-18): 한국·일본·대만 등 `apac-ne`, 그 밖의 아시아 `apac`, 유럽 `weur`, 북미 서부·동부 `wnam`·`enam` 등. 힌트 없이는 한국에서 연 방이 왕복 144ms였다 (2026-11-28 staging: 엣지까지 38ms, 엣지 → DO 약 106ms). 한국 접속은 서울이 아니라 도쿄·오사카·홍콩 엣지로 들어간다. 힌트 안에서 어느 데이터센터에 둘지는 Cloudflare가 고른다 — 힌트를 준 뒤 한국에서 연 방 3개의 경기 중 왕복은 104·51·42ms(평균 65ms)로 방마다 달랐다 (2026-11-28 staging)
 - 국가가 다른 사람끼리 한 방이면 먼 쪽은 지연이 커진다. B형 게임은 보간·예측으로 완화.
 
 ---
@@ -58,7 +59,8 @@ flowchart TB
 
 | 경로 | 처리 | 캐시 |
 |---|---|---|
-| `/`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets | 엣지 캐시, 해시 파일은 1년 |
+| `/` | Static Assets. 브라우저에서 `/ko`·`/en`으로 보내는 빈 페이지 (ARCHITECTURE §11.4) | 엣지 캐시 |
+| `/ko`, `/en`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets (언어마다 HTML 한 벌) | 엣지 캐시, 해시 파일은 1년 |
 | `/` + 코드 문자 31자 중 4자리 (방 짧은 주소, 예: `/K7QM`, 소문자 허용) | Worker → `room.html` 셸 반환 (`X-Robots-Tag: noindex`) | 캐시 안 함 |
 | 그 밖에 정적 파일에 없는 주소 | Worker → `404.html`을 404로 반환 | — |
 | `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
@@ -84,6 +86,8 @@ flowchart TB
 - `wrangler.jsonc`에는 `env.staging`과 `env.prod`가 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
 - 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging`·`env.prod` **모두** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다. Turnstile은 로컬·CI에서 Cloudflare가 공개한 "항상 통과" 테스트 키를 쓰고 (E2E의 방 생성은 실제 siteverify를 부르므로 네트워크가 필요하다, SPEC Q41), 사이트 키(공개값)는 GitHub 환경(`staging`·`prod`)별 변수 `TURNSTILE_SITE_KEY`를 빌드에 넘긴다 (`deploy.yml`, `deploy-production.yml`)
+- 공개값(`vars`)도 환경에 상속되지 않아 세 곳에 모두 적는다. 지금은 `HIDDEN_GAMES` 하나다 — `manifest.status: "hidden"`인 게임을 로비 선택지·무작위 후보에 넣을지 (루트 `show`, staging·prod `hide`, ARCHITECTURE §5.1). 웹은 같은 일을 빌드 환경변수 `HOCADE_HIDDEN_GAMES`로 한다 (`next.config.ts`, 배포 워크플로가 `"false"`를 준다)
+- 애드센스 스크립트는 웹 빌드 환경변수 `HOCADE_ADS`로 넣는다 (`next.config.ts`, 기본 끔). production 워크플로만 `"true"`, staging은 `"false"`. 스크립트가 `<head>`에 정적으로 박혀야 소유권 확인이 되므로 실행 중에 켜고 끄지 않는다 — 광고 노출 여부·빈도는 KV 원격 설정이 맡는다 (SPEC M6-14, ADR-32). `ads.txt`는 `apps/web/public/`에 있어 모든 환경에 나간다
 - 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.prod`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·prod 3001, 방 조회 로컬 1002·staging 2002·prod 3002)
 
 ---
@@ -143,7 +147,7 @@ flowchart LR
 
 1. **WebSocket Hibernation** 사용 — 로비·결과 화면처럼 메시지가 없는 동안은 실행 시간 과금 없음
 2. **틱 타이머는 `playing` 페이즈에서만** — 로비에서 `setInterval` 금지 (DO가 잠들지 못함)
-3. **B형 입력은 움직이는 동안만, 틱마다 하나를 2개씩 묶어 초당 10회** — 수신 메시지는 20:1로 요청 과금. 가만히 있으면 0 (ADR-23)
+3. **B형 입력은 움직이는 동안만, 틱마다 하나씩 초당 20회** — 수신 메시지는 20:1로 요청 과금. 가만히 있으면 0 (ADR-23·ADR-27). 2026-11-28 지연을 줄이려고 묶음(초당 10회)을 없앴다 (SPEC M4-20): 메시지 수가 약 2배라 DAU 10만에서 월 약 +$27 → +$54로 추정
 4. 방이 비면 유예 후 정리 → DO 종료
 5. A형 게임은 틱 없이 시드 + 답 제출만
 6. **A형 답안은 2초마다 묶어 저장** (ADR-13, SPEC Q48) — Storage 쓰기 1회가 rows written 1행으로 과금되므로 답안마다 저장하지 않는다. 방당 라운드마다 최대 30회. DAU 10만에서 답안마다 저장하면 월 약 $220~490, 묶음 저장이면 월 약 $20으로 추정. **추정치이므로 실제 사용량을 확인해야 한다** (M7-13)

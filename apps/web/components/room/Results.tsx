@@ -1,19 +1,22 @@
 "use client";
 
 import { PLAYER_COLORS, type RankEntry, type RoomView } from "@hocade/shared";
+import { useLocale, useTranslations } from "next-intl";
+import type { Locale } from "../../lib/i18n/locale";
+import { useValueText } from "../../lib/i18n/useValueText";
 import { gameName } from "../../lib/lobby";
-import { describeValue, formatValue } from "../../lib/resultText";
+import { describeEntry, formatEntry, formatValue, type ValueText } from "../../lib/resultText";
 import { useRoomStore } from "../../lib/room-store";
+import { rankingRows, type ShareRow } from "../../lib/shareCard";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
-import { rankingRows, type ShareRow } from "../../lib/shareCard";
 import { ShareButtons } from "./ShareButtons";
 
 // 라운드 결과와 최종 결과 (SPEC Q17·Q18·Q43).
 // 라운드 결과는 이번 라운드 순위만, 최종 결과는 누적 점수. 1인 경기는 순위 대신 자기 기록.
 
-function nicknameOf(view: RoomView, playerId: string): string {
-  return view.players.find((p) => p.id === playerId)?.nickname ?? "나간 사람";
+function nicknameOf(view: RoomView, playerId: string, leftLabel: string): string {
+  return view.players.find((p) => p.id === playerId)?.nickname ?? leftLabel;
 }
 
 function colorOf(view: RoomView, playerId: string): string | undefined {
@@ -34,13 +37,16 @@ export function Scoreboard({
   /** null이면 점수로 본다 (최종 순위는 총점) */
   gameId: string | null;
 }) {
+  const t = useTranslations("results");
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   return (
     <ol className="flex flex-col gap-2" data-testid="scoreboard" data-rows={ranking.length}>
       {ranking.map((e) => (
         <li
           key={e.playerId}
           data-rank={e.rank}
-          data-player={nicknameOf(view, e.playerId)}
+          data-player={nicknameOf(view, e.playerId, t("leftPlayer"))}
           className={[
             "flex items-center gap-3 rounded-2xl px-3 py-2.5",
             e.rank === 1
@@ -54,10 +60,11 @@ export function Scoreboard({
             style={{ background: colorOf(view, e.playerId) }}
             aria-hidden
           />
-          <span className="truncate">{nicknameOf(view, e.playerId)}</span>
-          {e.playerId === me && <span className="shrink-0 text-xs opacity-70">(나)</span>}
+          <span className="truncate">{nicknameOf(view, e.playerId, t("leftPlayer"))}</span>
+          {e.playerId === me && <span className="shrink-0 text-xs opacity-70">{t("me")}</span>}
           <span className="ml-auto shrink-0 font-bold tabular-nums">
-            {formatValue(gameId, e.value, e.record)}
+            {/* 기록이 없으면(못 끝냄) 순위만 (SPEC M5-31) */}
+            {formatEntry(gameId, e, tValue, lang)}
           </span>
         </li>
       ))}
@@ -67,20 +74,25 @@ export function Scoreboard({
 
 /** 라운드 결과: 이번 라운드 순위만, 6초 뒤 서버가 다음으로 넘긴다 (Q18) */
 export function RoundResult({ view, me }: { view: RoomView; me: string | null }) {
+  const t = useTranslations("results");
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const result = useRoomStore((s) => s.result);
   const round = useRoomStore((s) => s.round);
   const solo = view.players.length === 1;
   if (!result) return null;
 
   const mine = result.ranking.find((e) => e.playerId === me);
-  const shown = describeValue(round?.gameId ?? null, mine?.value ?? 0, mine?.record);
+  const shown = describeEntry(round?.gameId ?? null, mine, tValue, lang, true);
   const last = round !== null && round.round >= view.settings.rounds.length;
 
   return (
     <section className="flex flex-1 flex-col gap-4" data-testid="round-result">
       <header className="text-center">
-        <h2 className="text-2xl font-bold">{round ? `${round.round}라운드 끝` : "라운드 끝"}</h2>
-        <p className="text-chalk-dim text-sm">{round ? gameName(round.gameId) : ""}</p>
+        <h2 className="text-2xl font-bold">
+          {round ? t("roundEnd", { round: round.round }) : t("roundEndPlain")}
+        </h2>
+        <p className="text-chalk-dim text-sm">{round ? gameName(round.gameId, lang) : ""}</p>
       </header>
 
       {solo ? (
@@ -91,14 +103,14 @@ export function RoundResult({ view, me }: { view: RoomView; me: string | null })
               {shown.sub}
             </span>
           )}
-          <span className="text-chalk-dim text-sm">내 기록</span>
+          <span className="text-chalk-dim text-sm">{t("myRecord")}</span>
         </p>
       ) : (
         <Scoreboard view={view} me={me} ranking={result.ranking} gameId={round?.gameId ?? null} />
       )}
 
       <p className="text-chalk-dim mt-auto text-center text-sm">
-        {last ? "잠시 후 최종 결과" : `잠시 후 ${(round?.round ?? 0) + 1}라운드`}
+        {last ? t("nextFinal") : t("nextRound", { round: (round?.round ?? 0) + 1 })}
       </p>
     </section>
   );
@@ -114,6 +126,9 @@ export function FinalResult({
   me: string | null;
   send: (msg: AppMsg) => boolean;
 }) {
+  const t = useTranslations("results");
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
   const result = useRoomStore((s) => s.result);
   const history = useRoomStore((s) => s.history);
   const isHost = me === view.hostId;
@@ -122,8 +137,8 @@ export function FinalResult({
   return (
     <section className="flex flex-1 flex-col gap-4" data-testid="final-result">
       <header className="text-center">
-        <h2 className="text-3xl font-bold">{solo ? "혼자 플레이" : "최종 순위"}</h2>
-        <p className="text-chalk-dim text-sm">{history.length}라운드 완료</p>
+        <h2 className="text-3xl font-bold">{solo ? t("soloTitle") : t("finalTitle")}</h2>
+        <p className="text-chalk-dim text-sm">{t("roundsDone", { count: history.length })}</p>
       </header>
 
       {solo ? (
@@ -138,9 +153,9 @@ export function FinalResult({
               <span className="text-chalk-dim w-6 shrink-0 text-center text-sm tabular-nums">
                 {r.round}
               </span>
-              <span className="truncate">{gameName(r.gameId)}</span>
+              <span className="truncate">{gameName(r.gameId, lang)}</span>
               <span className="ml-auto shrink-0 font-bold tabular-nums">
-                {formatMine(r.gameId, r.ranking, me)}
+                {formatMine(r.gameId, r.ranking, me, tValue, lang)}
               </span>
             </li>
           ))}
@@ -152,23 +167,28 @@ export function FinalResult({
       <div className="mt-auto flex flex-col gap-2">
         {/* 1인 경기는 최종 순위가 늘 1등·0점이라, 줄을 "라운드 · 게임 이름 · 기록"으로 바꿔 공유한다 (Q17) */}
         <ShareButtons
-          title={solo ? "내 기록" : "최종 순위"}
+          title={solo ? t("myRecord") : t("finalTitle")}
           rows={
             solo
-              ? soloRows(history, me, colorOf(view, me ?? "") ?? "#9aa5b1")
-              : rankingRows(view, result?.ranking ?? [], (v) => formatValue(null, v))
+              ? soloRows(history, me, colorOf(view, me ?? "") ?? "#9aa5b1", tValue, lang)
+              : rankingRows(
+                  view,
+                  result?.ranking ?? [],
+                  (v) => formatValue(null, v, undefined, tValue, lang),
+                  t("leftPlayer"),
+                )
           }
           rounds={history.length}
           code={view.code}
         />
         {isHost ? (
           <Button tone="primary" block onClick={() => send({ t: "rematch" })}>
-            다시 하기
+            {t("rematch")}
           </Button>
         ) : (
-          <p className="text-chalk-dim text-center text-sm">방장이 다시 하기를 누르면 이어서…</p>
+          <p className="text-chalk-dim text-center text-sm">{t("waitingRematch")}</p>
         )}
-        <p className="text-chalk-faint text-center text-xs">잠시 후 로비로 돌아갑니다</p>
+        <p className="text-chalk-faint text-center text-xs">{t("backToLobby")}</p>
       </div>
     </section>
   );
@@ -179,17 +199,25 @@ function soloRows(
   history: readonly { round: number; gameId: string; ranking: readonly RankEntry[] }[],
   me: string | null,
   color: string,
+  tValue: ValueText,
+  lang: Locale,
 ): ShareRow[] {
   return history.map((r) => ({
     rank: r.round,
-    nickname: gameName(r.gameId),
-    value: formatMine(r.gameId, r.ranking, me),
+    nickname: gameName(r.gameId, lang),
+    value: formatMine(r.gameId, r.ranking, me, tValue, lang),
     color,
   }));
 }
 
 /** 라운드 순위표에서 내 줄을 글로 (1인 경기의 라운드별 기록) */
-function formatMine(gameId: string, ranking: readonly RankEntry[], me: string | null): string {
+function formatMine(
+  gameId: string,
+  ranking: readonly RankEntry[],
+  me: string | null,
+  tValue: ValueText,
+  lang: Locale,
+): string {
   const mine = ranking.find((e) => e.playerId === me);
-  return formatValue(gameId, mine?.value ?? 0, mine?.record);
+  return formatEntry(gameId, mine, tValue, lang, true);
 }

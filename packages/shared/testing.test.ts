@@ -1,9 +1,17 @@
 // M1-3: 하네스가 정상 게임은 통과시키고, 계약을 어긴 게임은 잡아내는지 확인한다
 import { describe, expect, it } from "vitest";
-import type { BoardRules, GameManifest, ParallelRules, RealtimeRules, StandardInput } from "./game";
-import type { Rng } from "./rng";
+import type {
+  BoardRules,
+  GameManifest,
+  LaneRules,
+  ParallelRules,
+  RealtimeRules,
+  StandardInput,
+} from "./game";
+import { createRng, type Rng } from "./rng";
 import {
   checkBoardContract,
+  checkLaneContract,
   checkManifest,
   checkParallelContract,
   checkRealtimeContract,
@@ -29,6 +37,7 @@ const realtimeManifest: GameManifest = {
   durationSec: 5,
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
   input: { actions: ["move"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
@@ -138,6 +147,20 @@ describe("checkRealtimeContract", () => {
     };
     const issues = checkRealtimeContract(realtimeManifest, rules);
     expect(issues.map((i) => i.check)).toEqual(["step-rng", "step-rng", "step-rng", "step-rng"]);
+  });
+
+  it("step이 받은 상태를 바꾸면 step-pure 실패 (서버가 지난 상태로 되감기 판정을 한다, M4-22)", () => {
+    const rules = {
+      ...goodRealtime,
+      step(state: DotState, inputs: Parameters<typeof goodRealtime.step>[1], dtMs: number) {
+        const next = goodRealtime.step(state, inputs, dtMs, createRng(0));
+        state.t = next.t; // 받은 상태를 고친다
+        return next;
+      },
+    };
+    // 받은 상태가 바뀌면 같은 상태를 다시 쓰는 다른 검사(roundtrip·step-rng)도 함께 깨진다. step-pure는 난이도·인원마다 잡힌다
+    const issues = checkRealtimeContract(realtimeManifest, rules);
+    expect(issues.filter((i) => i.check === "step-pure")).toHaveLength(4);
   });
 
   it("특정 난이도의 config 오류를 잡는다", () => {
@@ -325,7 +348,89 @@ describe("checkManifest", () => {
 
   it("parallel 게임의 tickRate는 거부", () => {
     expect(checkManifest({ ...parallelManifest, tickRate: 20 })).toEqual([
-      { check: "manifest", message: "tickRate는 realtime 전용" },
+      { check: "manifest", message: "tickRate는 realtime·lane 전용" },
     ]);
+  });
+});
+
+// ── 더미 사람마다 진행: 위로 오르기 (M5-30) ─────────────────
+
+const laneManifest: GameManifest = { ...realtimeManifest, id: "dummy-climb", kind: "lane" };
+interface Climb {
+  y: number;
+}
+const goodLane: LaneRules<{ goal: number }, { goal: number }, Climb, StandardInput> = {
+  config: (d) => ({ goal: d === "hard" ? 20 : 10 }),
+  world: (rng, cfg) => ({ goal: cfg.goal + rng.int(0, 5) }),
+  start: () => ({ y: 0 }),
+  step: (_w, b, input) => ({ y: b.y + ((input?.move?.y ?? 0) < 0 ? 0.5 : 0) }),
+  finished: (w, b) => b.y >= w.goal,
+  ranking: (entries) =>
+    entries.map((e) => ({ playerId: e.playerId, rank: e.finishedStep ? 1 : 2, value: 0 })),
+  encode: (b) => ({ ...b }),
+  decode: (d) => ({ y: (d as Climb).y }),
+};
+
+describe("checkLaneContract", () => {
+  it("정상 게임은 통과", () => {
+    expect(checkLaneContract(laneManifest, goodLane)).toEqual([]);
+  });
+
+  it("kind가 lane이 아니면 거부", () => {
+    expect(checkLaneContract(realtimeManifest, goodLane)[0]?.check).toBe("manifest");
+  });
+
+  it("world의 Math.random 사용을 잡는다", () => {
+    const rules = { ...goodLane, world: () => ({ goal: Math.floor(Math.random() * 10) }) };
+    expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("forbidden-api");
+  });
+
+  it("외부 상태에 의존하는 step을 잡는다 (서버와 브라우저 예측이 어긋난다)", () => {
+    let calls = 0;
+    const rules = { ...goodLane, step: (_w: unknown, b: Climb) => ({ y: b.y + (calls++ % 3) }) };
+    expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("determinism");
+  });
+
+  it("decode가 값을 바꾸면 roundtrip 실패", () => {
+    const rules = { ...goodLane, decode: (d: unknown) => ({ y: (d as Climb).y + 1 }) };
+    expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("roundtrip");
+  });
+
+  it("step이 받은 몸을 바꾸면 잡는다 (시작 몸을 같이 쓰는 두 번째 실행이 어긋나 determinism으로 잡힌다)", () => {
+    const rules = {
+      ...goodLane,
+      step: (_w: unknown, b: Climb, input: StandardInput | undefined) => {
+        b.y += (input?.move?.y ?? 0) < 0 ? 0.5 : 0.25;
+        return b;
+      },
+    };
+    expect(checkLaneContract(laneManifest, rules)).not.toEqual([]);
+  });
+
+  it("이상한 입력에 던지면 잡는다", () => {
+    const rules = {
+      ...goodLane,
+      step: (_w: unknown, b: Climb, input: StandardInput | undefined) => {
+        if (typeof input !== "object" || input === null) throw new Error("bad");
+        return goodLane.step({ goal: 0 }, b, input, 50);
+      },
+    };
+    expect(checkLaneContract(laneManifest, rules).length).toBeGreaterThan(0);
+  });
+
+  it("ranking에서 참가자가 빠지면 잡는다", () => {
+    const rules = { ...goodLane, ranking: () => [] };
+    expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("ranking");
+  });
+
+  it("최대 인원(12명)으로 start하다 터지면 잡는다", () => {
+    const rules = {
+      ...goodLane,
+      start: (_w: unknown, slot: { index: number }) => {
+        if (slot.index >= 11) throw new Error("자리 부족");
+        return { y: 0 };
+      },
+    };
+    expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("init");
   });
 });

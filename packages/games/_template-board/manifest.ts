@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
   // 캔버스 안 카드·버튼을 누른다 (터치 UI 자동 배치 없음)
   input: { actions: ["pointer"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
   // 공개 전까지 hidden. 다 만들면 beta

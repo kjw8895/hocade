@@ -10,7 +10,7 @@
 //
 // 입력칸·숫자패드는 구구단과 함께 쓰는 공용 UI다 (../_ui/numpad.ts, ADR-19).
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { createNumpad, PAD_TOP, type Numpad } from "../_ui/numpad";
 import { manifest } from "./manifest";
@@ -34,7 +34,7 @@ const STAGE = { top: 50, bottom: BOX.y - BOX.h / 2 - 40, width: 600 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기와 같은 톤 */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg[manifest.stage],
   floor: 0xd8cfba,
   floorLine: 0xb9ae95,
   /** 큐브 세 면: 윗면이 가장 밝다 (palette blue 계열) */

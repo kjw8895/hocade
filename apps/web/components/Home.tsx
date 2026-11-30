@@ -1,14 +1,18 @@
 "use client";
 
+import { Button } from "./ui/Button";
 import { normalizeRoomCode } from "@hocade/shared";
+import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
+import { Footer } from "./Footer";
 import { useTurnstile } from "./Turnstile";
+import { Input } from "./ui/Input";
 
 /** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
 const LOGO_SIZE = { width: 726, height: 601 };
 
-// 홈: 방 만들기, 코드로 입장 (로그인 선택 단계 없음). 문구는 M6-1에서 next-intl로 옮긴다
+// 홈: 방 만들기, 코드로 입장 (로그인 선택 단계 없음)
 
 /** 짧은 방 주소로 이동한다. 정적 페이지에 없는 주소라 Worker가 방 셸을 주도록 전체 이동한다 (INFRA §2) */
 function goToRoom(code: string) {
@@ -31,6 +35,7 @@ export function Home() {
       </h1>
       <CreateRoom />
       <JoinByCode />
+      <Footer />
     </main>
   );
 }
@@ -40,6 +45,7 @@ export function Home() {
  * 그 전에 누르면 "확인 중…"을 보여 주고 토큰이 오는 즉시 이어서 만든다. 토큰 검증은 서버가 하므로 봇 방지는 그대로다
  */
 function CreateRoom() {
+  const t = useTranslations("home");
   const turnstile = useTurnstile();
   /** 눌렀지만 토큰을 기다리는 중 */
   const [waiting, setWaiting] = useState(false);
@@ -61,9 +67,9 @@ function CreateRoom() {
         goToRoom(code);
         return;
       }
-      setError(res.status === 429 ? "잠시 후 다시 만들어 주세요." : "방을 만들지 못했어요.");
+      setError(res.status === 429 ? t("rateLimited") : t("createFailed"));
     } catch {
-      setError("방을 만들지 못했어요.");
+      setError(t("createFailed"));
     }
     turnstile.reset(); // 토큰은 한 번만 쓸 수 있다
     setBusy(false);
@@ -86,24 +92,22 @@ function CreateRoom() {
     else setWaiting(true);
   }
 
-  const label = busy ? "만드는 중…" : waiting ? "확인 중…" : "방 만들기";
+  const label = busy ? t("creating") : waiting ? t("verifying") : t("create");
   return (
     <section className="flex flex-col gap-3">
-      <button
-        type="button"
+      <Button
+        tone="primary"
+        block
         // 이름은 늘 "방 만들기"(보조 기술·E2E가 찾는 이름), 보이는 글은 진행 상태
-        aria-label="방 만들기"
+        aria-label={t("create")}
         aria-busy={busy || waiting}
-        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none disabled:opacity-40"
         disabled={busy}
         onClick={onClick}
       >
         {label}
-      </button>
+      </Button>
       {turnstile.widget}
-      {turnstile.failed && (
-        <p className="text-sm text-coral">봇 확인에 실패했어요. 새로고침해 주세요.</p>
-      )}
+      {turnstile.failed && <p className="text-sm text-coral">{t("turnstileFailed")}</p>}
       {error && (
         <p className="text-sm text-coral" role="alert">
           {error}
@@ -114,6 +118,7 @@ function CreateRoom() {
 }
 
 function JoinByCode() {
+  const t = useTranslations("home");
   const [input, setInput] = useState("");
   const [error, setError] = useState(false);
 
@@ -130,12 +135,12 @@ function JoinByCode() {
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <label className="text-chalk-dim text-sm" htmlFor="room-code">
-        방 코드로 들어가기
+        {t("joinLabel")}
       </label>
       <div className="flex gap-2">
-        <input
+        <Input
           id="room-code"
-          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-xl border-2 px-4 py-3 text-center text-2xl tracking-widest uppercase"
+          className="min-w-0 flex-1 text-center text-2xl tracking-widest uppercase"
           maxLength={8}
           autoComplete="off"
           placeholder="K7QM"
@@ -145,16 +150,13 @@ function JoinByCode() {
             setError(false);
           }}
         />
-        <button
-          type="submit"
-          className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-5 font-bold"
-        >
-          입장
-        </button>
+        <Button type="submit" className="shrink-0">
+          {t("join")}
+        </Button>
       </div>
       {error && (
         <p className="text-sm text-coral" role="alert">
-          코드는 4자리예요. (0·O·1·I·L은 쓰지 않아요)
+          {t("badCode")}
         </p>
       )}
     </form>

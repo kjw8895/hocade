@@ -7,6 +7,8 @@ import {
   difficultyFor,
   finalRanking,
   pickRoundGame,
+  previewsStage,
+  STAGE_READY_MS,
   roundScores,
   type ClientMsg,
   type GameKind,
@@ -18,12 +20,22 @@ import { games } from "@hocade/games";
 import { z } from "zod";
 import type { EventHandler, Player, RoomContext } from "./context";
 import { boardRound } from "./boardRound";
+import { laneRound } from "./laneRound";
 import { admitWaiting } from "./lobby";
 import { parallelRound } from "./parallelRound";
 import { realtimeRound } from "./realtimeRound";
 
-/** 라운드 시작 전 카운트다운. 이 동안 웹이 게임 설명(이름·목표·조작법)을 보여 준다 (SPEC Q43) */
-export const COUNTDOWN_MS = 5_000;
+/**
+ * 라운드 시작 전 **게임 설명** 시간. 웹이 이름·목표·조작법을 보여 주고, 마지막 COUNT_FROM_MS(5초)부터
+ * 큰 숫자를 센다 (SPEC Q43, M5-42에서 5초 → 10초)
+ */
+export const COUNTDOWN_MS = 10_000;
+/**
+ * 실시간 게임(B형·사람마다 진행)은 설명이 끝나면 **따로** 게임 화면을 띄우고 3·2·1을 더 센다
+ * (STAGE_READY_MS, SPEC M5-37·M5-42 사용자 결정: 설명 10초 + 준비 3초). 다같이 준비할 시간이다
+ */
+const countdownMs = (game: GameModule) =>
+  COUNTDOWN_MS + (previewsStage(game.manifest) ? STAGE_READY_MS : 0);
 /** 라운드 결과 화면 뒤 자동 진행 (SPEC Q18) */
 export const ROUND_RESULT_MS = 6_000;
 /** 최종 결과에서 방장이 다시하기를 누르지 않으면 이 시간 뒤 로비로 돌아간다 (SPEC Q43) */
@@ -50,11 +62,12 @@ export interface RoundRunner {
   end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
 
-/** 게임 형태(A형·A형 판형·B형) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
+/** 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
 export const runners: Record<GameKind, RoundRunner> = {
   parallel: parallelRound,
   board: boardRound,
   realtime: realtimeRound,
+  lane: laneRound,
 };
 
 /**
@@ -64,6 +77,10 @@ export const runners: Record<GameKind, RoundRunner> = {
 const PHASE_EVENT = "phaseEnd";
 const PhaseEndSchema = z.object({ phase: RoomPhaseSchema, round: z.number().int() });
 
+/**
+ * 전체 레지스트리. **진행 중 라운드의 게임을 찾는 데만 쓴다** — 숨기기 전에 시작된 라운드가 살아야 한다.
+ * 고를 수 있는 게임(숨김 제외)은 ctx.games다 (M5-28)
+ */
 const registered: GameRegistry = games;
 
 function newSeed(): number {
@@ -90,7 +107,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   }
   if (msg.t === "rematch") return backToLobby(ctx);
   // 지정 게임이 지금 인원과 맞지 않거나 1인 후보가 없으면 시작하지 않는다 (SPEC Q15·Q17, 웹은 버튼을 막는다)
-  if (blockedRounds(state.settings.rounds, state.players.length, registered).length > 0) {
+  if (blockedRounds(state.settings.rounds, state.players.length, ctx.games).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
   return nextRound(ctx);
@@ -157,8 +174,8 @@ async function nextRound(ctx: RoomContext): Promise<void> {
   const rng = createRng(newSeed());
   for (let round = (state.match?.round ?? 0) + 1; round <= state.settings.rounds.length; round++) {
     const slot = state.settings.rounds[round - 1]!;
-    const id = pickRoundGame(slot, state.players.length, played, registered, rng);
-    if (id) return enterCountdown(ctx, round, registered[id]!);
+    const id = pickRoundGame(slot, state.players.length, played, ctx.games, rng);
+    if (id) return enterCountdown(ctx, round, ctx.games[id]!);
   }
   return enterFinal(ctx);
 }
@@ -170,7 +187,7 @@ async function nextRound(ctx: RoomContext): Promise<void> {
 async function enterCountdown(ctx: RoomContext, round: number, game: GameModule): Promise<void> {
   const state = ctx.state;
   const seed = newSeed();
-  const endsAt = Date.now() + COUNTDOWN_MS;
+  const endsAt = Date.now() + countdownMs(game);
   state.phase = "countdown";
   state.endsAt = endsAt;
   state.match = {

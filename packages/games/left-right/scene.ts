@@ -13,7 +13,7 @@
 // 모션은 **입력을 막지 않는다** (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
 // 논리 상태(q·서버 전송)는 누른 즉시 진행하고, 돌던 트윈은 다음 입력이 오면 그 자리에서 끝낸다.
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { TEAM_STYLES, teamFrame } from "./art";
 import atlasJson from "./assets/atlas.json";
@@ -77,10 +77,10 @@ const FLASH_MS = 90;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 캐릭터 흰 테두리가 살아나는 중간 밝기 */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 버튼은 앱 UI와 같은 어두운 톤이라 밝은 바탕에서 또렷하다 (SPEC Q50) */
-  panel: 0x3f4860,
-  panelDown: 0x535e7c,
+  panel: SCENE_UI.button.panel,
+  panelDown: SCENE_UI.button.panelDown,
   /** 맨 앞 캐릭터 발밑 강조 */
   spot: 0xc79a2a,
   /** 오답 ✕ (palette red). 밝은 바탕이라 흰색 대신 먹색을 깐다 */
@@ -89,7 +89,7 @@ const COLORS = {
 };
 
 const TEXT = {
-  button: "#ffffff",
+  button: SCENE_UI.text.on,
   buttonDim: "#aeb6c8",
   /** 밝은 바탕 위 글자 (편 본보기의 방향 표시) */
   onLight: "#3a4150",

@@ -17,6 +17,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "earliest" },
   // 카드·제출 버튼을 누른다
   input: { actions: ["pointer"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["memory"],
   status: "beta",

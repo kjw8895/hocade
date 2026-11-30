@@ -1,13 +1,32 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import type { GameScene, GameSceneContext, RealtimeRules, RoomView } from "@hocade/shared";
+import { previewsStage } from "@hocade/shared";
+import type {
+  GameModule,
+  GameScene,
+  GameSceneContext,
+  LaneRules,
+  RealtimeRules,
+  RoomView,
+} from "@hocade/shared";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
-import { createRealtimeNet, type RealtimeNet, type SnapIn } from "../../lib/netcode";
-import type { RoundInfo } from "../../lib/room-store";
+import {
+  createLaneNet,
+  createRealtimeNet,
+  createStageNet,
+  previewSnapshot,
+  type LaneNet,
+  type RealtimeNet,
+  type SnapIn,
+  type StageNet,
+} from "../../lib/netcode";
+import type { Locale } from "../../lib/i18n/locale";
 import { gameT } from "../../lib/lobby";
+import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameCanvas } from "../GameCanvas";
@@ -41,6 +60,7 @@ export function GameStage({
   serverNow,
   snapSink,
   wide = false,
+  live = true,
 }: {
   view: RoomView;
   round: RoundInfo;
@@ -51,8 +71,15 @@ export function GameStage({
   snapSink: RefObject<((snap: SnapIn) => void) | null>;
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
+  /**
+   * playing이면 true. 실시간 게임은 카운트다운 동안 false로 먼저 띄워 시작 상태를 보여 주고 움직이지 않는다 (SPEC M5-35)
+   */
+  live?: boolean;
 }) {
-  const game = games[round.gameId as keyof typeof games];
+  const t = useTranslations("match");
+  const lang = useLocale() as Locale;
+  // 넓은 타입으로 받는다: 아직 등록된 게임이 없는 형태(lane)도 분기에서 좁힐 수 있게
+  const game = games[round.gameId as keyof typeof games] as GameModule | undefined;
   const size = wide ? LANDSCAPE : PORTRAIT;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [ctx, setCtx] = useState<GameSceneContext | null>(null);
@@ -73,24 +100,18 @@ export function GameStage({
     };
   }, [round.gameId]);
 
+  // 실시간 게임은 카운트다운부터 씬을 띄운다 (SPEC M5-35). 씬은 처음 받은 ctx를 끝까지 쓰므로 net을 바꿔 끼울 자리를 둔다
+  const stageNet = useRef<StageNet | null>(null);
+
   // 라운드마다 한 번. 키보드 리스너를 여기서 달고 cleanup에서 뗀다 (렌더마다 쌓이면 안 된다)
   useEffect(() => {
     if (!game) return;
     // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
     const input = createGameInput(game.manifest.input.actions, touch);
-    // B형: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5)
-    let realtime: RealtimeNet | null = null;
-    if (game.manifest.kind === "realtime") {
-      realtime = createRealtimeNet({
-        rules: game.rules as RealtimeRules,
-        manifest: game.manifest,
-        me,
-        send: (msg) => latest.current.send(msg),
-      });
-      snapSink.current = (snap) => realtime?.receive(snap);
-      // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
-      window.__hocade = { ...window.__hocade, lastSnap: () => realtime?.lastSnapshot() };
-    }
+    // B형·사람마다 진행: 카운트다운 동안은 시작 상태만 보여 주고 입력은 버린다. playing이 되면 아래 효과가 진짜 연결을 잇는다
+    const stage = previewsStage(game.manifest) ? createStageNet() : null;
+    stageNet.current = stage;
+    stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
     setCtx({
       me,
       players: latest.current.players.map((p) => ({
@@ -113,8 +134,8 @@ export function GameStage({
           touch.cooldown[action] = remaining;
         },
       },
-      net: realtime
-        ? realtime.net
+      net: stage
+        ? stage.net
         : {
             /**
              * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
@@ -130,26 +151,76 @@ export function GameStage({
           },
       events: { emit: () => {} },
       // 게임 문구 (여의봉 허수아비 이름표 등). 키 그대로 내보내면 "dummy"가 보인다
-      t: gameT(round.gameId),
+      t: gameT(round.gameId, lang),
     });
     return () => {
       input.dispose();
-      if (realtime) {
-        realtime.dispose();
-        realtime = null;
-        snapSink.current = null;
-        window.__hocade = { ...window.__hocade, lastSnap: undefined };
-      }
+      stage?.detach();
+      stageNet.current = null;
       setCtx(null);
     };
-  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, snapSink]);
+  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, lang]);
+
+  // playing에서만: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5).
+  // 카운트다운에 만들면 서버가 쓰지 않는 입력이 브라우저 예측에만 쌓인다
+  useEffect(() => {
+    const stage = stageNet.current;
+    if (!live || !game || !stage) return;
+    let realtime: RealtimeNet | LaneNet | null = null;
+    if (game.manifest.kind === "realtime") {
+      realtime = createRealtimeNet({
+        rules: game.rules as RealtimeRules,
+        manifest: game.manifest,
+        me,
+        send: (msg) => latest.current.send(msg),
+      });
+    } else if (game.manifest.kind === "lane") {
+      realtime = createLaneNet({
+        rules: game.rules as LaneRules,
+        manifest: game.manifest,
+        me,
+        seed: round.seed,
+        difficulty: round.difficulty,
+        send: (msg) => latest.current.send(msg),
+      });
+    }
+    if (!realtime) return;
+    const net = realtime;
+    snapSink.current = (snap) => net.receive(snap);
+    // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
+    window.__hocade = { ...window.__hocade, lastSnap: () => net.lastSnapshot() };
+    stage.attach(net.net);
+    return () => {
+      stage.detach();
+      net.dispose();
+      snapSink.current = null;
+      window.__hocade = { ...window.__hocade, lastSnap: undefined };
+    };
+    // ctx(stageNet)를 만든 효과와 같은 라운드 값에 묶는다
+  }, [
+    live,
+    game,
+    me,
+    round.round,
+    round.seed,
+    round.difficulty,
+    round.endsAt,
+    touch,
+    lang,
+    snapSink,
+  ]);
 
   if (!game) {
-    return <Notice>이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.</Notice>;
+    return <Notice>{t("sceneFailed")}</Notice>;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TimerBar endsAt={round.endsAt} total={game.manifest.durationSec * 1000} now={serverNow} />
+      <TimerBar
+        endsAt={round.endsAt}
+        total={game.manifest.durationSec * 1000}
+        now={serverNow}
+        hideSeconds={game.manifest.hideTimerSeconds === true}
+      />
       {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
       <div className="flex min-h-0 flex-1 items-center justify-center">
         {/* 가로 캔버스는 남는 공간을 다 쓰고 Scale.FIT이 16:9로 맞춘다 */}
@@ -168,23 +239,43 @@ export function GameStage({
           )}
         </div>
       </div>
-      <TouchControls actions={game.manifest.input.actions} state={touch} />
+      <TouchControls
+        actions={game.manifest.input.actions}
+        stage={game.manifest.stage}
+        state={touch}
+      />
     </div>
   );
 }
 
-/** 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다 */
-function TimerBar({ endsAt, total, now }: { endsAt: number; total: number; now: () => number }) {
-  const ms = useRemainingMs(endsAt, now);
+/**
+ * 남은 시간. 서버 endsAt 기준이라 모든 화면이 같은 값을 본다.
+ * hideSeconds면 게이지만 남긴다 (manifest.hideTimerSeconds — 10초세기)
+ */
+function TimerBar({
+  endsAt,
+  total,
+  now,
+  hideSeconds,
+}: {
+  endsAt: number;
+  total: number;
+  now: () => number;
+  hideSeconds: boolean;
+}) {
+  // 카운트다운 동안은 endsAt까지 제한시간보다 길게 남아 있다: 가득 찬 채로 둔다
+  const ms = Math.min(total, useRemainingMs(endsAt, now));
   const percent = total > 0 ? Math.min(100, (ms / total) * 100) : 0;
   return (
     <div className="flex items-center gap-2" data-testid="timer">
       <div className="bg-ground-up border-ink h-3 flex-1 overflow-hidden rounded-full border-2">
         <div className="bg-gold h-full" style={{ width: `${percent}%` }} />
       </div>
-      <span className="w-8 text-right text-lg font-bold tabular-nums" data-seconds>
-        {Math.ceil(ms / 1000)}
-      </span>
+      {!hideSeconds && (
+        <span className="w-8 text-right text-lg font-bold tabular-nums" data-seconds>
+          {Math.ceil(ms / 1000)}
+        </span>
+      )}
     </div>
   );
 }

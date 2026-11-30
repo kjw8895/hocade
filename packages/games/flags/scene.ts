@@ -5,7 +5,7 @@
 // rules.board(createRng(ctx.seed), cfg). 선택이 바뀔 때마다 { q, a: { cards } }를, 제출은 submit을 붙여 보낸다.
 // 국기 그림은 판에 나온 것만 불러온다 (flagUrls.ts, flag-icons MIT).
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { FLAG_URLS } from "./flagUrls";
 import { manifest } from "./manifest";
@@ -30,18 +30,18 @@ const SUBMIT = { x: W / 2, y: H - 190, w: 420, h: 120 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
-  bg: 0xe8e2d2,
-  edge: 0x3f4860,
+  bg: SCENE_UI.bg[manifest.stage],
+  edge: SCENE_UI.button.panel,
   /** 고른 카드: 빨간 동그라미 (빨간 국기 위에서도 보이게 흰 테두리를 깐다) */
   picked: 0xe53935,
   pickedRim: 0xffffff,
   dot: 0xc9c1ad,
-  dotOn: 0x3f4860,
-  button: 0x3f4860,
+  dotOn: SCENE_UI.button.panel,
+  button: SCENE_UI.button.panel,
   buttonOff: 0x9aa1b0,
 };
 
-const TEXT = { ink: "#1f2433", dim: "#5b6272", white: "#ffffff" };
+const TEXT = { ink: "#1f2433", dim: "#5b6272", white: SCENE_UI.text.on };
 
 export const scene: GameScene = {
   create: (ctx: GameSceneContext) =>
@@ -195,7 +195,7 @@ export const scene: GameScene = {
           (o as Phaser.GameObjects.Image).setVisible(phase === "memorize");
         for (const o of this.pickObjects)
           (o as Phaser.GameObjects.Image).setVisible(phase === "pick");
-        this.title.setText(phase === "memorize" ? "국기를 외우세요" : "본 국기를 고르세요");
+        this.title.setText(ctx.t(phase === "memorize" ? "memorize" : "pick"));
         if (phase === "memorize") this.showAnswer(0);
         else this.redraw();
       }
@@ -247,7 +247,9 @@ export const scene: GameScene = {
             24,
           );
         this.submitText.setText(
-          this.submitted ? "제출함" : `제출 (${this.picked.length}/${this.cfg.answers})`,
+          this.submitted
+            ? ctx.t("submitted")
+            : ctx.t("submit", { picked: this.picked.length, total: this.cfg.answers }),
         );
       }
     },

@@ -1,7 +1,7 @@
 // M3-3: 라운드 점수(N-1…0, 동점은 높은 쪽 점수)와 최종 순위(총점 → 1위 횟수 → 마지막 라운드 순위 → 공동), SPEC Q45
 import { describe, expect, it } from "vitest";
 import type { RankEntry } from "./game";
-import { finalRanking, rankByValue, roundScores } from "./scoring";
+import { finalRanking, rankByFinish, rankByValue, roundScores } from "./scoring";
 
 /** [id, rank] 목록으로 순위표를 만든다 (value는 점수 계산에 쓰이지 않는다) */
 const ranks = (...rows: [string, number][]): RankEntry[] =>
@@ -255,5 +255,54 @@ describe("rankByValue", () => {
       { playerId: "solo", rank: 1, value: 0 },
     ]);
     expect(rankByValue([], "desc")).toEqual([]);
+  });
+});
+
+describe("rankByFinish (M5-30, SPEC Q70·Q71)", () => {
+  it("끝낸 걸음이 적을수록 앞, 같으면 공동. value는 끝낸 시각(ms)", () => {
+    const r = rankByFinish(
+      [
+        { playerId: "a", body: null, finishedStep: 30 },
+        { playerId: "b", body: null, finishedStep: 20 },
+        { playerId: "c", body: null, finishedStep: 30 },
+      ],
+      50,
+    );
+    expect(r).toEqual([
+      { playerId: "b", rank: 1, value: 1000 },
+      { playerId: "a", rank: 2, value: 1500 },
+      { playerId: "c", rank: 2, value: 1500 },
+    ]);
+    expect(r.some((e) => e.noRecord)).toBe(false);
+  });
+
+  it("못 끝낸 사람은 모두 rank = 인원 수라 0점이다 (Q45 동점 규칙의 예외)", () => {
+    const r = rankByFinish(
+      [
+        { playerId: "a", body: null },
+        { playerId: "b", body: null, finishedStep: 10 },
+        { playerId: "c", body: null },
+        { playerId: "d", body: null },
+      ],
+      50,
+    );
+    expect(r.map((e) => [e.playerId, e.rank, e.value, e.noRecord])).toEqual([
+      ["b", 1, 500, undefined],
+      ["a", 4, 0, true],
+      ["c", 4, 0, true],
+      ["d", 4, 0, true],
+    ]);
+    expect(roundScores(r)).toEqual({ b: 3, a: 0, c: 0, d: 0 });
+  });
+
+  it("아무도 못 끝내면 모두 0점", () => {
+    const r = rankByFinish(
+      [
+        { playerId: "a", body: null },
+        { playerId: "b", body: null },
+      ],
+      50,
+    );
+    expect(roundScores(r)).toEqual({ a: 0, b: 0 });
   });
 });

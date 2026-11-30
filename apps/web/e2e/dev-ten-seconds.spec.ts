@@ -1,3 +1,4 @@
+import { games } from "@hocade/games";
 import type { AnswerResult } from "@hocade/shared";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -16,7 +17,7 @@ interface Progress {
   hidden: boolean;
 }
 
-const DURATION_MS = 20_000;
+const DURATION_MS = games["ten-seconds"].manifest.durationSec * 1000;
 
 const state = (page: Page) =>
   page.evaluate(() => window.__hocade?.tenSeconds?.() as Progress | undefined);
@@ -127,4 +128,29 @@ test("10초세기: 제한시간이 끝나면 결과에 기록과 오차를 함�
   const sec = (ms: number) => (ms / 1000).toFixed(2);
   await expect(shown).toHaveText(`${sec(rounded)}초 · 오차 ${sec(Math.abs(rounded - 10_000))}초`);
   await page.screenshot({ path: info.outputPath("result.png") });
+});
+
+// M5-22: 10초세기 무대는 밝은 모래색(SCENE_UI.bg.light)이라, 어두운 바탕을 전제로 한
+// 반투명 흰 버튼이 바탕에 묻혔다 (흰 글자 대비 1.2:1). 버튼은 불투명이어야 한다
+test.describe("터치 기기", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("10초세기: 모바일 세로에서 멈춤 버튼이 바탕에 묻히지 않고 눌린다", async ({
+    page,
+  }, info) => {
+    await ready(page);
+    const stop = page.getByTestId("touch-action1");
+    await expect(stop).toBeVisible();
+
+    // 불투명한가: 반투명이면 바탕색에 따라 글자 대비가 무너진다
+    const bg = await stop.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg, "멈춤 버튼 배경이 불투명(rgb, 알파 없음)").toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+
+    await page.screenshot({ path: info.outputPath("mobile-stop.png") });
+
+    await elapsedAtLeast(page, 500);
+    await stop.tap();
+    await expect.poll(async () => (await state(page))?.q).toBe(1);
+    expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(500);
+  });
 });

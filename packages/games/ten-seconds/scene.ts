@@ -8,6 +8,7 @@
 // 기회는 한 번이다. 0번 답 하나만 보내고 그 뒤 입력은 무시한다.
 // 다른 사람의 기록은 라운드 결과에서 본다 (순위표의 record).
 import type { GameScene, GameSceneContext } from "@hocade/shared";
+import { SCENE_UI } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
 import { rules } from "./rules";
@@ -28,9 +29,9 @@ const durationMs = manifest.durationSec * 1000;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기와 같은 톤 */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 몸체 테두리·꼭지는 앱 UI와 같은 어두운 톤 (SPEC Q50) */
-  rim: 0x3f4860,
+  rim: SCENE_UI.button.panel,
   face: 0xfbf8f0,
   /** 1초마다 한 칸씩 도는 눈금 */
   tick: 0xc9c1ad,
@@ -77,7 +78,7 @@ export const scene: GameScene = {
         this.buildWatch();
 
         this.add
-          .text(W / 2, 180, `${format(this.cfg.targetMs)}초에 멈추기`, {
+          .text(W / 2, 180, ctx.t("target", { seconds: format(this.cfg.targetMs) }), {
             fontFamily: "sans-serif",
             fontSize: "52px",
             fontStyle: "bold",
@@ -111,14 +112,14 @@ export const scene: GameScene = {
           .setVisible(false);
 
         this.hint = this.add
-          .text(W / 2, H - 270, ctx.hud?.touch ? "A 버튼으로 멈추기" : "스페이스로 멈추기", {
+          .text(W / 2, H - 270, ctx.t(ctx.hud?.touch ? "stopTouch" : "stopKey"), {
             fontFamily: "sans-serif",
             fontSize: "44px",
             color: TEXT.dim,
           })
           .setOrigin(0.5);
         this.add
-          .text(W / 2, H - 200, "기회는 한 번", {
+          .text(W / 2, H - 200, ctx.t("oneTry"), {
             fontFamily: "sans-serif",
             fontSize: "36px",
             color: TEXT.dim,
@@ -165,7 +166,7 @@ export const scene: GameScene = {
           duration: POP_MS,
           ease: "Back.easeOut",
         });
-        this.hint.setText("멈췄어요! 결과를 기다리는 중");
+        this.hint.setText(ctx.t("stopped"));
       }
 
       private hide(on: boolean) {

@@ -12,5 +12,7 @@ export function mergeInputs(keyboard: StandardInput, touch: StandardInput): Stan
   const ta = touch.action1At;
   if (ta !== undefined && (out.action1At === undefined || ta < out.action1At)) out.action1At = ta;
   if (touch.action2) out.action2 = true;
+  // 달리기는 조이스틱을 바깥까지 민 동안 켜진다. 키보드 2연타는 createGameInput이 따로 합친다
+  if (touch.run) out.run = true;
   return out;
 }

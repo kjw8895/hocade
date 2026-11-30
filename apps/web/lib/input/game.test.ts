@@ -34,15 +34,35 @@ describe("createGameInput", () => {
     expect(input.read()).toMatchObject({ move: { x: 1, y: 0 }, run: true });
   });
 
-  it("터치 조이스틱 2연타 → run (키보드와 같은 규칙)", () => {
-    const { input, touch, at } = setup(["move", "run"]);
+  it("터치는 조이스틱을 바깥까지 밀면 run (2연타 없이, M4-17)", () => {
+    const { input, touch } = setup(["move", "run"]);
+    // 한 번도 떼지 않고 계속 밀고 있는 상황 — 2연타만으로는 절대 켜지지 않는다
     touch.move = { x: 0, y: 0.8 };
     expect(input.read().run).toBe(false);
-    touch.move = { x: 0, y: 0 };
-    at(100);
+    touch.run = true; // TouchControls가 RUN_AT을 넘겼다고 표시
+    expect(input.read().run).toBe(true);
+    touch.run = false; // RUN_OFF 안쪽으로 당김
+    expect(input.read().run).toBe(false);
+  });
+
+  it("키보드 2연타와 터치 밀기는 하나만 켜져도 run", () => {
+    const { input, touch, key, at } = setup(["move", "action1", "run"]);
+    // 키보드로 달리는 중에는 조이스틱을 안 밀어도 run
+    key("keydown", "ArrowRight");
     input.read();
-    touch.move = { x: 0.1, y: 1 };
-    at(200);
+    key("keyup", "ArrowRight");
+    at(80);
+    input.read();
+    key("keydown", "ArrowRight");
+    at(160);
+    expect(input.read().run).toBe(true);
+    // 키를 떼면 꺼지고, 그 상태에서 조이스틱만 밀어도 켜진다
+    key("keyup", "ArrowRight");
+    at(600);
+    expect(input.read().run).toBe(false);
+    touch.move = { x: 1, y: 0 };
+    touch.run = true;
+    at(700);
     expect(input.read().run).toBe(true);
   });
 

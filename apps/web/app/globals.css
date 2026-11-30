@@ -21,6 +21,16 @@
   /* 주 동작·강조 (palette yellow) */
   --color-gold: #ffc93c;
   --color-gold-deep: #c7921b;
+  /* 터치 입력 UI. 씬이 그리는 버튼(@hocade/shared SCENE_UI.button.panel)과 같은 값이라
+     밝은 무대·어두운 무대 어느 쪽에서도 글자 대비가 변하지 않는다 (M5-22) */
+  --color-key: #3f4860;
+  --color-key-down: #535e7c;
+  /* 화면에 겹치는 조작부(조이스틱·A/B 버튼). @hocade/shared SCENE_UI.overlay와 같은 값 (M5-25).
+     무대가 밝으면 크림, 어두우면 네이비 — 어두운 조작부는 크림 무대에 구멍처럼 뚫려 보인다 */
+  --color-pad-light: #fbf8f0;
+  --color-well-light: #d8d1bd;
+  --color-pad-dark: #3f4860;
+  --color-well-dark: #262c3b;
   /* 막힘·경고 (palette red) */
   --color-coral: #ff5a5f;
   --color-coral-deep: #c23b40;

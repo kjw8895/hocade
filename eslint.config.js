@@ -83,6 +83,7 @@ export default defineConfig(
           "setTimeout",
           "setInterval",
           "clearInterval",
+          "performance",
         ].map((name) => [name, "readonly"]),
       ),
     },

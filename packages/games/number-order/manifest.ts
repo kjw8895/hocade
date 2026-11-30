@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   // 타일을 누른다
   input: { actions: ["pointer"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["reflex"],
   status: "beta",

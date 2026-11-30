@@ -1,10 +1,13 @@
 import {
+  FEATURES,
   PROTOCOL_VERSION,
   normalizeRoomCode,
   parseClientMsg,
+  selectableGames,
   type ErrorCode,
   type ServerMsg,
 } from "@hocade/shared";
+import { games } from "@hocade/games";
 import { DurableObject } from "cloudflare:workers";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import { verifyTicket } from "../token";
@@ -95,6 +98,8 @@ export class GameRoom extends DurableObject<Env> {
       case "input":
         return match.handle(this.room, player, msg);
       case "react":
+        // 꺼져 있으면 스키마는 그대로 두고 메시지만 버린다 (M2-18). 구버전 클라이언트가 보내도 끊지 않는다
+        if (!FEATURES.reactions) return;
         if (this.reactions.allow(ws, Date.now())) lobby.react(this.room, player, msg.e);
         return;
       default:
@@ -153,6 +158,8 @@ export class GameRoom extends DurableObject<Env> {
       get state() {
         return currentState();
       },
+      // 숨김 게임은 로비 선택지·무작위 후보에서 뺀다. 로컬 개발·E2E만 "show" (M5-28)
+      games: selectableGames(games, this.env.HIDDEN_GAMES === "show"),
       send: (to, msg) => {
         for (const { ws, player } of this.players()) if (player.playerId === to) sendMsg(ws, msg);
       },

@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   // 숫자 키 + Enter·Backspace. 터치 숫자패드는 씬이 그린다 (../_ui/numpad.ts)
   input: { actions: ["number"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle"],
   status: "beta",

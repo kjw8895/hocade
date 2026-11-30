@@ -1,0 +1,203 @@
+// 사람마다 진행 라운드 (ARCHITECTURE §5.3b·§7, ADR-31): 몸끼리 부딪히지 않는 게임이라 사람마다 **자기 입력 순서대로** 진행한다.
+//
+// 입력 흐름: 브라우저는 틱마다 입력 하나를 만들어(가만히 있어도) 번호(seq, 1부터)를 붙여 보낸다. seq n = 그 사람의 n번째 걸음.
+// 브라우저 타이머가 늦게 불렸으면 밀린 걸음을 한 메시지(최대 INPUT_MAX_PER_MESSAGE개)에 몰아 보낸다.
+// 서버는 받는 즉시 그 사람 몸에 한 걸음씩 rules.step을 적용한다 — 틱 줄이 없어 네트워크가 늦어도 같은 입력 순서 → 같은 몸이고,
+// 브라우저 예측(서버 몸 + ack 이후 내 입력)이 서버와 정확히 같다. 상대는 받은 스냅샷 그대로(조금 과거로) 그린다.
+// - 실제 흐른 시간보다 LANE_MAX_AHEAD_TICKS 넘게 앞선 걸음, 제한시간을 넘는 걸음은 버린다 (속도 조작 방지)
+// - LANE_MAX_BEHIND_TICKS 넘게 뒤처진 사람은 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 ack가 앞서 가면 거기서 이어 간다
+// - 번호가 비면(끊긴 동안 보낸 것) 빈 걸음은 입력 없음이다
+// 틱 타이머(20Hz)는 스냅샷 전송, 뒤처진 사람 채우기, 모두 끝났는지 보기만 한다. playing에서만 돈다 (INFRA §5)
+//
+// 라운드 상태는 메모리에만 둔다 (SPEC Q53, realtimeRound와 같다). DO가 다시 시작하면 end()가 빈 순위 → 점수 없이 넘어간다
+import {
+  DEFAULT_TICK_RATE,
+  LANE_MAX_AHEAD_TICKS,
+  LANE_MAX_BEHIND_TICKS,
+  createRng,
+  difficultyFor,
+  type GameModule,
+  type LaneRules,
+  type LaneSnapshot,
+  type PlayerId,
+  type RankEntry,
+} from "@hocade/shared";
+import type { RoomContext } from "./context";
+import { finishRoundNow, type RoundRunner } from "./match";
+
+interface Runner {
+  body: unknown;
+  /** 적용한 걸음 수 = 마지막으로 쓴 seq. 스냅샷의 ack */
+  steps: number;
+  /** 끝낸 걸음 수. 끝낸 뒤로는 입력을 받지 않는다 */
+  finishedStep?: number;
+}
+
+interface LiveRound {
+  round: number;
+  rules: LaneRules;
+  cfg: unknown;
+  world: unknown;
+  /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
+  runners: Map<PlayerId, Runner>;
+  dtMs: number;
+  /** 제한시간의 걸음 수. 이것을 넘는 걸음은 버린다 */
+  maxSteps: number;
+  /** 플레이 시작 시각 (Date.now). 흐른 틱 = (지금 − 시작) / dtMs */
+  startedAt: number;
+  /** 보낸 스냅샷 번호 */
+  tick: number;
+  timer?: ReturnType<typeof setInterval>;
+  /** 모두 끝나 제한시간 전에 끝났을 때 그 순간의 순위 */
+  finished?: RankEntry[];
+}
+
+const rounds = new WeakMap<RoomContext, LiveRound>();
+
+function laneRules(game: GameModule): LaneRules | null {
+  return game.manifest.kind === "lane" ? (game.rules as LaneRules) : null;
+}
+
+function stopTick(live: LiveRound | undefined): void {
+  if (live?.timer === undefined) return;
+  clearInterval(live.timer);
+  live.timer = undefined;
+}
+
+/** 지금까지 실제로 흐른 틱 수 */
+function elapsedTicks(live: LiveRound): number {
+  return Math.floor((Date.now() - live.startedAt) / live.dtMs);
+}
+
+/** 한 걸음 적용. 끝났으면 끝낸 걸음을 적는다 */
+function advance(live: LiveRound, r: Runner, input: unknown): void {
+  r.body = live.rules.step(live.world, r.body, input, live.dtMs);
+  r.steps += 1;
+  if (live.rules.finished(live.world, r.body)) r.finishedStep = r.steps;
+}
+
+function snapshot(live: LiveRound): LaneSnapshot {
+  const bodies: Record<PlayerId, unknown> = {};
+  const done: Record<PlayerId, number> = {};
+  for (const [id, r] of live.runners) {
+    bodies[id] = live.rules.encode(r.body);
+    if (r.finishedStep !== undefined) done[id] = r.finishedStep;
+  }
+  return Object.keys(done).length > 0 ? { bodies, done } : { bodies };
+}
+
+function acks(live: LiveRound): Record<PlayerId, number> {
+  const out: Record<PlayerId, number> = {};
+  for (const [id, r] of live.runners) out[id] = r.steps;
+  return out;
+}
+
+function ranking(live: LiveRound): RankEntry[] {
+  return live.rules.ranking(
+    [...live.runners].map(([playerId, r]) => ({
+      playerId,
+      body: r.body,
+      ...(r.finishedStep === undefined ? {} : { finishedStep: r.finishedStep }),
+    })),
+    live.cfg,
+  );
+}
+
+const allDone = (live: LiveRound) =>
+  [...live.runners.values()].every((r) => r.finishedStep !== undefined);
+
+export const laneRound: RoundRunner = {
+  /** 플레이 시작: 무대와 사람마다 시작 몸을 만들고 틱 타이머를 건다 (match가 playing에 들어갈 때만 부른다) */
+  start(ctx, game, seed) {
+    stopTick(rounds.get(ctx));
+    rounds.delete(ctx);
+    const rules = laneRules(game);
+    if (!rules) return;
+    const cfg = rules.config(difficultyFor(game, ctx.state.settings.difficulty));
+    const world = rules.world(createRng(seed), cfg);
+    const tickRate = game.manifest.tickRate ?? DEFAULT_TICK_RATE;
+    const live: LiveRound = {
+      round: ctx.state.match!.round,
+      rules,
+      cfg,
+      world,
+      runners: new Map(
+        ctx.state.players.map((p) => [
+          p.id,
+          { body: rules.start(world, { id: p.id, index: p.index }, cfg), steps: 0 },
+        ]),
+      ),
+      dtMs: 1000 / tickRate,
+      maxSteps: game.manifest.durationSec * tickRate,
+      startedAt: Date.now(),
+      tick: 0,
+    };
+    rounds.set(ctx, live);
+    // 첫 화면이 비지 않도록 시작 상태를 바로 보낸다. 브라우저는 이것을 받고 걸음을 시작한다
+    ctx.broadcast({ t: "snap", tick: 0, s: snapshot(live), ack: acks(live) });
+    live.timer = setInterval(() => void runTick(ctx, live), live.dtMs);
+  },
+
+  /** input만 받는다. 받는 즉시 그 사람 몸에 걸음마다 적용한다 (값의 범위는 게임 규칙이 믿지 않고 걸러낸다) */
+  async onMessage(ctx, _game, player, msg) {
+    const live = rounds.get(ctx);
+    if (msg.t !== "input" || !live || live.round !== ctx.state.match?.round) return;
+    const r = live.runners.get(player.playerId);
+    if (!r) return;
+    const limit = Math.min(live.maxSteps, elapsedTicks(live) + LANE_MAX_AHEAD_TICKS);
+    for (let k = 0; k < msg.i.length; k++) {
+      const seq = msg.seq + k;
+      if (r.finishedStep !== undefined || seq > limit) break;
+      if (seq <= r.steps) continue; // 이미 쓴 걸음 (재전송, 서버가 채운 걸음)
+      while (r.steps < seq - 1 && r.finishedStep === undefined) advance(live, r, undefined);
+      if (r.finishedStep === undefined) advance(live, r, msg.i[k]);
+    }
+    if (r.finishedStep !== undefined && allDone(live)) await finishEarly(ctx, live);
+  },
+
+  // 경기 중 이탈은 따로 처리하지 않는다: 뒤처진 사람으로 서버가 입력 없음을 채운다 (SPEC Q19)
+  onDisconnect() {},
+
+  /** 라운드 끝: 틱을 멈추고 순위를 돌려준다. DO가 다시 시작해 메모리를 잃었으면 빈 순위 (SPEC Q53) */
+  end(ctx) {
+    const live = rounds.get(ctx);
+    stopTick(live);
+    rounds.delete(ctx);
+    if (!live) return [];
+    return live.finished ?? ranking(live);
+  },
+};
+
+/** 모두 끝났다: 제한시간을 기다리지 않고 결과로 넘어간다. 마지막 걸음이 보이도록 스냅샷을 한 번 더 보낸다 */
+async function finishEarly(ctx: RoomContext, live: LiveRound): Promise<void> {
+  if (live.finished) return;
+  stopTick(live);
+  live.finished = ranking(live);
+  live.tick += 1;
+  ctx.broadcast({ t: "snap", tick: live.tick, s: snapshot(live), ack: acks(live) });
+  await finishRoundNow(ctx, live.round);
+}
+
+/**
+ * 한 틱: 뒤처진 사람을 채우고 스냅샷을 보낸다. 지금 상태와 맞지 않으면(로비 복귀, 다음 라운드, 방 정리) 스스로 멈춘다
+ */
+async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
+  if (rounds.get(ctx) !== live) return stopTick(live);
+  if (ctx.state.phase !== "playing" || ctx.state.match?.round !== live.round) {
+    return stopTick(live);
+  }
+  const floor = Math.min(live.maxSteps, elapsedTicks(live) - LANE_MAX_BEHIND_TICKS);
+  for (const r of live.runners.values()) {
+    while (r.steps < floor && r.finishedStep === undefined) advance(live, r, undefined);
+  }
+  if (allDone(live)) return finishEarly(ctx, live);
+  live.tick += 1;
+  ctx.broadcast({ t: "snap", tick: live.tick, s: snapshot(live), ack: acks(live) });
+}
+
+/** 테스트용: 지금 라운드의 사람마다 걸음 수·끝낸 걸음 (없으면 undefined) */
+export function peekLane(
+  ctx: RoomContext,
+): ReadonlyMap<PlayerId, { body: unknown; steps: number; finishedStep?: number }> | undefined {
+  return rounds.get(ctx)?.runners;
+}

@@ -1,6 +1,6 @@
 // 여의봉 게임 씬 (M1-9). 서버(또는 로컬 루프) 스냅샷을 그리기만 한다: 판정은 rules.ts가 한다.
 // 그림 기준은 docs/ART.md, 규칙은 docs/GAMES.md.
-import { CORRECTION_MS, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
+import { SCENE_UI, DEFAULT_TICK_RATE, lerpFactor } from "@hocade/shared";
 import type { GameScene, GameSceneContext, StandardInput } from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, POKE_HAND } from "./art";
@@ -14,13 +14,14 @@ import {
   stageTiles,
   type Tile,
 } from "./rules";
+import { type Hitstop, hitAt, hitKind, hitstopOver, SAME_HIT_MS } from "./view";
 
 const ATLAS = "poke-out";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
 
 /** 화면 색 (테두리 없는 캐릭터가 묻히지 않는 중간 밝기 바닥, docs/ART.md) */
 const COLORS = {
-  void: 0x2f3647,
+  void: SCENE_UI.bg.dark,
   floor: 0xb8c4a0,
   /** 바둑판처럼 한 칸 건너 조금 어둡게 (타일이 구분되게) */
   floorAlt: 0xafbb96,
@@ -73,16 +74,9 @@ const norm = (x: number, y: number) => {
   return { x: x / len, y: y / len };
 };
 
-/**
- * 이번 스냅샷에서 막 맞았는가: 넉백 중이고 스턴이 지난 스냅샷보다 늘었다 (맞으면 stunMs가 다시 꽉 찬다).
- * 맞은 틱을 건너뛰고 몇 틱 앞을 받아도(예측, ADR-24) 한 번 잡고, 같은 틱을 다시 받아도(보정) 두 번 내지 않는다.
- * 강한 넉백(달리기 찌르기)은 넉백 거리가 runKnockbackMul배라 넉백 속도로 구분한다
- */
-function hitKind(b: Body, before: Body | undefined): "none" | "normal" | "heavy" {
-  if (b.outAt !== null || b.knockMs === 0 || b.stunMs <= (before?.stunMs ?? 0)) return "none";
-  const distance = Math.hypot(b.kvx, b.kvy) * C.knockbackMs;
-  return distance > C.knockbackDistance * 1.01 ? "heavy" : "normal";
-}
+/** 타격 정지 흔들림: 좌우 폭(px, 강한 넉백은 1.5배), 한 번 오가는 시간(ms) */
+const HITSTOP_SHAKE_PX = 4;
+const HITSTOP_SHAKE_MS = 60;
 
 export const scene: GameScene = {
   // 아틀라스는 씬의 preload()에서 직접 불러온다 (JSON은 번들에 포함)
@@ -91,9 +85,6 @@ export const scene: GameScene = {
       private prev?: PokeOutState;
       private curr?: PokeOutState;
       private recvAt = 0;
-      /** 예측이 고쳐질 때 상대가 보이던 자리와 새 자리의 차이. CORRECTION_MS에 걸쳐 0으로 줄인다 (ADR-24) */
-      private offsets = new Map<string, { x: number; y: number }>();
-      private lastFrame = 0;
       private views = new Map<string, View>();
       private stage!: Phaser.GameObjects.Graphics;
       private timer!: Phaser.GameObjects.Text;
@@ -110,6 +101,21 @@ export const scene: GameScene = {
       private mePos?: { x: number; y: number };
       /** 떨어지는 효과를 이미 낸 타일 */
       private dropped = new Set<string>();
+      /**
+       * 서버가 떨어졌다고 확인한 몸 (SPEC M4-19). 낙사 연출은 되돌릴 수 없으므로 예측(snapshot)의 outAt이 아니라
+       * 이것으로 판단한다 — 예측은 상대가 가장자리로 계속 걷는다고 보거나 빨간 타일이 먼저 사라져 틀리게 떨어뜨릴 수 있다
+       */
+      private outIds = new Set<string>();
+      /** 몸마다 마지막으로 효과를 낸 명중 시각 (예측 기준, hitAt) */
+      private hitShown = new Map<string, number>();
+      /**
+       * 타격 정지 중인 몸 (M4-23, SPEC Q68): 예측에서 맞았는데 그린 몸(상대는 과거 상태)에 아직 명중이 안 나왔다.
+       * 그동안 그 자리에서 흔들고 스턴 자세로 그린다. 위치는 건드리지 않는다
+       */
+      private hitstops = new Map<string, Hitstop & { heavy: boolean }>();
+      /** 마지막 예측 상태, 상대를 그린 과거 상태의 시각 (타격 정지를 끝낼지 볼 때) */
+      private predicted?: PokeOutState;
+      private pastT = 0;
 
       constructor() {
         super("poke-out");
@@ -137,23 +143,18 @@ export const scene: GameScene = {
           .setOrigin(0, 0)
           .setDepth(10_000);
 
-        this.unsubscribe = ctx.net.onSnapshot((snap) => {
-          const next = rules.decode(snap);
+        this.unsubscribe = ctx.net.onSnapshot((snap, confirmed, past) => {
+          const next = this.compose(snap, confirmed, past);
           const before = this.curr;
-          if (before && next.t <= before.t) this.correct(before, next);
-          else {
+          // 같은 틱을 다시 받았다(스냅샷이 와서 예측을 고쳤다): 보간은 이어 가고 그릴 상태만 바꾼다.
+          // 상대는 과거 서버 상태라 이때 바뀌지 않는다 (M4-21)
+          if (!before || next.t > before.t) {
             this.prev = before;
             this.recvAt = this.time.now;
           }
           this.curr = next;
-          // 맞은 순간 효과는 스냅샷마다 한 번만 (프레임마다 그리는 drawBody가 아니라 여기서)
-          for (const b of next.bodies) {
-            const kind = hitKind(
-              b,
-              before?.bodies.find((o) => o.id === b.id),
-            );
-            if (kind !== "none") this.hitEffect(b, kind);
-          }
+          this.predicted = rules.decode(snap);
+          this.hitEffects(this.predicted, next);
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
         this.events.once(Phaser.Scenes.Events.DESTROY, () => this.unsubscribe?.());
@@ -172,16 +173,10 @@ export const scene: GameScene = {
         // 두 스냅샷 사이를 보간해 부드럽게 (shared/netcode.ts — 웹 넷코드와 같은 규칙)
         const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
         const k = this.prev ? lerpFactor(this.recvAt, this.time.now, tickMs) : 1;
-        this.decayOffsets();
         for (const b of s.bodies) {
           const p = this.prev?.bodies.find((o) => o.id === b.id) ?? b;
-          const o = this.offsets.get(b.id);
-          this.drawBody(
-            b,
-            p.x + (b.x - p.x) * k + (o?.x ?? 0),
-            p.y + (b.y - p.y) * k + (o?.y ?? 0),
-            p,
-          );
+          const shake = this.hitstopShake(b, s.t);
+          this.drawBody(b, p.x + (b.x - p.x) * k, p.y + (b.y - p.y) * k, p, shake);
         }
         const left = Math.ceil(Math.max(0, manifest.durationSec - s.t / 1000));
         this.timer.setText(String(left)).setColor(left <= 10 ? "#ff8a80" : "#ffffff");
@@ -189,37 +184,73 @@ export const scene: GameScene = {
       }
 
       /**
-       * 같은 틱을 다시 받았다 = 서버 스냅샷으로 예측이 고쳐졌다 (ADR-24). 상대가 지금 보이는 자리에서 튀지 않게
-       * 차이를 offset으로 두고 CORRECTION_MS에 걸쳐 줄인다. 내 캐릭터는 내 입력 그대로라 바로 그린다
+       * 그릴 상태 한 벌 (M4-21, ADR-26):
+       * - 나와 허수아비: 예측(snap). 내 입력은 바로 보이고, 허수아비는 입력이 없어 서버와 똑같이 맞는다
+       * - 상대: 과거 서버 상태(past). 상대 입력은 미리 알 수 없으므로 실제로 있던 자리만 그린다 — 튀지 않는다
+       * 낙사(outIds)는 서버가 확인한 것만: 나·허수아비는 confirmed, 상대는 past (M4-19).
+       * 로컬 루프는 confirmed·past가 없다 → 그릴 상태가 곧 판정이다
        */
-      private correct(before: PokeOutState, next: PokeOutState) {
-        const k = this.prev
-          ? lerpFactor(this.recvAt, this.time.now, 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE))
-          : 1;
-        for (const b of next.bodies) {
-          if (b.id === ctx.me) continue;
-          const old = before.bodies.find((o) => o.id === b.id);
-          if (!old) continue;
-          const p = this.prev?.bodies.find((o) => o.id === b.id);
-          const o = this.offsets.get(b.id) ?? { x: 0, y: 0 };
-          // 보간 중인 자리 기준: (prev→old) 대신 (prev→b)를 그리게 되므로 그 차이만큼
-          const w = p ? k : 1;
-          o.x += (old.x - b.x) * w;
-          o.y += (old.y - b.y) * w;
-          this.offsets.set(b.id, o);
+      private compose(snap: unknown, confirmed: unknown, past: unknown): PokeOutState {
+        const predicted = rules.decode(snap);
+        const server = confirmed === undefined ? predicted : rules.decode(confirmed);
+        const old = past === undefined ? undefined : rules.decode(past);
+        const other = (b: Body) => this.isOther(b);
+        for (const b of (old ?? server).bodies) {
+          if (other(b) && b.outAt !== null) this.outIds.add(b.id);
         }
+        for (const b of server.bodies) if (!other(b) && b.outAt !== null) this.outIds.add(b.id);
+        this.pastT = old?.t ?? predicted.t;
+        if (!old) return predicted;
+        return {
+          ...predicted,
+          bodies: predicted.bodies.map((b) =>
+            other(b) ? (old.bodies.find((o) => o.id === b.id) ?? b) : b,
+          ),
+        };
       }
 
-      /** offset을 CORRECTION_MS에 걸쳐 줄인다 (지수 감소: CORRECTION_MS 뒤 약 5%) */
-      private decayOffsets() {
-        const now = this.time.now;
-        const dt = Math.max(0, now - (this.lastFrame || now));
-        this.lastFrame = now;
-        const keep = Math.exp((-3 * dt) / CORRECTION_MS);
-        for (const [id, o] of this.offsets) {
-          o.x *= keep;
-          o.y *= keep;
-          if (Math.abs(o.x) + Math.abs(o.y) < 1e-3) this.offsets.delete(id);
+      /** 과거 서버 상태로 그리는 몸 (상대). 나와 허수아비는 예측으로 그린다 */
+      private isOther(b: Body) {
+        return b.id !== ctx.me && !b.dummy;
+      }
+
+      /**
+       * 타격 정지 흔들림(화면 x 오프셋 px). 타격 정지 중이 아니면 undefined (끝났으면 목록에서 뺀다).
+       * 그린 몸의 시각: 상대는 과거 상태의 시각, 나·허수아비는 예측 시각(= 그린 상태의 t)
+       */
+      private hitstopShake(b: Body, drawnT: number): number | undefined {
+        const stop = this.hitstops.get(b.id);
+        if (!stop) return undefined;
+        const predicted = {
+          body: this.predicted?.bodies.find((o) => o.id === b.id),
+          t: this.predicted?.t ?? drawnT,
+        };
+        const drawn = { body: b, t: this.isOther(b) ? this.pastT : drawnT };
+        if (hitstopOver(stop, this.time.now, predicted, drawn)) {
+          this.hitstops.delete(b.id);
+          return undefined;
+        }
+        const amp = HITSTOP_SHAKE_PX * (stop.heavy ? 1.5 : 1);
+        return amp * Math.sin(((this.time.now - stop.since) / HITSTOP_SHAKE_MS) * 2 * Math.PI);
+      }
+
+      /**
+       * 맞은 순간 효과 (스냅샷마다, 프레임마다 그리는 drawBody가 아니라 여기서). 명중은 **예측**(snap)으로 판단한다:
+       * 내 찌르기는 서버와 같은 되감기 판정으로 예측하므로(M4-22) 내 화면에서 맞은 순간 바로 번쩍인다.
+       * 상대 몸은 과거 상태로 그리므로 효과도 그 자리에 내고, 과거 상태가 따라와 밀려나기 시작할 때까지
+       * 그 자리에서 흔든다(타격 정지, M4-23) — 넉백을 미리 그리지 않으므로 빗나감으로 고쳐져도 되돌아가지 않는다.
+       * 같은 명중은 시각(hitAt)으로 한 번만 낸다: 예측이 고쳐지거나 과거 상태에 같은 명중이 나중에 나와도 다시 내지 않는다
+       */
+      private hitEffects(predicted: PokeOutState, drawn: PokeOutState) {
+        for (const b of predicted.bodies) {
+          const at = hitAt(b, predicted.t);
+          if (at === undefined) continue;
+          const last = this.hitShown.get(b.id);
+          if (last !== undefined && Math.abs(at - last) < SAME_HIT_MS) continue;
+          this.hitShown.set(b.id, at);
+          const where = drawn.bodies.find((o) => o.id === b.id) ?? b;
+          this.hitEffect(where, hitKind(b));
+          this.hitstops.set(b.id, { hit: at, since: this.time.now, heavy: hitKind(b) === "heavy" });
         }
       }
 
@@ -345,13 +376,16 @@ export const scene: GameScene = {
         return `p${index}-${pose}`;
       }
 
-      private drawBody(b: Body, x: number, y: number, prev: Body) {
+      /** shake: 타격 정지 흔들림(화면 x px). 있으면 스턴 자세로 그린다 (과거 상태엔 아직 명중 전이다) */
+      private drawBody(b: Body, x: number, y: number, prev: Body, shake?: number) {
         const v = this.view(b);
-        if (b.outAt !== null) {
+        if (this.outIds.has(b.id)) {
           this.fall(v);
           return;
         }
-        const s = this.toScreen(x, y);
+        // 예측에서만 떨어졌으면 서버가 확인할 때까지 그 자리에 서 있는 것으로 그린다 (M4-19)
+        const at = this.toScreen(x, y);
+        const s = { x: at.x + (shake ?? 0), y: at.y };
         if (b.id === ctx.me) this.mePos = s;
         const scale = v.sprite.scaleX;
         const depth = s.y; // 아래쪽 캐릭터가 앞에 보이게
@@ -360,7 +394,7 @@ export const scene: GameScene = {
         if (b.fx < -0.01) v.flip = true;
         else if (b.fx > 0.01) v.flip = false;
 
-        const stunned = b.stunMs > 0 || b.knockMs > 0;
+        const stunned = b.stunMs > 0 || b.knockMs > 0 || shake !== undefined;
         const attacking = b.attackMs > 0;
         const moving = Math.abs(b.x - prev.x) + Math.abs(b.y - prev.y) > 1e-6;
         const pose = stunned
@@ -407,7 +441,8 @@ export const scene: GameScene = {
           const half = C.attackMs / 2;
           const p = elapsed < half ? elapsed / half : Math.max(0, 1 - (elapsed - half) / half);
           const reachUnits = C.bodyRadius + C.staffLength;
-          const tip = this.toScreen(x + b.ax * reachUnits, y + b.ay * reachUnits);
+          const end = this.toScreen(x + b.ax * reachUnits, y + b.ay * reachUnits);
+          const tip = { x: end.x + (shake ?? 0), y: end.y };
           const hand = {
             x: s.x + POKE_HAND.x * scale * (v.flip ? -1 : 1),
             y: s.y + POKE_HAND.y * scale,
@@ -440,7 +475,7 @@ export const scene: GameScene = {
       private drawMe(s: PokeOutState) {
         const me = s.bodies.find((b) => b.id === ctx.me);
         const g = this.gauge.clear();
-        if (!me || me.outAt !== null || !this.mePos) {
+        if (!me || this.outIds.has(me.id) || !this.mePos) {
           ctx.hud?.setCooldown("action1", 0);
           return;
         }

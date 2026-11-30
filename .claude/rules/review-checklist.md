@@ -78,13 +78,37 @@ grep -rn "{이름}" --include='*.ts' --include='*.tsx' --include='*.md' apps pac
 ### 1-7. 테스트
 
 ```bash
-pnpm typecheck   # 전체 타입 검사
-pnpm lint        # 의존 규칙 포함
-pnpm test        # 게임 계약 테스트, shared 단위 테스트, room 모듈 테스트, DO 시나리오 테스트
-pnpm test:e2e    # 방 흐름을 건드렸을 때 (Playwright 다인원 접속)
+pnpm typecheck      # 전체 타입 검사
+pnpm lint           # 의존 규칙 포함
+pnpm format:check   # Prettier. CI의 lint job이 돌리므로 빠뜨리면 푸시 뒤에 깨진다 (M5-33에서 겪음)
+pnpm test           # 게임 계약 테스트, shared 단위 테스트, room 모듈 테스트, DO 시나리오 테스트
 ```
 
-루트 `package.json` 스크립트가 바뀌면 이 목록도 같이 고친다. 테스트가 **실제로 실행됐는지**(테스트 이름이 결과에 찍혔는지) 확인한다.
+CI(`ci.yml`)도 이 네 가지를 돌린다 (그 밖에 `pnpm build`와 전체 E2E까지). 루트 `package.json` 스크립트가 바뀌면 이 목록도 같이 고친다. 테스트가 **실제로 실행됐는지**(테스트 이름이 결과에 찍혔는지) 확인한다. 포맷이 어긋나면 `pnpm format`으로 고친다.
+
+#### E2E는 바꾼 범위만 돌린다
+
+전체는 3.5분인데 대부분이 게임 제한시간을 실제로 기다리는 시간이다 (여의봉 60초, 만국기 38초). 전체는 **CI(`ci.yml`)가 PR·push마다 돌리므로** 작업마다 로컬에서 다시 돌릴 필요가 없다.
+
+```bash
+# E2E는 빌드가 먼저다. webServer가 띄우는 wrangler dev는 apps/web/out을 정적 자산으로
+# 서빙하므로, 빌드하지 않으면 예전 번들로 돌아 멀쩡한 코드가 실패한다 (M5-20에서 겪음)
+pnpm --filter @hocade/web build
+pnpm --filter @hocade/web exec playwright test <아래 표의 spec 이름>
+```
+
+| 바꾼 것 | 돌릴 spec | 대략 |
+|---|---|---|
+| 게임 하나 (`packages/games/<id>/`) | `dev-<id>` | 15~70초 |
+| 공용 입력·터치 (`apps/web/lib/input`, `TouchControls`) | `dev-touch dev-input dev-poke-out dev-left-right` | ~20초 |
+| 방 흐름·프로토콜·넷코드 (`apps/server/room/*`, `lib/netcode`, `shared/protocol`) | `match lobby room-shell ws-reconnect reactions guest poke-out` | ~2분 |
+| 다국어·문구 | `i18n` | ~5초 |
+| 문서·주석, 값이 그대로인 색·상수 정리 | 돌리지 않는다 | — |
+
+- spec 이름은 파일명 일부만 적으면 된다 (`poke-out`은 `poke-out`·`dev-poke-out` 둘 다 고른다). 여러 칸에 걸치면 합쳐서 돌리고, 애매하면 넓은 쪽을 고른다
+- 고친 뒤 실패분만 다시 볼 때는 `--last-failed`
+- **푸시 전 한 번은 전체**(`pnpm test:e2e`)를 돌린다. 파일 간 간섭으로만 드러나는 문제가 있다 (M5-21)
+- 전체 실행에서 `--workers`를 기본값보다 올리지 않는다. 10으로 올리면 40초 줄지만 타이밍에 민감한 테스트가 경합으로 무더기 실패한다 (측정: 8건). 4절의 `--repeat-each` 부하 실행은 spec 몇 개만 골라 도는 것이라 다르다
 
 ## 2. 로직 체크리스트
 
@@ -114,7 +138,7 @@ pnpm test:e2e    # 방 흐름을 건드렸을 때 (Playwright 다인원 접속)
 - [ ] 방장 이탈 → 위임, 마지막 1명 이탈 → 방 정리
 - [ ] 경기 중 신규 입장은 대기, 정원(2~12명, 기본 12) 초과는 거부
 - [ ] DO 재시작(배포) 후 Storage에서 복구되는 상태가 빠짐없이 저장돼 있다
-- [ ] 게임 형태(A형·A형 판형·B형) 분기는 `match.ts`의 runner 선택 한 곳에만 있다
+- [ ] 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 `match.ts`의 runner 선택 한 곳에만 있다
 
 ### 2-4. 프로토콜·버전
 
@@ -126,7 +150,7 @@ pnpm test:e2e    # 방 흐름을 건드렸을 때 (Playwright 다인원 접속)
 ### 2-5. 실시간·비용 (B형)
 
 - [ ] 틱 타이머는 `playing`에서만 돈다. 라운드 종료·방 정리 시 반드시 멈춘다
-- [ ] 가만히 있을 때는 입력을 보내지 않는다 (움직이는 동안 틱마다 하나, 2개 묶음 초당 10회 — ADR-23)
+- [ ] 가만히 있을 때는 입력을 보내지 않는다 (움직이는 동안 틱마다 하나, 초당 20회 — ADR-23·ADR-27)
 - [ ] 메시지 크기·빈도 제한을 넘는 클라이언트를 처리한다
 - [ ] 프레임마다 바뀌는 값을 React state에 넣지 않았다
 

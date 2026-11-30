@@ -1,0 +1,43 @@
+// M6-2: 게임 문구가 언어마다 같은 키를 갖는지. 빠지면 그 언어 화면에 키가 그대로 나온다
+import { describe, expect, it } from "vitest";
+import { games, texts } from "./index";
+
+const LOCALES = ["ko", "en"] as const;
+
+/** {이름} 자리 (GameSceneContext.t의 vars) */
+function placeholders(text: string): string[] {
+  return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+}
+
+describe("게임 i18n", () => {
+  it("등록된 게임마다 문구가 있다", () => {
+    expect(Object.keys(texts).sort()).toEqual(Object.keys(games).sort());
+  });
+
+  it.each(Object.keys(texts))("%s: 언어마다 키가 같고 비어 있지 않다", (id) => {
+    const entry = texts[id as keyof typeof texts] as Record<string, Record<string, string>>;
+    const base = Object.keys(entry.ko!).sort();
+    expect(base).toEqual(expect.arrayContaining(["name", "goal", "howTo"]));
+    for (const locale of LOCALES) {
+      expect({ id, locale, keys: Object.keys(entry[locale]!).sort() }).toEqual({
+        id,
+        locale,
+        keys: base,
+      });
+      for (const [key, text] of Object.entries(entry[locale]!)) {
+        expect({ id, locale, key, empty: text.trim() === "" }).toEqual({
+          id,
+          locale,
+          key,
+          empty: false,
+        });
+        expect({ id, locale, key, vars: placeholders(text) }).toEqual({
+          id,
+          locale,
+          key,
+          vars: placeholders(entry.ko![key]!),
+        });
+      }
+    }
+  });
+});
