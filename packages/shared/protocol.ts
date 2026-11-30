@@ -12,7 +12,7 @@ export const MAX_ROUNDS = 5;
 
 /** guestId(M2-2), 회원 id(M8) 모두 이 형식 */
 export const PlayerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-/** 게임 id ("poke-out") 또는 "random" */
+/** 게임 id ("gugudan") 또는 "random" */
 const GameIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/);
 const DifficultySchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
 /** 이모지 반응 8종 (SPEC Q30). 화면에 그릴 글자는 웹 lib/reactions.ts */

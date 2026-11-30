@@ -1,5 +1,5 @@
 import { games, texts } from "@hocade/games";
-import { RANDOM_GAME, selectableGames } from "@hocade/shared";
+import { type GameRegistry, RANDOM_GAME, selectableGames } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import {
   DIFFICULTY_IDS,
@@ -14,7 +14,16 @@ import {
   withRoundGame,
 } from "./lobby";
 
-const SETTINGS = { capacity: 12, rounds: ["random", "poke-out", "random"], difficulty: "normal" };
+const SETTINGS = { capacity: 12, rounds: ["random", "gugudan", "random"], difficulty: "normal" };
+
+/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
+const withHidden: GameRegistry = {
+  ...games,
+  "hidden-game": {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+  },
+};
 
 describe("로비 설정 계산", () => {
   it("정원은 2~12, 현재 인원보다 작은 값은 고를 수 없다", () => {
@@ -26,17 +35,17 @@ describe("로비 설정 계산", () => {
   it("라운드 수를 늘리면 무작위로 채우고, 줄이면 뒤에서 자른다", () => {
     expect(withRoundCount(SETTINGS, 5).rounds).toEqual([
       "random",
-      "poke-out",
+      "gugudan",
       "random",
       "random",
       "random",
     ]);
-    expect(withRoundCount(SETTINGS, 2).rounds).toEqual(["random", "poke-out"]);
+    expect(withRoundCount(SETTINGS, 2).rounds).toEqual(["random", "gugudan"]);
   });
 
   it("라운드 게임은 그 라운드만 바꾸고 원래 설정은 그대로 둔다", () => {
-    const next = withRoundGame(SETTINGS, 0, "poke-out");
-    expect(next.rounds).toEqual(["poke-out", "poke-out", "random"]);
+    const next = withRoundGame(SETTINGS, 0, "left-right");
+    expect(next.rounds).toEqual(["left-right", "gugudan", "random"]);
     expect(SETTINGS.rounds[0]).toBe("random");
   });
 
@@ -44,9 +53,9 @@ describe("로비 설정 계산", () => {
     // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
     expect(GAME_OPTION_IDS).toEqual(["random", ...Object.keys(games)]);
     expect(GAME_OPTION_IDS.length).toBeGreaterThan(1);
-    // 게임들의 난이도는 normal·hard뿐이다 (여의봉은 normal만, "쉬움"을 가진 게임은 없다)
+    // 게임들의 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다)
     expect(DIFFICULTY_IDS).toEqual(["normal", "hard"]);
-    expect(gameName("poke-out", "ko")).toBe("여의봉 게임");
+    expect(gameName("patience-stairs", "ko")).toBe(texts["patience-stairs"].ko.name);
     expect(gameName("gugudan", "ko")).toBe(texts.gugudan.ko.name);
   });
 });
@@ -58,32 +67,21 @@ describe("숨긴 게임은 선택지에서 빠진다 (M5-28)", () => {
     expect(Object.keys(SELECTABLE_GAMES)).toEqual(Object.keys(games));
   });
 
-  it("플래그를 끈 선택지에는 여의봉이 없다 (무작위는 남는다)", () => {
-    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(games, false))];
-    expect(ids).not.toContain("poke-out");
-    expect(ids[0]).toBe("random");
-    expect(ids).toContain("gugudan");
+  it("플래그를 끈 선택지에는 숨긴 게임이 없다 (무작위는 남는다)", () => {
+    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withHidden, false))];
+    expect(ids).not.toContain("hidden-game");
+    expect(ids).toEqual([RANDOM_GAME, ...Object.keys(games)]);
   });
 
-  it("난이도 선택지는 그대로다 (여의봉의 normal은 다른 게임도 갖고 있다)", () => {
-    const difficulties = [
-      ...new Set(
-        Object.values(selectableGames(games, false)).flatMap((g) => g.manifest.difficulties),
-      ),
-    ];
-    expect(difficulties).toEqual(["normal", "hard"]);
-  });
-
-  it("숨겨도 이름·설명은 그대로 나온다 (저장된 설정·진행 중 라운드가 쓴다)", () => {
-    expect(gameName("poke-out", "ko")).toBe("여의봉 게임");
-    expect(isDifficultyFixed("poke-out")).toBe(true);
+  it("플래그를 켜면 숨긴 게임도 선택지에 있다", () => {
+    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
   });
 });
 
 describe("난이도 고정 표시 (SPEC Q3)", () => {
   it("난이도가 하나뿐인 게임만 고정이다", () => {
-    // 여의봉은 difficulties: ["normal"] 하나, 구구단은 normal·hard 둘
-    expect(isDifficultyFixed("poke-out")).toBe(true);
+    // 인내의 계단은 difficulties: ["normal"] 하나, 구구단은 normal·hard 둘
+    expect(isDifficultyFixed("patience-stairs")).toBe(true);
     expect(isDifficultyFixed("gugudan")).toBe(false);
   });
 
@@ -119,15 +117,15 @@ describe("설정 거부 사유", () => {
 
 describe("gameT (씬 문구)", () => {
   it("그 언어의 게임 i18n을 쓰고, 없는 키·모르는 게임은 키 그대로", () => {
-    expect(gameT("poke-out", "ko")("dummy")).toBe("허수아비");
-    expect(gameT("poke-out", "ko")("no-such-key")).toBe("no-such-key");
-    expect(gameT("no-such-game", "ko")("dummy")).toBe("dummy");
+    expect(gameT("ten-seconds", "ko")("oneTry")).toBe("기회는 한 번");
+    expect(gameT("ten-seconds", "ko")("no-such-key")).toBe("no-such-key");
+    expect(gameT("no-such-game", "ko")("oneTry")).toBe("oneTry");
   });
 
   it("영어는 영어 문구를 쓴다 (M6-2)", () => {
-    expect(gameT("poke-out", "en")("dummy")).toBe(texts["poke-out"].en.dummy);
-    expect(gameName("poke-out", "en")).toBe(texts["poke-out"].en.name);
-    expect(gameName("poke-out", "en")).not.toBe(gameName("poke-out", "ko"));
+    expect(gameT("ten-seconds", "en")("oneTry")).toBe(texts["ten-seconds"].en.oneTry);
+    expect(gameName("ten-seconds", "en")).toBe(texts["ten-seconds"].en.name);
+    expect(gameName("ten-seconds", "en")).not.toBe(gameName("ten-seconds", "ko"));
   });
 
   it("{자리}는 vars로 채운다 (씬 계약 t(key, vars?))", () => {

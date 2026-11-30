@@ -207,7 +207,7 @@ function checkRoundtrip<Cfg, State, Input>(
 
 /**
  * B형 step은 넘겨받은 rng를 쓰지 않는다: 브라우저는 서버의 rng 상태를 모르고 같은 step으로 판 전체를 미리 계산한다 (ADR-24).
- * 난수가 필요하면 시드를 상태에 담는다 (예: 여의봉 tileSeed)
+ * 난수가 필요하면 시드를 상태에 담는다 (예: 무대 배치 시드)
  */
 function checkStepIgnoresRng<Cfg, State, Input>(
   rules: RealtimeRules<Cfg, State, Input>,

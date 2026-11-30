@@ -9,9 +9,6 @@ import { rules as gugudanRules } from "./gugudan/rules";
 import { i18n as leftRightI18n } from "./left-right/i18n";
 import { manifest as leftRightManifest } from "./left-right/manifest";
 import { rules as leftRightRules } from "./left-right/rules";
-import { i18n as pokeOutI18n } from "./poke-out/i18n";
-import { manifest as pokeOutManifest } from "./poke-out/manifest";
-import { rules as pokeOutRules } from "./poke-out/rules";
 import { i18n as tenSecondsI18n } from "./ten-seconds/i18n";
 import { manifest as tenSecondsManifest } from "./ten-seconds/manifest";
 import { rules as tenSecondsRules } from "./ten-seconds/rules";
@@ -32,7 +29,6 @@ export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
   "cube-count": { manifest: cubeCountManifest, rules: cubeCountRules },
   "left-right": { manifest: leftRightManifest, rules: leftRightRules },
-  "poke-out": { manifest: pokeOutManifest, rules: pokeOutRules },
   "ten-seconds": { manifest: tenSecondsManifest, rules: tenSecondsRules },
   flags: { manifest: flagsManifest, rules: flagsRules },
   "number-order": { manifest: numberOrderManifest, rules: numberOrderRules },
@@ -48,7 +44,6 @@ export const texts = {
   gugudan: gugudanI18n,
   "cube-count": cubeCountI18n,
   "left-right": leftRightI18n,
-  "poke-out": pokeOutI18n,
   "ten-seconds": tenSecondsI18n,
   flags: flagsI18n,
   "number-order": numberOrderI18n,
@@ -64,7 +59,6 @@ export const scenes = {
   gugudan: () => import("./gugudan/scene"),
   "cube-count": () => import("./cube-count/scene"),
   "left-right": () => import("./left-right/scene"),
-  "poke-out": () => import("./poke-out/scene"),
   "ten-seconds": () => import("./ten-seconds/scene"),
   flags: () => import("./flags/scene"),
   "number-order": () => import("./number-order/scene"),

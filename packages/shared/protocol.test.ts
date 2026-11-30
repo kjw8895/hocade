@@ -10,7 +10,7 @@ import {
 
 const raw = (v: unknown) => JSON.stringify(v);
 
-const settings = { capacity: 12, rounds: ["random", "poke-out", "random"], difficulty: "normal" };
+const settings = { capacity: 12, rounds: ["random", "gugudan", "random"], difficulty: "normal" };
 const hello = {
   t: "hello",
   v: PROTOCOL_VERSION,
@@ -116,7 +116,7 @@ describe("parseServerMsg", () => {
       {
         t: "round",
         round: 1,
-        gameId: "poke-out",
+        gameId: "gugudan",
         gameVersion: 1,
         seed: 123,
         difficulty: "normal",

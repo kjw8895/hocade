@@ -1,4 +1,4 @@
-// 인내의 계단 아트 (docs/ART.md, SPEC M5-31). 캐릭터는 여의봉 캐릭터 그대로이고 도형·포즈는 @hocade/shared/art 공용이다.
+// 인내의 계단 아트 (docs/ART.md, SPEC M5-31). 캐릭터 도형·포즈는 @hocade/shared/art 공용이다.
 // 여기서는 이 게임이 쓰는 포즈(서기·걷기·점프·만세)의 시트 배치만 만든다. 발판·배경은 씬이 도형으로 그린다.
 // 결과 파일은 assets/에 커밋하고, art.test.ts가 이 함수의 출력과 같은지 확인한다.
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
@@ -24,7 +24,7 @@ export { FIGURE_H, FIGURE_ORIGIN, FIGURE_W } from "@hocade/shared/art";
 export const POSES = ["idle", "walk", "jump", "cheer"] as const satisfies readonly Pose[];
 export type StairsPose = (typeof POSES)[number];
 
-/** 1 무대 단위 = 120px (여의봉과 같다: 몸 반지름 0.4 → 48px). 화면 배율은 씬이 정한다 */
+/** 1 무대 단위 = 120px (몸 반지름 0.4 → 48px). 화면 배율은 씬이 정한다 */
 export const PX_PER_UNIT = 120;
 
 export const frameName = (color: number, pose: StairsPose) => `p${color}-${pose}`;

@@ -41,10 +41,10 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
   // 방장이 정원·라운드를 바꾸면 밥 화면에 반영된다
   await alice.getByLabel("정원").selectOption("2");
   await alice.getByLabel("라운드 수").selectOption("2");
-  await alice.getByLabel("1라운드 게임").selectOption("poke-out");
+  await alice.getByLabel("1라운드 게임").selectOption("patience-stairs");
   await expect(bob.getByText("정원 2명")).toBeVisible();
-  // 여의봉은 난이도가 하나뿐이라 그 라운드에 "난이도 고정"이 붙는다 (M5-1, SPEC Q3)
-  await expect(bob.getByText("2라운드: 여의봉 게임 (난이도 고정), 무작위")).toBeVisible();
+  // 인내의 계단은 난이도가 하나뿐이라 그 라운드에 "난이도 고정"이 붙는다 (M5-1, SPEC Q3)
+  await expect(bob.getByText("2라운드: 인내의 계단 (난이도 고정), 무작위")).toBeVisible();
   await expect(alice.locator("[data-fixed-difficulty]")).toHaveCount(1);
 
   // 방장이 난이도를 바꾸면 모든 참가자에게 반영된다 (M5-1 완료 조건)

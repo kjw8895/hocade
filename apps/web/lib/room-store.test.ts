@@ -174,7 +174,7 @@ describe("경기 상태 보관", () => {
 
   it("라운드마다 history가 순서대로 쌓인다", () => {
     for (const r of [1, 2]) {
-      store().receive(roundMsg(r, r === 1 ? "gugudan" : "poke-out"));
+      store().receive(roundMsg(r, r === 1 ? "gugudan" : "left-right"));
       phase("countdown");
       phase("playing");
       store().receive({ t: "result", ranking: [rank("g_a", 1, r * 10)], scores: { g_a: 0 } });
@@ -182,7 +182,7 @@ describe("경기 상태 보관", () => {
     }
     expect(store().history.map((h) => [h.round, h.gameId])).toEqual([
       [1, "gugudan"],
-      [2, "poke-out"],
+      [2, "left-right"],
     ]);
   });
 

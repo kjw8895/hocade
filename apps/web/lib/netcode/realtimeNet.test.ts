@@ -1,13 +1,12 @@
 // M4-3·M4-4·M4-15·M4-16·M4-19·M4-21: 예측·과거 상태와 입력 전송 (ARCHITECTURE §7, SPEC Q54·Q60·Q66, ADR-23·ADR-26·ADR-27)
-// 입력은 틱마다 하나씩 보내고, 나·허수아비는 가장 최근 스냅샷에서 지금 시점까지 rules.step으로 예측하고,
+// 입력은 틱마다 하나씩 보내고, 나·입력 없는 사물는 가장 최근 스냅샷에서 지금 시점까지 rules.step으로 예측하고,
 // 상대는 받은 스냅샷을 INTERP_TICKS틱 늦게 따라간다
-import { games } from "@hocade/games";
 import { INPUT_BATCH, JITTER_TARGET, MAX_QUEUE, MAX_REWIND_TICKS, rewindLag } from "@hocade/shared";
 import type { GameManifest, RealtimeRules } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import { INTERP_TICKS, MAX_AHEAD_TICKS, createRealtimeNet, type SnapIn } from "./realtimeNet";
 
-// 더미 B형 게임: 사람마다 move.x만큼 움직이는 1차원 말. auto는 입력 없이 틱마다 STEP씩 가는 사물(허수아비처럼)
+// 더미 B형 게임: 사람마다 move.x만큼 움직이는 1차원 말. auto는 입력 없이 틱마다 STEP씩 가는 사물(예: 혼자 할 때 세워 두는 상대)
 interface State {
   pos: Record<string, number>;
   auto?: number;
@@ -155,7 +154,7 @@ describe("예측 (M4-16·M4-21, ADR-26)", () => {
     expect(pos("you")).toBe(10);
   });
 
-  it("입력 없는 사물(허수아비)은 지금 시점까지 진행하고, 스냅샷이 끊기면 MAX_AHEAD_TICKS 넘게 나아가지 않는다", () => {
+  it("입력 없는 사물은 지금 시점까지 진행하고, 스냅샷이 끊기면 MAX_AHEAD_TICKS 넘게 나아가지 않는다", () => {
     const { net, got } = setup();
     net.receive({ tick: 1, s: { pos: {}, auto: 0 } });
     net.tick();
@@ -443,137 +442,6 @@ describe("과거 상태 따라가기 (M4-21)", () => {
   });
 });
 
-describe("여의봉 되감기: 내 화면에서 맞으면 서버에서도 맞는다 (M4-22, ADR-28)", () => {
-  type Body = { id: string; x: number; y: number; fx: number; fy: number; stunMs: number };
-  type Poke = { bodies: Body[] };
-  const pokeRules = games["poke-out"].rules as unknown as RealtimeRules;
-  // 나는 (-2, 0)에서 오른쪽을 보고 가만히, 상대는 x=1에서 위아래로 오간다 (1.25초마다 방향을 바꾼다).
-  // 찌르는 순간에 따라 맞기도 하고 빗나가기도 한다
-  const start = (): Poke => {
-    const s = pokeRules.init(
-      [
-        { id: "me", index: 0 },
-        { id: "you", index: 1 },
-      ],
-      { int: () => 1 } as never,
-      null,
-    ) as Poke;
-    return {
-      ...s,
-      bodies: s.bodies.map((b) =>
-        b.id === "me" ? { ...b, x: -2, y: 0, fx: 1, fy: 0 } : { ...b, x: 1, y: -2.5, fx: 0, fy: 1 },
-      ),
-    };
-  };
-  const sway = (t: number) => ({
-    you: { move: { x: 0, y: Math.floor(t / 1250) % 2 === 0 ? 1 : -1 } },
-  });
-  const stunned = (s: Poke) => s.bodies.find((b) => b.id === "you")!.stunMs > 0;
-
-  /**
-   * 찌른 순간 40가지 × 난수 5가지: 내 화면(예측)에서 누른 뒤 (다음 브라우저 틱 + 다 늘어나는 150ms + 한 틱) 안에 맞았는지와
-   * 서버에서 맞았는지를 비교한다. 화면에서 늦게 맞은 것(서버 스냅샷으로 고쳐진 것)도 어긋남으로 센다
-   */
-  const compare = (oneWay: number, jitter: number) => {
-    let hits = 0;
-    const wrong: string[] = [];
-    for (let k = 0; k < 40; k++) {
-      const pressAt = 1013 + k * 37;
-      for (let rndSeed = 1; rndSeed <= 5; rndSeed++) {
-        const { shown, truth } = simulate<Poke>({
-          rules: pokeRules,
-          start: start(),
-          oneWay,
-          jitter,
-          seed: rndSeed,
-          presses: [
-            [pressAt, { action1: true }],
-            [pressAt + 60, { action1: false }],
-          ],
-          others: sway,
-          until: pressAt + 900,
-        });
-        const screen = shown.some((x) => x.t > pressAt && x.t <= pressAt + 250 && stunned(x.s));
-        const server = truth.some((x) => stunned(x.s));
-        if (server) hits++;
-        if (screen !== server)
-          wrong.push(`${pressAt}ms 난수 ${rndSeed}: 화면 ${screen} 서버 ${server}`);
-      }
-    }
-    return { hits, wrong };
-  };
-
-  it.each([1, 40, 70, 120])(
-    "편도 %ims, 흔들림 없음: 200번 모두 내 화면 명중과 서버 명중이 같고, 맞은 것은 바로 보인다",
-    (oneWay) => {
-      const { hits, wrong } = compare(oneWay, 0);
-      expect(wrong).toEqual([]);
-      expect(hits).toBeGreaterThan(40); // 맞는 경우와 빗나가는 경우가 모두 있다
-      expect(hits).toBeLessThan(160);
-    },
-  );
-
-  // 흔들려 서버 입력 줄이 한 틱 비면, 그 뒤 입력이 예측보다 한 틱 늦게 쓰여 진행 중인 찌르기의 되감기 시점이 한 틱 어긋난다.
-  // 경계에 선 상대만 결과가 바뀐다 (2026-11-28 측정: 200번 중 0~2번). 다음 스냅샷에서 서버 결과로 고쳐진다
-  it.each([1, 40, 70, 120])("편도 %ims, 흔들림 30ms: 200번 중 어긋남이 1% 이하", (oneWay) => {
-    const { hits, wrong } = compare(oneWay, 30);
-    expect(wrong.length, wrong.join("\n")).toBeLessThanOrEqual(2);
-    expect(hits).toBeGreaterThan(40);
-  });
-});
-
-describe("여의봉 혼자 모드: 찌르면 허수아비가 바로 밀려난다 (M4-16)", () => {
-  type Body = {
-    id: string;
-    x: number;
-    y: number;
-    fx: number;
-    fy: number;
-    knockMs: number;
-    attackMs: number;
-  };
-  type Poke = { bodies: Body[] };
-  const poke = games["poke-out"];
-  const pokeRules = poke.rules as unknown as RealtimeRules;
-
-  /** 내 몸을 허수아비 바로 아래에 두고 위를 보게 한다 */
-  const start = (): Poke => {
-    const s = pokeRules.init([{ id: "me", index: 0 }], { int: () => 1 } as never, null) as Poke;
-    const d = s.bodies.find((b) => b.id === "dummy-0")!;
-    return {
-      ...s,
-      bodies: s.bodies.map((b) =>
-        b.id === "me" ? { ...b, x: d.x, y: d.y + 2, fx: 0, fy: -1 } : b,
-      ),
-    };
-  };
-
-  it.each([1, 70, 120])(
-    "편도 %ims: 넉백이 누른 뒤 (여의봉이 다 늘어나는 시간 + 두 틱) 안에 보인다 (난수 20가지)",
-    (oneWay) => {
-      const PRESS = 1013;
-      for (let rndSeed = 1; rndSeed <= 20; rndSeed++) {
-        const { shown } = simulate<Poke>({
-          rules: pokeRules,
-          start: start(),
-          oneWay,
-          jitter: 30,
-          seed: rndSeed,
-          presses: [
-            [PRESS, { action1: true }],
-            [PRESS + 60, { action1: false }],
-          ],
-          until: 2000,
-        });
-        const knocked = shown.find((x) => x.s.bodies.find((b) => b.id === "dummy-0")!.knockMs > 0);
-        // 찌르기는 다음 브라우저 틱(≤50ms)에 시작하고, 150ms 뒤 다 늘어난 틱에 명중한다
-        expect(knocked, `난수 ${rndSeed}`).toBeDefined();
-        expect(knocked!.t - PRESS, `난수 ${rndSeed}`).toBeLessThanOrEqual(50 + 150 + 50);
-      }
-    },
-  );
-});
-
 describe("씬에 서버가 확인한 상태도 넘긴다 (M4-19)", () => {
   it("예측과 함께 마지막 서버 상태(받은 그대로)를 두 번째 인자로 준다", () => {
     const { net } = setup();
@@ -595,54 +463,5 @@ describe("씬에 서버가 확인한 상태도 넘긴다 (M4-19)", () => {
     const seen: [unknown, unknown][] = [];
     net.net.onSnapshot((s, confirmed) => seen.push([s, confirmed]));
     expect(seen.map((x) => x.slice(0, 2))).toEqual([[{ pos: { me: 1 } }, { pos: { me: 1 } }]]);
-  });
-
-  it("여의봉: 곧 사라질 타일 위의 상대는 예측에서 떨어져도 확인된 상태에서는 살아 있다", () => {
-    type Body = { id: string; x: number; y: number; outAt: number | null };
-    type Poke = { t: number; startRadius: number; bodies: Body[] };
-    const pokeRules = games["poke-out"].rules as unknown as RealtimeRules;
-    const s0 = pokeRules.init(
-      [
-        { id: "me", index: 0 },
-        { id: "you", index: 1 },
-      ],
-      { int: () => 1 } as never,
-      null,
-    ) as Poke;
-    // 첫 타일은 11.5초에 사라진다 (빨간 표시 10초 + 1.5초). 그 100ms 전, 그 타일 위에 상대를 세운다
-    const at = (x: number, y: number): Poke => ({
-      ...s0,
-      t: 11_400,
-      bodies: s0.bodies.map((b) => (b.id === "you" ? { ...b, x, y } : b)),
-    });
-    const outAfter = (st: Poke, n: number) => {
-      let x: unknown = st;
-      for (let i = 0; i < n; i++) x = pokeRules.step(x, {}, 50, null as never);
-      return (x as Poke).bodies.find((b) => b.id === "you")!.outAt !== null;
-    };
-    let edge: Poke | undefined;
-    for (let i = -5; i < 5 && !edge; i++) {
-      for (let j = -5; j < 5 && !edge; j++) {
-        const st = at(i + 0.5, j + 0.5);
-        if (!outAfter(st, 1) && outAfter(st, 4)) edge = st;
-      }
-    }
-    expect(edge).toBeDefined();
-    const shown: [Poke, Poke][] = [];
-    const net = createRealtimeNet({
-      rules: pokeRules,
-      manifest: games["poke-out"].manifest,
-      me: "me",
-      send: () => {},
-      autoTick: false,
-    });
-    net.net.onSnapshot((s, c) =>
-      shown.push([pokeRules.decode(s) as Poke, pokeRules.decode(c) as Poke]),
-    );
-    net.receive({ tick: 1, s: pokeRules.encode(edge!) });
-    for (let i = 0; i < 8; i++) net.tick();
-    const [predicted, confirmed] = shown.at(-1)!;
-    expect(predicted.bodies.find((b) => b.id === "you")!.outAt).not.toBeNull();
-    expect(confirmed.bodies.find((b) => b.id === "you")!.outAt).toBeNull();
   });
 });

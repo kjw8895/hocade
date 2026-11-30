@@ -3,6 +3,7 @@
 import { games, scenes } from "@hocade/games";
 import { previewsStage } from "@hocade/shared";
 import type {
+  GameManifest,
   GameModule,
   GameScene,
   GameSceneContext,
@@ -34,7 +35,7 @@ import { TouchControls } from "../TouchControls";
 
 // 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
 // 세로 720×1280 기준으로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다.
-// 단 B형(여의봉 등 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
+// 단 B형(몸끼리 부딪히는 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
 // 세로 캔버스를 가로 창에 넣으면 높이에 맞춰 폭이 좁아져 무대가 작게 보이기 때문이다. 씬은 this.scale로 크기를 읽는다
 
 /** 세로 캔버스 (A형 전부, 세로 창의 B형) */
@@ -47,8 +48,9 @@ const LANDSCAPE = { w: 1280, h: 720 };
  * 라운드 시작 때 한 번 정한다 (MatchScreen이 정해 넘긴다)
  */
 export function wideStage(gameId: string): boolean {
-  const game = games[gameId as keyof typeof games];
-  if (game?.manifest.kind !== "realtime" || typeof window === "undefined") return false;
+  // 등록 목록이 아니라 GameManifest로 본다: 지금 등록된 B형 게임이 없어도 B형 분기는 남긴다
+  const manifest: GameManifest | undefined = games[gameId as keyof typeof games]?.manifest;
+  if (manifest?.kind !== "realtime" || typeof window === "undefined") return false;
   return window.matchMedia("(orientation: landscape)").matches;
 }
 
@@ -150,7 +152,7 @@ export function GameStage({
             onSnapshot: () => () => {},
           },
       events: { emit: () => {} },
-      // 게임 문구 (여의봉 허수아비 이름표 등). 키 그대로 내보내면 "dummy"가 보인다
+      // 게임 문구 (씬이 그리는 이름표·안내 등). 키 그대로 내보내면 키 이름이 보인다
       t: gameT(round.gameId, lang),
     });
     return () => {

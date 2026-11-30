@@ -10,8 +10,6 @@ const WAIT_MS: Record<string, number> = {
   flags: 19_000,
   // 스톱워치가 돌아가는 중
   "ten-seconds": 3_000,
-  // 무대에 캐릭터가 자리를 잡은 뒤
-  "poke-out": 3_000,
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */

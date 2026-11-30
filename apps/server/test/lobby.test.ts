@@ -8,7 +8,7 @@ import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS, settingsAllowed } from "../room/lobby";
 import { guest, join, newRoom, roomStub, type Client } from "./ws";
 import { games } from "@hocade/games";
-import { selectableGames } from "@hocade/shared";
+import { type GameRegistry, selectableGames } from "@hocade/shared";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -109,16 +109,24 @@ describe("입장", () => {
 describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
   // DO는 wrangler.jsonc 루트 설정(HIDDEN_GAMES "show")으로 돌아 숨김 게임도 받는다.
   // 배포(staging·prod)는 "hide"라 ctx.games에서 빠지므로, 그 레지스트리를 직접 넣어 확인한다
-  const open = selectableGames(games, false);
+  // 지금 등록된 게임 중에는 숨긴 게임이 없어, 구구단을 숨긴 게임 하나를 더한 레지스트리로 확인한다
+  const withHidden: GameRegistry = {
+    ...games,
+    "hidden-game": {
+      ...games.gugudan,
+      manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+    },
+  };
+  const open = selectableGames(withHidden, false);
   const base = { capacity: 12, difficulty: "normal" };
 
-  it("숨긴 게임(여의봉)을 지정하면 거부한다", () => {
-    expect(settingsAllowed(open, { ...base, rounds: ["poke-out"] }, 2)).toBe(false);
-    expect(settingsAllowed(open, { ...base, rounds: ["random", "poke-out"] }, 2)).toBe(false);
+  it("숨긴 게임을 지정하면 거부한다", () => {
+    expect(settingsAllowed(open, { ...base, rounds: ["hidden-game"] }, 2)).toBe(false);
+    expect(settingsAllowed(open, { ...base, rounds: ["random", "hidden-game"] }, 2)).toBe(false);
   });
 
   it("플래그를 켠 레지스트리(로컬·E2E)에서는 그대로 받는다", () => {
-    expect(settingsAllowed(games, { ...base, rounds: ["poke-out"] }, 2)).toBe(true);
+    expect(settingsAllowed(withHidden, { ...base, rounds: ["hidden-game"] }, 2)).toBe(true);
   });
 
   it("남은 게임과 random은 그대로 받는다", () => {
@@ -139,7 +147,7 @@ describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
 describe("설정", () => {
   it("방장이 바꾼 설정은 모두에게 patch로 간다", async () => {
     const { alice, bob } = await roomWithAliceAndBob();
-    const next = { capacity: 4, rounds: ["poke-out", "random"], difficulty: "normal" };
+    const next = { capacity: 4, rounds: ["gugudan", "random"], difficulty: "normal" };
     alice.send({ t: "settings", settings: next });
     expect(await alice.next()).toEqual({ t: "state", patch: { settings: next } });
     expect(await bob.next()).toEqual({ t: "state", patch: { settings: next } });
