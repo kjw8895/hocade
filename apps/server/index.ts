@@ -54,6 +54,10 @@ async function handleSocket(request: Request, env: Env, input: string): Promise<
   if (request.headers.get("Upgrade") !== "websocket") {
     return Response.json({ error: "upgrade_required" }, { status: 426 });
   }
+  // RoomHub·GameRoom을 부르기 전에 막는다: 아무 코드로나 업그레이드를 보내도 DO 요청이 과금되지 않게 (SPEC Q75)
+  if (!(await allowSocket(request, env))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
   const room = await resolveRoom(env, input);
   if (!room) return unknownRoomSocket();
   // 방 DO는 처음 접속한 사람 근처 지역에 만든다 (힌트는 처음 만들 때만 쓰인다, region.ts)
@@ -191,6 +195,18 @@ async function handleRoomLookup(request: Request, env: Env, input: string): Prom
 async function allowLookup(request: Request, env: Env): Promise<boolean> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   return (await env.ROOM_LOOKUP_LIMITER.limit({ key: ip })).success;
+}
+
+/**
+ * /ws 접속 제한: IP당 분당 60회, 조회 제한과 따로 센다 (SPEC Q75).
+ * 운영에서는 Cloudflare 엣지가 CF-Connecting-IP를 늘 붙이고 클라이언트가 덮어쓸 수 없다. 헤더가 없는 것은
+ * 로컬 개발·테스트뿐이라 세지 않는다 — Playwright는 WebSocket 요청에 헤더를 붙일 수 없어(context.route가
+ * /ws를 타지 않는다), 하나로 묶으면 E2E 전체가 분당 60회에 걸린다
+ */
+async function allowSocket(request: Request, env: Env): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (!ip) return true;
+  return (await env.ROOM_SOCKET_LIMITER.limit({ key: ip })).success;
 }
 
 /** GameRoom ID. 없거나 만료된 코드·형식이 틀린 코드면 null */
