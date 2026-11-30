@@ -79,6 +79,7 @@
     "readDifficulty": "난이도 {name}",
     "waitingHost": "방장이 시작하기를 기다리는 중…",
     "start": "시작하기",
+    "leave": "나가기",
     "blocked": "{rounds}는 지금 인원({count}명)으로 할 수 없어요. 게임을 바꾸거나 친구를 더 부르세요.",
     "rejected": {
       "notHost": "방장만 바꿀 수 있어요.",

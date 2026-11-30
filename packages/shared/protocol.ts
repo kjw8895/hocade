@@ -3,9 +3,9 @@ import { z } from "zod";
 
 /**
  * 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4).
- * 7: lane 스냅샷 `s.events` 공유 사건 (SPEC M5-50, ADR-36) — 이전 번들은 사건을 무대에 반영하지 못한다
+ * 8: 로비 나가기 `leave` (SPEC M5-56) — 이전 서버는 모르는 메시지라 badMessage로 거부한다
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -97,6 +97,8 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
   }),
   z.object({ t: z.literal("ping"), c: z.number() }),
   z.object({ t: z.literal("kick"), target: PlayerIdSchema }),
+  /** 로비에서 직접 나가기. 유예 없이 자리를 바로 뺀다 (SPEC M5-56). 경기 중에는 무시된다 */
+  z.object({ t: z.literal("leave") }),
   z.object({ t: z.literal("rematch") }),
   z.object({ t: z.literal("react"), e: EmojiIdSchema }),
 ]);

@@ -38,6 +38,7 @@ describe("parseClientMsg — 통과", () => {
     ["input: 화면에 상대를 그리던 틱(view, 되감기)", { t: "input", seq: 9, i: [{}], view: 120 }],
     ["ping", { t: "ping", c: 1764000000000 }],
     ["kick", { t: "kick", target: "g_abc-123" }],
+    ["leave", { t: "leave" }],
     ["rematch", { t: "rematch" }],
     ["react", { t: "react", e: "laugh" }],
   ])("%s", (_name, msg) => {

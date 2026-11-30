@@ -1,4 +1,4 @@
-// M2-11: 홈에서 방을 만들고, 다른 브라우저가 코드로 들어와 같은 로비를 실시간으로 본다
+// M2-11: 홈에서 방을 만들고, 다른 브라우저가 코드로 들어와 같은 로비를 실시간으로 본다. M5-56: 나가기
 // 방 생성은 Turnstile 공개 테스트 키(항상 통과)로 실제 위젯·확인 서버를 쓴다 (SPEC Q41)
 import type { Page } from "@playwright/test";
 import {
@@ -67,6 +67,37 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
   await expect(bob.locator("[data-close-reason]")).toHaveAttribute("data-close-reason", "kicked");
   await expect(bob.getByText("방장이 내보냈어요.")).toBeVisible();
   await expect(players(alice)).toHaveAttribute("data-players", "1");
+});
+
+test("나가기: 나간 사람은 홈으로, 남은 사람 목록에서 바로 빠지고 방장은 위임된다 (M5-56)", async ({
+  browser,
+  request,
+}) => {
+  const code = await createRoom(request);
+  const alice = await newPage(browser);
+  await alice.goto(`/${code}`);
+  await enter(alice, "앨리스");
+  const bob = await newPage(browser);
+  await bob.goto(`/${code}`);
+  await enter(bob, "밥");
+  const carol = await newPage(browser);
+  await carol.goto(`/${code}`);
+  await enter(carol, "캐럴");
+  await expect(players(alice)).toHaveAttribute("data-players", "3");
+
+  // 방장이 아닌 사람도 나가기 버튼이 있다. 유예(30초)를 기다리지 않고 바로 목록에서 빠진다
+  await carol.getByTestId("leave").click();
+  await expect(carol.getByLabel("방 코드로 들어가기")).toBeVisible();
+  await expect(carol).not.toHaveURL(new RegExp(code));
+  await expect(players(alice)).toHaveAttribute("data-players", "2");
+  await expect(alice.locator('[data-player="캐럴"]')).toHaveCount(0);
+
+  // 방장이 나가면 바로 밥이 방장이 된다
+  await alice.getByTestId("leave").click();
+  await expect(alice.getByLabel("방 코드로 들어가기")).toBeVisible();
+  await expect(players(bob)).toHaveAttribute("data-players", "1");
+  await expect(bob.locator("[data-settings=host]")).toBeVisible();
+  await expect(bob.getByTestId("start")).toBeVisible();
 });
 
 test("닉네임 규칙에 맞지 않으면 입장하지 않고 안내", async ({ page, request }) => {
