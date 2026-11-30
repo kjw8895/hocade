@@ -50,12 +50,23 @@ test.describe("영어 브라우저", () => {
     await page.getByLabel("Nickname").fill("Otter");
     await page.getByRole("button", { name: "Join" }).click();
 
-    // 로비: 게임 선택칸 (무작위는 화면 문구, 게임 이름은 게임 i18n)
-    const round1 = page.getByLabel("Round 1 game");
-    await expect(round1).toBeVisible();
-    await expect(round1.locator("option").first()).toHaveText("Random");
+    // 로비: 라운드 게임 목록과 고르기 시트 (M5-57). 무작위는 화면 문구, 게임 이름은 게임 i18n,
+    // 한 줄 소개는 소개 페이지의 summary
+    const round1 = page.locator('[data-settings=host] [data-round="0"]');
+    await expect(round1).toContainText("Random");
+    await expect(round1).toContainText(en.game.randomSummary);
     await page.getByLabel("Rounds").selectOption({ label: "1 round" });
-    await round1.selectOption({ label: texts.gugudan.en.name });
+    await page.getByRole("button", { name: "Round 1 game: Random" }).click();
+    const sheet = page.getByTestId("game-picker");
+    await expect(sheet.getByRole("heading")).toHaveText("Choose the round 1 game");
+    await expect(sheet.locator("[data-game-option]").first()).toContainText("Random");
+    const gugudan = sheet.locator('[data-game-option="gugudan"]');
+    await expect(gugudan).toContainText(texts.gugudan.en.name);
+    await expect(gugudan).toContainText(en.gameAbout.gugudan.summary);
+    await gugudan.click();
+    await expect(
+      page.getByRole("button", { name: `Round 1 game: ${texts.gugudan.en.name}` }),
+    ).toBeVisible();
 
     // 라운드 설명 (M3-10): 소개 페이지의 영어 summary(M6-16)와 게임 i18n의 howTo
     await page.getByTestId("start").click();

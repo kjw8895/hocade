@@ -42,6 +42,11 @@
   box-shadow: 0 4px 0 var(--color-ink);
 }
 
+/* 모달(로비 게임 고르기 시트 등)이 열려 있으면 뒤 화면이 스크롤되지 않게 한다 */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

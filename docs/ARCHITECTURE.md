@@ -191,7 +191,7 @@ export interface GameManifest<D extends string = string> {
 | 서버 | `env.HIDDEN_GAMES` `"show"`/`"hide"` | `apps/server/wrangler.jsonc` — 루트(로컬·E2E) `show`, staging·prod `hide`. vars는 환경에 상속되지 않아 세 곳에 적는다 |
 | 웹 | `process.env.HOCADE_HIDDEN_GAMES !== "false"` | `apps/web/next.config.ts`의 `env`로 빌드에 박힌다. 배포 워크플로가 `"false"`를 준다 (`HOCADE_DEV_PAGES`와 같은 방식) |
 
-숨긴 게임이 **로비에 머물던 방의 저장된 설정**에 남아 있으면 그 라운드가 `blockedRounds`에 걸려 시작 버튼이 비활성화되고 `<select>`가 빈칸으로 보인다. 방장이 다른 게임으로 바꾸면 풀린다.
+숨긴 게임이 **로비에 머물던 방의 저장된 설정**에 남아 있으면 그 라운드가 `blockedRounds`에 걸려 시작 버튼이 비활성화되고 로비의 그 라운드 줄이 빨간 테두리로 표시된다 (게임 이름·그림은 그대로 보인다). 방장이 다른 게임으로 바꾸면 풀린다.
 
 ### 5.2 규칙 — A형 (parallel)
 
@@ -308,7 +308,7 @@ export const scenes = {
 
 ### 5.6 게임 추가 절차 (방 로직 수정 없음)
 
-1. docs/GAMES.md에 규칙 절을 쓰고 `pnpm new:game <id>` (A형 판형은 `--kind board`, B형은 `--kind realtime`, 사람마다 진행은 `--kind lane`, 미리 보기는 `--dry-run`). `scripts/new-game.mjs`가 템플릿 폴더(`_template-*`)를 복사해 이름을 바꾸고, `packages/games/index.ts`의 `games`·`texts`·`scenes` 등록, 디버그 훅(`apps/web/lib/debug.d.ts`), 데모 페이지(`app/dev/<id>`), E2E 뼈대(`e2e/dev-<id>.spec.ts`), 소개 페이지 자리(ko·en `gameAbout.<id>` 자리 문구, `public/games/sizes.json` 크기)까지 만든다. 만든 직후 상태로 계약 테스트·빌드·E2E가 통과한다. 하나라도 이미 있으면 아무것도 쓰지 않는다
+1. docs/GAMES.md에 규칙 절을 쓰고 `pnpm new:game <id>` (A형 판형은 `--kind board`, B형은 `--kind realtime`, 사람마다 진행은 `--kind lane`, 미리 보기는 `--dry-run`). `scripts/new-game.mjs`가 템플릿 폴더(`_template-*`)를 복사해 이름을 바꾸고, `packages/games/index.ts`의 `games`·`texts`·`scenes` 등록, 디버그 훅(`apps/web/lib/debug.d.ts`), 데모 페이지(`app/dev/<id>`), E2E 뼈대(`e2e/dev-<id>.spec.ts`), 소개 페이지 자리(ko·en `gameAbout.<id>` 자리 문구, `public/games/sizes.json` 크기), 로비 아이콘 자리(`public/games/icons/<id>.svg`)까지 만든다. 만든 직후 상태로 계약 테스트·빌드·E2E가 통과한다. 하나라도 이미 있으면 아무것도 쓰지 않는다
 2. `manifest`, `rules`, `scene`, `i18n`을 규칙에 맞게 바꾼다 (`manifest.status`는 다 만들면 `beta`). 숫자 입력이 필요하면 `_ui/numpad.ts`를 쓴다. `generate`에서 판정을 만족할 때까지 다시 뽑는다면 그 판정에 `Math.sin`·`cos`처럼 엔진마다 끝자리가 다를 수 있는 함수를 쓰지 않는다 (ADR-20)
 3. 계약 테스트 통과: 게임 테스트에서 `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열 (매니페스트 값, 결정성·`Math.random`·`Date.now` 금지, `players.min`·`max` 인원, 직렬화 왕복, 순위 형식). 테스트 전용이라 `@hocade/shared` 본체에서는 내보내지 않는다
 4. 로비 게임 목록·무작위 선택 테스트는 등록된 게임 목록을 따라가므로 고치지 않는다
@@ -741,7 +741,7 @@ apps/web/
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
-│  │                              Lobby(+시작 버튼), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
+│  │                              Lobby(+시작 버튼), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·언어 전환 (정책 링크는 M6-5)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴

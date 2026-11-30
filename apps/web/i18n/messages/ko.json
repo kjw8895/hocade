@@ -71,11 +71,13 @@
     "rounds": "{n}라운드",
     "roundLabel": "{n}라운드",
     "roundGame": "{n}라운드 게임",
+    "roundShort": "{n}R",
+    "roundGameValue": "{n}라운드 게임: {name}",
+    "pickGame": "{n}라운드 게임 고르기",
+    "close": "닫기",
     "fixedDifficulty": "난이도 고정",
-    "gameWithFixedDifficulty": "{name} (난이도 고정)",
     "difficulty": "난이도",
     "readCapacity": "정원 {n}명",
-    "readRounds": "{n}라운드: {games}",
     "readDifficulty": "난이도 {name}",
     "waitingHost": "방장이 시작하기를 기다리는 중…",
     "start": "시작하기",
@@ -141,7 +143,8 @@
     "hard": "어려움"
   },
   "game": {
-    "random": "무작위"
+    "random": "무작위",
+    "randomSummary": "라운드를 시작할 때 게임을 하나 골라요."
   },
   "games": {
     "title": "게임",

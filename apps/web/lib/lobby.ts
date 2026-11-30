@@ -79,6 +79,19 @@ export function withRoundGame(settings: RoomSettings, round: number, gameId: str
   return { ...settings, rounds: settings.rounds.map((g, i) => (i === round ? gameId : g)) };
 }
 
+/** 등록된 게임인가 (숨김 포함). 무작위와 지워진 게임 id는 false */
+export function isRegisteredGame(id: string): boolean {
+  return id in games;
+}
+
+/**
+ * 로비 게임 고르기의 선 그림 아이콘 (SPEC M5-57). `public/games/icons/<id>.svg`, 무작위는 `random.svg`.
+ * 미등록 id(지워진 게임이 저장된 설정에 남은 경우)도 무작위 그림으로 보여 준다
+ */
+export function gameIconSrc(id: string): string {
+  return `/games/icons/${isRegisteredGame(id) ? id : RANDOM_GAME}.svg`;
+}
+
 /** 게임 이름. 미등록 id(무작위 포함)는 id 그대로 — 무작위 문구는 화면이 붙인다 */
 export function gameName(id: string, lang: Locale): string {
   return textOf(id, lang)?.name ?? id;

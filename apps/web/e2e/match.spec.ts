@@ -5,7 +5,14 @@ import type { ParallelRules } from "@hocade/shared";
 import { FEATURES, createRng } from "@hocade/shared";
 import { devices, type Browser, type Page } from "@playwright/test";
 import ko from "../i18n/messages/ko.json" with { type: "json" };
-import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./helpers";
+import {
+  createRoomInUI,
+  enter,
+  expect,
+  newPage as freshPage,
+  pickRoundGame,
+  test,
+} from "./helpers";
 
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
 const gugudanText = texts.gugudan;
@@ -86,7 +93,7 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
 
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "4");
   for (let i = 0; i < 3; i++) {
-    await host.getByLabel(`${i + 1}라운드 게임`).selectOption({ label: "구구단" });
+    await pickRoundGame(host, i + 1, "gugudan");
   }
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.screenshot({ path: info.outputPath("1-lobby.png") });
@@ -160,7 +167,7 @@ test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", asyn
   await enter(page, "혼자");
 
   await page.getByLabel("라운드 수").selectOption("1");
-  await page.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await pickRoundGame(page, 1, "gugudan");
   await page.getByTestId("start").click();
 
   await waitPhase([page], "playing");
@@ -184,7 +191,7 @@ test("경기 중에 오면 기다렸다가 로비로 돌아올 때 자동 입장
   await enter(host, "앨리스");
 
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await pickRoundGame(host, 1, "gugudan");
   await host.getByTestId("start").click();
   await waitPhase([host], "countdown");
 
@@ -230,7 +237,7 @@ test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) =
   await enter(guest, "밥");
 
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "구구단" });
+  await pickRoundGame(host, 1, "gugudan");
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
   await host.getByTestId("start").click();
 

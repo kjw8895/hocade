@@ -4,7 +4,7 @@
 import { games } from "@hocade/games";
 import { createRng, type LaneSnapshot } from "@hocade/shared";
 import type { Page } from "@playwright/test";
-import { createRoomInUI, enter, expect, newPage, test } from "./helpers";
+import { createRoomInUI, enter, expect, newPage, pickRoundGame, test } from "./helpers";
 import { jumpOnto, walkTo } from "./stairs";
 
 test.setTimeout(120_000);
@@ -51,7 +51,7 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
 
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "인내의 계단" });
+  await pickRoundGame(host, 1, "patience-stairs");
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.getByTestId("start").click();
 

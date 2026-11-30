@@ -1,12 +1,14 @@
 // M2-11: 홈에서 방을 만들고, 다른 브라우저가 코드로 들어와 같은 로비를 실시간으로 본다. M5-56: 나가기
 // 방 생성은 Turnstile 공개 테스트 키(항상 통과)로 실제 위젯·확인 서버를 쓴다 (SPEC Q41)
 import type { Page } from "@playwright/test";
+import ko from "../i18n/messages/ko.json" with { type: "json" };
 import {
   createRoom,
   createRoomInUI,
   enter,
   expect,
   newPage,
+  pickRoundGame,
   submitNickname,
   test,
 } from "./helpers";
@@ -41,11 +43,18 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
   // 방장이 정원·라운드를 바꾸면 밥 화면에 반영된다
   await alice.getByLabel("정원").selectOption("2");
   await alice.getByLabel("라운드 수").selectOption("2");
-  await alice.getByLabel("1라운드 게임").selectOption("patience-stairs");
+  await pickRoundGame(alice, 1, "patience-stairs");
   await expect(bob.getByText("정원 2명")).toBeVisible();
+  // 참가자도 라운드마다 게임 그림·이름·한 줄 소개를 본다 (M5-57)
+  const bobRounds = bob.locator("[data-settings=readonly] [data-round]");
+  await expect(bobRounds).toHaveCount(2);
+  await expect(bobRounds.nth(0)).toHaveAttribute("data-game", "patience-stairs");
+  await expect(bobRounds.nth(0)).toContainText(ko.gameAbout["patience-stairs"].summary);
+  await expect(bobRounds.nth(1)).toHaveAttribute("data-game", "random");
+  await expect(bobRounds.nth(1)).toContainText(ko.game.randomSummary);
   // 인내의 계단은 난이도가 하나뿐이라 그 라운드에 "난이도 고정"이 붙는다 (M5-1, SPEC Q3)
-  await expect(bob.getByText("2라운드: 인내의 계단 (난이도 고정), 무작위")).toBeVisible();
-  await expect(alice.locator("[data-fixed-difficulty]")).toHaveCount(1);
+  await expect(bobRounds.nth(0).locator("[data-fixed-difficulty]")).toBeVisible();
+  await expect(alice.locator("[data-round] [data-fixed-difficulty]")).toHaveCount(1);
 
   // 방장이 난이도를 바꾸면 모든 참가자에게 반영된다 (M5-1 완료 조건)
   await expect(bob.getByText("난이도 보통")).toBeVisible();
