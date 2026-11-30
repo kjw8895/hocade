@@ -41,12 +41,17 @@ const BEHIND_SCALE = 0.55;
 /** 원 배지가 반쯤 겹치므로 불투명하게 둔다 (반투명이면 아래 원이 비쳐 지저분하다) */
 const BEHIND_ALPHA = 1;
 
-/** 맞힘: 내 손이 버튼 쪽에서 맨 앞 손 아래로 튀어나오고, 맨 앞 손은 위로 날아가 사라진다 */
+/**
+ * 맞힘: 내 손이 버튼 쪽에서 맨 앞 손 아래로 튀어나오고, 맨 앞 손은 옆으로 밀려나며 돌다 사라진다.
+ * 위로 날리면 대기열을 가리므로 옆(내 손이 나온 버튼의 반대쪽)으로 보낸다
+ */
 const THROW_MS = 160;
 const THROW_TO = { y: FRONT_Y + 190, scale: 0.8 };
 const SEND_MS = 220;
-const SEND_RISE = 240;
-const SEND_TURN = 25;
+const SEND_SIDE = 280;
+const SEND_DROP = 40;
+const SEND_TURN = 40;
+const SEND_SCALE = 0.8;
 /** 틀림: 제자리에서 ✕가 떴다가 맨 앞 손과 함께 사라진다 */
 const CROSS_POP_MS = 90;
 const CROSS_HOLD_MS = 90;
@@ -261,11 +266,15 @@ export const scene: GameScene = {
             delay: THROW_MS,
             duration: SEND_MS - THROW_MS * 0.5,
           });
-          // 진 손은 위로 날아가며 살짝 돌고 사라진다
+          // 진 손은 내 손이 나온 쪽의 반대편으로 밀려나며 돌고 사라진다 (가운데 버튼은 번갈아)
+          const from = BTN_X[hand]! - QUEUE_X;
+          const side = from < 0 ? 1 : from > 0 ? -1 : this.q % 2 === 0 ? 1 : -1;
           this.tweens.add({
             targets: this.leaving,
-            y: FRONT_Y - SEND_RISE,
-            angle: hand % 2 === 0 ? SEND_TURN : -SEND_TURN,
+            x: QUEUE_X + side * SEND_SIDE,
+            y: FRONT_Y + SEND_DROP,
+            angle: side * SEND_TURN,
+            scale: FRONT_SCALE * SEND_SCALE,
             duration: SEND_MS,
             ease: "Quad.easeOut",
           });
