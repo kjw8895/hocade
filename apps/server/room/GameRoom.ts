@@ -21,6 +21,7 @@ import {
 import { HELLO_TIMEOUT_MS, reject, rejectOldClient, rejectionFor, sendMsg } from "./handshake";
 import * as lobby from "./lobby";
 import * as match from "./match";
+import { MAX_MESSAGE_CHARS, MessageLimiter, messageSize } from "./messageLimit";
 import { Scheduler } from "./schedule";
 
 const STATE_KEY = "state";
@@ -49,6 +50,7 @@ export class GameRoom extends DurableObject<Env> {
   private readonly scheduler: Scheduler;
   private readonly room: RoomContext;
   private readonly reactions = new lobby.ReactionLimiter();
+  private readonly messages = new MessageLimiter();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -90,6 +92,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    // 크기·빈도 제한은 hello 전 연결에도 건다: 큰 메시지를 파싱하기 전에, 메시지를 처리하기 전에 막는다 (SPEC Q76)
+    if (messageSize(raw) > MAX_MESSAGE_CHARS || !this.messages.allow(ws, Date.now())) {
+      return this.dropForAbuse(ws);
+    }
     const player = playerOf(ws);
     if (!player) return this.authenticate(ws, raw);
 
@@ -231,6 +237,17 @@ export class GameRoom extends DurableObject<Env> {
     // 예약을 모두 지웠으므로, 아직 hello를 기다리는 연결이 있으면 마감 점검을 다시 건다
     await this.scheduleHelloCheck();
     if (code) await this.hub().release(code, this.ctx.id.toString());
+  }
+
+  /**
+   * 크기·빈도 제한을 넘은 연결: badMessage를 보내고 닫는다 (SPEC Q76). 자리가 있으면 끊긴 것으로 처리해
+   * 재접속 유예를 바로 시작한다 — 서버가 닫은 연결의 close 이벤트에 기대지 않도록 신원을 먼저 뗀다
+   */
+  private async dropForAbuse(ws: WebSocket): Promise<void> {
+    const player = playerOf(ws);
+    ws.serializeAttachment(DETACHED);
+    reject(ws, "badMessage");
+    if (player) await lobby.disconnect(this.room, player);
   }
 
   /**
