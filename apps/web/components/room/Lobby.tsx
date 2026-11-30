@@ -9,6 +9,7 @@ import {
   type RoomView,
 } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import type { Locale } from "../../lib/i18n/locale";
@@ -33,7 +34,8 @@ import { Input } from "../ui/Input";
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
 // 반영 전까지 먼저 보여 준다. 시작 버튼은 방장에게만 보이고, 지금 인원으로 할 수 없는 라운드가 있으면
-// blockedRounds로 표시하고 누르지 못하게 한다 (SPEC Q15) — 서버도 같은 함수로 막는다
+// blockedRounds로 표시하고 누르지 못하게 한다 (SPEC Q15) — 서버도 같은 함수로 막는다.
+// 나가기 버튼은 모두에게 보이고, 누르면 자리를 바로 빼고 홈으로 간다 (SPEC M5-56)
 
 export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
   const me = useRoomStore((s) => s.me);
@@ -49,8 +51,31 @@ export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => b
       <div className="bg-ground/95 sticky bottom-0 -mx-6 mt-auto flex flex-col gap-3 px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         <ReactionBar send={send} />
         {isHost && <StartButton view={view} send={send} />}
+        <LeaveButton send={send} />
       </div>
     </main>
+  );
+}
+
+/**
+ * 나가기 (SPEC M5-56). leave를 보내 서버가 자리를 바로 빼게 하고 홈으로 간다.
+ * 화면이 내려가면 RoomSession이 연결을 닫는다 — 보낸 메시지 뒤에 닫힘이 가므로 leave가 먼저 처리된다.
+ * 재접속 중이라 보내지 못했으면 그냥 끊긴 것과 같아 30초 유예 뒤 자리가 빠진다
+ */
+function LeaveButton({ send }: { send: (msg: AppMsg) => boolean }) {
+  const t = useTranslations("lobby");
+  const router = useRouter();
+  return (
+    <Button
+      block
+      data-testid="leave"
+      onClick={() => {
+        send({ t: "leave" });
+        router.push("/");
+      }}
+    >
+      {t("leave")}
+    </Button>
   );
 }
 

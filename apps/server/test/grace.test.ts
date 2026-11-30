@@ -1,4 +1,4 @@
-// M2-9: 재접속 유예(30초), 방장 위임, 강퇴·재입장 차단, 마지막 참가자 이탈 시 방 정리
+// M2-9: 재접속 유예(30초), 방장 위임, 강퇴·재입장 차단, 마지막 참가자 이탈 시 방 정리. M5-56: 로비 나가기
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
@@ -253,6 +253,83 @@ describe("강퇴·재입장 차단", () => {
       patch: { players: [seat("g_alice", "앨리스", 0)] },
     });
     expect(await events(roomId)).toEqual([]);
+  });
+});
+
+describe("로비 나가기 (M5-56, Q80)", () => {
+  it("나가면 유예 없이 자리가 바로 빠지고 유예 예약이 없다", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    bob.send({ t: "leave" });
+    expect(await alice.next()).toEqual({
+      t: "state",
+      patch: { players: [seat("g_alice", "앨리스", 0)] },
+    });
+    bob.close();
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" }); // 뒤이은 연결 종료로 끊김 patch가 오지 않는다
+    expect(await events(roomId)).toEqual([]);
+  });
+
+  it("방장이 나가면 바로 다음 사람에게 위임된다", async () => {
+    const { clients } = await roomWith(ALICE, BOB, CAROL);
+    const [alice, bob, carol] = clients as [Client, Client, Client];
+    alice.send({ t: "leave" });
+    const patch = {
+      t: "state",
+      patch: {
+        players: [seat("g_bob", "밥", 1), seat("g_carol", "캐럴", 2)],
+        hostId: "g_bob",
+      },
+    };
+    expect(await bob.next()).toEqual(patch);
+    expect(await carol.next()).toEqual(patch);
+  });
+
+  it("마지막 사람이 나가면 방을 바로 정리한다", async () => {
+    const { code, roomId, clients } = await roomWith(ALICE);
+    clients[0]!.send({ t: "leave" });
+    const deadline = Date.now() + 3000;
+    while ((await env.ROOM_HUB.getByName(ROOM_HUB_NAME).resolve(code)) !== null) {
+      if (Date.now() > deadline) throw new Error("room was not closed");
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const keys = await runInDurableObject(roomStub(roomId), async (_room: GameRoom, state) => [
+      ...(await state.storage.list()).keys(),
+    ]);
+    expect(keys).toEqual([]);
+  });
+
+  it("경기 중 leave는 무시한다 (자리 유지)", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      (room as unknown as { state: RoomState }).state.phase = "playing";
+    });
+    bob.send({ t: "leave" });
+    alice.send({ t: "ping", c: 1 });
+    expect(await alice.next()).toMatchObject({ t: "pong" }); // 목록 patch 없음
+    const players = await runInDurableObject(
+      roomStub(roomId),
+      (room: GameRoom) => (room as unknown as { state: RoomState }).state.players,
+    );
+    expect(players).toEqual([seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1)]);
+  });
+
+  it("나간 뒤 다시 오면 새 참가자로, 새 닉네임으로 들어온다", async () => {
+    const { code, roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    alice.send({ t: "leave" });
+    await bob.next();
+    alice.close();
+    const again = await join(code, roomId, guest("g_alice", "새앨리스"));
+    expect(await again.next()).toMatchObject({
+      t: "welcome",
+      state: {
+        hostId: "g_bob",
+        players: [seat("g_bob", "밥", 1), seat("g_alice", "새앨리스", 0)],
+      },
+    });
   });
 });
 

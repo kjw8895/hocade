@@ -1,4 +1,4 @@
-// 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 반응 (ARCHITECTURE §6.1, §6.5).
+// 입장·퇴장(로비 나가기 포함)·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 이모지 반응 (ARCHITECTURE §6.1, §6.5).
 // 경기 중 이탈은 따로 처리하지 않는다 — 입력 없는 참가자와 같고, 유예가 지나 자리가 빠지면
 // 그 뒤 라운드의 참가자에 들어가지 않는다 (SPEC Q19). 경기 중 신규 입장은 대기시킨다 (SPEC Q7)
 import {
@@ -18,7 +18,7 @@ import type { EventHandler, Player, RoomContext, RoomState } from "./context";
  * 로비 모듈이 받는 메시지. 반응(react)은 페이즈와 상관없이 받으므로 따로 처리하고 ({@link react}),
  * 경기 시작·다시하기(start·rematch)는 match 모듈이 받는다
  */
-export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "kick" }>;
+export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "kick" | "leave" }>;
 
 /** 새 방 설정: 정원 12(Q12), 3라운드 모두 무작위(Q13·Q37), 난이도 normal(Q37) */
 export const DEFAULT_SETTINGS: RoomSettings = {
@@ -194,7 +194,7 @@ async function graceExpired(ctx: RoomContext, data: unknown): Promise<void> {
 }
 
 /**
- * 자리를 뺀다 (유예 만료, 강퇴). 방장이었으면 연결된 사람 중 가장 먼저 들어온 사람, 없으면 남은 사람 중 가장 먼저 들어온
+ * 자리를 뺀다 (유예 만료, 강퇴, 로비 나가기). 방장이었으면 연결된 사람 중 가장 먼저 들어온 사람, 없으면 남은 사람 중 가장 먼저 들어온
  * 사람에게 넘긴다 (SPEC Q39). 아무도 남지 않으면 방을 정리하고 코드를 해제한다 (SPEC Q27)
  */
 async function removeSeat(ctx: RoomContext, playerId: string): Promise<void> {
@@ -220,13 +220,16 @@ async function removeSeat(ctx: RoomContext, playerId: string): Promise<void> {
 
 export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): Promise<void> {
   const state = ctx.state;
-  // 자리가 없는 연결(경기 중 대기자, 정원 초과로 거부되는 중)과 경기 중 로비 메시지는 무시한다 — 설정·강퇴는 로비에서만
+  // 자리가 없는 연결(경기 중 대기자, 정원 초과로 거부되는 중)과 경기 중 로비 메시지는 무시한다 — 설정·강퇴·나가기는 로비에서만
   if (state.phase !== "lobby" || !state.players.some((p) => p.id === player.playerId)) return;
   switch (msg.t) {
     case "settings":
       return changeSettings(ctx, player, msg.settings);
     case "kick":
       return kick(ctx, player, msg.target);
+    case "leave":
+      // 유예 없이 바로 뺀다 (SPEC M5-56). 뒤이어 연결이 닫혀도 disconnect는 자리가 없어 아무것도 하지 않는다
+      return removeSeat(ctx, player.playerId);
   }
 }
 
