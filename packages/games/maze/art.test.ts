@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// M5-51: 미로찾기 아트라스 — 커밋된 파일 = 생성기 출력, 12색 × 포즈 3종, 프레임이 서로 겹치지 않는다
+// M5-51: 미로탈출 아트라스 — 커밋된 파일 = 생성기 출력, 12색 × 포즈 3종, 프레임이 서로 겹치지 않는다
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PLAYER_COLORS } from "@hocade/shared";
 import { describe, expect, it } from "vitest";

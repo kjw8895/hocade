@@ -1,4 +1,4 @@
-// M5-51: 미로찾기 멀티플레이 (사람마다 진행 + 공유 사건, SPEC M5-50·ADR-36). 2명이 같은 라운드에 들어가
+// M5-51: 미로탈출 멀티플레이 (사람마다 진행 + 공유 사건, SPEC M5-50·ADR-36). 2명이 같은 라운드에 들어가
 // 방장이 시작 근처 벽을 부수면, 상대 화면에도 그 벽이 사라지고(스냅샷 events) 상대가 그 자리를 지나간다.
 // 라운드 완주(60초)는 하지 않는다 — 순위는 room·결과 단위 테스트가 고정한다
 import type { LaneSnapshot } from "@hocade/shared";
@@ -29,7 +29,7 @@ async function seedOf(page: Page): Promise<number> {
   return Number(await page.locator("[data-seed]").getAttribute("data-seed"));
 }
 
-test("2명 미로찾기: 방장이 부순 벽을 상대가 지나간다", async ({ browser }, info) => {
+test("2명 미로탈출: 방장이 부순 벽을 상대가 지나간다", async ({ browser }, info) => {
   const host = await newPage(browser);
   const code = await createRoomInUI(host);
   await enter(host, "앨리스");
@@ -40,7 +40,7 @@ test("2명 미로찾기: 방장이 부순 벽을 상대가 지나간다", async 
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
 
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "미로찾기" });
+  await host.getByLabel("1라운드 게임").selectOption({ label: "미로탈출" });
   await expect(host.getByTestId("start")).toBeEnabled();
   await host.getByTestId("start").click();
 
@@ -108,14 +108,14 @@ test("2명 미로찾기: 방장이 부순 벽을 상대가 지나간다", async 
     .toBeGreaterThan(wall * sign);
 });
 
-// 모바일(Pixel 7) 방 화면: 미로 전체가 조작부(아래 160 CSS px) 위에 들어온다 (docs/GAMES.md "미로찾기 › 화면").
+// 모바일(Pixel 7) 방 화면: 미로 전체가 조작부(아래 160 CSS px) 위에 들어온다 (docs/GAMES.md "미로탈출 › 화면").
 // 그림 위치는 씬 안에서만 계산되므로 스크린샷으로 남겨 눈으로 확인한다 (mobile.png)
-test("모바일: 혼자 미로찾기 라운드 화면", async ({ browser }, info) => {
+test("모바일: 혼자 미로탈출 라운드 화면", async ({ browser }, info) => {
   const host = await newPage(browser, { device: devices["Pixel 7"] });
   await createRoomInUI(host);
   await enter(host, "앨리스");
   await host.getByLabel("라운드 수").selectOption("1");
-  await host.getByLabel("1라운드 게임").selectOption({ label: "미로찾기" });
+  await host.getByLabel("1라운드 게임").selectOption({ label: "미로탈출" });
   await host.getByTestId("start").click();
   await waitPhase([host], "playing");
   await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {

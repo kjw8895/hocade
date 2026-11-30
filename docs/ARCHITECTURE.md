@@ -258,7 +258,7 @@ export interface LaneRules<Cfg, World, Body, Input> {
   encode(body: Body): object;                             // 몸 하나
   decode(data: unknown): Body;
   // 공유 사건 (선택, 둘 다 두거나 둘 다 두지 않는다 — SPEC M5-50, ADR-36)
-  emit?(world: World, before: Body, after: Body): object | undefined;  // 이 걸음이 모두의 무대를 바꾸는가 (미로찾기: 벽을 부숨)
+  emit?(world: World, before: Body, after: Body): object | undefined;  // 이 걸음이 모두의 무대를 바꾸는가 (미로탈출: 벽을 부숨)
   apply?(world: World, event: unknown): World;            // 사건을 반영한 새 world. 받은 world를 바꾸지 않고, 모양이 이상한 사건은 무시
 }
 ```
@@ -267,7 +267,7 @@ export interface LaneRules<Cfg, World, Body, Input> {
 - `step`은 `cfg`를 받지 않는다. 난이도가 있는 게임은 `world`에 값을 담는다 (인내의 계단은 난이도가 없어 상수를 쓴다)
 - 한 걸음 = `1000 / tickRate` ms (`dtMs`). 시간이 걸린 값(점프 유예, 무적)은 걸음 수가 아니라 **ms로** 두어 `tickRate`를 바꿔도 같은 동작이 되게 한다. 걸음·스냅샷·한도 값은 `laneTiming(manifest)` 하나에서 나온다 (`stepMs`·`snapMs`·`stepsPerMessage`·`maxSteps`·`aheadSteps`·`behindSteps`)
 - 스냅샷 `s`는 `LaneSnapshot` = `{ bodies: { [playerId]: encode(몸) }, done?: { [playerId]: 끝낸 걸음 }, events?: LaneEvent[] }`. 씬이 받는 snapshot·confirmed·past도 같은 모양이다
-- **공유 사건**: 한 사람의 걸음이 모두의 무대를 바꾸는 게임(미로찾기의 벽 부수기)은 `emit`·`apply`를 둔다. `step`은 무대를 바꾸지 않고 몸에 표시(예: `broke`)만 남기고, `emit`이 그것을 사건으로 내면 서버가 방의 world에 `apply`한다. `LaneEvent` = `{ e: 사건, at: { [playerId]: 그 순간 그 사람의 걸음 수 } }` — p에게는 걸음 `at[p] + 1`부터 유효하다. 스냅샷은 지금까지의 사건을 **전부** 싣는다 (사람당 몇 개뿐이라 작고, 놓친 스냅샷·재접속을 따로 맞출 필요가 없다). 씬은 시드 world에 `applyLaneEvents(rules, world, snapshot.events)`로 차례로 반영해 그린다 (§7.1)
+- **공유 사건**: 한 사람의 걸음이 모두의 무대를 바꾸는 게임(미로탈출의 벽 부수기)은 `emit`·`apply`를 둔다. `step`은 무대를 바꾸지 않고 몸에 표시(예: `broke`)만 남기고, `emit`이 그것을 사건으로 내면 서버가 방의 world에 `apply`한다. `LaneEvent` = `{ e: 사건, at: { [playerId]: 그 순간 그 사람의 걸음 수 } }` — p에게는 걸음 `at[p] + 1`부터 유효하다. 스냅샷은 지금까지의 사건을 **전부** 싣는다 (사람당 몇 개뿐이라 작고, 놓친 스냅샷·재접속을 따로 맞출 필요가 없다). 씬은 시드 world에 `applyLaneEvents(rules, world, snapshot.events)`로 차례로 반영해 그린다 (§7.1)
 - 계약 검사는 `checkLaneContract` (난이도별 world 결정성·금지 API, 최대 인원 start, 같은 입력열 → 같은 몸, 몸 왕복, 이상한 입력, ranking에 참가자 한 번씩. 공유 사건이 있으면 둘 다 있는지, 이상한 사건, apply가 world를 바꾸지 않는지, 사건을 반영하며 진행해도 결정적인지)
 
 ### 5.4 씬
@@ -885,7 +885,7 @@ apps/web/
 | ADR-33 | 여의봉(유일한 B형 게임)을 지우면서 **B형 기반(`realtimeRound`, 넷코드, 입력·스냅샷 프로토콜, `_template-realtime`, `new:game --kind realtime`)은 남긴다** (SPEC M5-48) | B형 기반까지 제거 | 인내의 계단(lane)이 B형 넷코드 일부(`realtimeNet`의 보간·스냅샷 타입, `predict`, `stageNet`, 이동 입력)를 함께 쓴다. 몸끼리 부딪히는 실시간 게임을 다시 만들 때 그대로 쓸 수 있다. 여의봉에 기대던 B형 테스트는 테스트 안의 가짜 B형 게임과 `realtimeRound.test.ts`(되감기 등 단위 테스트)가 맡는다. 측정 봇(`bot.mjs`·`latency.mjs`)은 여의봉 스냅샷 모양을 가정해 함께 지웠다 |
 | ADR-34 | 재접속 몰림은 **브라우저 재접속 무작위 대기(0~3초) + 티켓 응답의 `roomId`로 `/ws`가 RoomHub를 건너뛰기**로 줄인다. 코드가 방에 묶였는지는 첫 입장 때 RoomHub `activate(code, roomId)`가 확인한다 (SPEC M7-16·M7-18, Q78) | RoomHub를 코드 앞글자로 샤딩, 무작위 대기만 | 샤딩은 효과가 가장 크지만 기존 방 코드 이관이 필요하고 지금 규모에는 과하다. 무작위 대기만으로는 재접속당 RoomHub 호출이 2번 그대로다. 대가: 재접속이 평균 1.5초 늦어진다 (재접속 유예 30초 안) |
 | ADR-35 | lane은 **걸음(`tickRate`, 인내의 계단 60Hz)과 스냅샷·입력 메시지(`snapshotRate`, 20Hz)를 나누고**, 브라우저는 걸음을 **화면 프레임에서 걸음 시계를 따라** 진행하며 시계 기준으로 보간한다 (내 몸은 한 걸음 늦게). 입력은 3걸음씩 묶어 보내고 `INPUT_MAX_PER_MESSAGE` 4 → 12, `PROTOCOL_VERSION` 6. 앞섬·뒤처짐 한도와 규칙의 시간 값은 ms로 (SPEC M5-52, Q71) | 걸음 20Hz 그대로 두고 그리기만 시계 기준으로(입력 반영이 최대 50ms 늦다), 스냅샷도 60Hz(보내는 쪽 비용·모바일 수신 부담만 늘고 상대 그림은 보간이라 차이가 작다 — 틱 번호를 고친 뒤 20Hz로 충분했다) | 모바일에서 "프레임을 낮춘 것처럼" 끊긴 원인은 서버(DO)가 아니라 브라우저의 시계 두 개(50ms 타이머와 화면 프레임)와 받은 시각 기준 보간이었다 (측정: 이동 프레임의 30~47%가 멈춤·건너뜀, 수정안 재현에서 거의 0). 서버 권위 + 예측 구조는 그대로고 DO 수신 메시지 수(과금)도 그대로다 |
-| ADR-36 | 한 사람의 걸음이 모두의 무대를 바꾸는 lane 게임(미로찾기 벽 부수기)은 `LaneRules`의 선택 훅 **`emit`·`apply`(공유 사건)**로 둔다. 서버는 사건을 받는 즉시 방의 world 하나에 반영하고 사람마다 적용 걸음(`at`, 걸음 번호 기준)을 적어, 스냅샷 `events`에 **누적 전부** 싣는다. 브라우저 예측은 서버 사건 + 내 예측 사건으로 무대를 만든다. `PROTOCOL_VERSION` 7 (SPEC M5-50) | B형(`realtime`)으로 바꾸기, 부순 사람에게만 적용, 사건을 스냅샷 tick 기준으로 맞추기, 새 사건만 싣기 | B형은 서버 틱에 입력을 맞춰 한 틱만 밀려도 내 몸이 고쳐진다 — lane의 "고쳐짐 0번"을 사건 하나 때문에 버리게 된다 (ADR-31). 부순 사람에게만 적용하면 "모두에게 적용"이라는 규칙(사용자 결정)과 다르다. tick은 시간이라(ADR-35) 사람마다 걸음 진행이 다른 lane에서는 어느 걸음부터 유효한지 정할 수 없다 — 걸음 번호(seq)여야 서버와 브라우저가 같은 걸음에 적용한다. 새 사건만 실으면 스냅샷을 놓치거나 재접속했을 때 맞출 장치가 따로 필요하다 (사건은 사람당 1개라 전부 실어도 작다). 대가: 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼면 한 번 고쳐지고, 상대 화면에서 벽이 부수는 동작보다 최대 0.1초 먼저 사라질 수 있다 (사용자 결정) |
+| ADR-36 | 한 사람의 걸음이 모두의 무대를 바꾸는 lane 게임(미로탈출 벽 부수기)은 `LaneRules`의 선택 훅 **`emit`·`apply`(공유 사건)**로 둔다. 서버는 사건을 받는 즉시 방의 world 하나에 반영하고 사람마다 적용 걸음(`at`, 걸음 번호 기준)을 적어, 스냅샷 `events`에 **누적 전부** 싣는다. 브라우저 예측은 서버 사건 + 내 예측 사건으로 무대를 만든다. `PROTOCOL_VERSION` 7 (SPEC M5-50) | B형(`realtime`)으로 바꾸기, 부순 사람에게만 적용, 사건을 스냅샷 tick 기준으로 맞추기, 새 사건만 싣기 | B형은 서버 틱에 입력을 맞춰 한 틱만 밀려도 내 몸이 고쳐진다 — lane의 "고쳐짐 0번"을 사건 하나 때문에 버리게 된다 (ADR-31). 부순 사람에게만 적용하면 "모두에게 적용"이라는 규칙(사용자 결정)과 다르다. tick은 시간이라(ADR-35) 사람마다 걸음 진행이 다른 lane에서는 어느 걸음부터 유효한지 정할 수 없다 — 걸음 번호(seq)여야 서버와 브라우저가 같은 걸음에 적용한다. 새 사건만 실으면 스냅샷을 놓치거나 재접속했을 때 맞출 장치가 따로 필요하다 (사건은 사람당 1개라 전부 실어도 작다). 대가: 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼면 한 번 고쳐지고, 상대 화면에서 벽이 부수는 동작보다 최대 0.1초 먼저 사라질 수 있다 (사용자 결정) |
 
 ---
 

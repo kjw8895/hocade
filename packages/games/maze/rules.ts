@@ -1,4 +1,4 @@
-// 미로찾기 규칙 (docs/GAMES.md "미로찾기", SPEC Q79). 결정적 순수 함수: 난수는 world의 Rng만, 시간은 dtMs만 쓴다.
+// 미로탈출 규칙 (docs/GAMES.md "미로탈출", SPEC Q79). 결정적 순수 함수: 난수는 world의 Rng만, 시간은 dtMs만 쓴다.
 // Math.random·Date.now·crypto 금지, Phaser·DOM import 금지 (ARCHITECTURE §4).
 //
 // 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31) + 공유 사건 (SPEC M5-50, ADR-36): 벽 부수기는 부순 사람의 step이 몸에
