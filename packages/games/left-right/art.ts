@@ -1,5 +1,5 @@
 // 편 가르기 아트 (SPEC Q22, docs/ART.md). 캐릭터 도형·포즈와 원 배지는 @hocade/shared/art 공용이고,
-// 여기서는 편 3종의 배지 프레임과 시트 배치만 만든다.
+// 여기서는 편 4종의 배지 프레임과 시트 배치만 만든다.
 // 캐릭터는 가위바위보 손 그림과 결을 맞춰 먹색 외곽선(ink)으로 칠하고, 편 색 테두리 원 배지에 담는다.
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
 import { PLAYER_COLORS } from "@hocade/shared";
@@ -22,14 +22,15 @@ import {
 export { BADGE, BADGE_EXTENT } from "@hocade/shared/art";
 
 /**
- * 편 3종. 색**과** 포즈를 함께 달리해 색만으로 구분하지 않게 한다 (ARCHITECTURE §12 접근성).
- * 어려움(편 3개)에서만 세 번째가 쓰인다. 순서는 편 번호(0 왼쪽, 1 오른쪽, 2 아래)가 아니라
- * 프레임 이름 순서일 뿐이고, 어느 편이 어느 방향에 서는지는 씬이 라운드 시드로 정한다
+ * 편 4종. 색**과** 포즈를 함께 달리해 색만으로 구분하지 않게 한다 (ARCHITECTURE §12 접근성).
+ * 보통은 이 중 2종, 어려움은 4종이 모두 쓰인다. 순서는 자리(방향·자리)가 아니라 프레임 이름 순서일 뿐이고,
+ * 어느 편이 어느 자리에 서는지는 씬이 라운드 시드로 정한다
  */
 export const TEAM_STYLES: readonly { color: number; pose: Pose }[] = [
   { color: 0, pose: "idle" }, // red, 서기
   { color: 1, pose: "cheer" }, // blue, 만세
   { color: 2, pose: "poke" }, // yellow, 찌르기
+  { color: 3, pose: "stun" }, // green, 휘청 (어려움 편 4개, M5-21)
 ];
 
 export const teamFrame = (team: number) => `team${team}`;

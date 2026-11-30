@@ -3,6 +3,7 @@ import { BADGE_CIRCLE, BADGE_RING_W } from "@hocade/shared/art";
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BADGE, BADGE_EXTENT, buildAtlas, TEAM_STYLES, teamExtent, teamFrame } from "./art";
+import { CONFIGS, SIDES } from "./rules";
 
 const dir = new URL("./assets/", import.meta.url);
 const { svg, json } = buildAtlas();
@@ -29,16 +30,16 @@ describe("left-right 아틀라스", () => {
     expect(readFileSync(new URL("atlas.json", dir), "utf8")).toBe(json);
   });
 
-  it("편 3종 배지", () => {
-    expect(Object.keys(atlas.frames)).toEqual(["team0", "team1", "team2"]);
-    expect(teamFrame(2)).toBe("team2");
+  it("편 4종 배지", () => {
+    expect(Object.keys(atlas.frames)).toEqual(["team0", "team1", "team2", "team3"]);
+    expect(teamFrame(3)).toBe("team3");
   });
 
   it("편마다 색과 포즈가 모두 다르다 (색만으로 구분하지 않기)", () => {
     expect(new Set(TEAM_STYLES.map((t) => t.color)).size).toBe(TEAM_STYLES.length);
     expect(new Set(TEAM_STYLES.map((t) => t.pose)).size).toBe(TEAM_STYLES.length);
-    // 어려움이 편 3개이므로 3종은 있어야 한다 (rules.ts CONFIGS.hard.teams)
-    expect(TEAM_STYLES.length).toBeGreaterThanOrEqual(3);
+    // 어려움이 방향마다 편 2개 = 편 4개이므로 4종은 있어야 한다 (rules.ts SIDES × CONFIGS.hard.perSide)
+    expect(TEAM_STYLES.length).toBeGreaterThanOrEqual(SIDES * CONFIGS.hard.perSide);
   });
 
   it("원·그림자가 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
