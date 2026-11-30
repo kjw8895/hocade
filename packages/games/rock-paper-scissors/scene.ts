@@ -29,20 +29,21 @@ const DIR_LABEL: Record<(typeof HAND_DIRS)[number], string> = {
   right: "→",
 };
 
-/** 줄: 맨 앞은 아래쪽에 크게, 뒤 손은 위로 작게 쌓인다. 손 이미지 원점은 가운데 */
+/** 줄: 맨 앞은 아래쪽에 크게, 뒤 손은 위로 작게 쌓인다. 손 배지(art.ts BADGE) 이미지 원점은 가운데 */
 const QUEUE_SHOWN = 6;
 const QUEUE_X = W / 2;
 const FRONT_Y = 740;
 /** 1번 자리(맨 앞 바로 뒤) 위치와 그 뒤 간격. 뒤 손끼리 반쯤 겹쳐 쌓인다 */
-const BEHIND_Y = 610;
-const QUEUE_GAP = 60;
-const FRONT_SCALE = 1.5;
-const BEHIND_SCALE = 0.85;
-const BEHIND_ALPHA = 0.8;
+const BEHIND_Y = 584;
+const QUEUE_GAP = 64;
+const FRONT_SCALE = 1;
+const BEHIND_SCALE = 0.55;
+/** 원 배지가 반쯤 겹치므로 불투명하게 둔다 (반투명이면 아래 원이 비쳐 지저분하다) */
+const BEHIND_ALPHA = 1;
 
 /** 맞힘: 내 손이 버튼 쪽에서 맨 앞 손 아래로 튀어나오고, 맨 앞 손은 위로 날아가 사라진다 */
 const THROW_MS = 160;
-const THROW_TO = { y: FRONT_Y + 190, scale: 1.2 };
+const THROW_TO = { y: FRONT_Y + 190, scale: 0.8 };
 const SEND_MS = 220;
 const SEND_RISE = 240;
 const SEND_TURN = 25;
@@ -57,8 +58,8 @@ const SHIFT_MS = 150;
 const BTN = { w: 200, h: 200, y: H - 250 };
 /** 버튼 가로 위치는 손 번호 순서: 왼쪽 가위, 가운데 바위, 오른쪽 보 */
 const BTN_X = [130, W / 2, W - 130];
-const BTN_HAND = { dy: 80, scale: 0.6 };
-const BTN_LABEL_DY = 168;
+const BTN_HAND = { dy: 78, scale: 0.5 };
+const BTN_LABEL_DY = 170;
 
 /** 키보드로 눌렀을 때 버튼이 눌린 것처럼 보이는 시간 */
 const FLASH_MS = 90;
@@ -122,8 +123,8 @@ export const scene: GameScene = {
 
         const spot = this.add.graphics().setDepth(-2);
         spot.fillStyle(COLORS.spot, 0.22);
-        // 손바닥이 그림 가운데보다 아래에 있어 원도 그만큼 내린다
-        spot.fillCircle(QUEUE_X, FRONT_Y + 20, 150);
+        // 배지의 원은 그림자 자리만큼 프레임 가운데보다 조금 위에 있다
+        spot.fillCircle(QUEUE_X, FRONT_Y - 6, 150);
 
         this.buildQueue();
         this.buildCross();

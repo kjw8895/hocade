@@ -1,129 +1,94 @@
-// 가위바위보 아트 (SPEC Q22·Q61, docs/ART.md). 손 그림은 공용 캐릭터에 없어 여기서 도형으로 만든다.
-// 칠하기(흰 스티커 테두리·음영)와 시트 배치는 @hocade/shared/art 공용을 쓴다.
+// 가위바위보 아트 (SPEC Q61, docs/ART.md). 손 그림은 사용자가 직접 그린 PNG(assets/hand{0~2}.png)이고,
+// 여기서는 손을 담는 원 배지(흰 원·테두리 색·그림자)와 시트 배치를 만든다.
+// 손 PNG는 시트 SVG 안에 data URI로 한 번씩 넣고 보통·어려움 프레임이 함께 쓴다 (씬은 atlas.svg 하나만 불러온다).
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
 import { PLAYER_COLORS } from "@hocade/shared";
-import {
-  ATLAS_STYLE,
-  highlight,
-  render,
-  shapeExtent,
-  SPACING,
-  sticker,
-  type Frame,
-  type OutlineStyle,
-  type Shape,
-} from "@hocade/shared/art";
+import { render, SPACING, type Frame } from "@hocade/shared/art";
 
-/** 손 프레임 크기. 손목이 아래, 손끝이 위다 */
-export const HAND_W = 140;
-export const HAND_H = 150;
+/** 배지 프레임 크기 (정사각형) */
+export const BADGE = 240;
+
+/** 원: 그림자가 아래로 비어져 나오도록 가운데보다 조금 위에 둔다 */
+const CIRCLE = { cx: BADGE / 2, cy: BADGE / 2 - 6, r: 108 };
+const SHADOW_DY = 7;
+const RING_W = 12;
+/** 손 그림의 긴 변 = 원 지름의 이 비율 */
+const HAND_FIT = 0.66;
 
 /**
- * 손 번호(0 가위, 1 바위, 2 보) → 보통 난이도 색 (PLAYER_COLORS 번호).
- * 어려움은 세 손이 모두 MONO_COLOR라 모양으로만 구분한다 (docs/GAMES.md). 값은 임시값 (SPEC Q61)
+ * 손 번호(0 가위, 1 바위, 2 보) → 보통 난이도 원 테두리 색 (PLAYER_COLORS 번호).
+ * 어려움은 테두리 없는 흰 원이라 손 모양으로만 구분한다 (docs/GAMES.md). 값은 임시값 (SPEC Q61)
  */
-export const HAND_COLORS: readonly number[] = [0, 1, 2]; // red, blue, yellow
-export const MONO_COLOR = 11; // gray
+export const RING_COLORS: readonly number[] = [0, 1, 2]; // red, blue, yellow
 
 export const handFrame = (hand: number, colored: boolean) =>
-  colored ? `hand${hand}` : `hand${hand}-mono`;
+  colored ? `hand${hand}` : `hand${hand}-plain`;
 
-const limb = (x1: number, y1: number, x2: number, y2: number, w: number): Shape => ({
-  t: "limb",
-  x1,
-  y1,
-  x2,
-  y2,
-  w,
-});
-
-/** 손목 (세 손 공통) */
-const WRIST = limb(70, 110, 70, 124, 32);
-
-/**
- * 손 모양. 실루엣이 크게 다르게(두 손가락 V·주먹·펼친 다섯 손가락) 해서 색 없이도 구분된다.
- * 손목 → 손가락 → 손바닥 → 엄지 순서로 쌓는다
- */
-export function handShape(hand: number): { shapes: Shape[]; palm: { cx: number; cy: number } } {
-  if (hand === 0) {
-    // 가위: 검지·중지를 V로 펴고, 약지·새끼는 접는다
-    const palm = { cx: 70, cy: 90 };
-    return {
-      palm,
-      shapes: [
-        WRIST,
-        limb(60, 74, 42, 24, 18),
-        limb(80, 74, 98, 26, 18),
-        { t: "ellipse", ...palm, rx: 32, ry: 26 },
-        { t: "circle", cx: 92, cy: 72, r: 11 },
-        limb(44, 98, 70, 86, 17),
-      ],
-    };
-  }
-  if (hand === 1) {
-    // 바위: 주먹. 손가락 마디 네 개가 위에 나란히, 엄지가 앞을 가로지른다
-    const palm = { cx: 70, cy: 84 };
-    return {
-      palm,
-      shapes: [
-        WRIST,
-        { t: "ellipse", ...palm, rx: 36, ry: 30 },
-        { t: "circle", cx: 44, cy: 58, r: 12 },
-        { t: "circle", cx: 61, cy: 54, r: 12 },
-        { t: "circle", cx: 79, cy: 54, r: 12 },
-        { t: "circle", cx: 96, cy: 58, r: 12 },
-        limb(42, 88, 76, 76, 18),
-      ],
-    };
-  }
-  // 보: 다섯 손가락을 모두 편다
-  const palm = { cx: 70, cy: 92 };
-  return {
-    palm,
-    shapes: [
-      WRIST,
-      limb(50, 78, 36, 34, 15),
-      limb(62, 74, 56, 22, 15),
-      limb(78, 74, 82, 22, 15),
-      limb(90, 78, 102, 32, 15),
-      { t: "ellipse", ...palm, rx: 34, ry: 28 },
-      limb(44, 98, 20, 72, 16),
-    ],
-  };
+/** 손 PNG 한 장 (base64와 픽셀 크기). 파일 읽기는 node 쪽(art.test.ts)에서 한다 */
+export interface HandImage {
+  base64: string;
+  w: number;
+  h: number;
 }
 
-export function buildAtlas(style: OutlineStyle = ATLAS_STYLE): { svg: string; json: string } {
-  const { frames, width, height } = buildFrames(style);
+/** 원 안에 그릴 손 크기 */
+export function handSize(img: HandImage): { w: number; h: number } {
+  const k = (2 * CIRCLE.r * HAND_FIT) / Math.max(img.w, img.h);
+  return { w: Math.round(img.w * k), h: Math.round(img.h * k) };
+}
+
+export function buildAtlas(hands: readonly HandImage[]): { svg: string; json: string } {
+  const { frames, width, height } = buildFrames(hands);
   return render(frames, width, height);
 }
 
-/** 한 줄에 색 손 3개, 아래 줄에 같은 색 손 3개 */
-export function buildFrames(style: OutlineStyle = ATLAS_STYLE): {
+/** 위 줄에 테두리 색 배지 3개(보통), 아래 줄에 흰 원 배지 3개(어려움) */
+export function buildFrames(hands: readonly HandImage[]): {
   frames: Frame[];
   width: number;
   height: number;
 } {
-  const cellW = HAND_W + SPACING;
-  const cellH = HAND_H + SPACING;
+  const cell = BADGE + SPACING;
+  const defs =
+    "<defs>" +
+    hands
+      .map((img, hand) => {
+        const s = handSize(img);
+        return `<image id="rps-hand${hand}" width="${s.w}" height="${s.h}" href="data:image/png;base64,${img.base64}"/>`;
+      })
+      .join("") +
+    "</defs>";
+
   const frames: Frame[] = [];
   for (const colored of [true, false]) {
-    for (let hand = 0; hand < HAND_COLORS.length; hand++) {
-      const { shapes, palm } = handShape(hand);
-      const color = PLAYER_COLORS[colored ? HAND_COLORS[hand]! : MONO_COLOR]!;
+    hands.forEach((img, hand) => {
+      const s = handSize(img);
+      const { cx, cy, r } = CIRCLE;
+      const ring = colored ? PLAYER_COLORS[RING_COLORS[hand]!]!.fill : null;
+      const svg =
+        (frames.length === 0 ? defs : "") +
+        `<circle cx="${cx}" cy="${cy + SHADOW_DY}" r="${r}" fill="rgba(31,36,51,0.18)"/>` +
+        (ring
+          ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ring}"/><circle cx="${cx}" cy="${cy}" r="${r - RING_W}" fill="#ffffff"/>`
+          : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>`) +
+        `<use href="#rps-hand${hand}" x="${cx - s.w / 2}" y="${cy - s.h / 2}"/>`;
       frames.push({
         name: handFrame(hand, colored),
-        x: hand * cellW,
-        y: colored ? 0 : cellH,
-        w: HAND_W,
-        h: HAND_H,
-        svg: sticker(shapes, color.fill, color.shade, highlight(palm.cx, palm.cy), style),
+        x: hand * cell,
+        y: colored ? 0 : cell,
+        w: BADGE,
+        h: BADGE,
+        svg,
       });
-    }
+    });
   }
-  return { frames, width: HAND_COLORS.length * cellW, height: 2 * cellH };
+  return { frames, width: hands.length * cell, height: 2 * cell };
 }
 
-/** 외곽선까지 포함한 그림 범위 (프레임 밖으로 넘치면 옆 프레임에 번진다, art.test.ts) */
-export function handExtent(hand: number) {
-  return shapeExtent(handShape(hand).shapes);
-}
+/** 원·그림자가 프레임 안에 들어가는가 (art.test.ts) */
+export const badgeExtent = {
+  minX: CIRCLE.cx - CIRCLE.r,
+  maxX: CIRCLE.cx + CIRCLE.r,
+  minY: CIRCLE.cy - CIRCLE.r,
+  maxY: CIRCLE.cy + SHADOW_DY + CIRCLE.r,
+};

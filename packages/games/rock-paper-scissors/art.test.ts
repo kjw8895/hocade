@@ -1,23 +1,27 @@
 /// <reference types="node" />
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  BADGE,
+  badgeExtent,
   buildAtlas,
-  HAND_COLORS,
-  HAND_H,
-  HAND_W,
-  handExtent,
   handFrame,
-  handShape,
-  MONO_COLOR,
+  handSize,
+  type HandImage,
+  RING_COLORS,
 } from "./art";
 import { HANDS } from "./rules";
 
 const dir = new URL("./assets/", import.meta.url);
-const { svg, json } = buildAtlas();
+
+/** 손 PNG (0 가위, 1 바위, 2 보). 크기는 PNG 헤더(IHDR)의 너비·높이 */
+const hands: HandImage[] = Array.from({ length: HANDS }, (_, hand) => {
+  const png = readFileSync(new URL(`hand${hand}.png`, dir));
+  return { base64: png.toString("base64"), w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+});
+const { svg, json } = buildAtlas(hands);
 
 if (process.env.UPDATE_ATLAS === "1") {
-  mkdirSync(dir, { recursive: true });
   writeFileSync(new URL("atlas.svg", dir), svg);
   writeFileSync(new URL("atlas.json", dir), json);
 }
@@ -39,37 +43,38 @@ describe("rock-paper-scissors 아틀라스", () => {
     expect(readFileSync(new URL("atlas.json", dir), "utf8")).toBe(json);
   });
 
-  it("손 3종 × 색(보통)·같은 색(어려움)", () => {
+  it("손 3종 × 테두리 색 배지(보통)·흰 원 배지(어려움)", () => {
     expect(Object.keys(atlas.frames)).toEqual([
       "hand0",
       "hand1",
       "hand2",
-      "hand0-mono",
-      "hand1-mono",
-      "hand2-mono",
+      "hand0-plain",
+      "hand1-plain",
+      "hand2-plain",
     ]);
     expect(handFrame(2, true)).toBe("hand2");
-    expect(handFrame(2, false)).toBe("hand2-mono");
+    expect(handFrame(2, false)).toBe("hand2-plain");
   });
 
-  it("보통은 손마다 색이 다르고, 어려움 색은 그 셋과 겹치지 않는다", () => {
-    expect(HAND_COLORS.length).toBe(HANDS);
-    expect(new Set(HAND_COLORS).size).toBe(HANDS);
-    expect(HAND_COLORS).not.toContain(MONO_COLOR);
+  it("손 PNG는 시트에 한 번씩만 들어간다 (두 난이도가 함께 쓴다)", () => {
+    for (const img of hands) expect(svg.split(img.base64).length - 1).toBe(1);
   });
 
-  it("손 모양이 서로 다르다 (어려움은 모양으로만 구분)", () => {
-    const shapes = [0, 1, 2].map((h) => JSON.stringify(handShape(h).shapes));
-    expect(new Set(shapes).size).toBe(HANDS);
+  it("보통은 손마다 테두리 색이 다르다", () => {
+    expect(RING_COLORS.length).toBe(HANDS);
+    expect(new Set(RING_COLORS).size).toBe(HANDS);
   });
 
-  it("손 그림이 외곽선까지 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
-    for (let hand = 0; hand < HANDS; hand++) {
-      const e = handExtent(hand);
-      expect({
-        hand,
-        inside: e.minX >= 0 && e.minY >= 0 && e.maxX <= HAND_W && e.maxY <= HAND_H,
-      }).toEqual({ hand, inside: true });
+  it("손 그림 3장이 서로 다르다 (어려움은 모양으로만 구분)", () => {
+    expect(new Set(hands.map((h) => h.base64)).size).toBe(HANDS);
+  });
+
+  it("원·그림자와 손 그림이 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
+    const e = badgeExtent;
+    expect(e.minX >= 0 && e.minY >= 0 && e.maxX <= BADGE && e.maxY <= BADGE).toBe(true);
+    for (const img of hands) {
+      const s = handSize(img);
+      expect(Math.max(s.w, s.h)).toBeLessThan(e.maxX - e.minX);
     }
   });
 

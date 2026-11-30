@@ -4,128 +4,128 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     },
     "hand1": {
       "frame": {
-        "x": 144,
+        "x": 244,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     },
     "hand2": {
       "frame": {
-        "x": 288,
+        "x": 488,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     },
-    "hand0-mono": {
+    "hand0-plain": {
       "frame": {
         "x": 0,
-        "y": 154,
-        "w": 140,
-        "h": 150
+        "y": 244,
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     },
-    "hand1-mono": {
+    "hand1-plain": {
       "frame": {
-        "x": 144,
-        "y": 154,
-        "w": 140,
-        "h": 150
+        "x": 244,
+        "y": 244,
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     },
-    "hand2-mono": {
+    "hand2-plain": {
       "frame": {
-        "x": 288,
-        "y": 154,
-        "w": 140,
-        "h": 150
+        "x": 488,
+        "y": 244,
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 140,
-        "h": 150
+        "w": 240,
+        "h": 240
       }
     }
   },
   "meta": {
     "image": "atlas.svg",
     "size": {
-      "w": 432,
-      "h": 308
+      "w": 732,
+      "h": 488
     },
     "scale": "1"
   }
