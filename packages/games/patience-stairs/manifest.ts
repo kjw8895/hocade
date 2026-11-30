@@ -4,7 +4,7 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "patience-stairs",
   // 규칙(수치 포함)이 바뀌면 올린다
-  version: 10,
+  version: 11,
   kind: "lane",
   // 혼자면 꼭대기까지 걸린 시간을 보여 준다
   players: { min: 1, max: 12 },
@@ -18,7 +18,10 @@ export const manifest = {
   input: { actions: ["move", "action1"] },
   stage: "light",
   platforms: { keyboard: true, touch: true },
-  tickRate: 20,
+  // 게임 걸음 60Hz, 스냅샷·입력 메시지 20Hz (메시지 하나에 걸음 3개). 걸음을 50ms로 두면 화면 프레임과 따로 도는
+  // 걸음이 모바일에서 멈췄다 튀고 입력이 최대 50ms 늦는다 (SPEC M5-52, ADR-35)
+  tickRate: 60,
+  snapshotRate: 20,
   tags: ["race", "action"],
   status: "beta",
 } as const satisfies GameManifest;

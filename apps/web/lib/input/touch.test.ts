@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearTouchEdges,
   createTouchState,
   joystickMag,
   joystickVector,
@@ -97,6 +98,29 @@ describe("touchToInput", () => {
     s.action1At = 500;
     expect(touchToInput(s, ["action1"])).toEqual({ action1: false, action1At: 500 });
     expect("action1At" in touchToInput(s, ["move"])).toBe(false);
+  });
+
+  it("짧은 탭(tapped): 이미 뗐어도 비우기 전까지는 눌린 것으로 읽는다 (SPEC M5-53)", () => {
+    const s = createTouchState();
+    s.tapped.action1 = true; // 눌렀다가 읽기 전에 뗐다 (action1은 false)
+    s.tapped.action2 = true;
+    expect(touchToInput(s, ["action1", "action2"])).toEqual({ action1: true, action2: true });
+    clearTouchEdges(s);
+    expect(touchToInput(s, ["action1", "action2"])).toEqual({ action1: false, action2: false });
+  });
+
+  it("clearTouchEdges는 에지만 비우고 누르고 있는 상태는 그대로 둔다", () => {
+    const s = createTouchState();
+    s.action1 = true;
+    s.tapped.action1 = true;
+    s.action1At = 300;
+    clearTouchEdges(s);
+    expect(s).toMatchObject({
+      action1: true,
+      action1At: null,
+      tapped: { action1: false, action2: false },
+    });
+    expect(touchToInput(s, ["action1"])).toEqual({ action1: true });
   });
 
   it("run은 run을 선언한 게임에만 싣는다", () => {

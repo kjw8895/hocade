@@ -2,9 +2,16 @@
 
 import { games, scenes } from "@hocade/games";
 import { createRng } from "@hocade/shared";
-import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import type {
+  GameScene,
+  GameSceneContext,
+  LaneRules,
+  RankEntry,
+  StandardInput,
+} from "@hocade/shared";
 import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { DevTouchLog, type DevLogHandle } from "../../../../components/DevTouchLog";
 import { GameCanvas } from "../../../../components/GameCanvas";
 import { TouchControls } from "../../../../components/TouchControls";
 import { createGameInput } from "../../../../lib/input/game";
@@ -18,6 +25,16 @@ import { formatEntry } from "../../../../lib/resultText";
 // patience-stairs 데모: 서버 없이 혼자 플레이 (pnpm new:game으로 만든 뼈대)
 const { manifest, rules } = games["patience-stairs"];
 const ME = "p0";
+
+/** 진단 기록(M5-53)에 적을 몸 상태 */
+interface DiagBody {
+  on: number | null;
+  vy: number;
+  coyote: number;
+  t: number;
+}
+const placeOf = (b: DiagBody) =>
+  b.on === -1 ? "바닥" : b.on !== null ? `발판 ${b.on}` : `공중(유예 ${Math.round(b.coyote)}ms)`;
 
 /** 이 시드에 돌·기둥이 몇 개씩인지 (어느 시드에 기둥이 있는지 보고 고르려고) */
 function obstacleMix(seed: number) {
@@ -34,6 +51,13 @@ export default function PatienceStairsDemoPage() {
   const [result, setResult] = useState<RankEntry | null>(null);
   const touch = useRef(createTouchState()).current;
   const [setup, setSetup] = useState<{ loop: LocalLaneLoop; ctx: GameSceneContext } | null>(null);
+  const log = useRef<DevLogHandle | null>(null);
+  const [diag, setDiag] = useState(false);
+
+  // 진단 기록은 ?diag=1일 때만 (SPEC M5-53). 평소 데모·E2E 화면은 그대로 둔다
+  useEffect(() => {
+    setDiag(new URLSearchParams(window.location.search).has("diag"));
+  }, []);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -42,9 +66,28 @@ export default function PatienceStairsDemoPage() {
 
   useEffect(() => {
     const input = createGameInput(manifest.input.actions, touch);
+    // 진단: A가 들어온 걸음마다(누름의 첫 걸음만) 그때 몸이 어디였고 실제로 뛰었는지 적는다. 기록이 꺼져 있으면 아무것도 안 한다
+    const base = rules as unknown as LaneRules;
+    let lastStepA = false;
+    const diagRules: LaneRules = {
+      ...base,
+      step(world, body, stepInput, dtMs) {
+        const out = base.step(world, body, stepInput, dtMs);
+        const a = (stepInput as StandardInput | undefined)?.action1 === true;
+        if (a && !lastStepA && log.current) {
+          const b = body as DiagBody;
+          const o = out as DiagBody;
+          const jumped = o.vy > 0 && b.vy <= 0;
+          log.current.write(`  [걸음 ${o.t}] A 들어옴: ${placeOf(b)} → ${jumped ? "뜀" : "안 뜀"}`);
+        }
+        lastStepA = a;
+        return out;
+      },
+    };
+    let lastReadA = false;
     const loop = createLocalLaneLoop({
       manifest,
-      rules,
+      rules: diagRules,
       me: { id: ME, index: 0 },
       seed: round + 1,
       onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
@@ -54,7 +97,15 @@ export default function PatienceStairsDemoPage() {
       players: [{ id: ME, index: 0, nickname: "나" }],
       difficulty: manifest.defaultDifficulty,
       seed: round + 1,
-      input: { read: () => input.read() },
+      input: {
+        read: () => {
+          const v = input.read();
+          const a = v.action1 === true;
+          if (a !== lastReadA) log.current?.write(`  [프레임 읽기] action1=${a}`);
+          lastReadA = a;
+          return v;
+        },
+      },
       hud: {
         touch: window.matchMedia("(pointer: coarse)").matches,
         setCooldown: (action, remaining) => {
@@ -124,6 +175,7 @@ export default function PatienceStairsDemoPage() {
         )}
       </div>
       <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
+      {diag && <DevTouchLog handle={log} floating />}
     </>
   );
 }

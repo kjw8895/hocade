@@ -137,8 +137,16 @@ export interface GameManifest<D extends string = string> {
    */
   hideTimerSeconds?: boolean;
   platforms: { keyboard: boolean; touch: boolean };
-  /** realtime·lane 전용, 기본 20 */
+  /**
+   * realtime·lane 전용, 기본 20. realtime은 서버 틱(진행·스냅샷), lane은 **게임 걸음** 주기다 —
+   * 한 걸음 = 1000 / tickRate ms, 입력 하나 = 걸음 하나 (SPEC M5-52, ADR-35)
+   */
   tickRate?: number;
+  /**
+   * lane 전용, 기본 20. 서버 스냅샷과 브라우저 입력 메시지 주기다. 걸음(tickRate)이 이보다 잦으면
+   * 메시지 하나에 걸음 tickRate / snapshotRate개를 묶어 보낸다 — 걸음을 잘게 해도 메시지 수(DO 요청)는 이 값을 따른다
+   */
+  snapshotRate?: number;
   tags: readonly string[];
   status: "stable" | "beta" | "hidden";
 }
@@ -263,6 +271,16 @@ export interface LaneSnapshot {
   done?: Record<PlayerId, number>;
 }
 
+/**
+ * lane 연결의 net.frame()이 돌려주는 그릴 상태 (SPEC M5-52, ADR-35). 둘 다 encode한 몸·LaneSnapshot이다.
+ * - `me`: 내 몸의 직전 걸음(prev)과 지금 걸음(curr), 그 사이 비율 alpha(0~1). 걸음 시계 기준이라 한 걸음(1000 / tickRate ms) 늦게 그린다
+ * - `past`: 상대를 그릴 과거 스냅샷 둘(from·to)과 그 사이 비율. 로컬 루프(혼자)에는 없다
+ */
+export interface LaneFrame {
+  me?: { prev: unknown; curr: unknown; alpha: number };
+  past?: { from: LaneSnapshot; to: LaneSnapshot; alpha: number };
+}
+
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */
 export type GameModule =
   | { manifest: GameManifest & { kind: "parallel" }; rules: ParallelRules }
@@ -308,6 +326,12 @@ export interface GameSceneContext {
      * 로컬 루프처럼 그 자체가 판정인 곳에서는 `confirmed`·`past`가 없다 → `snapshot`이 확인된 상태다
      */
     onSnapshot(cb: (snapshot: unknown, confirmed?: unknown, past?: unknown) => void): () => void;
+    /**
+     * 선택: 씬이 **매 프레임 update 처음에** 부른다. 시계상 밀린 걸음을 진행하고(입력 전송 포함) 그릴 상태를 돌려준다.
+     * 걸음 진행을 화면 프레임에 맞추고 시계 기준으로 보간해, 타이머가 흔들려도 끊겨 보이지 않게 한다 (SPEC M5-52, ADR-35).
+     * lane 연결(laneNet·로컬 루프)은 LaneFrame을 돌려준다. 없거나 undefined면 onSnapshot으로 받은 상태를 그린다
+     */
+    frame?(): unknown;
   };
   /** 씬 → React 알림 (점수 변화, 결과) */
   events: { emit(type: string, payload?: unknown): void };

@@ -1,23 +1,24 @@
 // 사람마다 진행 라운드 (ARCHITECTURE §5.3b·§7, ADR-31): 몸끼리 부딪히지 않는 게임이라 사람마다 **자기 입력 순서대로** 진행한다.
 //
-// 입력 흐름: 브라우저는 틱마다 입력 하나를 만들어(가만히 있어도) 번호(seq, 1부터)를 붙여 보낸다. seq n = 그 사람의 n번째 걸음.
-// 브라우저 타이머가 늦게 불렸으면 밀린 걸음을 한 메시지(최대 INPUT_MAX_PER_MESSAGE개)에 몰아 보낸다.
+// 입력 흐름: 브라우저는 걸음(1000 / tickRate ms)마다 입력 하나를 만들어(가만히 있어도) 번호(seq, 1부터)를 붙이고,
+// 스냅샷 주기(snapshotRate)마다 걸음 tickRate / snapshotRate개를 한 메시지에 묶어 보낸다. seq n = 그 사람의 n번째 걸음.
+// 밀린 걸음은 한 메시지에 최대 INPUT_MAX_PER_MESSAGE개씩 몰아 보낸다 (SPEC M5-52, ADR-35).
 // 서버는 받는 즉시 그 사람 몸에 한 걸음씩 rules.step을 적용한다 — 틱 줄이 없어 네트워크가 늦어도 같은 입력 순서 → 같은 몸이고,
 // 브라우저 예측(서버 몸 + ack 이후 내 입력)이 서버와 정확히 같다. 상대는 받은 스냅샷 그대로(조금 과거로) 그린다.
-// - 실제 흐른 시간보다 LANE_MAX_AHEAD_TICKS 넘게 앞선 걸음, 제한시간을 넘는 걸음은 버린다 (속도 조작 방지)
-// - LANE_MAX_BEHIND_TICKS 넘게 뒤처진 사람은 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 ack가 앞서 가면 거기서 이어 간다
+// - 실제 흐른 시간보다 LANE_MAX_AHEAD_MS 넘게 앞선 걸음, 제한시간을 넘는 걸음은 버린다 (속도 조작 방지)
+// - LANE_MAX_BEHIND_MS 넘게 뒤처진 사람은 서버가 입력 없음으로 채운다 (끊긴 사람). 브라우저는 ack가 앞서 가면 거기서 이어 간다
 // - 번호가 비면(끊긴 동안 보낸 것) 빈 걸음은 입력 없음이다
-// 틱 타이머(20Hz)는 스냅샷 전송, 뒤처진 사람 채우기, 모두 끝났는지 보기만 한다. playing에서만 돈다 (INFRA §5)
+// 틱 타이머(snapshotRate, 기본 20Hz)는 스냅샷 전송, 뒤처진 사람 채우기, 모두 끝났는지 보기만 한다. playing에서만 돈다 (INFRA §5)
+// 스냅샷 번호는 보낸 횟수가 아니라 흐른 시간 / snapMs다 — 브라우저가 번호로 시각을 잰다 (nextTick)
 //
 // 라운드 상태는 메모리에만 둔다 (SPEC Q53, realtimeRound와 같다). DO가 다시 시작하면 end()가 빈 순위 → 점수 없이 넘어간다
 import {
-  DEFAULT_TICK_RATE,
-  LANE_MAX_AHEAD_TICKS,
-  LANE_MAX_BEHIND_TICKS,
   createRng,
+  laneTiming,
   difficultyFor,
   type GameModule,
   type LaneRules,
+  type LaneTiming,
   type LaneSnapshot,
   type PlayerId,
   type RankEntry,
@@ -40,12 +41,11 @@ interface LiveRound {
   world: unknown;
   /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
   runners: Map<PlayerId, Runner>;
-  dtMs: number;
-  /** 제한시간의 걸음 수. 이것을 넘는 걸음은 버린다 */
-  maxSteps: number;
-  /** 플레이 시작 시각 (Date.now). 흐른 틱 = (지금 − 시작) / dtMs */
+  /** 걸음·스냅샷 간격, 제한시간 걸음 수(이것을 넘는 걸음은 버린다), 앞섬·뒤처짐 한도 */
+  timing: LaneTiming;
+  /** 플레이 시작 시각 (Date.now). 흐른 걸음 = (지금 − 시작) / stepMs */
   startedAt: number;
-  /** 보낸 스냅샷 번호 */
+  /** 보낸 스냅샷 번호 = 플레이 시작부터 흐른 시간 / snapMs (nextTick) */
   tick: number;
   timer?: ReturnType<typeof setInterval>;
   /** 모두 끝나 제한시간 전에 끝났을 때 그 순간의 순위 */
@@ -64,14 +64,23 @@ function stopTick(live: LiveRound | undefined): void {
   live.timer = undefined;
 }
 
-/** 지금까지 실제로 흐른 틱 수 */
-function elapsedTicks(live: LiveRound): number {
-  return Math.floor((Date.now() - live.startedAt) / live.dtMs);
+/**
+ * 다음 스냅샷 번호 = 흐른 시간 / snapMs. 보낸 횟수로 세면 타이머가 늦게 불리는 만큼(실측 50ms → 약 52ms) 번호가 시간보다
+ * 계속 밀리고, 번호로 시각을 재는 브라우저가 상대를 그릴 시점이 받은 스냅샷을 앞질러 상대가 보간 없이 툭툭 건너뛰었다
+ * (SPEC M5-52 실기기 진단: 59초에 1.2초 밀림, 상대 멈춤 프레임 96%). 늦게 불리면 번호를 건너뛴다
+ */
+function nextTick(live: LiveRound): number {
+  return Math.max(live.tick + 1, Math.floor((Date.now() - live.startedAt) / live.timing.snapMs));
+}
+
+/** 지금까지 실제로 흐른 걸음 수 */
+function elapsedSteps(live: LiveRound): number {
+  return Math.floor((Date.now() - live.startedAt) / live.timing.stepMs);
 }
 
 /** 한 걸음 적용. 끝났으면 끝낸 걸음을 적는다 */
 function advance(live: LiveRound, r: Runner, input: unknown): void {
-  r.body = live.rules.step(live.world, r.body, input, live.dtMs);
+  r.body = live.rules.step(live.world, r.body, input, live.timing.stepMs);
   r.steps += 1;
   if (live.rules.finished(live.world, r.body)) r.finishedStep = r.steps;
 }
@@ -115,7 +124,7 @@ export const laneRound: RoundRunner = {
     if (!rules) return;
     const cfg = rules.config(difficultyFor(game, ctx.state.settings.difficulty));
     const world = rules.world(createRng(seed), cfg);
-    const tickRate = game.manifest.tickRate ?? DEFAULT_TICK_RATE;
+    const timing = laneTiming(game.manifest);
     const live: LiveRound = {
       round: ctx.state.match!.round,
       rules,
@@ -127,15 +136,14 @@ export const laneRound: RoundRunner = {
           { body: rules.start(world, { id: p.id, index: p.index }, cfg), steps: 0 },
         ]),
       ),
-      dtMs: 1000 / tickRate,
-      maxSteps: game.manifest.durationSec * tickRate,
+      timing,
       startedAt: Date.now(),
       tick: 0,
     };
     rounds.set(ctx, live);
     // 첫 화면이 비지 않도록 시작 상태를 바로 보낸다. 브라우저는 이것을 받고 걸음을 시작한다
     ctx.broadcast({ t: "snap", tick: 0, s: snapshot(live), ack: acks(live) });
-    live.timer = setInterval(() => void runTick(ctx, live), live.dtMs);
+    live.timer = setInterval(() => void runTick(ctx, live), timing.snapMs);
   },
 
   /** input만 받는다. 받는 즉시 그 사람 몸에 걸음마다 적용한다 (값의 범위는 게임 규칙이 믿지 않고 걸러낸다) */
@@ -144,7 +152,8 @@ export const laneRound: RoundRunner = {
     if (msg.t !== "input" || !live || live.round !== ctx.state.match?.round) return;
     const r = live.runners.get(player.playerId);
     if (!r) return;
-    const limit = Math.min(live.maxSteps, elapsedTicks(live) + LANE_MAX_AHEAD_TICKS);
+    const { maxSteps, aheadSteps } = live.timing;
+    const limit = Math.min(maxSteps, elapsedSteps(live) + aheadSteps);
     for (let k = 0; k < msg.i.length; k++) {
       const seq = msg.seq + k;
       if (r.finishedStep !== undefined || seq > limit) break;
@@ -173,7 +182,7 @@ async function finishEarly(ctx: RoomContext, live: LiveRound): Promise<void> {
   if (live.finished) return;
   stopTick(live);
   live.finished = ranking(live);
-  live.tick += 1;
+  live.tick = nextTick(live);
   ctx.broadcast({ t: "snap", tick: live.tick, s: snapshot(live), ack: acks(live) });
   await finishRoundNow(ctx, live.round);
 }
@@ -186,12 +195,12 @@ async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
   if (ctx.state.phase !== "playing" || ctx.state.match?.round !== live.round) {
     return stopTick(live);
   }
-  const floor = Math.min(live.maxSteps, elapsedTicks(live) - LANE_MAX_BEHIND_TICKS);
+  const floor = Math.min(live.timing.maxSteps, elapsedSteps(live) - live.timing.behindSteps);
   for (const r of live.runners.values()) {
     while (r.steps < floor && r.finishedStep === undefined) advance(live, r, undefined);
   }
   if (allDone(live)) return finishEarly(ctx, live);
-  live.tick += 1;
+  live.tick = nextTick(live);
   ctx.broadcast({ t: "snap", tick: live.tick, s: snapshot(live), ack: acks(live) });
 }
 

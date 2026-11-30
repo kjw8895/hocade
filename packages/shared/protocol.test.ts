@@ -1,6 +1,7 @@
 // M2-1: 프로토콜 스키마가 올바른 메시지는 통과시키고, 잘못된 메시지는 거부하는지 확인한다
 import { describe, expect, it } from "vitest";
 import {
+  INPUT_MAX_PER_MESSAGE,
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
   normalizeRoomCode,
@@ -93,7 +94,10 @@ describe("parseClientMsg — 거부", () => {
     ["input: seq 없음", { t: "input", i: [{}] }],
     ["input: 예전 모양(배열 아님, 프로토콜 1)", { t: "input", seq: 1, i: { move: { x: 1 } } }],
     ["input: 빈 묶음", { t: "input", seq: 1, i: [] }],
-    ["input: 5틱 넘게 묶음", { t: "input", seq: 1, i: [{}, {}, {}, {}, {}] }],
+    [
+      `input: ${INPUT_MAX_PER_MESSAGE}걸음 넘게 묶음`,
+      { t: "input", seq: 1, i: Array.from({ length: INPUT_MAX_PER_MESSAGE + 1 }, () => ({})) },
+    ],
     ["input: view 음수", { t: "input", seq: 1, i: [{}], view: -1 }],
     ["input: view 정수 아님", { t: "input", seq: 1, i: [{}], view: 1.5 }],
     ["ping: c 문자열", { t: "ping", c: "now" }],

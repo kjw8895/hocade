@@ -2,9 +2,25 @@
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 //
 // 나는 snapshot(예측 — 서버와 어긋나지 않는다, ADR-31)으로, 상대는 past(조금 과거의 서버 상태)로 그린다.
+// 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고, 돌려받은 LaneFrame의 비율(걸음 시계 기준)로 걸음 사이를 보간한다 —
+// 받은 시각부터 보간하면 걸음 타이머가 흔들릴 때 멈췄다 튄다 (SPEC M5-52 측정, ADR-35). frame이 없는 동안(카운트다운
+// 미리보기)은 onSnapshot으로 받은 상태를 그린다.
 // 무대는 스냅샷에 없다: 라운드 시드로 서버와 같은 world를 만든다. 카메라는 내 캐릭터를 따라 위아래로 움직인다
-import type { GameScene, GameSceneContext, LaneSnapshot, StandardInput } from "@hocade/shared";
-import { createRng, DEFAULT_TICK_RATE, lerpFactor, PLAYER_COLORS, SCENE_UI } from "@hocade/shared";
+import type {
+  GameScene,
+  GameSceneContext,
+  LaneFrame,
+  LaneSnapshot,
+  StandardInput,
+} from "@hocade/shared";
+import {
+  createRng,
+  DEFAULT_SNAPSHOT_RATE,
+  DEFAULT_TICK_RATE,
+  lerpFactor,
+  PLAYER_COLORS,
+  SCENE_UI,
+} from "@hocade/shared";
 import Phaser from "phaser";
 import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
 import atlasJson from "./assets/atlas.json";
@@ -140,19 +156,32 @@ export const scene: GameScene = {
 
       override update(_time: number, delta: number) {
         this.sendInput(ctx.input.read());
+        // 입력을 넘긴 뒤 걸음을 진행한다 (이번 프레임에 누른 키가 이번 걸음에 들어간다)
+        const framed = this.framed(ctx.net.frame?.() as LaneFrame | undefined);
         const { width, height } = this.scale;
         this.ppu = width / VIEW_UNITS_X;
         const tickMs = 1000 / (manifest.tickRate ?? DEFAULT_TICK_RATE);
+        const snapMs = 1000 / (manifest.snapshotRate ?? DEFAULT_SNAPSHOT_RATE);
 
-        const drawn = new Map<string, { x: number; y: number; landing: boolean }>();
+        const drawn = new Map<string, { x: number; y: number; t: number; landing: boolean }>();
         for (const [id, v] of this.views) {
+          // frame이 있으면 그 비율(걸음 시계 기준)로, 없으면 받은 시각부터 스냅샷 간격에 걸쳐 보간한다
+          const f = framed.get(id);
+          if (f) v.curr = f.curr;
+          const prev = f?.prev ?? v.prev;
+          const curr = f?.curr ?? v.curr;
+          const k = f ? f.k : lerpFactor(v.at, this.time.now, snapMs);
           // 착지한 걸음도 이어서 그린다: 착지는 내려오는 중에만 일어나 직전 위치가 늘 발판보다 위라 발판 속으로 파고들지 않는다.
-          // 건너뛰면 한 걸음(약 0.6칸) 위에서 발판으로 한 프레임에 달라붙는다 (M5-34 사용자 지적)
-          const k = lerpFactor(v.at, this.time.now, tickMs);
+          // 건너뛰면 한 걸음 위에서 발판으로 한 프레임에 달라붙는다 (M5-34 사용자 지적)
           const lerp = (a: number, b: number) => a + (b - a) * k;
           // 그림이 발판에 닿기 전(보간 중)에는 아직 점프 포즈
-          const landing = k < 1 && v.prev.on === null && v.curr.on !== null;
-          drawn.set(id, { x: lerp(v.prev.x, v.curr.x), y: lerp(v.prev.y, v.curr.y), landing });
+          const landing = k < 1 && prev.on === null && curr.on !== null;
+          drawn.set(id, {
+            x: lerp(prev.x, curr.x),
+            y: lerp(prev.y, curr.y),
+            t: lerp(prev.t, curr.t),
+            landing,
+          });
         }
 
         // 카메라: 내 높이를 부드럽게 따라간다 (내 몸은 고쳐지지 않으므로 흔들리지 않는다)
@@ -169,12 +198,7 @@ export const scene: GameScene = {
 
         this.drawBackground(width, height);
         // 장애물은 **내 걸음 수**로 움직인다 (rules와 같은 값). 걸음 사이는 보간해 부드럽게 그린다
-        const mineView = this.views.get(ctx.me);
-        const myT = mineView
-          ? mineView.prev.t +
-            (mineView.curr.t - mineView.prev.t) * lerpFactor(mineView.at, this.time.now, tickMs)
-          : null;
-        this.drawStage(width, height, toX, toY, myT, tickMs);
+        this.drawStage(width, height, toX, toY, mine?.t ?? null, tickMs);
 
         const scale = this.ppu / PX_PER_UNIT;
         for (const [id, v] of this.views) {
@@ -189,6 +213,36 @@ export const scene: GameScene = {
             .setAlpha(v.curr.hit > 0 && Math.floor(this.time.now / BLINK_MS) % 2 === 0 ? 0.3 : 1);
         }
         this.drawHud(width, height, toX, toY, drawn);
+      }
+
+      /**
+       * net.frame()이 돌려준 그릴 상태를 사람마다 (직전 몸, 지금 몸, 비율)로 푼다. 나는 내 걸음 사이, 상대는 과거 스냅샷 사이
+       */
+      private framed(
+        f: LaneFrame | undefined,
+      ): Map<string, { prev: PatienceStairsBody; curr: PatienceStairsBody; k: number }> {
+        const out = new Map<
+          string,
+          { prev: PatienceStairsBody; curr: PatienceStairsBody; k: number }
+        >();
+        if (f?.me) {
+          const curr = rules.decode(f.me.curr);
+          out.set(ctx.me, { prev: rules.decode(f.me.prev), curr, k: f.me.alpha });
+        }
+        if (f?.past) {
+          for (const [id, raw] of Object.entries(f.past.to.bodies)) {
+            if (id === ctx.me) continue;
+            const from = f.past.from.bodies[id];
+            const curr = rules.decode(raw);
+            out.set(id, {
+              prev: from === undefined ? curr : rules.decode(from),
+              curr,
+              k: f.past.alpha,
+            });
+          }
+          for (const id of Object.keys(f.past.to.done ?? {})) this.done.add(id);
+        }
+        return out;
       }
 
       private pose(id: string, b: PatienceStairsBody): StairsPose {
@@ -362,7 +416,7 @@ export const scene: GameScene = {
         g.fillStyle(COLORS.me, 1).fillTriangle(hx - s, hy - s, hx + s, hy - s, hx, hy + s * 0.6);
       }
 
-      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 틱마다 보낸다 (ARCHITECTURE §7.1) */
+      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 걸음마다 묶어 보낸다 (ARCHITECTURE §7.1) */
       private sendInput(input: StandardInput) {
         const key = JSON.stringify(input);
         if (key === this.lastSent) return;

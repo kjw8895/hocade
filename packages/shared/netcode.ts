@@ -1,6 +1,7 @@
 // 넷코드 공용 계산 (ARCHITECTURE §7). 서버 스냅샷을 그리는 쪽이 모두 같은 규칙을 쓰도록 한 곳에 둔다:
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
+import type { GameManifest } from "./game";
 
 /** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;
@@ -26,14 +27,50 @@ export const MAX_QUEUE = 6;
  */
 export const MAX_REWIND_TICKS = 8;
 
+/** lane 매니페스트에 snapshotRate가 없을 때의 스냅샷·입력 메시지 주기 (SPEC M5-52) */
+export const DEFAULT_SNAPSHOT_RATE = 20;
+
 /**
- * 사람마다 진행(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 틱마다 보낸다.
- * - LANE_MAX_AHEAD_TICKS: 실제 흐른 서버 틱보다 이만큼 넘게 앞선 걸음은 버린다 (속도 조작 방지, 20Hz면 0.5초)
- * - LANE_MAX_BEHIND_TICKS: 이만큼 넘게 뒤처지면 서버가 입력 없음으로 채운다 (끊긴 사람, 20Hz면 1초).
+ * 사람마다 진행(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 걸음마다 만든다.
+ * 걸음 주기와 상관없이 같은 뜻이 되도록 **시간**으로 둔다 (SPEC M5-52 — 처음에는 20Hz 기준 걸음 10·20이었다).
+ * - LANE_MAX_AHEAD_MS: 실제 흐른 시간보다 이만큼 넘게 앞선 걸음은 버린다 (속도 조작 방지)
+ * - LANE_MAX_BEHIND_MS: 이만큼 넘게 뒤처지면 서버가 입력 없음으로 채운다 (끊긴 사람).
  *   멈춰서 벌 수 있는 시간도 이것이 상한이다
  */
-export const LANE_MAX_AHEAD_TICKS = 10;
-export const LANE_MAX_BEHIND_TICKS = 20;
+export const LANE_MAX_AHEAD_MS = 500;
+export const LANE_MAX_BEHIND_MS = 1000;
+
+/** lane 라운드의 시간 값. 서버(laneRound)·브라우저(laneNet·로컬 루프)가 같은 계산을 쓴다 */
+export interface LaneTiming {
+  /** 한 걸음 (ms) = 1000 / tickRate */
+  stepMs: number;
+  /** 스냅샷 간격 (ms) = 1000 / snapshotRate */
+  snapMs: number;
+  /** 메시지 하나에 평소 묶는 걸음 수 = tickRate / snapshotRate (최소 1) */
+  stepsPerMessage: number;
+  /** 제한시간의 걸음 수 */
+  maxSteps: number;
+  /** LANE_MAX_AHEAD_MS를 걸음으로 */
+  aheadSteps: number;
+  /** LANE_MAX_BEHIND_MS를 걸음으로 */
+  behindSteps: number;
+}
+
+export function laneTiming(
+  manifest: Pick<GameManifest, "tickRate" | "snapshotRate" | "durationSec">,
+): LaneTiming {
+  const tickRate = manifest.tickRate ?? DEFAULT_TICK_RATE;
+  const snapshotRate = Math.min(tickRate, manifest.snapshotRate ?? DEFAULT_SNAPSHOT_RATE);
+  const stepMs = 1000 / tickRate;
+  return {
+    stepMs,
+    snapMs: 1000 / snapshotRate,
+    stepsPerMessage: Math.max(1, Math.round(tickRate / snapshotRate)),
+    maxSteps: Math.round(manifest.durationSec * tickRate),
+    aheadSteps: Math.round(LANE_MAX_AHEAD_MS / stepMs),
+    behindSteps: Math.round(LANE_MAX_BEHIND_MS / stepMs),
+  };
+}
 
 /** 입력을 쓰는 틱(tick)과 그 입력의 view로 되감을 틱 수. view가 없으면 0 (서버·브라우저 예측 공용) */
 export function rewindLag(tick: number, view: number | undefined): number {

@@ -60,6 +60,13 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
       bad("tickRate는 realtime·lane 전용");
     } else if (!(manifest.tickRate > 0)) bad(`tickRate(${manifest.tickRate}) ≤ 0`);
   }
+  if (manifest.snapshotRate !== undefined) {
+    if (manifest.kind !== "lane") bad("snapshotRate는 lane 전용");
+    else if (!(manifest.snapshotRate > 0)) bad(`snapshotRate(${manifest.snapshotRate}) ≤ 0`);
+    else if (manifest.snapshotRate > (manifest.tickRate ?? DEFAULT_TICK_RATE)) {
+      bad(`snapshotRate(${manifest.snapshotRate})가 tickRate보다 큼`);
+    }
+  }
   return issues;
 }
 

@@ -66,6 +66,27 @@ describe("createGameInput", () => {
     expect(input.read().run).toBe(true);
   });
 
+  it("읽기 사이에 눌렀다 뗀 터치 버튼은 다음 읽기에 한 번만 눌린 것으로 나온다 (SPEC M5-53)", () => {
+    const { input, touch } = setup(["move", "action1"]);
+    // TouchControls: pointerdown → pointerup이 한 프레임 안에 끝났다
+    touch.action1 = true;
+    touch.tapped.action1 = true;
+    touch.action1 = false;
+    expect(input.read().action1).toBe(true);
+    expect(input.read().action1).toBe(false);
+  });
+
+  it("터치 버튼을 누르고 있으면 계속 눌린 것으로 나온다", () => {
+    const { input, touch } = setup(["action1"]);
+    touch.action1 = true;
+    touch.tapped.action1 = true;
+    expect([input.read().action1, input.read().action1, input.read().action1]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
   it("터치 action1At은 한 번 읽으면 비워진다 (에지)", () => {
     const { input, touch } = setup(["action1"]);
     touch.action1At = 1500;

@@ -47,6 +47,10 @@ export function createStageNet(): StageNet {
         if (!target && preview !== undefined) cb(preview, preview, preview);
         return () => listeners.delete(cb);
       },
+      // 연결 전(카운트다운)에는 그릴 진행이 없다 → 씬은 onSnapshot으로 받은 시작 상태를 그린다 (SPEC M5-52)
+      frame() {
+        return target?.frame?.();
+      },
     },
     show(snapshot) {
       preview = snapshot;

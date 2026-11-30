@@ -26,3 +26,6 @@ coverage/
 .env
 .env.*
 .claude/settings.local.json
+
+# 실기기 진단 기록 (scripts/diag-collector.mjs)
+.diag/

@@ -24,8 +24,11 @@ export interface PatienceStairsConfig {
   platformWidth: number;
   /** 발 걸침: 몸 가운데가 발판 폭 + 이만큼 안이면 서 있다 (몸 절반이 걸쳐 있는데 떨어지면 점프가 씹힌 것처럼 보인다) */
   foot: number;
-  /** 걸어서 발판 끝을 떠난 뒤 이 걸음 수 동안은 점프할 수 있다 (떠나는 그 걸음 포함) */
-  coyoteSteps: number;
+  /**
+   * 걸어서 발판 끝을 떠난 뒤 이 시간(ms) 동안은 점프할 수 있다 (떠나는 그 걸음 포함). 걸음 길이와 상관없이 같도록
+   * 시간으로 둔다 — 50ms 걸음 때는 2걸음이었다 (SPEC M5-52)
+   */
+  coyoteMs: number;
   /** 바로 아래 발판과의 높이 차. 연달은 두 발판의 높이 차 합은 rise2Min 이상 (두 칸 건너 똑바로 뛰어 오르는 지름길 막기) */
   rise: { min: number; max: number };
   rise2Min: number;
@@ -56,8 +59,8 @@ export interface ObstacleConfig {
   hitHeight: number;
   /** 피격 때 밀려나는 힘: 수평 속도(칸/초), 수평 감속(칸/초²), 살짝 떠오르는 속도(칸/초) */
   knock: { speed: number; decay: number; up: number };
-  /** 피격 뒤 무적 걸음 수 (씬이 이 동안 반짝인다). fallSteps를 포함한다 */
-  invulnSteps: number;
+  /** 피격 뒤 무적 시간 (ms, 씬이 이 동안 반짝인다). 50ms 걸음 때는 10걸음이었다 (SPEC M5-52) */
+  invulnMs: number;
   /**
    * 발판 위를 **끝에서 끝까지** 좌우로 왕복한다. 돌을 피해 반대쪽 끝으로 가거나 제자리 점프로 넘는다.
    * 절반만 돌게 하면 뛰는 자리가 늘 위험해 길이 막힌다 (M5-44 사용자 지적)
@@ -78,7 +81,7 @@ export const DEFAULT_CONFIG = {
   platforms: 20,
   platformWidth: 1.6,
   foot: 0.1,
-  coyoteSteps: 2,
+  coyoteMs: 100,
   rise: { min: 0.5, max: 0.9 },
   rise2Min: 1.4,
   slack: { min: 0.6, max: 0.8 },
@@ -92,7 +95,7 @@ export const DEFAULT_CONFIG = {
     every: 3,
     hitHeight: 0.7,
     knock: { speed: 6, decay: 10, up: 7 },
-    invulnSteps: 10,
+    invulnMs: 500,
     roller: { w: 0.3, h: 0.25, speed: 0.9 },
     riser: { w: 0.25, h: 0.6, period: 3 },
   },
@@ -159,11 +162,11 @@ export interface PatienceStairsBody {
   facing: 1 | -1;
   /** 이번 걸음에 좌우로 움직였는지 (걷기 그림) */
   moving: boolean;
-  /** 걸어서 발판을 떠난 뒤 남은 점프 가능 걸음 (0이면 못 뛴다) */
+  /** 걸어서 발판을 떠난 뒤 남은 점프 가능 시간 (ms, 0이면 못 뛴다) */
   coyote: number;
   /** 이 사람의 걸음 수. 장애물 위치를 정한다 (서버·브라우저가 같은 값을 쓴다) */
   t: number;
-  /** 피격 뒤 남은 무적 걸음 (0이면 평소) */
+  /** 피격 뒤 남은 무적 시간 (ms, 0이면 평소) */
   hit: number;
   /** 밀려나는 수평 속도 (칸/초, 오른쪽 +). 걸음마다 줄어든다 */
   kx: number;
@@ -290,6 +293,12 @@ const TICK_MS = 1000 / (manifest.tickRate ?? 20);
 const C = DEFAULT_CONFIG;
 const K = C.obstacles.knock;
 
+/**
+ * 남은 시간(ms)을 한 걸음만큼 줄인다. 소수 걸음(1000/60)을 거듭 빼면 0 대신 1e-14 같은 값이 남아 한 걸음 더 가므로
+ * 아주 작은 값은 0으로 본다
+ */
+const countDown = (left: number, dtMs: number) => (left - dtMs > 1e-6 ? left - dtMs : 0);
+
 /** x에 서 있으면 발판에 걸치는가 (몸 가운데가 발판 폭 + 발 걸침 안) */
 const over = (p: Platform, x: number) => Math.abs(x - p.x) <= p.w / 2 + C.foot;
 
@@ -351,13 +360,13 @@ export const rules = {
   },
 
   /**
-   * 한 걸음: 좌우 이동(공중에서도 같은 속도) → 점프(서 있거나 걸어서 떠난 지 coyoteSteps걸음 안이고 점프 키가
+   * 한 걸음: 좌우 이동(공중에서도 같은 속도) → 점프(서 있거나 걸어서 떠난 지 coyoteMs 안이고 점프 키가
    * 눌려 있으면. 누르고 있으면 착지할 때마다 다시)
    * → 떨어지기 → 장애물 판정.
    * 발판은 위에서 내려올 때만 선다: 이번 걸음에 발이 지나간 구간 [새 높이, 이전 높이]에 윗면이 있는
    * 발판 중 가장 높은 것 — 빠르게 떨어져도 뚫고 지나가지 않는다. 아래에서는 뚫고 올라간다.
    * 장애물에 닿으면(무적이 아닐 때) 반대쪽으로 밀리며(kx) 살짝 뜬다 — 밀려서 발판 끝을 벗어나면 그대로
-   * 떨어진다. 밀림은 걸음마다 줄고, invulnSteps 동안 무적이다 (M5-39, 사용자 결정: 물리대로)
+   * 떨어진다. 밀림은 걸음마다 줄고, invulnMs 동안 무적이다 (M5-39, 사용자 결정: 물리대로)
    */
   step(
     world: PatienceStairsWorld,
@@ -370,7 +379,7 @@ export const rules = {
     const dt = dtMs / 1000;
     const t = body.t + 1;
     const hitCfg = cfg.obstacles;
-    let hit = Math.max(0, body.hit - 1);
+    let hit = countDown(body.hit, dtMs);
 
     const mx = axis(i?.move?.x);
     const half = world.width / 2 - cfg.radius;
@@ -386,10 +395,10 @@ export const rules = {
     let coyote = body.coyote;
     let y = body.y;
 
-    // 서 있던 발판 끝을 (걸어서든 밀려서든) 벗어나면 떨어진다. 그 걸음부터 coyoteSteps걸음은 아직 뛸 수 있다
+    // 서 있던 발판 끝을 (걸어서든 밀려서든) 벗어나면 떨어진다. 그 걸음부터 coyoteMs 동안은 아직 뛸 수 있다
     if (on !== null && on !== FLOOR && !over(world.platforms[on]!, x)) {
       on = null;
-      coyote = cfg.coyoteSteps;
+      coyote = cfg.coyoteMs;
     }
     if ((on !== null || coyote > 0) && i?.action1 === true) {
       on = null;
@@ -401,7 +410,7 @@ export const rules = {
       vy = 0;
       coyote = 0;
     } else {
-      coyote = Math.max(0, coyote - 1);
+      coyote = countDown(coyote, dtMs);
       // 한 걸음 동안의 평균 속도로 옮긴다: 정점이 점프 높이와 같다 (속도를 먼저 줄이고 옮기면 v·dt/2만큼 낮아진다)
       const next = Math.max(-cfg.maxFall, vy - cfg.gravity * dt);
       y = body.y + ((vy + next) / 2) * dt;
@@ -437,7 +446,7 @@ export const rules = {
       for (const o of world.obstacles) {
         const box = obstacleBox(o, t, dtMs);
         if (!touches(box, { x, y }, cfg)) continue;
-        hit = hitCfg.invulnSteps;
+        hit = hitCfg.invulnMs;
         const away = x === box.x ? (o.kind === "roller" ? 1 : 0) : Math.sign(x - box.x);
         kx = away * hitCfg.knock.speed;
         vy = hitCfg.knock.up;
@@ -479,9 +488,9 @@ export const rules = {
       on: num(b.on) ? b.on : null,
       facing: b.facing === -1 ? -1 : 1,
       moving: b.moving === true,
-      coyote: num(b.coyote) ? Math.max(0, Math.min(C.coyoteSteps, Math.floor(b.coyote))) : 0,
+      coyote: num(b.coyote) ? Math.max(0, Math.min(C.coyoteMs, b.coyote)) : 0,
       t: num(b.t) ? Math.max(0, Math.floor(b.t)) : 0,
-      hit: num(b.hit) ? Math.max(0, Math.min(C.obstacles.invulnSteps, Math.floor(b.hit))) : 0,
+      hit: num(b.hit) ? Math.max(0, Math.min(C.obstacles.invulnMs, b.hit)) : 0,
       kx: num(b.kx) ? Math.max(-K.speed, Math.min(K.speed, b.kx)) : 0,
     };
   },
