@@ -180,7 +180,24 @@ flowchart LR
 
 - Cloudflare 결제 알림: 월 $50 / $200 / $500 단계 알림
 - 일일 지표 대시보드: DO 요청 수, GB-s, 동시 방 수
-- 비정상 급증 시 KV 플래그로 방 생성 일시 차단 (킬 스위치)
+- 비정상 급증 시 KV 플래그로 방 생성 일시 차단 (킬 스위치, SPEC M7-3)
+
+### 킬 스위치 (방 생성 차단)
+
+KV 바인딩 `FLAGS`의 `room_create` 키가 `"off"`면 `POST /api/rooms`가 503 `{error: "room_creation_paused"}`를 준다. 요청 제한·Turnstile·RoomHub보다 먼저 확인해 막힌 요청은 아무것도 부르지 않는다. 키가 없거나 다른 값이면 평소대로 만든다. 읽기는 60초 캐시라 켜고 끈 값은 **최대 1분 뒤** 반영된다. 웹은 기존 "방을 만들지 못했어요" 문구를 보여 준다.
+
+- **막는 것**: 새 방 만들기뿐이다. 이미 있는 방의 입장·재접속·경기는 그대로 진행된다
+- 네임스페이스: staging `staging-FLAGS`, prod `prod-FLAGS` (id는 `wrangler.jsonc`). 루트(로컬·테스트)는 시뮬레이션이라 id가 아무 값이나 된다
+- 켜고 끄기는 사용자가 한다 ([cloudflare-safety.md](../.claude/rules/cloudflare-safety.md)):
+
+```bash
+# 차단
+pnpm --filter @hocade/server exec wrangler kv key put room_create off --binding FLAGS --env prod --remote
+# 해제 (되돌리기)
+pnpm --filter @hocade/server exec wrangler kv key delete room_create --binding FLAGS --env prod --remote
+# 지금 값 보기 (읽기)
+pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAGS --env prod --remote
+```
 
 ---
 

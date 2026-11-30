@@ -1,5 +1,6 @@
 // M2-5: 방 생성 POST /api/rooms (Turnstile + IP당 분당 10회 제한)
 import { RoomCodeSchema } from "@hocade/shared";
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TURNSTILE_VERIFY_URL, verifyTurnstile } from "../turnstile";
@@ -116,5 +117,42 @@ describe("POST /api/rooms", () => {
 
   it("POST 외에는 405", async () => {
     expect((await create(freshIp(), null, "GET")).status).toBe(405);
+  });
+});
+
+describe("방 생성 킬 스위치 (M7-3)", () => {
+  const roomCount = () =>
+    runInDurableObject(
+      env.ROOM_HUB.getByName(ROOM_HUB_NAME),
+      (_hub, state) =>
+        state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM rooms").one().n,
+    );
+
+  it("room_create = off면 503이고 Turnstile·요청 제한·RoomHub를 부르지 않는다", async () => {
+    await env.FLAGS.put("room_create", "off");
+    try {
+      const ip = freshIp();
+      const before = await roomCount();
+      // 요청 제한(분당 10회)을 넘는 횟수를 보내도 계속 503 = 제한을 세지 않는다
+      for (let i = 0; i < 11; i++) {
+        const res = await create(ip, { turnstileToken: "pass" });
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({ error: "room_creation_paused" });
+      }
+      expect(turnstileCalls).toEqual([]);
+      expect(await roomCount()).toBe(before);
+    } finally {
+      await env.FLAGS.delete("room_create");
+    }
+  });
+
+  it("키가 없거나 off가 아니면 평소처럼 만든다", async () => {
+    expect((await create(freshIp(), { turnstileToken: "pass" })).status).toBe(201);
+    await env.FLAGS.put("room_create", "on");
+    try {
+      expect((await create(freshIp(), { turnstileToken: "pass" })).status).toBe(201);
+    } finally {
+      await env.FLAGS.delete("room_create");
+    }
   });
 });

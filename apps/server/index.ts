@@ -91,6 +91,9 @@ async function serveRoomShell(request: Request, env: Env): Promise<Response> {
 
 const MAX_BODY = 4096;
 
+/** FLAGS KV의 방 생성 킬 스위치 키. 값이 "off"면 막는다 (SPEC M7-3) */
+const ROOM_CREATE_FLAG = "room_create";
+
 const TicketRequestSchema = z.object({
   guestToken: z.string().max(1024),
   nickname: z.string().max(256),
@@ -100,7 +103,8 @@ const CreateRoomRequestSchema = z.object({ turnstileToken: z.string().min(1).max
 
 /**
  * POST /api/rooms { turnstileToken } → 201 { code }
- * IP당 분당 10회 제한(Q28) → Turnstile 확인 → RoomHub 코드 발급 순서. 제한을 먼저 봐서 초과 요청은 Turnstile을 부르지 않는다
+ * 킬 스위치(M7-3) → IP당 분당 10회 제한(Q28) → Turnstile 확인 → RoomHub 코드 발급 순서.
+ * 앞에서 막힌 요청은 뒤(Turnstile, RoomHub)를 부르지 않는다
  */
 async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") {
@@ -111,6 +115,11 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   }
   if (!env.TURNSTILE_SECRET_KEY) {
     return Response.json({ error: "misconfigured" }, { status: 500 });
+  }
+  // 킬 스위치 (SPEC M7-3, INFRA §5): 요청 제한·Turnstile·RoomHub보다 먼저 봐서 막힌 요청은 아무것도 부르지 않는다.
+  // 60초 캐시라 켜고 끈 값은 최대 1분 뒤에 반영된다
+  if ((await env.FLAGS.get(ROOM_CREATE_FLAG, { cacheTtl: 60 })) === "off") {
+    return Response.json({ error: "room_creation_paused" }, { status: 503 });
   }
   const ip = request.headers.get("CF-Connecting-IP");
   const { success } = await env.ROOM_CREATE_LIMITER.limit({ key: ip ?? "unknown" });
