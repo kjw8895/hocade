@@ -37,6 +37,13 @@ export class Scheduler {
     await this.rearm();
   }
 
+  /** kind의 예약이 하나라도 걸려 있는지 */
+  has(kind: string): boolean {
+    return (
+      this.sql.exec("SELECT 1 FROM room_events WHERE kind = ? LIMIT 1", kind).toArray().length > 0
+    );
+  }
+
   async cancel(kind: string, key?: string): Promise<void> {
     if (key === undefined) this.sql.exec("DELETE FROM room_events WHERE kind = ?", kind);
     else this.sql.exec("DELETE FROM room_events WHERE kind = ? AND key = ?", kind, key);

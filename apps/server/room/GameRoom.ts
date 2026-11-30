@@ -18,7 +18,7 @@ import {
   type RoomContext,
   type RoomState,
 } from "./context";
-import { reject, rejectOldClient, rejectionFor, sendMsg } from "./handshake";
+import { HELLO_TIMEOUT_MS, reject, rejectOldClient, rejectionFor, sendMsg } from "./handshake";
 import * as lobby from "./lobby";
 import * as match from "./match";
 import { Scheduler } from "./schedule";
@@ -26,13 +26,18 @@ import { Scheduler } from "./schedule";
 const STATE_KEY = "state";
 
 /**
- * 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). code는 접속 주소의 방 코드, player는 hello 뒤의 신원.
- * hello 전에는 Storage에 아무것도 쓰지 않으므로, 아무도 들어오지 않은 방은 저장된 상태를 남기지 않는다
+ * 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). code는 접속 주소의 방 코드, player는 hello 뒤의 신원,
+ * at은 hello를 기다리는 연결의 접속 시각 (hello 마감, M7-17). 첫 메시지를 받았거나 닫은 연결은 at이 없어 마감 대상이 아니다.
+ * hello 전에는 방 상태를 저장하지 않으므로, 아무도 들어오지 않은 방은 저장된 상태를 남기지 않는다
+ * (hello 마감 예약 한 줄만 생겼다가 실행 뒤 지워진다)
  */
-type Attachment = { code: string | null; player: Player | null };
+type Attachment = { code: string | null; player: Player | null; at?: number };
 const DETACHED: Attachment = { code: null, player: null };
 
-/** 예약 kind → 처리 함수. 방 모듈이 내놓은 것을 모은다 */
+/** hello 마감 점검 예약. key가 없어 방마다 하나뿐이다 (M7-17) */
+const HELLO_EVENT = "helloCheck";
+
+/** 예약 kind → 처리 함수. 방 모듈이 내놓은 것을 모은다 (hello 마감은 연결 목록이 필요해 GameRoom이 직접 처리) */
 const eventHandlers: Record<string, EventHandler> = { ...lobby.events, ...match.events };
 
 /**
@@ -76,7 +81,11 @@ export class GameRoom extends DurableObject<Env> {
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/")[2] ?? "");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ code, player: null } satisfies Attachment);
+    pair[1].serializeAttachment({ code, player: null, at: Date.now() } satisfies Attachment);
+    // 이미 걸려 있으면 그대로 둔다: 새 연결마다 다시 걸면 먼저 온 연결의 마감이 계속 밀린다
+    if (!this.scheduler.has(HELLO_EVENT)) {
+      await this.scheduler.add(Date.now() + HELLO_TIMEOUT_MS, { kind: HELLO_EVENT });
+    }
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -114,6 +123,7 @@ export class GameRoom extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     await this.scheduler.runDue(Date.now(), (kind, data) => {
+      if (kind === HELLO_EVENT) return this.closeSilentSockets();
       const handler = eventHandlers[kind];
       if (!handler) {
         // 이전 배포가 남긴, 지금 코드에 없는 예약
@@ -125,11 +135,16 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * 첫 메시지는 유효한 티켓을 가진 hello여야 한다. 아니면 error를 보내고 끊는다 (시간 제한 없음).
+   * 첫 메시지는 유효한 티켓을 가진 hello여야 한다. 아니면 error를 보내고 끊는다.
+   * 아무것도 보내지 않는 연결은 HELLO_TIMEOUT_MS 뒤 hello 마감 점검이 닫는다 ({@link closeSilentSockets}).
    * 티켓 검증(crypto)은 저장소 작업이 아니라 다른 메시지가 끼어들 수 있으므로, 검증하는 동안 다른 이벤트를 막는다.
    * 그래서 hello 바로 뒤에 보낸 메시지도 확인된 연결로 처리된다
    */
   private async authenticate(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    // 첫 메시지로 들어오거나 닫히거나 둘 중 하나로 끝나므로 hello 마감 대상에서 뺀다 (at을 지운다)
+    ws.serializeAttachment({ code: attachmentOf(ws).code, player: null } satisfies Attachment);
+    // 더 기다리는 연결이 없으면 점검을 지운다 (마감에 헛되이 깨어나지 않게)
+    if (this.firstWaitingAt() === null) await this.scheduler.cancel(HELLO_EVENT);
     const msg = parseClientMsg(raw);
     if (msg?.t !== "hello") return reject(ws, rejectionFor(raw));
     if (msg.v !== PROTOCOL_VERSION) return rejectOldClient(ws);
@@ -213,7 +228,45 @@ export class GameRoom extends DurableObject<Env> {
     this.state = lobby.initialState();
     await this.ctx.storage.deleteAll();
     this.scheduler.ensureTable();
+    // 예약을 모두 지웠으므로, 아직 hello를 기다리는 연결이 있으면 마감 점검을 다시 건다
+    await this.scheduleHelloCheck();
     if (code) await this.hub().release(code, this.ctx.id.toString());
+  }
+
+  /**
+   * hello 마감 점검 (SPEC Q77, M7-17): 접속한 지 HELLO_TIMEOUT_MS가 지나도록 hello를 마치지 못한 연결을
+   * badTicket으로 닫고, 아직 기다리는 연결이 있으면 그중 가장 이른 마감에 다시 건다
+   */
+  private async closeSilentSockets(): Promise<void> {
+    const deadline = Date.now() - HELLO_TIMEOUT_MS;
+    for (const ws of this.ctx.getWebSockets()) {
+      const { player, at } = attachmentOf(ws);
+      if (!player && at !== undefined && at <= deadline) {
+        ws.serializeAttachment(DETACHED);
+        reject(ws, "badTicket");
+      }
+    }
+    await this.scheduleHelloCheck();
+  }
+
+  /** hello를 기다리는 연결 중 가장 먼저 온 것의 마감에 점검을 건다. 없으면 걸지 않는다 */
+  private async scheduleHelloCheck(): Promise<void> {
+    const first = this.firstWaitingAt();
+    if (first !== null) {
+      await this.scheduler.add(first + HELLO_TIMEOUT_MS, { kind: HELLO_EVENT });
+    }
+  }
+
+  /** 마감이 남은, hello를 기다리는 연결 중 가장 먼저 온 것의 접속 시각. 없으면 null */
+  private firstWaitingAt(): number | null {
+    const deadline = Date.now() - HELLO_TIMEOUT_MS;
+    let first: number | null = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      const { player, at } = attachmentOf(ws);
+      if (player || at === undefined || at <= deadline) continue;
+      first = Math.min(first ?? at, at);
+    }
+    return first;
   }
 
   /** 코드가 이 방에 묶여 있으면 만료를 풀고 true (SPEC Q27, M7-18) */
