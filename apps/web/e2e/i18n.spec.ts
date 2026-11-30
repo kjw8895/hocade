@@ -1,5 +1,6 @@
 // M6-1: 언어 두 벌(ko·en). 주소에 lang이 있는 화면은 그 언어로, 없는 화면(`/`, 방)은 브라우저·저장된 언어로
 import { texts } from "@hocade/games";
+import en from "../i18n/messages/en.json" with { type: "json" };
 import { publicGameIds } from "../lib/gameInfo";
 import { createRoom, expect, test } from "./helpers";
 
@@ -56,9 +57,9 @@ test.describe("영어 브라우저", () => {
     await page.getByLabel("Rounds").selectOption({ label: "1 round" });
     await round1.selectOption({ label: texts.gugudan.en.name });
 
-    // 라운드 설명 (M3-10): 게임 i18n의 영어 goal·howTo
+    // 라운드 설명 (M3-10): 소개 페이지의 영어 summary(M6-16)와 게임 i18n의 howTo
     await page.getByTestId("start").click();
-    await expect(page.getByTestId("game-intro")).toContainText(texts.gugudan.en.goal, {
+    await expect(page.getByTestId("game-intro")).toContainText(en.gameAbout.gugudan.summary, {
       timeout: 30_000,
     });
     await expect(page.getByTestId("game-intro")).toContainText(texts.gugudan.en.howTo);

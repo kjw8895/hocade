@@ -2,10 +2,8 @@
 export const i18n = {
   ko: {
     name: "만국기",
-    /** 라운드 시작 전 설명의 "무엇을 하는가" (M3-10) */
-    goal: "처음에 하나씩 보여 주는 국기 5개를 외웠다가 카드에서 골라 제출하세요. 맞힌 개수가 많을수록 위",
-    /** 라운드 시작 전 설명의 "어떻게 하는가" (M3-10) */
-    howTo: "카드를 눌러 고르고(다시 누르면 해제) 제출 버튼. 같은 개수면 먼저 제출한 사람이 위",
+    /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
+    howTo: "카드를 눌러 고르고 제출 버튼 누르기 (다시 누르면 선택 취소)",
     /** 씬: 외우기 차례 */
     memorize: "국기를 외우세요",
     /** 씬: 고르기 차례 */
@@ -17,9 +15,7 @@ export const i18n = {
   },
   en: {
     name: "World Flags",
-    goal: "Memorize the 5 flags shown one by one, then pick them out of the cards. More correct flags ranks higher",
-    howTo:
-      "Tap a card to pick it (tap again to unpick), then press Submit. On a tie, whoever submits first ranks higher",
+    howTo: "Tap cards to pick them, then press Submit (tap again to unpick)",
     memorize: "Memorize these flags",
     pick: "Pick the flags you saw",
     submit: "Submit ({picked}/{total})",

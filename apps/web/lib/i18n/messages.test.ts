@@ -1,4 +1,5 @@
 // 메시지 카탈로그 (M6-1): 언어마다 키가 빠지면 화면에 키가 그대로 나오므로 여기서 막는다
+import { texts } from "@hocade/games";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/messages/en.json";
 import ko from "../../i18n/messages/ko.json";
@@ -55,6 +56,20 @@ describe("메시지 카탈로그", () => {
           locale,
           key,
           vars: base.get(key),
+        });
+      }
+    }
+  });
+
+  // M6-16: 라운드 시작 전 설명이 gameAbout.<id>.summary를 쓴다. 숨긴 게임도 경기에는 나오므로 등록된 게임 전부
+  it("등록된 게임마다 gameAbout 소개(summary)가 있다", () => {
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      const about = catalog.gameAbout as Record<string, { summary?: unknown }>;
+      for (const id of Object.keys(texts)) {
+        expect({ locale, id, summary: typeof about[id]?.summary }).toEqual({
+          locale,
+          id,
+          summary: "string",
         });
       }
     }

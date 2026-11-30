@@ -167,21 +167,22 @@ function BigNumber({ seconds }: { seconds: number }) {
   );
 }
 
-/** 게임 이름·목표·조작법과 인원 */
+/** 게임 이름·소개·조작법과 인원. 소개는 소개 페이지의 summary를 같이 쓴다 (M6-16) */
 function Intro({ view }: { view: RoomView }) {
   const t = useTranslations("match");
+  const about = useTranslations("gameAbout");
   const lang = useLocale() as Locale;
   const round = useRoomStore((s) => s.round);
   const intro = round ? gameIntro(round.gameId, lang) : null;
   return (
     <>
       <h2 className="text-2xl font-bold">{round ? gameName(round.gameId, lang) : ""}</h2>
-      {intro && (
+      {round && intro && (
         <div
           className="bg-ground-up border-ink flex flex-col gap-2 rounded-2xl border-[3px] px-4 py-3"
           data-testid="game-intro"
         >
-          <p className="font-bold">{intro.goal}</p>
+          <p className="font-bold">{about(`${round.gameId}.summary`)}</p>
           <p className="text-chalk-dim text-sm">{intro.howTo}</p>
         </div>
       )}

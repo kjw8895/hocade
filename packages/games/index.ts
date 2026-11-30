@@ -38,7 +38,8 @@ export const games = {
 
 /**
  * 게임 문구 (로비의 게임 선택, 라운드 시작 전 설명). 영어·일본어는 M6-2.
- * name·goal·howTo는 모든 게임이 가져야 한다 — 라운드 설명 화면이 셋 다 쓴다 (M3-10)
+ * name·howTo는 모든 게임이 가져야 한다 — 라운드 설명 화면이 둘 다 쓴다 (M3-10).
+ * 한 줄 소개는 웹 메시지 `gameAbout.<id>.summary`에 있다 (M6-16)
  */
 export const texts = {
   gugudan: gugudanI18n,
@@ -49,10 +50,7 @@ export const texts = {
   "number-order": numberOrderI18n,
   "patience-stairs": patienceStairsI18n,
   "rock-paper-scissors": rockPaperScissorsI18n,
-} satisfies Record<
-  keyof typeof games,
-  Record<"ko" | "en", { name: string; goal: string; howTo: string }>
->;
+} satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
 export const scenes = {

@@ -26,8 +26,8 @@ export const DIFFICULTY_IDS: string[] = [
   ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => g.manifest.difficulties)),
 ];
 
-/** 게임 i18n 한 벌. name·goal·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */
-type GameText = { name: string; goal: string; howTo: string; [key: string]: string };
+/** 게임 i18n 한 벌. name·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */
+type GameText = { name: string; howTo: string; [key: string]: string };
 
 /** 게임 문구 한 벌. 그 언어가 아직 없으면 기본 언어로 (게임별 en은 M6-2에서 채운다) */
 function textOf(id: string, lang: Locale): GameText | undefined {
@@ -101,8 +101,11 @@ export function gameT(
   };
 }
 
-/** 라운드 시작 전 설명 (M3-10). 무작위·미등록 id면 null */
-export function gameIntro(id: string, lang: Locale): { goal: string; howTo: string } | null {
+/**
+ * 라운드 시작 전 설명의 조작법 (M3-10). 무작위·미등록 id면 null.
+ * 한 줄 소개는 소개 페이지와 같은 `gameAbout.<id>.summary`를 화면이 붙인다 (M6-16)
+ */
+export function gameIntro(id: string, lang: Locale): { howTo: string } | null {
   const text = textOf(id, lang);
-  return text ? { goal: text.goal, howTo: text.howTo } : null;
+  return text ? { howTo: text.howTo } : null;
 }
