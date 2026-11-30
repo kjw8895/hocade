@@ -17,7 +17,7 @@ describe("게임 i18n", () => {
   it.each(Object.keys(texts))("%s: 언어마다 키가 같고 비어 있지 않다", (id) => {
     const entry = texts[id as keyof typeof texts] as Record<string, Record<string, string>>;
     const base = Object.keys(entry.ko!).sort();
-    expect(base).toEqual(expect.arrayContaining(["name", "goal", "howTo"]));
+    expect(base).toEqual(expect.arrayContaining(["name", "howTo"]));
     for (const locale of LOCALES) {
       expect({ id, locale, keys: Object.keys(entry[locale]!).sort() }).toEqual({
         id,

@@ -816,7 +816,7 @@ apps/web/
 - 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
 - 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
 - **씬이 그리는 글도 하드코딩하지 않는다.** 게임 `i18n.ts`에 키를 두고 `ctx.t(key, vars?)`로 읽는다 (§5). 언어마다 키가 같은지는 `packages/games/i18n.test.ts`가 지킨다
-- 게임 소개 페이지(M6-4)의 **규칙 본문은 게임 폴더가 아니라 `i18n/messages`의 `gameAbout`에 둔다.** 씬이 쓰지 않는 긴 글이라, 게임 `i18n.ts`에 넣으면 로비·경기 화면이 임포트하는 `texts`를 타고 방 화면 번들까지 따라 들어간다. 이름·목표·조작법은 게임 `i18n.ts`를 그대로 쓴다 (중복 없음)
+- 게임 소개 페이지(M6-4)의 **규칙 본문은 게임 폴더가 아니라 `i18n/messages`의 `gameAbout`에 둔다.** 씬이 쓰지 않는 긴 글이라, 게임 `i18n.ts`에 넣으면 로비·경기 화면이 임포트하는 `texts`를 타고 방 화면 번들까지 따라 들어간다. 이름·조작법(`howTo`)은 게임 `i18n.ts`를 그대로 쓴다 (중복 없음). 한 줄 소개(`summary`)는 라운드 시작 전 설명도 같이 쓴다 (M6-16) — 방 화면은 `ClientIntlProvider`가 메시지 전체를 이미 싣고 있어 번들이 늘지 않는다
 - hreflang·OG 주소는 절대 주소여야 해서 `[lang]/layout.tsx`에 `metadataBase`(`https://hocade.com`, SPEC Q1)를 둔다
 - E2E는 `playwright.config.ts`의 `locale: "ko-KR"`로 한국어 화면을 본다. 영어 화면은 `e2e/i18n.spec.ts`가 따로 본다
 

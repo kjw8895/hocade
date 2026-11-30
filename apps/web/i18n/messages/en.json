@@ -144,7 +144,7 @@
   },
   "games": {
     "title": "Games",
-    "subtitle": "Mini games you join from a single link and start right away. No install, no sign-up",
+    "subtitle": "Mini games you join from a single link and play right away. No install, no login",
     "all": "See all games",
     "playersLabel": "Players",
     "players": "{min}–{max}",
@@ -166,87 +166,84 @@
   },
   "gameAbout": {
     "gugudan": {
-      "summary": "Everyone gets the same multiplication problems in the same order. See who solves the most in 20 seconds.",
+      "summary": "Solve as many multiplication problems as you can.",
       "rules": [
-        "Once you answer, right or wrong, you move on. You can't retry a problem",
-        "+1 for a correct answer, −1 for a wrong one, so guessing fast won't help",
-        "Normal uses tables 1–9, Hard goes up to 15",
-        "Your score and whether you were right stay hidden during the round. You see it all at the end",
-        "Equal scores share the same rank"
+        "Everyone gets the same problems in the same order",
+        "Right or wrong, answering moves you to the next problem",
+        "On Normal tables go up to 9×9, on Hard up to 15×15",
+        "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
     "cube-count": {
-      "summary": "A stack of cubes turns slowly on screen. Count how many cubes there are in total.",
+      "summary": "Watch the spinning stack and count how many cubes there are.",
       "rules": [
-        "The stack keeps turning, one full turn every 6 seconds. You can't rotate or zoom it yourself",
-        "Cubes are stacked from the floor with no gaps — nothing floats and nothing is hollow",
-        "Every column is visible at least once per turn, so no cube is impossible to count",
-        "Normal is a 3×3 grid with 4–9 cubes, Hard is 4×4 with 10–18",
-        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+        "The stack keeps spinning. You can't rotate or zoom it",
+        "Cubes are stacked from the floor up. None float and none are hollow",
+        "Every column comes into view at least once per spin",
+        "On Normal 4–9 cubes on a 3×3 grid, on Hard 10–18 on a 4×4 grid",
+        "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
     "left-right": {
-      "summary": "Characters wait in a line. Send the one at the front to the side they belong to.",
+      "summary": "Send each character to its own side, one by one.",
       "rules": [
-        "Each side has its own colour and pose, with an example character standing at the edge of the screen",
-        "Press the direction of the side that matches the character at the front",
-        "Normal has one side on the left and one on the right; Hard has two on each side (four in all)",
-        "Right or wrong, the front character leaves the line and the next one steps up",
-        "Which side stands in which spot changes every round",
-        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+        "Each side has its own colour and pose. An example of each stands at the screen edges",
+        "On Normal there's one side on each edge, on Hard two (four in all)",
+        "Right or wrong, the front character leaves and the next steps up",
+        "The sides are reshuffled every round",
+        "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
     "ten-seconds": {
-      "summary": "Stop the stopwatch at exactly 10.00 seconds. You only get one try.",
+      "summary": "Stop the stopwatch at exactly 10 seconds.",
       "rules": [
-        "The watch counts up from 0.00 when the round starts",
-        "Anything you press after stopping is ignored — there is no second try",
-        "Ranking is by how far you are from 10.00. Early or late makes no difference, only the gap",
-        "The digits hide after 5 seconds (3 on Hard), but the watch keeps running underneath",
-        "Never stopping counts as being 10.00 seconds off",
-        "Your time is measured in your own browser, so network lag never creeps into it"
+        "You get one try. Once you stop, that's it",
+        "The closer to 10 seconds, the higher you rank. Early or late, only the gap counts",
+        "The digits hide partway through, earlier on Hard",
+        "Never stopping counts as 10 seconds off",
+        "Equal gaps share a rank"
       ]
     },
     "flags": {
-      "summary": "Five flags are shown one at a time. Memorize them, then find them again among dozens of cards.",
+      "summary": "Memorize the flags you're shown, then find them among the cards.",
       "rules": [
-        "During the 18-second memorize phase the five answer flags are shown one by one, three times over. Country names are never shown",
-        "During the 20-second picking phase you choose up to five cards and submit. Tap a chosen card again to unpick it",
-        "Normal lays out 25 cards, Hard lays out 30",
-        "The cards mix in flags that look like the answers — near-twins such as Indonesia and Monaco show up together",
-        "Your score is how many of your picks were right. Wrong picks cost nothing",
+        "Five flags are shown one at a time, three times over. Country names are never shown",
+        "Pick up to five cards and submit",
+        "If time runs out, your current picks are scored",
+        "On Normal there are 25 cards, on Hard 30",
+        "Look-alike flags are mixed in (e.g. Indonesia and Monaco)",
+        "Your score is the number of correct picks. Wrong picks cost nothing",
         "On a tie, whoever submitted first ranks higher"
       ]
     },
     "number-order": {
-      "summary": "Tap the number tiles in order from 1. Each tile you tap turns into a bigger number, so the chain never ends.",
+      "summary": "Tap the number tiles in order, starting from 1.",
       "rules": [
-        "Twenty tiles sit in a 4×5 grid, holding the numbers 1 to 20 at the start",
-        "The number you need next is shown at the top of the screen",
-        "Tap it correctly and that tile becomes the highest number on the board plus one, staying where it is",
-        "A wrong tap costs a point, but the number you are looking for and the board stay the same",
-        "There is no difficulty setting — it is 20 seconds of how far you can get"
+        "The board has 4 columns and 5 rows, holding 1 to 20",
+        "A correct tap turns that tile into the highest number on the board + 1",
+        "A wrong tap leaves the board and your target unchanged",
+        "+1 for a correct tap, -1 for a wrong one. Equal scores share a rank"
       ]
     },
     "patience-stairs": {
-      "summary": "A climbing race: jump up the platforms and be the first to reach the top. Nobody bumps into anyone, so everyone climbs their own way.",
+      "summary": "Dodge the obstacles and be the first to reach the top.",
       "rules": [
-        "Move left and right and jump to the platforms above. You can steer in mid-air too",
-        "You can jump up through platforms from below and land on them only when coming down",
-        "If you fall, you land on a lower platform (or the floor) — you never go back to the start",
-        "Hold the jump key to jump again every time you land",
-        "The first to reach the top wins. Anyone who doesn't make it in 60 seconds ties for last",
-        "You can see the others, but you pass right through each other"
+        "You can steer left and right in mid-air",
+        "You can jump up through platforms from below",
+        "Rolling stones and rising pillars knock you back",
+        "Falling never sends you back to the start",
+        "Hold jump to bounce again every time you land",
+        "Rank follows the order you reach the top. Anyone who runs out of time ties for last",
+        "Players pass through each other without bumping"
       ]
     },
     "rock-paper-scissors": {
-      "summary": "Hands wait in a line. Throw the hand that beats the one at the front.",
+      "summary": "Beat each hand in the line, one by one.",
       "rules": [
-        "← Scissors, ↓ Rock, → Paper. The on-screen buttons follow the same order",
-        "Rock beats scissors, paper beats rock, scissors beat paper. A tie or a loss counts as wrong",
-        "Right or wrong, the front hand leaves the line and the next one steps up",
-        "On Normal each hand has its own ring colour; on Hard they are all plain white, so only the shape tells them apart",
-        "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
+        "A tie or a loss counts as wrong",
+        "Right or wrong, the front hand leaves and the next steps up",
+        "On Normal each hand has its own ring colour. On Hard they're all white, so only the shape tells them apart",
+        "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     }
   }

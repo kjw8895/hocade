@@ -4,6 +4,7 @@ import { games, texts } from "@hocade/games";
 import type { ParallelRules } from "@hocade/shared";
 import { FEATURES, createRng } from "@hocade/shared";
 import { devices, type Browser, type Page } from "@playwright/test";
+import ko from "../i18n/messages/ko.json" with { type: "json" };
 import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./helpers";
 
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
@@ -233,11 +234,11 @@ test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) =
   await expect(host.locator("[data-players]")).toHaveAttribute("data-players", "2");
   await host.getByTestId("start").click();
 
-  // M3-10: 카운트다운에 이름·목표·조작법
+  // M3-10: 카운트다운에 이름·소개·조작법 (소개는 소개 페이지 summary, M6-16)
   await waitPhase([host, guest], "countdown");
   await expect(host.getByTestId("countdown")).toContainText("구구단");
   const intro = host.getByTestId("game-intro");
-  await expect(intro).toContainText(gugudanText.ko.goal);
+  await expect(intro).toContainText(ko.gameAbout.gugudan.summary);
   await expect(intro).toContainText(gugudanText.ko.howTo);
   await host.screenshot({ path: info.outputPath("intro.png") });
 
