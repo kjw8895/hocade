@@ -262,7 +262,7 @@ export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input
   decode(data: unknown): Body;
   /**
    * 공유 사건 (선택, SPEC M5-50, ADR-36): 이 걸음(before → after)에서 **모두의 무대**에 적용할 사건이 생겼는지.
-   * 미로찾기의 벽 부수기처럼 한 사람의 걸음이 남의 무대를 바꾸는 게임만 둔다. 결정적, 받은 값을 바꾸지 않는다.
+   * 미로탈출의 벽 부수기처럼 한 사람의 걸음이 남의 무대를 바꾸는 게임만 둔다. 결정적, 받은 값을 바꾸지 않는다.
    * emit·apply는 둘 다 두거나 둘 다 두지 않는다 (checkLaneContract가 확인)
    */
   emit?(world: World, before: Body, after: Body): object | undefined;

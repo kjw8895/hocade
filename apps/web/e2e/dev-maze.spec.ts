@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { breakWall, planBreak, walkThrough, walkToWall, type Who } from "./maze";
 
-// M5-51: 서버 없이 혼자 미로찾기. 시작에서 곧게 가 벽 앞에 서서 부수면, 그 자리를 지나 벽 너머로 간다.
+// M5-51: 서버 없이 혼자 미로탈출. 시작에서 곧게 가 벽 앞에 서서 부수면, 그 자리를 지나 벽 너머로 간다.
 // 미로는 테스트가 시드로 직접 만든다 → 씬·로컬 루프가 서버와 같은 미로를 쓰는지 바깥에서 한 번 더 확인하는 셈.
 // 시간이 아니라 상태 도달로 판단한다 (e2e/maze.ts)
 /** 데모 페이지의 seed = round(0) + 1 */
@@ -25,7 +25,7 @@ async function ready(page: Page) {
   await expect.poll(async () => (await lane(page))?.steps ?? 0).toBeGreaterThan(0);
 }
 
-test("미로찾기 혼자 플레이: 바깥 벽은 못 부수고, 안쪽 벽을 부수면 지나간다", async ({
+test("미로탈출 혼자 플레이: 바깥 벽은 못 부수고, 안쪽 벽을 부수면 지나간다", async ({
   page,
 }, info) => {
   await ready(page);

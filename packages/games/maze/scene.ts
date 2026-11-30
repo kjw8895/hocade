@@ -1,4 +1,4 @@
-// 미로찾기 씬 (docs/GAMES.md "미로찾기 › 화면", SPEC M5-51). 스냅샷(LaneSnapshot)을 그리기만 한다: 판정은 rules.ts가 한다.
+// 미로탈출 씬 (docs/GAMES.md "미로탈출 › 화면", SPEC M5-51). 스냅샷(LaneSnapshot)을 그리기만 한다: 판정은 rules.ts가 한다.
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 //
 // 나는 snapshot(예측)으로, 상대는 past(조금 과거의 서버 상태)로 그린다. 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고,

@@ -1,4 +1,4 @@
-// 미로찾기 아트 (docs/ART.md, docs/GAMES.md "미로찾기 › 화면"). 캐릭터 도형·포즈는 @hocade/shared/art 공용이다.
+// 미로탈출 아트 (docs/ART.md, docs/GAMES.md "미로탈출 › 화면"). 캐릭터 도형·포즈는 @hocade/shared/art 공용이다.
 // 여기서는 이 게임이 쓰는 포즈(서기·걷기·만세)의 시트 배치만 만든다. 돌담·흙바닥은 씬이 도형으로 그린다.
 // 결과 파일은 assets/에 커밋하고, art.test.ts가 이 함수의 출력과 같은지 확인한다.
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test

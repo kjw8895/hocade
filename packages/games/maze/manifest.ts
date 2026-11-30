@@ -1,4 +1,4 @@
-// 미로찾기 (docs/GAMES.md "미로찾기", SPEC M5-49~51, Q79)
+// 미로탈출 (docs/GAMES.md "미로탈출", SPEC M5-49~51, Q79)
 import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
