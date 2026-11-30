@@ -1,5 +1,6 @@
 // 결과 값 글: 게임 metric별 단위, 10초세기의 기록 + 오차 (M5-11)
 import { createTranslator } from "next-intl";
+import { texts } from "@hocade/games";
 import { describe, expect, it } from "vitest";
 import ko from "../i18n/messages/ko.json";
 import {
@@ -26,10 +27,6 @@ describe("describeValue", () => {
     expect(formatValue("no-such-game", 3, undefined, t)).toBe("3점");
   });
 
-  it("survival은 0.1초 (여의봉, 기존 표시 그대로)", () => {
-    expect(formatValue("poke-out", 41_234, undefined, t)).toBe("41.2초");
-  });
-
   it("10초세기: 기록이 main, 오차가 sub (1/100초)", () => {
     expect(describeValue("ten-seconds", 230, 9_770, t)).toEqual({
       main: "9.77초",
@@ -48,12 +45,16 @@ describe("describeEntry (M5-31: 기록 없음)", () => {
     expect(describeEntry("ten-seconds", { value: 230, record: 9_770 }, t)).toEqual(
       describeValue("ten-seconds", 230, 9_770, t),
     );
-    expect(formatEntry("poke-out", { value: 41_234 }, t, "ko", true)).toBe("41.2초");
+    expect(formatEntry("patience-stairs", { value: 41_234 }, t, "ko", true)).toBe("41.23초");
   });
 
   it("기록이 없으면 여럿일 때는 빈 글(순위만), 혼자일 때는 기록 없음", () => {
     const none = { value: 0, noRecord: true as const };
-    expect(formatEntry("poke-out", none, t)).toBe("");
-    expect(formatEntry("poke-out", none, t, "ko", true)).toBe("기록 없음");
+    expect(formatEntry("ten-seconds", none, t)).toBe("");
+    expect(formatEntry("ten-seconds", none, t, "ko", true)).toBe("기록 없음");
+    // 게임이 자기 문구(noRecordLabel)를 가지면 그것을 쓴다
+    expect(formatEntry("patience-stairs", none, t, "ko", true)).toBe(
+      texts["patience-stairs"].ko.noRecordLabel,
+    );
   });
 });

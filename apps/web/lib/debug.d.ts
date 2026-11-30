@@ -5,7 +5,6 @@ declare global {
   interface Window {
     __hocade?: {
       activeGameCount?: () => number;
-      pokeOut?: () => unknown;
       gugudan?: () => unknown;
       cubeCount?: () => unknown;
       leftRight?: () => unknown;

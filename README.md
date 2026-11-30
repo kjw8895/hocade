@@ -49,7 +49,8 @@ pnpm --filter @hocade/web dev       # http://localhost:3000
 | `/dev/gugudan`             | 구구단                      |
 | `/dev/left-right`          | 편 가르기                   |
 | `/dev/ten-seconds`         | 10초세기                    |
-| `/dev/poke-out`            | 여의봉 게임 (허수아비 상대) |
+| `/dev/rock-paper-scissors` | 가위바위보 |
+| `/dev/patience-stairs` | 인내의 계단 |
 | `/dev/input`, `/dev/touch` | 키보드·터치 입력 확인       |
 
 데모 페이지는 8787 서버에서도 열린다. `HOCADE_DEV_PAGES=false` 빌드(운영)에서는 빠진다.

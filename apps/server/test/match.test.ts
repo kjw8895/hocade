@@ -10,7 +10,10 @@ import { guest, join, newRoom, roomStub, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
-const POKE_OUT = games["poke-out"].manifest;
+/** 기본으로 지정하는 게임: 아무도 답하지 않으면 둘 다 0점·공동 1위로 끝난다 */
+const GUGUDAN = games.gugudan.manifest;
+/** 라운드 상태를 메모리에만 두는 게임 (사람마다 진행, SPEC Q53) — DO 재시작 테스트용 */
+const STAIRS = games["patience-stairs"].manifest;
 /** 카운트다운 길이: 실시간 게임은 설명 5초 뒤에 게임 화면 3·2·1이 붙어 8초다 (SPEC M5-37, room/match.ts countdownMs) */
 const countdownOf = (id: string) =>
   COUNTDOWN_MS + (previewsStage(games[id as keyof typeof games]?.manifest) ? STAGE_READY_MS : 0);
@@ -99,10 +102,10 @@ async function playRound(
   roomId: string,
   clients: Client[],
   round: number,
-  game = POKE_OUT as { id: string; version: number; durationSec: number },
+  game = GUGUDAN as { id: string; version: number; durationSec: number },
   /**
-   * 라운드 결과. 기본값은 앨리스·밥이 여의봉을 아무도 조작하지 않고 끝났을 때다 —
-   * 둘 다 살아남아 공동 1위이고, 생존 시간(value)은 실제로 돈 틱 수에 따라 달라진다 (M4-1)
+   * 라운드 결과. 기본값은 앨리스·밥이 구구단에 아무것도 답하지 않고 끝났을 때다 —
+   * 둘 다 0점이라 공동 1위다 (점수형 공통 규칙, 동점은 같은 순위)
    */
   expected: { ranking: unknown[]; scores: Record<string, number> } = {
     ranking: [
@@ -143,7 +146,7 @@ async function playRound(
 describe("경기 진행", () => {
   it("3라운드 전체: 시작 → (카운트다운 → 플레이 → 라운드 결과) × 3 → 최종 결과 → 다시하기로 로비", async () => {
     // 게임을 지정해 둔다: 무작위로 두면 등록된 게임이 늘 때마다 어느 게임이 나올지 달라진다
-    const rounds = ["poke-out", "poke-out", "poke-out"];
+    const rounds = ["gugudan", "gugudan", "gugudan"];
     const { roomId, alice, bob } = await roomWithAliceAndBob(rounds);
     const clients = [alice, bob];
     alice.send({ t: "start" });
@@ -180,7 +183,7 @@ describe("경기 진행", () => {
   });
 
   it("라운드 수 설정을 따른다: 1라운드면 첫 결과 뒤 바로 최종 결과", async () => {
-    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     await playRound(roomId, [alice, bob], 1);
     await elapse(roomId);
@@ -197,7 +200,7 @@ describe("경기 진행", () => {
   });
 
   it("최종 결과에서 다시하기가 없으면 30초 뒤 로비로 돌아간다 (Q43)", async () => {
-    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     await playRound(roomId, [alice, bob], 1);
     await elapse(roomId);
@@ -236,10 +239,10 @@ describe("경기 중 입장", () => {
 
   /** 앨리스·밥이 있는 방을 경기(카운트다운)에 들여보낸다 */
   async function started() {
-    const room = await roomWithAliceAndBob(["poke-out", "poke-out"]);
+    const room = await roomWithAliceAndBob(["gugudan", "gugudan"]);
     room.alice.send({ t: "start" });
     await everyone([room.alice, room.bob]);
-    await expectPhase([room.alice, room.bob], "countdown", countdownOf("poke-out"));
+    await expectPhase([room.alice, room.bob], "countdown", countdownOf("gugudan"));
     return room;
   }
 
@@ -315,15 +318,15 @@ describe("경기 중 입장", () => {
   });
 
   it("기다리는 동안 정원이 차 있으면 로비로 돌아올 때 roomFull로 거부된다", async () => {
-    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({
       t: "settings",
-      settings: { ...DEFAULT_SETTINGS, rounds: ["poke-out"], capacity: 2 },
+      settings: { ...DEFAULT_SETTINGS, rounds: ["gugudan"], capacity: 2 },
     });
     await everyone([alice, bob]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
 
     const carol = await join(code, roomId, CAROL);
     expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
@@ -347,10 +350,10 @@ describe("경기 중 입장", () => {
 // M3-12: 경기 중 재접속하면 welcome만으로는 지금 라운드를 알 수 없어 round를 다시 보낸다
 describe("재접속한 참가자에게 round 다시 보내기", () => {
   it("카운트다운 중 재접속하면 같은 round·seed·endsAt을 받는다", async () => {
-    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     const announce = await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
 
     const back = await join(code, roomId, BOB);
     expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "countdown" } });
@@ -358,10 +361,10 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
   });
 
   it("플레이 중 재접속해도 같은 round 메시지를 받는다", async () => {
-    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     const announce = await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
     await elapse(roomId);
     await everyone([alice, bob]);
 
@@ -371,10 +374,10 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
   });
 
   it("라운드 결과·최종 결과에서는 round를 보내지 않는다", async () => {
-    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
-    await expectPhase([alice, bob], "countdown", countdownOf("poke-out"));
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
     await elapse(roomId); // playing
     await everyone([alice, bob]);
     await elapse(roomId); // roundResult
@@ -390,7 +393,7 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
 
 describe("방장 권한·페이즈 검사", () => {
   it("방장이 아닌 사람의 start·rematch는 notHost, 경기는 시작되지 않는다", async () => {
-    const { roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     bob.send({ t: "start" });
     expect(await bob.next()).toEqual({ t: "error", code: "notHost" });
     expect(await events(roomId)).toEqual([]);
@@ -414,7 +417,7 @@ describe("방장 권한·페이즈 검사", () => {
     const [scheduled] = await events(roomId);
 
     alice.send({ t: "start" });
-    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds: ["poke-out"] } });
+    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds: ["gugudan"] } });
     alice.send({ t: "ping", c: 1 });
     expect(await alice.next()).toMatchObject({ t: "pong" }); // 그 사이 다른 메시지 없음
     expect(await events(roomId)).toEqual([scheduled]);
@@ -468,21 +471,17 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
 
 describe("점수·최종 순위 (M3-3)", () => {
   it("라운드 결과에 이번 라운드 점수, 최종 결과에 총점과 동점 처리한 최종 순위를 보낸다", async () => {
-    // B형 runner(M4-1)가 낼 순위를 대신 정한다: 총점 2:2, 1위 횟수 2:2 → 마지막 라운드 1위인 밥이 앞 (Q45)
+    // A형 runner가 낼 순위를 대신 정한다: 총점 2:2, 1위 횟수 2:2 → 마지막 라운드 1위인 밥이 앞 (Q45)
     const rankings = [
       [entry("g_alice", 1), entry("g_bob", 2)],
       [entry("g_alice", 1), entry("g_bob", 1)],
       [entry("g_bob", 1), entry("g_alice", 2)],
     ];
-    const end = vi.spyOn(runners.realtime, "end");
+    const end = vi.spyOn(runners.parallel, "end");
     for (const r of rankings) end.mockReturnValueOnce(r);
     try {
-      // realtime runner를 스파이하므로 세 라운드 모두 B형(poke-out)으로 지정한다
-      const { roomId, alice, bob } = await roomWithAliceAndBob([
-        "poke-out",
-        "poke-out",
-        "poke-out",
-      ]);
+      // parallel runner를 스파이하므로 세 라운드 모두 A형(구구단)으로 지정한다
+      const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan", "gugudan", "gugudan"]);
       const clients = [alice, bob];
       alice.send({ t: "start" });
       const roundScores = [
@@ -543,7 +542,8 @@ describe("예약", () => {
 
   it("DO가 경기 중에 다시 시작해도 저장된 페이즈·예약으로 이어서 진행한다", async () => {
     // 게임을 지정해 둔다: 이 테스트가 보는 것은 재시작이지 어느 게임이 뽑히느냐가 아니다
-    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["poke-out"]);
+    // 라운드 상태를 메모리에만 두는 게임(인내의 계단)이라 재시작하면 그 라운드 순위를 잃는다
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["patience-stairs"]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
     await everyone([alice, bob]);
@@ -565,7 +565,7 @@ describe("예약", () => {
     expect(await back.next()).toMatchObject({
       t: "round",
       round: 1,
-      gameId: POKE_OUT.id,
+      gameId: STAIRS.id,
       endsAt: playEnds,
     });
     const rows = await events(roomId);
@@ -576,7 +576,7 @@ describe("예약", () => {
       state.storage.sql.exec("UPDATE room_events SET at = ? WHERE kind = 'phaseEnd'", 0);
     });
     await runDurableObjectAlarm(roomStub(roomId));
-    // DO가 다시 시작해 B형 라운드 상태(메모리)를 잃었으므로 순위 없이 넘어간다 (SPEC Q53)
+    // DO가 다시 시작해 라운드 상태(메모리)를 잃었으므로 순위 없이 넘어간다 (SPEC Q53)
     expect(await back.next()).toEqual({ t: "result", ranking: [], scores: {} });
     expect(await back.next()).toMatchObject({ t: "state", patch: { phase: "roundResult" } });
   });

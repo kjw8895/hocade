@@ -1,21 +1,28 @@
 // M6-4: 소개 페이지에 싣는 게임과 그 정보
 import { games } from "@hocade/games";
-import { selectableGames } from "@hocade/shared";
+import { type GameRegistry, selectableGames } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import { SHOW_HIDDEN_GAMES, gameFacts, manifestOf, publicGameIds } from "./gameInfo";
 
+/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
+const withHidden: GameRegistry = {
+  ...games,
+  "hidden-game": {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+  },
+};
+
 describe("publicGameIds", () => {
   // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돈다 — 배포 빌드만 false다
-  it("플래그가 켜져 있으면 등록된 게임이 모두 실린다 (숨긴 여의봉 포함)", () => {
+  it("플래그가 켜져 있으면 등록된 게임이 모두 실린다", () => {
     expect(SHOW_HIDDEN_GAMES).toBe(true);
     expect(publicGameIds()).toEqual(Object.keys(games));
-    expect(publicGameIds()).toContain("poke-out");
   });
 
-  it("플래그를 끄면 숨긴 게임이 빠진다 (배포 빌드, M5-28)", () => {
-    const ids = Object.keys(selectableGames(games, false));
-    expect(ids).not.toContain("poke-out");
-    expect(ids).toEqual(Object.keys(games).filter((id) => id !== "poke-out"));
+  it("숨긴 게임은 플래그를 켜면 실리고, 끄면 빠진다 (배포 빌드, M5-28)", () => {
+    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
+    expect(Object.keys(selectableGames(withHidden, false))).toEqual(Object.keys(games));
   });
 });
 
@@ -31,8 +38,8 @@ describe("gameFacts", () => {
   });
 
   it("난이도가 하나뿐인 게임도 그대로 돌려준다 (화면이 '없음'으로 보여 준다)", () => {
-    expect(gameFacts(games["poke-out"].manifest).difficulties).toEqual(["normal"]);
-    expect(gameFacts(games["poke-out"].manifest).kind).toBe("realtime");
+    expect(gameFacts(games["patience-stairs"].manifest).difficulties).toEqual(["normal"]);
+    expect(gameFacts(games["patience-stairs"].manifest).kind).toBe("lane");
   });
 });
 

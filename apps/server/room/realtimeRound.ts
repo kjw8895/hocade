@@ -156,7 +156,7 @@ export const realtimeRound: RoundRunner = {
     live.timer = setInterval(() => void runTick(ctx, live), live.dtMs);
   },
 
-  /** input만 받는다. 값의 범위는 게임 규칙이 믿지 않고 걸러낸다 (poke-out/rules.ts sanitize) */
+  /** input만 받는다. 값의 범위는 게임 규칙이 믿지 않고 걸러낸다 (각 게임 rules.ts의 step) */
   onMessage(ctx, _game, player, msg) {
     const live = rounds.get(ctx);
     if (msg.t !== "input" || !live || live.round !== ctx.state.match?.round) return;

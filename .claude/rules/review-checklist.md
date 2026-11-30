@@ -88,7 +88,7 @@ CI(`ci.yml`)도 이 네 가지를 돌린다 (그 밖에 `pnpm build`와 전체 E
 
 #### E2E는 바꾼 범위만 돌린다
 
-전체는 3.5분인데 대부분이 게임 제한시간을 실제로 기다리는 시간이다 (여의봉 60초, 만국기 38초). 전체는 **CI(`ci.yml`)가 PR·push마다 돌리므로** 작업마다 로컬에서 다시 돌릴 필요가 없다.
+전체는 3.5분인데 대부분이 게임 제한시간을 실제로 기다리는 시간이다 (인내의 계단 60초, 만국기 38초). 전체는 **CI(`ci.yml`)가 PR·push마다 돌리므로** 작업마다 로컬에서 다시 돌릴 필요가 없다.
 
 ```bash
 # E2E는 빌드가 먼저다. webServer가 띄우는 wrangler dev는 apps/web/out을 정적 자산으로
@@ -100,12 +100,12 @@ pnpm --filter @hocade/web exec playwright test <아래 표의 spec 이름>
 | 바꾼 것 | 돌릴 spec | 대략 |
 |---|---|---|
 | 게임 하나 (`packages/games/<id>/`) | `dev-<id>` | 15~70초 |
-| 공용 입력·터치 (`apps/web/lib/input`, `TouchControls`) | `dev-touch dev-input dev-poke-out dev-left-right` | ~20초 |
-| 방 흐름·프로토콜·넷코드 (`apps/server/room/*`, `lib/netcode`, `shared/protocol`) | `match lobby room-shell ws-reconnect reactions guest poke-out` | ~2분 |
+| 공용 입력·터치 (`apps/web/lib/input`, `TouchControls`) | `dev-touch dev-input dev-patience-stairs dev-left-right` | ~20초 |
+| 방 흐름·프로토콜·넷코드 (`apps/server/room/*`, `lib/netcode`, `shared/protocol`) | `match lobby room-shell ws-reconnect reactions guest patience-stairs` | ~2분 |
 | 다국어·문구 | `i18n` | ~5초 |
 | 문서·주석, 값이 그대로인 색·상수 정리 | 돌리지 않는다 | — |
 
-- spec 이름은 파일명 일부만 적으면 된다 (`poke-out`은 `poke-out`·`dev-poke-out` 둘 다 고른다). 여러 칸에 걸치면 합쳐서 돌리고, 애매하면 넓은 쪽을 고른다
+- spec 이름은 파일명 일부만 적으면 된다 (`patience-stairs`는 `patience-stairs`·`dev-patience-stairs` 둘 다 고른다). 여러 칸에 걸치면 합쳐서 돌리고, 애매하면 넓은 쪽을 고른다
 - 고친 뒤 실패분만 다시 볼 때는 `--last-failed`
 - **푸시 전 한 번은 전체**(`pnpm test:e2e`)를 돌린다. 파일 간 간섭으로만 드러나는 문제가 있다 (M5-21)
 - 전체 실행에서 `--workers`를 기본값보다 올리지 않는다. 10으로 올리면 40초 줄지만 타이밍에 민감한 테스트가 경합으로 무더기 실패한다 (측정: 8건). 4절의 `--repeat-each` 부하 실행은 spec 몇 개만 골라 도는 것이라 다르다

@@ -36,7 +36,7 @@ export const scene: GameScene = {
         this.cameras.main.setBackgroundColor(COLORS.bg);
         this.g = this.add.graphics();
         // snap은 예측이라 틀릴 수 있다. 탈락처럼 되돌릴 수 없는 연출은 두 번째 인자(서버가 확인한 상태)로,
-        // 다른 사람은 세 번째 인자(조금 과거의 서버 상태)로 그린다 (game.ts net, 여의봉 scene.ts compose)
+        // 다른 사람은 세 번째 인자(조금 과거의 서버 상태)로 그린다 (game.ts net의 past)
         this.unsubscribe = ctx.net.onSnapshot((snap) => {
           this.prev = this.curr;
           this.curr = rules.decode(snap);

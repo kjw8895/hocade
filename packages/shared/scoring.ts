@@ -14,7 +14,7 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
 /**
  * 게임이 낸 값(value)으로 라운드 순위를 매긴다. order가 desc면 큰 값이 앞.
  * 같은 값의 처리는 게임의 `scoring.tieBreak`이 정한다 (SPEC Q47):
- * - `shared`(기본): 공동 순위 (구구단·여의봉·10초세기)
+ * - `shared`(기본): 공동 순위 (구구단·10초세기·인내의 계단)
  * - `earliest`: 먼저 도달한 사람이 위 (카드 짝맞추기·만국기). 기준 시각은 `atMs`이고, 없으면 가장 뒤다.
  *   atMs까지 같으면 그때는 공동 순위다
  *

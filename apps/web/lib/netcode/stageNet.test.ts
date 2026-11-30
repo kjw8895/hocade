@@ -1,7 +1,13 @@
 // M5-35: 카운트다운 동안 실시간 게임 화면을 먼저 보여 주는 net — 연결 전에는 시작 상태만 보내고 입력은 버리며,
 // playing에서 진짜 연결에 이으면 그쪽 스냅샷·입력을 그대로 넘긴다
 import { games } from "@hocade/games";
-import { createRng, type GameModule, type GameSceneContext } from "@hocade/shared";
+import {
+  createRng,
+  type GameModule,
+  type GameSceneContext,
+  type RealtimeRules,
+  type Rng,
+} from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import { previewsStage } from "@hocade/shared";
 import { createStageNet, previewSnapshot } from "./stageNet";
@@ -69,13 +75,32 @@ describe("stageNet", () => {
   });
 });
 
+/**
+ * 실시간 대결(B형) 흉내: 지금 등록된 B형 게임이 없어 테스트 안에서 만든다.
+ * init이 시드 난수로 자리를 정해, 같은 시드면 서버(realtimeRound.start)와 같은 시작 상태인지 볼 수 있다
+ */
+const realtimeRules = {
+  config: (difficulty: string) => ({ difficulty }),
+  init: (slots: readonly { id: string; index: number }[], rng: Rng) => ({
+    bodies: slots.map((s) => ({ id: s.id, x: rng.int(0, 99) })),
+  }),
+  step: (state: unknown) => state,
+  isOver: () => false,
+  ranking: () => [],
+  encode: (state: unknown) => ({ ...(state as object) }),
+  decode: (data: unknown) => data,
+} as unknown as RealtimeRules;
+const realtime = {
+  manifest: { ...games.gugudan.manifest, id: "fake-realtime", kind: "realtime" },
+  rules: realtimeRules,
+} as unknown as GameModule;
+
 describe("previewSnapshot", () => {
   const stairs = games["patience-stairs"] as GameModule;
-  const poke = games["poke-out"] as GameModule;
 
   it("실시간 대결·사람마다 진행만 화면을 먼저 보여 준다", () => {
     expect(previewsStage(stairs.manifest)).toBe(true);
-    expect(previewsStage(poke.manifest)).toBe(true);
+    expect(previewsStage(realtime.manifest)).toBe(true);
     expect(previewsStage(games.gugudan.manifest)).toBe(false);
     expect(previewsStage(games.flags.manifest)).toBe(false);
     expect(previewSnapshot(games.gugudan as GameModule, 1, "normal", players)).toBeUndefined();
@@ -93,10 +118,14 @@ describe("previewSnapshot", () => {
     });
   });
 
-  it("실시간 대결: 서버(realtimeRound.start)와 같은 init — 씬이 decode할 수 있다", () => {
-    const rules = games["poke-out"].rules;
-    const snap = previewSnapshot(poke, 5, "normal", players);
-    expect(snap).toEqual(rules.encode(rules.init(players, createRng(5), rules.config("normal"))));
-    expect(() => rules.decode(snap)).not.toThrow();
+  it("실시간 대결: 서버(realtimeRound.start)와 같은 init — 같은 시드면 같은 시작 상태", () => {
+    const snap = previewSnapshot(realtime, 5, "normal", players);
+    const rng = createRng(5);
+    expect(snap).toEqual({
+      bodies: [
+        { id: "a", x: rng.int(0, 99) },
+        { id: "b", x: rng.int(0, 99) },
+      ],
+    });
   });
 });

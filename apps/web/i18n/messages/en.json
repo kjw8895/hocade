@@ -196,17 +196,6 @@
         "+1 for a correct answer, −1 for a wrong one. Equal scores share the same rank"
       ]
     },
-    "poke-out": {
-      "summary": "Poke the others off a stage made of tiles. The longer you stay on, the higher you rank.",
-      "rules": [
-        "Your staff shoots out in the direction you face. Anyone hit is knocked back and stunned for a moment",
-        "Double-tap a direction to run. Poking while running pushes people further",
-        "After 10 seconds the outer tiles start flashing red and then drop away. Stand on a missing tile and you fall",
-        "The middle of the stage holds until the end; the last tile goes at 50 seconds",
-        "The earlier you fall, the lower you rank. Everyone still standing at 60 seconds shares first place",
-        "Playing solo puts three practice dummies on the stage (they don't take a rank)"
-      ]
-    },
     "ten-seconds": {
       "summary": "Stop the stopwatch at exactly 10.00 seconds. You only get one try.",
       "rules": [

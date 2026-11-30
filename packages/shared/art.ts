@@ -12,10 +12,8 @@ export const FIGURE_H = 148;
 /** 발 위치 = 월드 좌표의 캐릭터 중심. 씬은 스프라이트 origin을 여기에 맞춘다 */
 const FOOT_Y = 134;
 export const FIGURE_ORIGIN = { x: 0.5, y: FOOT_Y / FIGURE_H } as const;
-/** 찌르기 포즈에서 손 위치 (발 기준 px). 여의봉을 여기서부터 그린다 */
-export const POKE_HAND = { x: 38, y: -62 } as const;
 
-/** 캐릭터 포즈 전부. 게임은 쓰는 것만 아틀라스에 넣는다 (여의봉: jump 없음, 인내의 계단: poke·stun 없음) */
+/** 캐릭터 포즈 전부. 게임은 쓰는 것만 아틀라스에 넣는다 (예: 인내의 계단은 poke·stun 없음) */
 export const POSES = ["idle", "walk", "poke", "stun", "cheer", "jump"] as const;
 export type Pose = (typeof POSES)[number];
 
@@ -154,7 +152,7 @@ export function figure(pose: Pose): Figure {
         head: { cx: 60, cy: 42 },
       };
     case "poke":
-      // 몸을 오른쪽으로 숙이고 두 팔을 앞으로 쭉 뻗는다 (손 = POKE_HAND)
+      // 몸을 오른쪽으로 숙이고 두 팔을 앞으로 쭉 뻗는다
       return {
         shapes: [
           limb(50, 104, 42, 128, 16),

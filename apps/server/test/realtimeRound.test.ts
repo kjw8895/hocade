@@ -20,7 +20,7 @@ import { DEFAULT_TICK_RATE, peekRound, realtimeRound } from "../room/realtimeRou
 interface DummyState {
   t: number;
   pos: Record<string, number>;
-  pokes: Record<string, number>;
+  presses: Record<string, number>;
   out: Record<string, number | null>;
 }
 type DummyInput = { move?: { x: number }; action1?: boolean };
@@ -33,25 +33,25 @@ const rules: RealtimeRules<{ speed: number }, DummyState, DummyInput> = {
   init: (players) => ({
     t: 0,
     pos: Object.fromEntries(players.map((p) => [p.id, p.index])),
-    pokes: Object.fromEntries(players.map((p) => [p.id, 0])),
+    presses: Object.fromEntries(players.map((p) => [p.id, 0])),
     out: Object.fromEntries(players.map((p) => [p.id, null])),
   }),
   step: (state, inputs, dtMs) => {
     const next: DummyState = {
       t: state.t + dtMs,
       pos: { ...state.pos },
-      pokes: { ...state.pokes },
+      presses: { ...state.presses },
       out: { ...state.out },
     };
     for (const [id, input] of Object.entries(inputs)) {
       if (next.out[id] !== null) continue;
       next.pos[id] = (next.pos[id] ?? 0) + (input?.move?.x ?? 0);
-      if (input?.action1 === true) next.pokes[id] = (next.pokes[id] ?? 0) + 1;
+      if (input?.action1 === true) next.presses[id] = (next.presses[id] ?? 0) + 1;
       if (Math.abs(next.pos[id]!) > LIMIT) next.out[id] = next.t;
     }
     return next;
   },
-  // 제한시간이나 생존자 1명 이하. 혼자 하면 내가 떨어질 때까지 (poke-out과 같은 규칙)
+  // 제한시간이나 생존자 1명 이하. 혼자 하면 내가 떨어질 때까지
   isOver: (state, elapsedMs) => {
     if (elapsedMs >= manifest.durationSec * 1000) return true;
     const ids = Object.keys(state.out);
@@ -274,7 +274,7 @@ describe("입력 줄 (ADR-23)", () => {
     const { ctx, sent } = started(["g_alice"]);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), input(1, { action1: true }, {}));
     await ticks(2);
-    expect(lastState(sent).pokes["g_alice"]).toBe(1);
+    expect(lastState(sent).presses["g_alice"]).toBe(1);
   });
 
   it("참가자가 아닌 사람의 입력은 무시한다", async () => {
