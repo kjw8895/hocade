@@ -1,8 +1,10 @@
-// M5-30: 사람마다 진행 연결 (ADR-31) — 첫 스냅샷 뒤부터 틱마다 입력 하나, 내 몸은 서버 몸 + ack 이후 입력,
-// 지연·흔들림이 있어도 내 몸이 한 번도 고쳐지지 않는다 (서버가 같은 입력을 같은 순서로 쓰므로)
+// M5-30·M5-52: 사람마다 진행 연결 (ADR-31·ADR-35) — 첫 스냅샷 뒤부터 걸음 시계를 따라 걸음마다 입력 하나(60Hz),
+// 메시지는 3걸음씩 묶어(20Hz) 보낸다. 내 몸은 서버 몸 + ack 이후 입력이라 지연·흔들림이 있어도 한 번도 고쳐지지 않는다
 import {
-  LANE_MAX_BEHIND_TICKS,
+  INPUT_MAX_PER_MESSAGE,
+  laneTiming,
   type GameManifest,
+  type LaneFrame,
   type LaneRules,
   type LaneSnapshot,
 } from "@hocade/shared";
@@ -15,7 +17,7 @@ interface Body {
   y: number;
   n: number;
 }
-const GOAL = 1000;
+const GOAL = 100000;
 const rules: LaneRules<unknown, null, Body, { move?: { y: number } }> = {
   config: () => ({}),
   world: () => null,
@@ -26,12 +28,22 @@ const rules: LaneRules<unknown, null, Body, { move?: { y: number } }> = {
   encode: (b) => ({ ...b }),
   decode: (d) => d as Body,
 };
-const manifest = { id: "dummy", tickRate: 20, durationSec: 60 } as unknown as GameManifest;
+// 인내의 계단과 같은 60Hz 걸음, 20Hz 스냅샷
+const manifest = {
+  id: "dummy",
+  tickRate: 60,
+  snapshotRate: 20,
+  durationSec: 60,
+} as unknown as GameManifest;
+const T = laneTiming(manifest);
+const STEP = T.stepMs;
+/** 걸음 k가 시계상 막 지난 시각 (부동소수 경계를 피해 0.1ms 뒤) */
+const atStep = (k: number) => k * STEP + 0.1;
 const up = { move: { x: 0, y: -1 } };
 const still = { move: { x: 0, y: 0 } };
 
 function setup() {
-  /** 가짜 시계 (ms). 그대로 두면 밀린 걸음이 없어 tick 한 번에 한 걸음 */
+  /** 가짜 시계 (ms). 시계를 움직이지 않으면 tick해도 걷지 않는다 */
   const clock = { ms: 0 };
   const sent: { seq: number; i: unknown[] }[] = [];
   const got: { s: LaneSnapshot; past?: LaneSnapshot }[] = [];
@@ -49,71 +61,95 @@ function setup() {
     got.push({ s: s as LaneSnapshot, past: past as LaneSnapshot | undefined }),
   );
   const mine = () => got.at(-1)!.s.bodies.me as Body;
-  return { net, sent, got, mine, clock };
+  const frame = () => net.net.frame!() as LaneFrame;
+  return { net, sent, got, mine, clock, frame };
 }
 const snap = (tick: number, bodies: Record<string, Body>, ack: Record<string, number> = {}) =>
   ({ tick, s: { bodies }, ack }) satisfies SnapIn;
 
-describe("입력 전송", () => {
+describe("걸음 시계 (SPEC M5-52)", () => {
+  it("값: 60Hz 걸음, 20Hz 스냅샷 → 메시지 하나에 3걸음, 앞섬 30걸음·뒤처짐 60걸음", () => {
+    expect(T).toEqual({
+      stepMs: 1000 / 60,
+      snapMs: 50,
+      stepsPerMessage: 3,
+      maxSteps: 3600,
+      aheadSteps: 30,
+      behindSteps: 60,
+    });
+  });
+
   it("첫 스냅샷 전에는 걷지 않는다", () => {
-    const { net, sent } = setup();
+    const { net, sent, clock } = setup();
     net.net.send(up);
-    net.tick();
+    clock.ms = 1000;
     net.tick();
     expect(sent).toEqual([]);
   });
 
-  it("가만히 있어도 틱마다 하나씩 번호를 붙여 보낸다 (SPEC Q71: 묶지 않음)", () => {
-    const { net, sent } = setup();
+  it("시계가 지난 걸음만큼만 걷는다: 같은 시각에 여러 번 불러도 더 걷지 않는다", () => {
+    const { net, mine, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
-    net.net.send(still);
-    net.tick();
     net.net.send(up);
+    clock.ms = atStep(2);
     net.tick();
     net.tick();
-    expect(sent).toEqual([
-      { seq: 1, i: [still] },
-      { seq: 2, i: [up] },
-      { seq: 3, i: [up] },
-    ]);
-  });
-
-  it("끝나면 더 보내지 않는다", () => {
-    const { net, sent } = setup();
-    net.receive(snap(0, { me: { y: GOAL - 1, n: 0 } }, { me: 0 }));
-    net.net.send(up);
-    net.tick();
-    net.tick();
-    expect(sent.map((m) => m.seq)).toEqual([1]);
+    net.net.frame!();
+    expect(mine()).toEqual({ y: 2, n: 2 });
   });
 });
 
-describe("타이머가 늦게 불릴 때 (느린 기기, 부하)", () => {
-  it("시계보다 뒤처진 만큼 그 틱에 몰아 진행하고 4개씩 나눠 보낸다", () => {
+describe("입력 전송", () => {
+  it("가만히 있어도 걸음마다 입력을 만들고, 3걸음씩 묶어 보낸다", () => {
+    const { net, sent, clock } = setup();
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    const inputs = [still, up, up, up, still, still, up];
+    inputs.forEach((input, k) => {
+      net.net.send(input);
+      clock.ms = atStep(k + 1);
+      net.tick();
+    });
+    // 7번째 걸음은 아직 묶음이 차지 않아 보내지 않았다
+    expect(sent).toEqual([
+      { seq: 1, i: [still, up, up] },
+      { seq: 4, i: [up, still, still] },
+    ]);
+  });
+
+  it("끝나면 덜 찬 묶음도 바로 보내고, 그 뒤로는 보내지 않는다", () => {
+    const { net, sent, clock } = setup();
+    net.receive(snap(0, { me: { y: GOAL - 1, n: 0 } }, { me: 0 }));
+    net.net.send(up);
+    clock.ms = atStep(1);
+    net.tick();
+    clock.ms = atStep(5);
+    net.tick();
+    expect(sent).toEqual([{ seq: 1, i: [up] }]);
+  });
+});
+
+describe("프레임이 늦게 올 때 (느린 기기, 부하)", () => {
+  it(`밀린 걸음을 한꺼번에 진행해 ${INPUT_MAX_PER_MESSAGE}개씩 나눠 보낸다`, () => {
     const { net, sent, mine, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.net.send(up);
-    clock.ms = 50;
+    clock.ms = atStep(27);
     net.tick();
-    // 다음 타이머가 500ms 늦게 불렸다: 걸음 11이어야 하는데 1이다 → 10걸음
-    clock.ms = 50 * 11;
-    net.tick();
-    expect(sent).toEqual([
-      { seq: 1, i: [up] },
-      { seq: 2, i: [up, up, up, up] },
-      { seq: 6, i: [up, up, up, up] },
-      { seq: 10, i: [up, up] },
+    expect(sent.map((m) => [m.seq, m.i.length])).toEqual([
+      [1, 12],
+      [13, 12],
+      [25, 3],
     ]);
-    expect(mine()).toEqual({ y: 11, n: 11 });
+    expect(mine()).toEqual({ y: 27, n: 27 });
   });
 
-  it(`한 틱에 ${LANE_MAX_BEHIND_TICKS}걸음까지만 따라잡는다 (그보다 늦으면 서버가 채운 걸음에서 이어 간다)`, () => {
+  it(`한 번에 ${T.behindSteps}걸음(1초)까지만 따라잡는다 (그보다 늦으면 서버가 채운 걸음에서 이어 간다)`, () => {
     const { net, sent, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
-    clock.ms = 50 * 100;
+    clock.ms = atStep(300);
     net.tick();
-    expect(sent.flatMap((m) => m.i)).toHaveLength(LANE_MAX_BEHIND_TICKS);
-    expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(LANE_MAX_BEHIND_TICKS);
+    expect(sent.flatMap((m) => m.i)).toHaveLength(T.behindSteps);
+    expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(T.behindSteps);
   });
 
   it("첫 스냅샷 처리가 늦었어도 다음 스냅샷의 틱으로 시계를 당겨 따라잡는다", () => {
@@ -121,91 +157,145 @@ describe("타이머가 늦게 불릴 때 (느린 기기, 부하)", () => {
     // 화면을 불러오느라 틱 0 스냅샷을 1.5초 늦게 처리했다
     clock.ms = 1500;
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
-    // 바로 다음 스냅샷은 서버 틱 31: 서버는 이미 31걸음 흘렀다
-    clock.ms = 1550;
+    // 바로 다음 스냅샷은 서버 틱 31: 서버는 이미 1.55초(93걸음) 흘렀다
+    clock.ms = 1550.1;
     net.receive(snap(31, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.net.send(up);
-    net.tick();
-    net.tick();
-    expect(sent.flatMap((m) => m.i)).toHaveLength(31);
-    expect(mine()).toEqual({ y: 31, n: 31 });
+    net.tick(); // 60걸음
+    net.tick(); // 나머지 33걸음
+    expect(sent.flatMap((m) => m.i)).toHaveLength(93);
+    expect(mine()).toEqual({ y: 93, n: 93 });
   });
 
   it("시계는 앞으로만 당긴다: 늦게 온 스냅샷이 시계를 늦추지 않는다", () => {
     const { net, sent, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
-    // 틱 5 스냅샷이 1초 늦게 도착했다 (흐른 걸음 25)
-    clock.ms = 1250;
+    // 틱 5 스냅샷이 1초 늦게 도착했다 (흐른 걸음 75)
+    clock.ms = 1250.1;
     net.receive(snap(5, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.tick();
-    expect(sent.flatMap((m) => m.i)).toHaveLength(LANE_MAX_BEHIND_TICKS);
+    net.tick();
+    expect(sent.flatMap((m) => m.i)).toHaveLength(75);
   });
 
   it("누른 순간은 몰아 진행한 첫 걸음에만, 나머지는 지금 누르고 있는 그대로", () => {
     const { net, sent, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.net.send({ ...still, action1: true });
-    net.net.send(still); // 한 틱 안에 눌렀다 뗐다
-    clock.ms = 50 * 3;
+    net.net.send(still); // 한 프레임 안에 눌렀다 뗐다
+    clock.ms = atStep(3);
     net.tick();
     expect(sent).toEqual([{ seq: 1, i: [{ ...still, action1: true }, still, still] }]);
   });
 
-  it("타이머가 절반만 불려도 시계를 따라가고, 지연이 흔들려도 내 몸이 한 번도 고쳐지지 않는다", () => {
-    const { net, sent, mine, clock } = setup();
-    let server: Body = { y: 0, n: 0 };
-    let applied = 0;
-    const toServer: { at: number; msg: { seq: number; i: unknown[] } }[] = [];
-    const toClient: { at: number; snap: SnapIn }[] = [];
-    net.receive(snap(0, { me: server }, { me: 0 }));
-    let rand = 11;
-    const next = () => {
-      rand = (rand * 1103515245 + 12345) % 2 ** 31;
-      return rand;
-    };
-    let upAt = 0;
-    let downAt = 0;
-    let expected: Body = { y: 0, n: 0 };
-    let corrections = 0;
-    for (let t = 1; t <= 300; t++) {
-      clock.ms = t * 50;
-      const input = Math.floor(t / 7) % 2 === 0 ? up : still;
-      net.net.send(input);
-      // 타이머가 대략 두 번에 한 번만 불린다 (측정: 창 6개 동시면 45%)
-      if (next() % 100 < 45) {
-        const before = sent.length;
-        net.tick();
-        for (const m of sent.slice(before)) {
-          for (const i of m.i) expected = rules.step(null, expected, i as never, 50);
-          upAt = Math.max(upAt, t + (next() % 9));
-          toServer.push({ at: upAt, msg: m });
-        }
-      }
-      if (JSON.stringify(mine()) !== JSON.stringify(expected)) corrections++;
-      for (const m of toServer.filter((x) => x.at <= t)) {
-        for (const i of m.msg.i) server = rules.step(null, server, i as never, 50);
-        applied = m.msg.seq + m.msg.i.length - 1;
-      }
-      toServer.splice(0, toServer.length, ...toServer.filter((x) => x.at > t));
-      downAt = Math.max(downAt, t + (next() % 9));
-      toClient.push({ at: downAt, snap: snap(t, { me: server }, { me: applied }) });
-      for (const x of toClient.filter((y) => y.at <= t)) net.receive(x.snap);
-      toClient.splice(0, toClient.length, ...toClient.filter((x) => x.at > t));
-      if (JSON.stringify(mine()) !== JSON.stringify(expected)) corrections++;
-      // 서버 기준으로 1초 넘게 뒤처지지 않는다 (서버가 입력 없음으로 채우지 않는다)
-      expect(t - mine().n).toBeLessThanOrEqual(LANE_MAX_BEHIND_TICKS);
+  it("누른 순간은 걸음을 진행할 때까지 남는다 (걸음 사이에 프레임이 여러 번 와도)", () => {
+    const { net, sent, clock } = setup();
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    net.net.send(still);
+    clock.ms = atStep(1);
+    net.tick(); // 걸음 1
+    clock.ms = atStep(1) + 1;
+    net.net.send({ ...still, action1: true });
+    net.net.send(still);
+    clock.ms = atStep(1) + 5; // 같은 걸음 안의 프레임: 걷지 않는다
+    net.tick();
+    clock.ms = atStep(3);
+    net.tick();
+    expect(sent).toEqual([{ seq: 1, i: [still, { ...still, action1: true }, still] }]);
+  });
+});
+
+describe("그리기 (frame)", () => {
+  it("내 몸은 걸음 seq−1 → seq 사이를 걸음 시계의 소수 부분으로 보간한다 (한 걸음 늦게 그림)", () => {
+    const { net, clock, frame } = setup();
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    net.net.send(up);
+    const seen: { prev: number; curr: number; alpha: number }[] = [];
+    for (const ms of [2.5 * STEP, 2.75 * STEP, 3.25 * STEP]) {
+      clock.ms = ms;
+      const me = frame().me!;
+      seen.push({
+        prev: (me.prev as Body).y,
+        curr: (me.curr as Body).y,
+        alpha: Math.round(me.alpha * 100) / 100,
+      });
     }
-    expect(corrections).toBe(0);
-    expect(mine().n).toBeGreaterThanOrEqual(300 - LANE_MAX_BEHIND_TICKS);
+    expect(seen).toEqual([
+      { prev: 1, curr: 2, alpha: 0.5 },
+      { prev: 1, curr: 2, alpha: 0.75 },
+      { prev: 2, curr: 3, alpha: 0.25 },
+    ]);
+  });
+
+  it("그려진 내 위치가 프레임 간격과 상관없이 시간에 비례한다 (끊김 없음)", () => {
+    const { net, clock, frame } = setup();
+    net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
+    net.net.send(up);
+    // 들쭉날쭉한 프레임 간격 (모바일 측정과 비슷하게 8~60ms)
+    const gaps = [16, 17, 33, 8, 60, 16, 41, 16, 12, 50, 17, 16];
+    clock.ms = 100;
+    for (const g of gaps) {
+      clock.ms += g;
+      const me = frame().me!;
+      const drawn = (me.prev as Body).y + ((me.curr as Body).y - (me.prev as Body).y) * me.alpha;
+      // 걸음 시계보다 정확히 한 걸음 늦다
+      expect(drawn).toBeCloseTo(clock.ms / STEP - 1, 6);
+    }
+  });
+
+  // SPEC M5-52 실기기 진단: 서버 타이머가 50ms 대신 약 52ms마다 불렸다. 번호를 보낸 횟수로 매기면 번호가 시간보다
+  // 계속 밀려, 상대를 그릴 시점이 받은 스냅샷을 앞질러 가장 최근 스냅샷에 붙은 채 건너뛰었다 (59초에 멈춤 프레임 96%)
+  const stallRatio = (numbering: "count" | "time") => {
+    const { net, clock, frame } = setup();
+    const SERVER_MS = 52;
+    let count = 0;
+    let stalled = 0;
+    let frames = 0;
+    let nextSnap = 0;
+    for (let ms = 0; ms <= 30_000; ms += 1000 / 60) {
+      clock.ms = ms;
+      while (nextSnap <= ms) {
+        const tick = numbering === "count" ? count : Math.floor(nextSnap / T.snapMs);
+        net.receive(snap(tick, { me: { y: 0, n: 0 }, you: { y: tick, n: tick } }, { me: 0 }));
+        count += 1;
+        nextSnap += SERVER_MS;
+      }
+      const past = frame().past;
+      if (ms < 1000 || !past) continue; // 처음 1초는 빼고
+      frames += 1;
+      if (past.from === past.to) stalled += 1;
+    }
+    return stalled / frames;
+  };
+
+  it("서버 타이머가 늦게 돌아도 번호가 흐른 시간이면 상대가 멈추지 않는다 (번호가 횟수면 멈춘다)", () => {
+    expect(stallRatio("count")).toBeGreaterThan(0.5);
+    expect(stallRatio("time")).toBeLessThan(0.05);
+  });
+
+  it("상대는 걸음 시계로 잰 INTERP_TICKS 스냅샷 전 시점을 앞뒤 스냅샷으로 보간한다", () => {
+    const { net, clock, frame } = setup();
+    for (let t = 0; t <= 20; t++) {
+      clock.ms = t * T.snapMs;
+      net.receive(snap(t, { me: { y: 0, n: 0 }, you: { y: t, n: t } }, { me: 0 }));
+    }
+    for (const half of [0, 0.25, 0.5]) {
+      clock.ms = (20 + half) * T.snapMs;
+      const past = frame().past!;
+      const a = (past.from.bodies.you as Body).y;
+      const b = (past.to.bodies.you as Body).y;
+      expect(a + (b - a) * past.alpha).toBeCloseTo(20 + half - INTERP_TICKS, 6);
+    }
   });
 });
 
 describe("내 몸 예측", () => {
   it("서버 몸 + ack 이후 입력", () => {
-    const { net, mine } = setup();
+    const { net, mine, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.net.send(up);
-    for (let k = 0; k < 5; k++) net.tick();
+    clock.ms = atStep(5);
+    net.tick();
     expect(mine()).toEqual({ y: 5, n: 5 });
     // 서버가 2걸음까지 썼다
     net.receive(snap(1, { me: { y: 2, n: 2 } }, { me: 2 }));
@@ -213,81 +303,91 @@ describe("내 몸 예측", () => {
   });
 
   it("서버가 뒤처진 나를 입력 없음으로 채웠으면(ack가 내 번호보다 앞섬) 서버 걸음에서 이어 간다", () => {
-    const { net, sent, mine } = setup();
+    const { net, sent, mine, clock } = setup();
     net.receive(snap(0, { me: { y: 0, n: 0 } }, { me: 0 }));
     net.net.send(up);
-    net.tick(); // seq 1
-    net.receive(snap(30, { me: { y: 0, n: 10 } }, { me: 10 }));
+    clock.ms = atStep(1);
+    net.tick(); // seq 1 (아직 묶음이 차지 않아 보내지 않음)
+    net.receive(snap(3, { me: { y: 0, n: 10 } }, { me: 10 }));
     expect(mine()).toEqual({ y: 0, n: 10 });
-    // 채웠다는 것은 서버가 적어도 10 + LANE_MAX_BEHIND_TICKS(=30)걸음 흘렀다는 뜻: 11번부터 30번까지 따라잡는다
+    // 채웠다는 것은 서버가 적어도 10 + behindSteps(=70)걸음 흘렀다는 뜻: 11번부터 70번까지 따라잡는다
     net.tick();
-    expect(sent.filter((m) => m.seq > 10).flatMap((m) => m.i)).toHaveLength(20);
-    expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(30);
-    expect(mine()).toEqual({ y: 20, n: 30 });
+    expect(sent.filter((m) => m.seq > 10).flatMap((m) => m.i)).toHaveLength(60);
+    expect(sent.at(-1)!.seq + sent.at(-1)!.i.length - 1).toBe(70);
+    expect(mine()).toEqual({ y: 60, n: 70 });
   });
 
-  it("지연이 흔들려도 내 몸이 한 번도 고쳐지지 않는다 (지연 0~8틱, 300틱)", () => {
-    const { net, sent, mine } = setup();
-    // 서버 흉내: 받은 입력을 번호 순서대로 바로 쓴다 (laneRound와 같다)
+  // 서버 흉내: 받은 입력을 번호 순서대로 바로 쓰고(laneRound와 같다) 50ms마다 스냅샷을 보낸다.
+  // 네트워크 지연은 0~400ms로 흔들리고 순서는 지킨다 (WebSocket)
+  const simulate = (frameGap: () => number, seed: number) => {
+    const { net, sent, mine, clock } = setup();
+    let rand = seed;
+    const next = () => {
+      rand = (rand * 1103515245 + 12345) % 2 ** 31;
+      return rand;
+    };
     let server: Body = { y: 0, n: 0 };
     let applied = 0;
+    let delivered = 0;
     const toServer: { at: number; msg: { seq: number; i: unknown[] } }[] = [];
     const toClient: { at: number; snap: SnapIn }[] = [];
-    net.receive(snap(0, { me: server, you: { y: 0, n: 0 } }, { me: 0 }));
-    let rand = 7;
-    const delay = () => {
-      rand = (rand * 1103515245 + 12345) % 2 ** 31;
-      return rand % 9;
-    };
-    // WebSocket은 순서를 지킨다: 앞 메시지보다 먼저 도착하지 않는다
     let upAt = 0;
     let downAt = 0;
-    let expected: Body = { y: 0, n: 0 };
+    let serverTick = 0;
     let corrections = 0;
-    for (let t = 1; t <= 300; t++) {
-      // 위·멈춤을 섞는다
-      const input = Math.floor(t / 7) % 2 === 0 ? up : still;
-      net.net.send(input);
-      const before = sent.length;
-      net.tick();
-      if (sent.length > before) {
-        expected = rules.step(null, expected, input, 50);
-        upAt = Math.max(upAt, t + delay());
-        toServer.push({ at: upAt, msg: sent.at(-1)! });
+    let maxBehind = 0;
+    net.receive(snap(0, { me: server }, { me: 0 }));
+    const END = 15000;
+    while (clock.ms < END) {
+      clock.ms += frameGap();
+      net.net.send(Math.floor(clock.ms / 350) % 2 === 0 ? up : still);
+      net.net.frame!();
+      for (const m of sent.slice(delivered)) {
+        upAt = Math.max(upAt, clock.ms + (next() % 400));
+        toServer.push({ at: upAt, msg: m });
       }
-      if (JSON.stringify(mine()) !== JSON.stringify(expected)) corrections++;
-      // 서버: 이번 틱에 도착한 입력을 쓰고 스냅샷을 보낸다
-      for (const m of toServer.filter((x) => x.at <= t)) {
-        server = rules.step(null, server, m.msg.i[0] as never, 50);
-        applied = m.msg.seq;
+      delivered = sent.length;
+      // 서버 틱
+      while ((serverTick + 1) * T.snapMs <= clock.ms) {
+        serverTick += 1;
+        const now = serverTick * T.snapMs;
+        for (const x of toServer.filter((y) => y.at <= now)) {
+          for (const i of x.msg.i) server = rules.step(null, server, i as never, STEP);
+          applied = x.msg.seq + x.msg.i.length - 1;
+        }
+        toServer.splice(0, toServer.length, ...toServer.filter((y) => y.at > now));
+        downAt = Math.max(downAt, now + (next() % 400));
+        toClient.push({ at: downAt, snap: snap(serverTick, { me: server }, { me: applied }) });
       }
-      toServer.splice(0, toServer.length, ...toServer.filter((x) => x.at > t));
-      downAt = Math.max(downAt, t + delay());
-      toClient.push({
-        at: downAt,
-        snap: snap(t, { me: server, you: { y: t, n: t } }, { me: applied }),
-      });
-      for (const s of toClient.filter((x) => x.at <= t)) net.receive(s.snap);
-      toClient.splice(0, toClient.length, ...toClient.filter((x) => x.at > t));
-      if (JSON.stringify(mine()) !== JSON.stringify(expected)) corrections++;
+      for (const x of toClient.filter((y) => y.at <= clock.ms)) {
+        const before = JSON.stringify(mine());
+        net.receive(x.snap);
+        // 스냅샷을 받아도 내 몸이 바뀌지 않는다 (고쳐짐 없음)
+        if (JSON.stringify(mine()) !== before) corrections++;
+      }
+      toClient.splice(0, toClient.length, ...toClient.filter((y) => y.at > clock.ms));
+      maxBehind = Math.max(maxBehind, clock.ms / STEP - mine().n);
     }
-    expect(corrections).toBe(0);
-    expect(mine().n).toBe(300);
-  });
-});
+    return { corrections, maxBehind, steps: mine().n };
+  };
 
-describe("상대 (과거 상태)", () => {
-  it(`받은 스냅샷을 0~${INTERP_TICKS}틱 늦게 따라간다 (realtimeNet과 같은 규칙, SPEC M4-24)`, () => {
-    const { net, got } = setup();
-    const lags: number[] = [];
-    for (let t = 0; t <= 30; t++) {
-      net.receive(snap(t, { me: { y: 0, n: 0 }, you: { y: t, n: t } }, { me: 0 }));
-      net.tick();
-      if (t >= 10) lags.push(t - (got.at(-1)!.past!.bodies.you as Body).y);
-    }
-    expect(Math.min(...lags)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...lags)).toBeLessThanOrEqual(INTERP_TICKS);
-    // snapshot의 상대는 받은 그대로(가장 최근)
-    expect((got.at(-1)!.s.bodies.you as Body).y).toBe(30);
+  it("프레임이 고르면(60fps): 지연이 흔들려도 내 몸이 한 번도 고쳐지지 않는다", () => {
+    const r = simulate(() => 1000 / 60, 7);
+    expect(r.corrections).toBe(0);
+    expect(r.maxBehind).toBeLessThan(2);
+    expect(r.steps).toBeGreaterThanOrEqual(15000 / STEP - 2);
+  });
+
+  it("프레임이 들쭉날쭉하고 가끔 크게 멈춰도(8~120ms) 고쳐지지 않고 시계를 따라간다", () => {
+    let rand = 3;
+    const gap = () => {
+      rand = (rand * 1103515245 + 12345) % 2 ** 31;
+      const r = rand % 100;
+      return r < 5 ? 120 : r < 30 ? 33 : 8 + (r % 12);
+    };
+    const r = simulate(gap, 11);
+    expect(r.corrections).toBe(0);
+    // 프레임 하나의 간격(최대 120ms = 7.2걸음)보다 더 뒤처지지 않는다
+    expect(r.maxBehind).toBeLessThan(120 / STEP + 1);
   });
 });

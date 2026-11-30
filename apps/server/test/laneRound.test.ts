@@ -1,8 +1,7 @@
 // M5-30: 사람마다 진행 라운드 (ADR-31) — 입력은 받는 즉시 그 사람 몸에 한 걸음씩, 앞섬·뒤처짐 한도,
-// 모두 끝나면 마감을 당긴다, playing에서만 틱이 돈다 (INFRA §5)
+// 모두 끝나면 마감을 당긴다, playing에서만 틱이 돈다 (INFRA §5). 걸음·스냅샷 주기가 다른 게임 (SPEC M5-52)
 import {
-  LANE_MAX_AHEAD_TICKS,
-  LANE_MAX_BEHIND_TICKS,
+  laneTiming,
   type GameManifest,
   type GameModule,
   type LaneRules,
@@ -68,6 +67,13 @@ const manifest: GameManifest = {
 const GAME = { manifest, rules } as unknown as GameModule;
 const TICK_MS = 50;
 const MAX_STEPS = manifest.durationSec * 20;
+// 이 더미는 걸음 = 스냅샷 = 20Hz: 앞섬 0.5초 = 10걸음, 뒤처짐 1초 = 20걸음
+const { aheadSteps: AHEAD, behindSteps: BEHIND } = laneTiming(manifest);
+// 걸음 60Hz·스냅샷 20Hz (인내의 계단과 같다): 틱 하나 = 3걸음
+const GAME60 = {
+  manifest: { ...manifest, tickRate: 60, snapshotRate: 20 },
+  rules,
+} as unknown as GameModule;
 
 function fakeRoom(players: string[], difficulty = "normal") {
   const state: RoomState = {
@@ -107,9 +113,9 @@ const snaps = (sent: ServerMsg[]) =>
 const lastSnap = (sent: ServerMsg[]) => snaps(sent).at(-1)!;
 const runner = (ctx: RoomContext, id: string) => peekLane(ctx)!.get(id)!;
 
-function started(players: string[], difficulty?: string) {
+function started(players: string[], difficulty?: string, game = GAME) {
   const room = fakeRoom(players, difficulty);
-  laneRound.start(room.ctx, GAME, 1);
+  laneRound.start(room.ctx, game, 1);
   return room;
 }
 async function ticks(n: number) {
@@ -142,6 +148,29 @@ describe("틱 타이머", () => {
     state.phase = "roundResult";
     await ticks(10);
     expect(snaps(sent)).toHaveLength(4);
+    laneRound.end(ctx, GAME);
+  });
+
+  it("스냅샷 번호는 보낸 횟수가 아니라 흐른 시간이다: 타이머가 늦게 불리면 번호를 건너뛴다 (SPEC M5-52)", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    await ticks(2);
+    // 타이머가 불리지 않은 채 0.5초가 흘렀다 (DO가 바빴다). 다음 틱은 흐른 시간 650ms → 13번
+    vi.setSystemTime(Date.now() + 500);
+    await ticks(2);
+    expect(snaps(sent).map((s) => s.tick)).toEqual([0, 1, 2, 13, 14]);
+    laneRound.end(ctx, GAME);
+  });
+
+  it("타이머가 일정하게 늦게 돌아도(52ms) 번호가 시간보다 밀리지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice"]);
+    // 매 틱 2ms씩 시계가 더 흐른다 = 타이머가 52ms마다 불리는 것과 같다
+    for (let k = 0; k < 100; k++) {
+      vi.setSystemTime(Date.now() + 2);
+      await ticks(1);
+    }
+    const last = snaps(sent).at(-1)!.tick;
+    // 흐른 시간 100 × 52 = 5200ms → 104번 (횟수로 세면 100번)
+    expect(last).toBe(104);
     laneRound.end(ctx, GAME);
   });
 
@@ -212,14 +241,14 @@ describe("입력 = 그 사람의 걸음 (ADR-31)", () => {
 });
 
 describe("앞섬·뒤처짐 한도 (SPEC Q71)", () => {
-  it(`흐른 틱 + ${LANE_MAX_AHEAD_TICKS}을 넘는 걸음은 버린다 (빨리 보내도 빨라지지 않는다)`, async () => {
+  it(`흐른 걸음 + ${AHEAD}(0.5초)을 넘는 걸음은 버린다 (빨리 보내도 빨라지지 않는다)`, async () => {
     const { ctx } = started(["g_alice"]);
     await ticks(2);
     const many = Array.from({ length: 4 }, () => ({})); // 오르지 않는 걸음 (높이 10에 닿으면 끝나 버린다)
     for (let seq = 1; seq <= 40; seq += 4) {
       await laneRound.onMessage(ctx, GAME, as("g_alice"), input(seq, ...many));
     }
-    expect(runner(ctx, "g_alice").steps).toBe(2 + LANE_MAX_AHEAD_TICKS);
+    expect(runner(ctx, "g_alice").steps).toBe(2 + AHEAD);
     laneRound.end(ctx, GAME);
   });
 
@@ -234,9 +263,9 @@ describe("앞섬·뒤처짐 한도 (SPEC Q71)", () => {
     laneRound.end(ctx, GAME);
   });
 
-  it(`${LANE_MAX_BEHIND_TICKS}틱 넘게 뒤처지면 서버가 입력 없음으로 채운다`, async () => {
+  it(`${BEHIND}걸음(1초) 넘게 뒤처지면 서버가 입력 없음으로 채운다`, async () => {
     const { ctx, sent } = started(["g_alice", "g_bob"]);
-    await ticks(LANE_MAX_BEHIND_TICKS);
+    await ticks(BEHIND);
     expect(runner(ctx, "g_bob").steps).toBe(0);
     await ticks(5);
     expect(runner(ctx, "g_bob").steps).toBe(5);
@@ -296,7 +325,7 @@ describe("끝과 순위", () => {
 
   it("뒤처져 서버가 채운 사람은 끝낸 사람으로 치지 않는다 (입력 없음은 오르지 않는다)", async () => {
     const { ctx, scheduled } = started(["g_alice", "g_bob"], "short");
-    await ticks(LANE_MAX_BEHIND_TICKS + 10);
+    await ticks(BEHIND + 10);
     const up = { up: true };
     await laneRound.onMessage(ctx, GAME, as("g_alice"), input(1, up, up, up));
     expect(scheduled).toHaveLength(0);
@@ -307,5 +336,47 @@ describe("끝과 순위", () => {
   it("DO가 다시 시작해 라운드 상태를 잃으면 빈 순위 (SPEC Q53)", () => {
     const { ctx } = fakeRoom(["g_alice"]);
     expect(laneRound.end(ctx, GAME)).toEqual([]);
+  });
+});
+
+describe("걸음 60Hz·스냅샷 20Hz (SPEC M5-52)", () => {
+  it("스냅샷은 50ms마다, 걸음 길이는 1000/60ms다", async () => {
+    const { ctx, sent } = started(["g_alice"], undefined, GAME60);
+    await ticks(2);
+    expect(snaps(sent).map((s) => s.tick)).toEqual([0, 1, 2]);
+    await laneRound.onMessage(ctx, GAME60, as("g_alice"), input(1, { up: true }, {}, { up: true }));
+    expect(runner(ctx, "g_alice")).toMatchObject({ steps: 3, body: { y: 2, t: 50 } });
+    laneRound.end(ctx, GAME60);
+  });
+
+  it("앞섬 한도는 시간 기준: 흐른 걸음 + 30걸음(0.5초)", async () => {
+    const { ctx } = started(["g_alice"], undefined, GAME60);
+    await ticks(2); // 100ms = 6걸음
+    const twelve = Array.from({ length: 12 }, () => ({}));
+    for (let seq = 1; seq <= 120; seq += 12) {
+      await laneRound.onMessage(ctx, GAME60, as("g_alice"), input(seq, ...twelve));
+    }
+    expect(runner(ctx, "g_alice").steps).toBe(6 + 30);
+    laneRound.end(ctx, GAME60);
+  });
+
+  it("뒤처짐 한도도 시간 기준: 1초(60걸음) 넘게 뒤처진 사람을 틱마다 채운다", async () => {
+    const { ctx } = started(["g_alice"], undefined, GAME60);
+    await ticks(20); // 1초 = 60걸음
+    expect(runner(ctx, "g_alice").steps).toBe(0);
+    await ticks(2); // 1.1초 = 66걸음
+    expect(runner(ctx, "g_alice").steps).toBe(6);
+    laneRound.end(ctx, GAME60);
+  });
+
+  it("제한시간의 걸음 수(10초 × 60 = 600)를 넘는 걸음은 버린다", async () => {
+    const { ctx } = started(["g_alice"], undefined, GAME60);
+    await ticks(205);
+    const twelve = Array.from({ length: 12 }, () => ({}));
+    for (let seq = 1; seq <= 660; seq += 12) {
+      await laneRound.onMessage(ctx, GAME60, as("g_alice"), input(seq, ...twelve));
+    }
+    expect(runner(ctx, "g_alice").steps).toBe(600);
+    laneRound.end(ctx, GAME60);
   });
 });

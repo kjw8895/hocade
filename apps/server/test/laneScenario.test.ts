@@ -4,9 +4,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
 import {
-  LANE_MAX_AHEAD_TICKS,
-  LANE_MAX_BEHIND_TICKS,
+  INPUT_MAX_PER_MESSAGE,
+  LANE_MAX_BEHIND_MS,
   createRng,
+  laneTiming,
   type LaneSnapshot,
 } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
@@ -16,7 +17,7 @@ import { guest, join, newRoom, roomStub, type Client } from "./ws";
 
 const STAIRS = games["patience-stairs"];
 const rules = STAIRS.rules;
-const TICK_MS = 1000 / (STAIRS.manifest.tickRate ?? 20);
+const { stepMs: STEP_MS, aheadSteps: AHEAD } = laneTiming(STAIRS.manifest);
 
 type Snap = { t: "snap"; tick: number; s: LaneSnapshot; ack: Record<string, number> };
 
@@ -75,30 +76,31 @@ describe("사람마다 진행 DO 시나리오 (인내의 계단)", () => {
   it("몰아 보낸 입력도 걸음마다 적용해 브라우저 예측과 같은 몸, 실제 시간보다 앞선 걸음은 버린다", async () => {
     const { alice, seed, start } = await playing();
     const world = rules.world(createRng(seed), rules.config("normal"));
-    const inputs = Array.from({ length: 16 }, (_, k) => ({
-      move: { x: k < 8 ? 1 : 0, y: 0 },
-      action1: k >= 6,
+    const N = 4 * INPUT_MAX_PER_MESSAGE;
+    const inputs = Array.from({ length: N }, (_, k) => ({
+      move: { x: k < 24 ? 1 : 0, y: 0 },
+      action1: k >= 18,
     }));
-    // 시작하자마자 16걸음을 4개씩 몰아 보낸다: 흐른 틱(거의 0) + 10을 넘는 걸음은 버린다
-    for (let seq = 1; seq <= 16; seq += 4) {
-      alice.send({ t: "input", seq, i: inputs.slice(seq - 1, seq + 3) });
+    // 시작하자마자 48걸음을 12개씩 몰아 보낸다: 흐른 걸음(거의 0) + 30(0.5초)을 넘는 걸음은 버린다
+    for (let seq = 1; seq <= N; seq += INPUT_MAX_PER_MESSAGE) {
+      alice.send({ t: "input", seq, i: inputs.slice(seq - 1, seq - 1 + INPUT_MAX_PER_MESSAGE) });
     }
     const snap = await snapWhere(alice, (s) => (s.ack.g_alice ?? 0) > 0);
     const applied = snap.ack.g_alice!;
-    expect(applied).toBeGreaterThanOrEqual(LANE_MAX_AHEAD_TICKS);
-    expect(applied).toBeLessThan(16);
+    expect(applied).toBeGreaterThanOrEqual(AHEAD);
+    expect(applied).toBeLessThan(N);
     // 브라우저 예측: 같은 입력을 같은 순서로 applied걸음
     let body = rules.decode(start.s.bodies.g_alice);
-    for (const i of inputs.slice(0, applied)) body = rules.step(world, body, i, TICK_MS);
+    for (const i of inputs.slice(0, applied)) body = rules.step(world, body, i, STEP_MS);
     expect(rules.decode(snap.s.bodies.g_alice)).toEqual(body);
   });
 
-  it(`입력이 ${LANE_MAX_BEHIND_TICKS}틱 넘게 안 오는 사람은 서버가 입력 없음으로 채운다`, async () => {
+  it(`입력이 ${LANE_MAX_BEHIND_MS}ms 넘게 안 오는 사람은 서버가 입력 없음으로 채운다`, async () => {
     const { alice } = await playing();
     const startedAt = Date.now();
     const snap = await snapWhere(alice, (s) => (s.ack.g_bob ?? 0) > 0, 4000);
-    // 1초(20틱)가 지나기 전에는 채우지 않는다
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(LANE_MAX_BEHIND_TICKS * TICK_MS - 100);
+    // 1초가 지나기 전에는 채우지 않는다
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(LANE_MAX_BEHIND_MS - 100);
     // 채운 만큼 걸음이 늘었지만 바닥에 그대로다
     expect(rules.decode(snap.s.bodies.g_bob)).toMatchObject({ y: 0, on: -1 });
   });

@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 /** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -56,8 +56,11 @@ export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
 
 // ── 클라이언트 → 서버 ──────────────────────────────────
 
-/** input 메시지 하나에 실을 수 있는 틱 수 (사람마다 진행 브라우저가 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다) */
-export const INPUT_MAX_PER_MESSAGE = 4;
+/**
+ * input 메시지 하나에 실을 수 있는 틱(걸음) 수. lane은 평소 걸음 tickRate / snapshotRate개(인내의 계단 3개)를 묶고,
+ * 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다. B형은 4개를 넘겨 보내지 않는다 (SPEC M5-52에서 4 → 12)
+ */
+export const INPUT_MAX_PER_MESSAGE = 12;
 
 export const ClientMsgSchema = z.discriminatedUnion("t", [
   z.object({

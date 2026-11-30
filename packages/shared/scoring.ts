@@ -55,7 +55,8 @@ export function rankByFinish(entries: readonly LaneEntry[], dtMs: number): RankE
         e.finishedStep === undefined
           ? entries.length
           : 1 + entries.filter((o) => step(o) < step(e)).length,
-      value: e.finishedStep === undefined ? 0 : e.finishedStep * dtMs,
+      // ms 정수로: 걸음이 1000/60ms면 1800걸음 × 16.666…이 30000.000000000004가 된다 (SPEC M5-52)
+      value: e.finishedStep === undefined ? 0 : Math.round(e.finishedStep * dtMs),
       ...(e.finishedStep === undefined ? { noRecord: true as const } : {}),
     }))
     .sort((a, b) => a.rank - b.rank);

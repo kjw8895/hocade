@@ -37,3 +37,75 @@ test("인내의 계단 혼자 플레이: 첫 발판 아래에서 점프해 그 �
   await jumpOnto(page, DEV, 0, first.y);
   await page.screenshot({ path: info.outputPath("first-platform.png") });
 });
+
+// M5-53: 모바일에서 조작키 → A를 아주 빨리 누르면 점프가 씹혔다. 누름·뗌이 다음 프레임(입력 읽기) 전에 둘 다 끝나면
+// 버튼 상태가 이미 false라 읽히지 않았다. 두 이벤트를 같은 작업 안에서 보내 프레임이 끼어들 틈을 없앤다
+test("터치 A를 한 프레임 안에 눌렀다 떼도 점프한다", async ({ page }) => {
+  await ready(page);
+  expect((await lane(page))!.body).toMatchObject({ y: 0, on: -1 });
+  const peak = await page.getByTestId("touch-action1").evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        // pointerId 1(마우스)은 늘 있는 포인터라 버튼의 setPointerCapture가 실패하지 않는다.
+        // 터치는 터치 이벤트로 받으므로(아래 테스트) 여기서는 마우스 누름으로 본다
+        const opts = { bubbles: true, pointerId: 1, pointerType: "mouse", isPrimary: true };
+        el.dispatchEvent(new PointerEvent("pointerdown", opts));
+        el.dispatchEvent(new PointerEvent("pointerup", opts));
+        let max = 0;
+        const t0 = performance.now();
+        const loop = () => {
+          const b = (window.__hocade?.patienceStairs?.() as { body: { y: number } } | undefined)
+            ?.body;
+          max = Math.max(max, b?.y ?? 0);
+          if (performance.now() - t0 < 1500) requestAnimationFrame(loop);
+          else resolve(max);
+        };
+        requestAnimationFrame(loop);
+      }),
+  );
+  // 점프 높이 1.3칸 (Q72). 부하로 프레임이 띄엄띄엄 오면 꼭대기를 지나칠 수 있어, 바닥을 떠났는지(0.3칸 위로
+  // 약 0.75초 머문다)로 본다 — 안 뛰었으면 0이다
+  expect(peak).toBeGreaterThan(0.3);
+});
+
+// M5-53 실기기 진단: iOS는 조이스틱을 움직이는 중에 닿은 두 번째 손가락의 pointerdown을 보내지 않을 때가 있다
+// (touchstart·touchend와 pointerup만 왔다). 포인터 이벤트 없이 터치 이벤트만 와도 뛰어야 한다
+test("터치 A: pointerdown 없이 touchstart·touchend만 와도 점프한다", async ({ page }) => {
+  await ready(page);
+  expect((await lane(page))!.body).toMatchObject({ y: 0, on: -1 });
+  const peak = await page.getByTestId("touch-action1").evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        const r = el.getBoundingClientRect();
+        const touch = new Touch({
+          identifier: 2,
+          target: el,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+        });
+        const send = (type: string, touches: Touch[]) =>
+          el.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              touches,
+              targetTouches: touches,
+              changedTouches: [touch],
+            }),
+          );
+        send("touchstart", [touch]);
+        send("touchend", []);
+        let max = 0;
+        const t0 = performance.now();
+        const loop = () => {
+          const b = (window.__hocade?.patienceStairs?.() as { body: { y: number } } | undefined)
+            ?.body;
+          max = Math.max(max, b?.y ?? 0);
+          if (performance.now() - t0 < 1500) requestAnimationFrame(loop);
+          else resolve(max);
+        };
+        requestAnimationFrame(loop);
+      }),
+  );
+  expect(peak).toBeGreaterThan(0.3);
+});

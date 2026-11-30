@@ -63,6 +63,29 @@ export function TouchControls({ actions, stage, state }: TouchControlsProps) {
   const knob = useRef<HTMLDivElement>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const gauges = useRef<Partial<Record<"action1" | "action2", HTMLSpanElement | null>>>({});
+  /** 버튼마다 지금 누르고 있는 터치(손가락 번호)와 마우스·펜 */
+  const heldTouches = useRef({ action1: new Set<number>(), action2: new Set<number>() });
+  const heldPointer = useRef({ action1: false, action2: false });
+
+  /**
+   * 버튼 누름. 터치는 포인터 이벤트가 아니라 터치 이벤트로 받는다: iOS(WebKit)는 다른 손가락으로 조이스틱을
+   * 움직이는 중에 닿은 두 번째 손가락의 pointerdown을 보내지 않을 때가 있다 (touchstart는 온다, SPEC M5-53 실기기 진단).
+   * 눌림 표시도 CSS :active 대신 직접 켠다 — iOS는 두 번째 손가락에 :active를 걸지 않는다
+   */
+  const press = (action: "action1" | "action2", el: HTMLElement, at: number) => {
+    state[action] = true;
+    // 다음 읽기 전에 떼도 한 번은 눌린 것으로 읽힌다 (빠른 탭이 씹히지 않게)
+    state.tapped[action] = true;
+    // 누른 순간의 시각 (10초세기처럼 프레임과 상관없는 시각이 필요한 게임용). 읽기 전에 또 누르면 처음 것
+    if (action === "action1" && state.action1At === null) state.action1At = at;
+    el.dataset.pressed = "true";
+  };
+  /** 그 버튼을 누르던 손가락·마우스가 모두 떨어졌을 때만 뗀다 */
+  const letGo = (action: "action1" | "action2", el: HTMLElement) => {
+    if (heldTouches.current[action].size > 0 || heldPointer.current[action]) return;
+    state[action] = false;
+    el.dataset.pressed = "false";
+  };
 
   useEffect(() => {
     if (layout.buttons.length === 0) return;
@@ -147,18 +170,39 @@ export function TouchControls({ actions, stage, state }: TouchControlsProps) {
             type="button"
             data-testid={`touch-${action}`}
             aria-label={action}
-            className={`pointer-events-auto ${skin.pad} relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold transition-transform duration-75 active:scale-95`}
+            className={`pointer-events-auto ${skin.pad} relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold transition-transform duration-75 data-[pressed=true]:scale-95`}
+            data-pressed="false"
+            onTouchStart={(e) => {
+              for (const t of Array.from(e.changedTouches))
+                heldTouches.current[action].add(t.identifier);
+              press(action, e.currentTarget, e.timeStamp);
+            }}
+            onTouchEnd={(e) => {
+              for (const t of Array.from(e.changedTouches))
+                heldTouches.current[action].delete(t.identifier);
+              letGo(action, e.currentTarget);
+            }}
+            onTouchCancel={(e) => {
+              for (const t of Array.from(e.changedTouches))
+                heldTouches.current[action].delete(t.identifier);
+              letGo(action, e.currentTarget);
+            }}
+            // 포인터 이벤트는 마우스·펜만. 터치는 위 터치 이벤트로 받는다 (같은 누름을 두 번 처리하지 않게)
             onPointerDown={(e) => {
+              if (e.pointerType === "touch") return;
               e.currentTarget.setPointerCapture(e.pointerId);
-              state[action] = true;
-              // 누른 순간의 시각 (10초세기처럼 프레임과 상관없는 시각이 필요한 게임용). 읽기 전에 또 누르면 처음 것
-              if (action === "action1" && state.action1At === null) state.action1At = e.timeStamp;
+              heldPointer.current[action] = true;
+              press(action, e.currentTarget, e.timeStamp);
             }}
-            onPointerUp={() => {
-              state[action] = false;
+            onPointerUp={(e) => {
+              if (e.pointerType === "touch") return;
+              heldPointer.current[action] = false;
+              letGo(action, e.currentTarget);
             }}
-            onPointerCancel={() => {
-              state[action] = false;
+            onPointerCancel={(e) => {
+              if (e.pointerType === "touch") return;
+              heldPointer.current[action] = false;
+              letGo(action, e.currentTarget);
             }}
             onContextMenu={(e) => e.preventDefault()}
           >

@@ -17,7 +17,9 @@ export const manifest = {
   input: { actions: ["move"] },
   stage: "light",
   platforms: { keyboard: true, touch: true },
-  tickRate: 20,
+  // 게임 걸음 60Hz (화면 프레임과 같은 결로 부드럽게), 스냅샷·입력 메시지 20Hz (메시지 하나에 걸음 3개) — SPEC M5-52
+  tickRate: 60,
+  snapshotRate: 20,
   tags: [],
   // 공개 전까지 hidden. 다 만들면 beta
   status: "hidden",

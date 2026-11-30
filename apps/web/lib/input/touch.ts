@@ -77,6 +77,11 @@ export interface TouchState {
    */
   action1At: number | null;
   action2: boolean;
+  /**
+   * 지난 읽기 이후 버튼을 누른 적이 있는가 (에지). 읽기 사이(한 프레임 안)에 눌렀다 뗀 짧은 탭도 한 번은 눌린 것으로
+   * 읽히게 한다 — 키보드의 tapped와 같다 (SPEC M5-53). 읽은 쪽이 clearTouchEdges로 비운다
+   */
+  tapped: { action1: boolean; action2: boolean };
   /** 버튼 쿨타임 남은 비율 (1 = 방금 사용, 0 = 사용 가능). 게임 씬이 GameSceneContext.hud로 적고 버튼이 읽어 그린다 */
   cooldown: { action1: number; action2: number };
 }
@@ -87,17 +92,25 @@ export const createTouchState = (): TouchState => ({
   action1: false,
   action1At: null,
   action2: false,
+  tapped: { action1: false, action2: false },
   cooldown: { action1: 0, action2: 0 },
 });
+
+/** 한 번 읽으면 비우는 값(누른 시각, 짧은 탭)을 비운다. touchToInput으로 읽은 쪽이 부른다 */
+export function clearTouchEdges(state: TouchState): void {
+  state.action1At = null;
+  state.tapped.action1 = false;
+  state.tapped.action2 = false;
+}
 
 export function touchToInput(state: TouchState, actions: readonly InputAction[]): StandardInput {
   const input: StandardInput = {};
   if (actions.includes("move")) input.move = { ...state.move };
   if (actions.includes("run")) input.run = state.run;
   if (actions.includes("action1")) {
-    input.action1 = state.action1;
+    input.action1 = state.action1 || state.tapped.action1;
     if (state.action1At !== null) input.action1At = state.action1At;
   }
-  if (actions.includes("action2")) input.action2 = state.action2;
+  if (actions.includes("action2")) input.action2 = state.action2 || state.tapped.action2;
   return input;
 }

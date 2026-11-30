@@ -2,8 +2,16 @@
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 //
 // 나는 snapshot(예측, 서버와 어긋나지 않는다 — ADR-31)으로, 상대는 past(조금 과거의 서버 상태)로 그린다.
+// 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고, 돌려받은 LaneFrame의 비율로 걸음 사이를 보간해 그린다 —
+// 걸음 타이머가 흔들려도 끊겨 보이지 않는다 (SPEC M5-52, ADR-35). frame이 없으면 onSnapshot으로 받은 상태를 그린다.
 // 무대는 스냅샷에 없다: 라운드 시드로 서버와 같은 world를 만든다
-import type { GameScene, GameSceneContext, LaneSnapshot, StandardInput } from "@hocade/shared";
+import type {
+  GameScene,
+  GameSceneContext,
+  LaneFrame,
+  LaneSnapshot,
+  StandardInput,
+} from "@hocade/shared";
 import { SCENE_UI, PLAYER_COLORS, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
@@ -57,6 +65,7 @@ export const scene: GameScene = {
 
       override update() {
         this.sendInput(ctx.input.read());
+        this.applyFrame(ctx.net.frame?.() as LaneFrame | undefined);
         const { width, height } = this.scale;
         const ppu = (width * STAGE_FILL) / this.world.width;
         const cx = width / 2;
@@ -80,6 +89,23 @@ export const scene: GameScene = {
         if (this.mine) this.drawBody(this.mine, cx, toY, ppu, true);
       }
 
+      /** 걸음 사이를 보간한 몸으로 바꾼다 (frame이 없으면 onSnapshot으로 받은 그대로) */
+      private applyFrame(f: LaneFrame | undefined) {
+        const lerp = (a: unknown, b: unknown, k: number): TemplateLaneBody => {
+          const from = rules.decode(a);
+          const to = rules.decode(b);
+          return { ...to, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+        };
+        if (f?.me) this.mine = lerp(f.me.prev, f.me.curr, f.me.alpha);
+        if (f?.past) {
+          this.others.clear();
+          for (const [id, b] of Object.entries(f.past.to.bodies)) {
+            if (id === ctx.me) continue;
+            this.others.set(id, lerp(f.past.from.bodies[id] ?? b, b, f.past.alpha));
+          }
+        }
+      }
+
       private drawBody(
         b: TemplateLaneBody,
         cx: number,
@@ -96,7 +122,7 @@ export const scene: GameScene = {
         if (me) this.g.lineStyle(4, COLORS.me, 1).strokeCircle(x, y, BODY_RADIUS * ppu);
       }
 
-      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 틱마다 보낸다 (ARCHITECTURE §7) */
+      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 걸음마다 묶어 보낸다 (ARCHITECTURE §7.1) */
       private sendInput(input: StandardInput) {
         const key = JSON.stringify(input);
         if (key === this.lastSent) return;

@@ -6,7 +6,7 @@ import type { InputAction, StandardInput } from "@hocade/shared";
 import { createKeyboardInput, DEFAULT_BINDINGS, type KeyBindings } from "./keyboard";
 import { mergeInputs } from "./merge";
 import { createRunDetector } from "./run";
-import { type TouchState, touchToInput } from "./touch";
+import { clearTouchEdges, type TouchState, touchToInput } from "./touch";
 
 export interface GameInput {
   read(): StandardInput;
@@ -25,7 +25,7 @@ export function createGameInput(
   return {
     read() {
       const input = mergeInputs(keyboard.read(), touchToInput(touch, actions));
-      touch.action1At = null; // 에지: 한 번 읽으면 비운다
+      clearTouchEdges(touch); // 에지(누른 시각, 짧은 탭): 한 번 읽으면 비운다
       // 2연타 판정은 터치로 달리는 중에도 돌려 둔다 (상태를 놓치지 않게). 둘 중 하나라도 켜지면 달린다
       if (run) input.run = run.update(input.move, now()) || input.run === true;
       return input;

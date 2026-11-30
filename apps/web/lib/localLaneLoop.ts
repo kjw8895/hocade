@@ -1,15 +1,17 @@
 // 혼자 플레이용 사람마다 진행 루프 (M5-30). 브라우저 안에서 서버(laneRound) 역할을 한다:
-// 틱마다 최신 입력으로 내 몸을 한 걸음 진행하고 LaneSnapshot을 보낸다 (타이머가 늦게 불렸으면 시계만큼 따라잡는다 — laneNet과 같은 규칙). 씬은 GameSceneContext.net으로만 만나므로
-// 멀티(laneNet)와 씬 코드가 같다. 끝나거나(finished) 제한시간이 되면 순위를 알린다
+// 걸음 시계(시작 시각 + n × stepMs)보다 뒤처진 만큼 최신 입력으로 내 몸을 진행하고 LaneSnapshot을 보낸다. 진행은 씬이 매 프레임
+// 부르는 frame()에서 하고, 타이머(snapMs)는 프레임이 멈출 때를 위한 예비다 — laneNet과 같은 규칙 (SPEC M5-52, ADR-35).
+// 씬은 GameSceneContext.net으로만 만나므로 멀티(laneNet)와 씬 코드가 같다. 끝나거나(finished) 제한시간이 되면 순위를 알린다
 import type {
   GameManifest,
   GameSceneContext,
+  LaneFrame,
   LaneRules,
   LaneSnapshot,
   PlayerSlot,
   RankEntry,
 } from "@hocade/shared";
-import { DEFAULT_TICK_RATE, LANE_MAX_BEHIND_TICKS, createRng } from "@hocade/shared";
+import { createRng, laneTiming } from "@hocade/shared";
 import { latchButtons } from "./netcode";
 
 export interface LocalLaneLoop {
@@ -33,17 +35,18 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
   const { manifest, rules, me } = opts;
   const cfg = rules.config(opts.difficulty ?? manifest.defaultDifficulty);
   const world = rules.world(createRng(opts.seed), cfg);
-  const tickRate = manifest.tickRate ?? DEFAULT_TICK_RATE;
-  const dtMs = 1000 / tickRate;
-  const maxSteps = manifest.durationSec * tickRate;
+  const { stepMs, snapMs, maxSteps, behindSteps } = laneTiming(manifest);
   let body = rules.start(world, me, cfg);
+  /** 직전 걸음의 몸 (그리기 보간용) */
+  let prevBody = body;
   let steps = 0;
   let finishedStep: number | undefined;
   let current: unknown = {};
   const pressed = new Set<string>();
   let timer: ReturnType<typeof setInterval> | undefined;
-  /** 시계로 본 걸음 0의 시각 (start에서 정한다) */
+  /** 걸음 시계: 걸음 0의 시각 (start에서 정한다) */
   let clockStart = 0;
+  let running = false;
   const listeners = new Set<(s: unknown) => void>();
 
   const snapshot = (): LaneSnapshot => ({
@@ -54,16 +57,23 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
   const stop = () => {
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
+    running = false;
   };
 
-  const tick = () => {
-    // 이번 틱에 진행할 걸음 수: 시계보다 뒤처진 만큼 (최소 1, 최대 LANE_MAX_BEHIND_TICKS, laneNet과 같다)
-    const due = Math.floor((performance.now() - clockStart) / dtMs);
-    const n = Math.min(LANE_MAX_BEHIND_TICKS, Math.max(1, due - steps));
-    for (let k = 0; k < n && finishedStep === undefined && steps < maxSteps; k++) {
+  /** 걸음 시계로 본 지금 (걸음 단위, 소수) */
+  const stepClock = () => (performance.now() - clockStart) / stepMs;
+
+  /** 걸음 시계보다 뒤처진 만큼 진행한다 (한 번에 behindSteps까지, laneNet과 같다) */
+  const pump = () => {
+    if (!running) return;
+    const due = Math.min(maxSteps, Math.floor(stepClock()));
+    const n = Math.min(behindSteps, due - steps);
+    if (n <= 0) return;
+    for (let k = 0; k < n && finishedStep === undefined; k++) {
       // 누른 순간(latch)은 첫 걸음에만, 밀린 걸음은 지금 누르고 있는 그대로
       const input = k === 0 ? latchButtons(current, pressed) : current;
-      body = rules.step(world, body, input, dtMs);
+      prevBody = body;
+      body = rules.step(world, body, input, stepMs);
       steps += 1;
       if (rules.finished(world, body)) finishedStep = steps;
     }
@@ -93,11 +103,19 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
         cb(snapshot());
         return () => listeners.delete(cb);
       },
+      frame(): LaneFrame {
+        pump();
+        // 걸음 steps−1 → steps 사이를 걸음 시계의 소수 부분으로 (한 걸음 늦게 그린다). 멈췄거나 따라잡는 중이면 지금 걸음
+        const t = stepClock();
+        const alpha = !running || Math.floor(t) > steps ? 1 : Math.max(0, Math.min(1, t - steps));
+        return { me: { prev: rules.encode(prevBody), curr: rules.encode(body), alpha } };
+      },
     },
     start() {
-      if (timer === undefined && finishedStep === undefined && steps < maxSteps) {
-        clockStart = performance.now() - steps * dtMs;
-        timer = setInterval(tick, dtMs);
+      if (!running && finishedStep === undefined && steps < maxSteps) {
+        clockStart = performance.now() - steps * stepMs;
+        running = true;
+        timer = setInterval(pump, snapMs);
       }
     },
     stop,
