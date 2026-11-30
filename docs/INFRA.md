@@ -65,11 +65,11 @@ flowchart TB
 | 그 밖에 정적 파일에 없는 주소 | Worker → `404.html`을 404로 반환 | — |
 | `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
 | `GET /api/rooms/:code` | RoomHub 조회 (존재·인원·게임 정보) | — |
-| `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 | — |
+| `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 (응답에 방 ID 포함, `/ws?room=`용) | — |
 | `POST /api/guest` | 게스트 토큰 발급 | — |
 | `/api/auth/*` | Better Auth (요청마다 인스턴스 생성) | — |
 | `GET /api/config` | KV 원격 설정 | 60초 |
-| `GET /ws/:code` | IP당 분당 60회 제한(SPEC Q75) → RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달. 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
+| `GET /ws/:code` | IP당 분당 60회 제한(SPEC Q75) → `?room=`(티켓 응답의 방 ID)이 있으면 RoomHub 없이, 없으면 RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달 (ARCHITECTURE §9.3). 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
 | `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets | |
 
 ---

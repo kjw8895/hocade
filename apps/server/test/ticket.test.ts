@@ -99,7 +99,9 @@ describe("POST /api/rooms/:code/ticket", () => {
     const res = await post(code.toLowerCase(), { guestToken, nickname: "  빠른 수달 " });
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    const { ticket, exp } = (await res.json()) as { ticket: string; exp: number };
+    const body = (await res.json()) as { ticket: string; exp: number; roomId: string };
+    const { ticket, exp } = body;
+    expect(body.roomId).toBe(roomId); // /ws/:code?room= 직접 연결용 (M7-16)
     expect(exp).toBeGreaterThanOrEqual(before + TICKET_TTL_MS);
     expect(await verifyTicket(SERVER_SECRET, ticket, roomId, Date.now())).toEqual({
       playerId: "g_tester",

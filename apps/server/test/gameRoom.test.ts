@@ -269,3 +269,42 @@ describe("hello 마감 (M7-17)", () => {
     expect(await late.message(0)).toEqual({ t: "error", code: "badTicket" });
   });
 });
+
+describe("/ws/:code?room= 직접 연결 (M7-16)", () => {
+  it("room이 있으면 RoomHub를 거치지 않고 그 방에 들어간다 (코드가 해제된 뒤 재접속도 된다)", async () => {
+    const { code, roomId } = await newRoom();
+    const alice = await connect(code, roomId);
+    alice.send(hello(await ticketFor(roomId)));
+    expect(await alice.message(0)).toMatchObject({ t: "welcome", you: "g_alice" });
+    // RoomHub에서 코드를 지워도 room으로 붙는 재접속은 RoomHub를 보지 않는다
+    await env.ROOM_HUB.getByName(ROOM_HUB_NAME).release(code, roomId);
+    const bob = await connect(code, roomId);
+    bob.send(hello(await ticketForPlayer(roomId, guest("g_bob"))));
+    expect(await bob.message(0)).toMatchObject({ t: "welcome", you: "g_bob" });
+  });
+
+  it("형식이 틀린 room·이 네임스페이스가 만들지 않은 ID는 없는 방과 같이 첫 메시지에 거부한다", async () => {
+    const { code, roomId } = await newRoom();
+    for (const bad of ["nope", "0".repeat(64)]) {
+      const c = await connect(code, bad);
+      c.send(hello(await ticketFor(roomId)));
+      expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
+      expect(await c.closed()).toEqual({ code: 1008, reason: "badTicket" });
+    }
+  });
+
+  it("다른 방의 room으로 오면 티켓이 그 방 것이 아니라 badTicket", async () => {
+    const mine = await newRoom();
+    const other = await newRoom();
+    const c = await connect(mine.code, other.roomId);
+    c.send(hello(await ticketFor(mine.roomId)));
+    expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
+  });
+
+  it("형식이 틀린 코드에 room을 붙이면 없는 방과 같이 거부한다", async () => {
+    const { roomId } = await newRoom();
+    const c = await connect("!!", roomId);
+    c.send(hello(await ticketFor(roomId)));
+    expect(await c.message(0)).toEqual({ t: "error", code: "badTicket" });
+  });
+});

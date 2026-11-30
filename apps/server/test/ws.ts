@@ -36,9 +36,10 @@ export const hello = (ticket: string, v: number = PROTOCOL_VERSION) => ({
 export type Client = Awaited<ReturnType<typeof connect>>;
 
 /** WebSocket 접속. 받은 메시지와 닫힘을 기록한다 */
-export async function connect(code: string) {
+export async function connect(code: string, roomId?: string) {
+  const query = roomId === undefined ? "" : `?room=${encodeURIComponent(roomId)}`;
   return open(
-    await exports.default.fetch(`https://hocade.test/ws/${code}`, {
+    await exports.default.fetch(`https://hocade.test/ws/${code}${query}`, {
       headers: { Upgrade: "websocket" },
     }),
   );

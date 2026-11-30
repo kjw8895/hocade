@@ -609,10 +609,12 @@ GameRoom은 이 타입만 안다. 회원 여부에 따라 달라지는 것은 **
 
 ```
 1. 클라이언트 → Worker  POST /api/rooms/:code/ticket  (게스트 토큰 또는 회원 세션)
-2. Worker → 짧은 수명(60초) 서명 티켓 { playerId, kind, nickname, roomId, exp }
-3. 클라이언트 → WS /ws/:code  hello{ticket}
-4. GameRoom DO → 티켓 서명·만료 검증 함수 → 입장
+2. Worker → 짧은 수명(60초) 서명 티켓 { playerId, kind, nickname, roomId, exp } + 응답에 roomId
+3. 클라이언트 → WS /ws/:code?room=<roomId>  hello{ticket}
+4. GameRoom DO → 티켓 서명·만료·방 ID 검증 → (첫 입장이면 RoomHub activate) → 입장
 ```
+
+**RoomHub를 한 번만 거친다** (SPEC M7-16): RoomHub는 전역 인스턴스 하나라, 재접속마다 티켓 발급과 `/ws`에서 두 번 부르면 배포 직후 모두가 함께 다시 붙을 때 한곳에 몰린다. 그래서 티켓 응답에 `roomId`를 실어 `/ws/:code?room=`이면 Worker가 RoomHub 없이 바로 GameRoom에 넘긴다. 경로의 코드가 그 방 코드인지는 첫 입장 때 RoomHub `activate(code, roomId)`가 확인하고(M7-18), 티켓이 방 ID에 묶여 있어 다른 방에는 들어갈 수 없다. `room`이 없는 요청(구버전 탭)은 코드로 RoomHub에서 찾는다. 형식이 틀리거나 이 네임스페이스가 만들지 않은 `room`은 없는 방과 같이 처리한다. 브라우저는 재접속마다 티켓을 받기 전에 0~3초 무작위로 기다린다 (SPEC Q78, `RECONNECT_JITTER_MS`) — PartySocket은 첫 재시도를 지연 없이, 무작위성 없이 하기 때문이다.
 
 DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에서 DB 의존 제거).
 
@@ -737,7 +739,7 @@ apps/web/
 │  ├ AdSlot.tsx
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
-   ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초), 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
+   ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초, 재접속마다 0~3초 무작위 대기), 티켓의 roomId로 /ws?room= 연결, 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
    ├ netcode/                     B형 전용: 나·입력 없는 사물 예측(가장 최근 스냅샷 + rules.step), 상대 과거 상태(받은 스냅샷을 2틱 늦게), 입력 전송({seq, i}).
    │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
    ├ input/                       키보드·터치 → 표준 액션
@@ -870,6 +872,7 @@ apps/web/
 | ADR-31 | 몸끼리 부딪히지 않는 실시간 게임(인내의 계단)은 새 게임 형태 `kind: "lane"`(`LaneRules`, `room/laneRound.ts`)으로 둔다. 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음씩 진행하고, 브라우저는 가만히 있어도 틱마다 입력을 보낸다. 메시지 모양은 B형과 같아 `PROTOCOL_VERSION`을 올리지 않는다 (SPEC M5-30, Q71) | B형 runner를 그대로 쓰기, B형 runner에 "사람마다 진행" 분기 넣기, 가만히 있는 동안을 "멈춤 n틱"으로 묶어 보내기 | B형은 서버 틱에 입력을 맞추므로 한 틱만 밀려도 점프 착지가 달라져 내 캐릭터가 고쳐진다. 부딪히지 않으면 남의 입력을 기다릴 이유가 없어 사람마다 진행하면 예측이 정확히 맞는다 (지연 시뮬레이션 고쳐짐 0번). B형 runner에 분기를 넣으면 형태 분기가 `match.ts` 밖으로 샌다 (ADR-03). 묶어 보내기는 메시지를 줄이지만 사용자 결정으로 하지 않는다. 대가: 가만히 있는 사람도 초당 20개 메시지 (DO 요청 과금) |
 | ADR-32 | 애드센스 스크립트는 **빌드 플래그 `HOCADE_ADS`**로 정적 HTML `<head>`에 넣고, production 빌드만 켠다 (SPEC M6-14) | 모든 빌드에 넣기, JS가 `/api/config`(KV)를 읽은 뒤 스크립트를 끼우기, Worker HTMLRewriter로 넣기 | 모든 빌드에 넣으면 로컬·E2E·staging에서도 구글로 요청이 나가고, 개발 중 클릭이 무효 트래픽이 될 수 있다. JS로 끼우면 HTML 원문에 스니펫이 없어 소유권 확인이 실패할 수 있다. HTMLRewriter는 정적 HTML을 Worker로 돌려야 한다(`run_worker_first`). 대가: 켜고 끄려면 재빌드·재배포. 광고를 멈추는 건 M6-8·M6-9의 KV 값으로 한다 |
 | ADR-33 | 여의봉(유일한 B형 게임)을 지우면서 **B형 기반(`realtimeRound`, 넷코드, 입력·스냅샷 프로토콜, `_template-realtime`, `new:game --kind realtime`)은 남긴다** (SPEC M5-48) | B형 기반까지 제거 | 인내의 계단(lane)이 B형 넷코드 일부(`realtimeNet`의 보간·스냅샷 타입, `predict`, `stageNet`, 이동 입력)를 함께 쓴다. 몸끼리 부딪히는 실시간 게임을 다시 만들 때 그대로 쓸 수 있다. 여의봉에 기대던 B형 테스트는 테스트 안의 가짜 B형 게임과 `realtimeRound.test.ts`(되감기 등 단위 테스트)가 맡는다. 측정 봇(`bot.mjs`·`latency.mjs`)은 여의봉 스냅샷 모양을 가정해 함께 지웠다 |
+| ADR-34 | 재접속 몰림은 **브라우저 재접속 무작위 대기(0~3초) + 티켓 응답의 `roomId`로 `/ws`가 RoomHub를 건너뛰기**로 줄인다. 코드가 방에 묶였는지는 첫 입장 때 RoomHub `activate(code, roomId)`가 확인한다 (SPEC M7-16·M7-18, Q78) | RoomHub를 코드 앞글자로 샤딩, 무작위 대기만 | 샤딩은 효과가 가장 크지만 기존 방 코드 이관이 필요하고 지금 규모에는 과하다. 무작위 대기만으로는 재접속당 RoomHub 호출이 2번 그대로다. 대가: 재접속이 평균 1.5초 늦어진다 (재접속 유예 30초 안) |
 
 ---
 

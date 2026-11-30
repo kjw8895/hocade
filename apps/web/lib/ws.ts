@@ -35,6 +35,12 @@ export type AppMsg = Exclude<ClientMsg, { t: "hello" | "ping" }>;
 export const CLOCK_SYNC_PINGS = 3;
 /** 다시 붙기 전 기다리는 시간: 1초에서 시작해 1.5배씩, 최대 10초 (SPEC Q40) */
 export const RECONNECT_DELAY = { min: 1000, max: 10_000, grow: 1.5 } as const;
+/**
+ * 재접속마다 티켓을 받기 전에 0~이 값 사이에서 무작위로 더 기다린다 (SPEC Q78, M7-16).
+ * PartySocket은 첫 재시도를 지연 0으로 하고 무작위성이 없어, 배포로 모든 연결이 함께 끊기면
+ * 전부 같은 순간에 RoomHub(전역 인스턴스 하나)로 몰린다. 처음 접속은 기다리지 않는다
+ */
+export const RECONNECT_JITTER_MS = 3000;
 
 export interface RoomConnectionOptions {
   code: string;
@@ -65,6 +71,9 @@ interface Deps {
   now: () => number;
   guestToken: () => Promise<string>;
   reconnectDelay: { min: number; max: number; grow: number };
+  /** 0 이상 1 미만 (재접속 대기, Q78) */
+  random: () => number;
+  sleep: (ms: number) => Promise<void>;
 }
 
 /** 넘겨받지 않은 의존성만 브라우저 값으로 채운다 (테스트는 window 없이 돈다) */
@@ -76,6 +85,8 @@ function withBrowserDeps(d: Partial<Deps> = {}): Deps {
     now: d.now ?? (() => Date.now()),
     guestToken: d.guestToken ?? (async () => (await ensureGuest()).token),
     reconnectDelay: d.reconnectDelay ?? RECONNECT_DELAY,
+    random: d.random ?? Math.random,
+    sleep: d.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
   };
 }
 
@@ -101,13 +112,21 @@ export function bestOffset(samples: readonly ClockSample[]): number | null {
 
 // ── 티켓 ─────────────────────────────────────────────
 
-export type TicketResult = { ticket: string } | { terminal: CloseReason } | { retry: true };
+/** roomId가 있으면 /ws/:code?room=으로 RoomHub를 거치지 않고 붙는다 (M7-16). 이전 서버는 주지 않는다 */
+export type TicketResult =
+  { ticket: string; roomId?: string } | { terminal: CloseReason } | { retry: true };
 
 /** 티켓 발급 응답 해석. 방이 없거나 닉네임·게스트 토큰이 틀리면 다시 시도해도 같으므로 끝낸다 */
 export async function readTicketResponse(res: Response): Promise<TicketResult> {
   if (res.ok) {
-    const body = (await res.json().catch(() => null)) as { ticket?: unknown } | null;
-    return typeof body?.ticket === "string" ? { ticket: body.ticket } : { retry: true };
+    const body = (await res.json().catch(() => null)) as {
+      ticket?: unknown;
+      roomId?: unknown;
+    } | null;
+    if (typeof body?.ticket !== "string") return { retry: true };
+    return typeof body.roomId === "string"
+      ? { ticket: body.ticket, roomId: body.roomId }
+      : { ticket: body.ticket };
   }
   if (res.status === 404) return { terminal: "roomNotFound" };
   if (res.status === 400) return { terminal: "badNickname" };
@@ -148,6 +167,11 @@ export function connectRoom(options: RoomConnectionOptions): RoomConnection {
   /** 붙기 직전마다 불린다: 새 티켓을 받아 두고 ws 주소를 돌려준다 */
   const nextUrl = async (): Promise<string> => {
     setStatus(everJoined ? "reconnecting" : "connecting");
+    // 재접속이면 무작위로 조금 기다렸다 붙는다: 배포로 다 같이 끊겨도 한꺼번에 몰리지 않게 (Q78)
+    if (everJoined) {
+      await deps.sleep(deps.random() * RECONNECT_JITTER_MS);
+      if (terminal) throw new TerminalError(terminal); // 기다리는 동안 close()
+    }
     let result: TicketResult;
     try {
       const res = await deps.fetch(`${deps.origin}/api/rooms/${code}/ticket`, {
@@ -165,7 +189,8 @@ export function connectRoom(options: RoomConnectionOptions): RoomConnection {
     }
     if ("retry" in result) throw new Error("ticket unavailable");
     ticket = result.ticket;
-    return `${deps.origin.replace(/^http/, "ws")}/ws/${code}`;
+    const room = result.roomId === undefined ? "" : `?room=${encodeURIComponent(result.roomId)}`;
+    return `${deps.origin.replace(/^http/, "ws")}/ws/${code}${room}`;
   };
 
   const rws = new ReconnectingWebSocket(nextUrl, null, {
