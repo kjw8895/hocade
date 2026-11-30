@@ -12,7 +12,7 @@ interface Progress {
   over: boolean;
   /** 씬이 보낸 기록(ms). 멈추기 전에는 null */
   stopped: number | null;
-  /** 어려움에서 숫자가 가려졌는지 */
+  /** 숫자가 가려졌는지 (보통 5초, 어려움 3초) */
   hidden: boolean;
 }
 
@@ -77,6 +77,24 @@ test("10초세기: 화면 A 버튼으로도 멈춘다", async ({ page }) => {
   await page.getByTestId("touch-action1").click();
   await expect.poll(async () => (await state(page))?.q).toBe(1);
   expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(500);
+});
+
+test("10초세기: 보통은 5초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {
+  await ready(page);
+  expect((await state(page))!.hidden).toBe(false);
+
+  // 어려움(3초)과 달리 4초가 지나도 아직 보인다
+  await elapsedAtLeast(page, 4_000);
+  expect((await state(page))!.hidden).toBe(false);
+
+  await expect.poll(async () => (await state(page))?.hidden, { timeout: 8_000 }).toBe(true);
+  await page.screenshot({ path: info.outputPath("normal-hidden.png") });
+
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.q).toBe(1);
+  // 가린 시각(씬 기준 5초) 뒤에 멈췄으므로 기록도 5초 이상이다
+  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(5_000);
+  expect((await state(page))!.stopped).toBe((await state(page))!.results[0]!.value);
 });
 
 test("10초세기: 어려움은 3초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {

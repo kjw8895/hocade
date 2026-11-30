@@ -155,7 +155,7 @@ export const scene: GameScene = {
         ctx.net.send({ q: 0, a: record });
         ctx.events.emit("stopped", { record });
 
-        // 어려움도 멈추면 숫자를 보여 준다
+        // 가려졌어도 멈추면 숫자를 보여 준다
         this.hide(false);
         this.digits.setText(format(record)).setColor(TEXT.stopped);
         this.drawTicks(record);
@@ -198,7 +198,7 @@ export const scene: GameScene = {
         this.drawTicks(0);
       }
 
-      /** 10칸 눈금: 지난 초만큼 칠한다 (10초를 넘으면 다시 처음부터). 어려움에서 숫자를 가리면 함께 가린다 */
+      /** 10칸 눈금: 지난 초만큼 칠한다 (10초를 넘으면 다시 처음부터). 숫자를 가리면 함께 가린다 */
       private drawTicks(ms: number) {
         const sec = Math.floor(ms / 1000);
         if (sec === this.ticksDrawn) return;

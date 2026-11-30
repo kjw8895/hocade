@@ -11,14 +11,14 @@ export interface TenSecondsConfig {
   targetMs: number;
   /** 기록과 서버가 받은 시각의 차이가 이보다 크면 받은 시각을 기록으로 쓴다 (임시값) */
   toleranceMs: number;
-  /** 숫자를 가리기 시작하는 시각. null이면 끝까지 보인다 (어려움 3초는 임시값) */
+  /** 숫자를 가리기 시작하는 시각 (보통 5초·어려움 3초, 2026-11-30 사용자 결정). 화면에만 쓰고 채점에는 쓰지 않는다 */
   hideAfterMs: number | null;
 }
 
 const BASE = { targetMs: 10_000, toleranceMs: 2_000 } as const;
 
 export const CONFIGS = {
-  normal: { ...BASE, hideAfterMs: null },
+  normal: { ...BASE, hideAfterMs: 5_000 },
   hard: { ...BASE, hideAfterMs: 3_000 },
 } as const satisfies Record<TenSecondsDifficulty, TenSecondsConfig>;
 
