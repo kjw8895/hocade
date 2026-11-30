@@ -7,12 +7,14 @@
 // 편 번호(0 왼쪽, 1 오른쪽, 2 아래)는 rules.ts가 정하고, **어느 색·포즈의 편이 어느 방향에 서는지**는
 // 화면에만 걸린 문제라 여기서 라운드 시드로 정한다 (모두에게 같고 라운드 동안 바뀌지 않는다).
 //
+// 캐릭터는 편 색 테두리 원 배지에 담겨 있고, 줄 배치·크기는 가위바위보와 같다 (docs/ART.md).
+//
 // 모션은 **입력을 막지 않는다** (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
 // 논리 상태(q·서버 전송)는 누른 즉시 진행하고, 돌던 트윈은 다음 입력이 오면 그 자리에서 끝낸다.
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import Phaser from "phaser";
-import { FIGURE_ORIGIN, TEAM_STYLES, teamFrame } from "./art";
+import { TEAM_STYLES, teamFrame } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
 import { type LeftRightPuzzle, rules } from "./rules";
@@ -32,25 +34,33 @@ const DIR_LABEL: Record<(typeof TEAM_DIRS)[number], string> = {
   down: "↓",
 };
 
-/** 편 본보기가 서는 자리 (발 위치). 맞힌 캐릭터는 이 자리로 날아간다 */
-const SAMPLE_POS = [
-  { x: 96, y: 560 },
-  { x: W - 96, y: 560 },
-  { x: W / 2, y: 1000 },
-];
-
-/** 줄: 맨 앞은 아래쪽에 크게, 뒤 캐릭터는 위로 작게 겹쳐 쌓인다 */
+/** 줄: 맨 앞은 아래쪽에 크게, 뒤 배지는 위로 작게 쌓인다 (가위바위보와 같은 값). 배지 이미지 원점은 가운데 */
 const QUEUE_SHOWN = 6;
-const QUEUE_FRONT = { x: W / 2, y: 780 };
-const QUEUE_GAP = 88;
+const QUEUE_X = W / 2;
+const FRONT_Y = 740;
+/** 1번 자리(맨 앞 바로 뒤) 위치와 그 뒤 간격. 뒤 배지끼리 반쯤 겹쳐 쌓인다 */
+const BEHIND_Y = 584;
+const QUEUE_GAP = 64;
 const FRONT_SCALE = 1;
-const BEHIND_SCALE = 0.72;
-const BEHIND_ALPHA = 0.8;
-const SAMPLE_SCALE = 0.9;
+const BEHIND_SCALE = 0.55;
+/** 원 배지가 반쯤 겹치므로 불투명하게 둔다 (반투명이면 아래 원이 비쳐 지저분하다) */
+const BEHIND_ALPHA = 1;
 
-/** 맞힘: 그 편 본보기 쪽으로 커지며 날아가 사라진다 */
+/**
+ * 편 본보기가 서는 자리 (배지 가운데). 맞힌 캐릭터는 이 자리로 날아간다.
+ * 왼쪽·오른쪽은 맨 앞과 같은 높이라 날아가는 배지가 줄을 가리지 않는다
+ */
+const SAMPLE_POS = [
+  { x: 96, y: FRONT_Y - 6 },
+  { x: W - 96, y: FRONT_Y - 6 },
+  { x: W / 2, y: 940 },
+];
+const SAMPLE_SCALE = 0.6;
+/** 본보기 아래 방향 표시 */
+const SAMPLE_LABEL_DY = 100;
+
+/** 맞힘: 그 편 본보기 쪽으로 작아지며 날아가 사라진다 */
 const SEND_MS = 220;
-const SEND_SCALE = 1.25;
 /** 틀림: 제자리에서 ✕가 떴다가 캐릭터와 함께 사라진다 */
 const CROSS_POP_MS = 90;
 const CROSS_HOLD_MS = 90;
@@ -110,10 +120,8 @@ export const scene: GameScene = {
       private styles: number[] = [];
       /** queue[i]는 늘 i번 자리로 간다 (프레임만 바꿔 쓴다) */
       private queue: Phaser.GameObjects.Image[] = [];
-      private queueShadows: Phaser.GameObjects.Image[] = [];
       /** 줄에서 빠지는 중인 캐릭터 한 명. 다음 입력이 오면 바로 치운다 */
       private leaving!: Phaser.GameObjects.Image;
-      private leavingShadow!: Phaser.GameObjects.Image;
       private cross!: Phaser.GameObjects.Graphics;
       private buttons: DirButton[] = [];
 
@@ -132,9 +140,10 @@ export const scene: GameScene = {
           .shuffle(TEAM_STYLES.map((_, i) => i))
           .slice(0, this.cfg.teams);
 
+        // 맨 앞 배지 뒤 강조. 배지의 원은 그림자 자리만큼 프레임 가운데보다 조금 위에 있다
         const spot = this.add.graphics().setDepth(-2);
-        spot.fillStyle(COLORS.spot, 0.3);
-        spot.fillEllipse(QUEUE_FRONT.x, QUEUE_FRONT.y, 190, 54);
+        spot.fillStyle(COLORS.spot, 0.22);
+        spot.fillCircle(QUEUE_X, FRONT_Y - 6, 150);
 
         this.buildSamples();
         this.buildQueue();
@@ -196,7 +205,7 @@ export const scene: GameScene = {
       /** i번 자리의 위치·크기·투명도. QUEUE_SHOWN번(줄 뒤 바깥)은 투명해서 들어오며 나타난다 */
       private slot(i: number) {
         return {
-          y: QUEUE_FRONT.y - i * QUEUE_GAP,
+          y: i === 0 ? FRONT_Y : BEHIND_Y - (i - 1) * QUEUE_GAP,
           scale: i === 0 ? FRONT_SCALE : BEHIND_SCALE,
           alpha: i === 0 ? 1 : i >= QUEUE_SHOWN ? 0 : BEHIND_ALPHA,
         };
@@ -204,9 +213,7 @@ export const scene: GameScene = {
 
       private place(i: number, at: number) {
         const to = this.slot(at);
-        for (const obj of [this.queue[i]!, this.queueShadows[i]!]) {
-          obj.setPosition(QUEUE_FRONT.x, to.y).setScale(to.scale).setAlpha(to.alpha);
-        }
+        this.queue[i]!.setPosition(QUEUE_X, to.y).setScale(to.scale).setAlpha(to.alpha);
       }
 
       /** 줄 그림을 지금 q에 맞춘다. animate면 한 칸 뒤에서 시작해 제자리로 당겨온다 */
@@ -220,7 +227,7 @@ export const scene: GameScene = {
           this.place(i, i + 1);
           const to = this.slot(i);
           this.tweens.add({
-            targets: [this.queue[i]!, this.queueShadows[i]!],
+            targets: this.queue[i]!,
             y: to.y,
             scale: to.scale,
             alpha: to.alpha,
@@ -232,16 +239,9 @@ export const scene: GameScene = {
 
       /** 돌던 모션을 그 자리에서 끝낸다. 연타해도 입력이 씹히지 않게 하는 지점이다 */
       private settle() {
-        this.tweens.killTweensOf([
-          ...this.queue,
-          ...this.queueShadows,
-          this.leaving,
-          this.leavingShadow,
-          this.cross,
-        ]);
+        this.tweens.killTweensOf([...this.queue, this.leaving, this.cross]);
         for (let i = 0; i < QUEUE_SHOWN; i++) this.place(i, i);
         this.leaving.setVisible(false);
-        this.leavingShadow.setVisible(false);
         this.cross.setVisible(false);
       }
 
@@ -250,39 +250,33 @@ export const scene: GameScene = {
         this.settle();
 
         const front = this.queue[0]!;
-        for (const obj of [this.leaving, this.leavingShadow]) {
-          obj
-            .setPosition(QUEUE_FRONT.x, QUEUE_FRONT.y)
-            .setScale(FRONT_SCALE)
-            .setAlpha(1)
-            .setVisible(true);
-        }
-        this.leaving.setFrame(front.frame.name);
+        this.leaving
+          .setFrame(front.frame.name)
+          .setPosition(QUEUE_X, FRONT_Y)
+          .setScale(FRONT_SCALE)
+          .setAlpha(1)
+          .setVisible(true);
 
         if (correct) {
-          // 보낸 편 본보기 쪽으로 커지며 날아간다
+          // 보낸 편 본보기 쪽으로 작아지며 날아간다 (왼쪽·오른쪽은 수평, 아래는 수직이라 줄을 가리지 않는다)
           const to = SAMPLE_POS[team]!;
           this.tweens.add({
-            targets: [this.leaving, this.leavingShadow],
+            targets: this.leaving,
             x: to.x,
             y: to.y,
-            scale: SEND_SCALE,
+            scale: SAMPLE_SCALE,
             duration: SEND_MS,
             ease: "Quad.easeOut",
           });
           this.tweens.add({
-            targets: [this.leaving, this.leavingShadow],
+            targets: this.leaving,
             alpha: 0,
             delay: SEND_MS * 0.5,
             duration: SEND_MS * 0.5,
           });
         } else {
           // 제자리에서 ✕가 떴다가 캐릭터와 함께 사라진다
-          this.cross
-            .setPosition(QUEUE_FRONT.x, QUEUE_FRONT.y - 74)
-            .setScale(0.55)
-            .setAlpha(1)
-            .setVisible(true);
+          this.cross.setPosition(QUEUE_X, FRONT_Y).setScale(0.55).setAlpha(1).setVisible(true);
           this.tweens.add({
             targets: this.cross,
             scale: 1,
@@ -290,7 +284,7 @@ export const scene: GameScene = {
             ease: "Back.easeOut",
           });
           this.tweens.add({
-            targets: [this.cross, this.leaving, this.leavingShadow],
+            targets: [this.cross, this.leaving],
             alpha: 0,
             delay: CROSS_POP_MS + CROSS_HOLD_MS,
             duration: CROSS_FADE_MS,
@@ -305,13 +299,9 @@ export const scene: GameScene = {
       private buildSamples() {
         for (let team = 0; team < this.cfg.teams; team++) {
           const pos = SAMPLE_POS[team]!;
-          this.add.image(pos.x, pos.y, ATLAS, "shadow").setScale(SAMPLE_SCALE);
+          this.add.image(pos.x, pos.y, ATLAS, this.frameOf(team)).setScale(SAMPLE_SCALE);
           this.add
-            .image(pos.x, pos.y, ATLAS, this.frameOf(team))
-            .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
-            .setScale(SAMPLE_SCALE);
-          this.add
-            .text(pos.x, pos.y + 34, DIR_LABEL[TEAM_DIRS[team]!], {
+            .text(pos.x, pos.y + SAMPLE_LABEL_DY, DIR_LABEL[TEAM_DIRS[team]!], {
               fontFamily: "sans-serif",
               fontSize: "56px",
               fontStyle: "bold",
@@ -322,24 +312,12 @@ export const scene: GameScene = {
       }
 
       private buildQueue() {
-        // 앞 캐릭터가 뒤 캐릭터를 가리도록 깊이를 준다 (맨 앞이 가장 위)
+        // 앞 배지가 뒤 배지를 가리도록 깊이를 준다 (맨 앞이 가장 위)
         for (let i = 0; i < QUEUE_SHOWN; i++) {
-          const depth = (QUEUE_SHOWN - i) * 2;
-          this.queueShadows[i] = this.add
-            .image(QUEUE_FRONT.x, 0, ATLAS, "shadow")
-            .setDepth(depth - 1);
-          this.queue[i] = this.add
-            .image(QUEUE_FRONT.x, 0, ATLAS, teamFrame(0))
-            .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
-            .setDepth(depth);
+          this.queue[i] = this.add.image(QUEUE_X, 0, ATLAS, teamFrame(0)).setDepth(QUEUE_SHOWN - i);
         }
         // 빠지는 캐릭터는 줄과 편 본보기 위를 지나간다
-        this.leavingShadow = this.add.image(0, 0, ATLAS, "shadow").setDepth(20).setVisible(false);
-        this.leaving = this.add
-          .image(0, 0, ATLAS, teamFrame(0))
-          .setOrigin(FIGURE_ORIGIN.x, FIGURE_ORIGIN.y)
-          .setDepth(21)
-          .setVisible(false);
+        this.leaving = this.add.image(0, 0, ATLAS, teamFrame(0)).setDepth(21).setVisible(false);
       }
 
       /** 오답 ✕. 가운데를 (0, 0)으로 그려 setScale이 가운데를 기준으로 커지게 한다 */

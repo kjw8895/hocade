@@ -1,17 +1,12 @@
 // 가위바위보 아트 (SPEC Q61, docs/ART.md). 손 그림은 사용자가 직접 그린 PNG(assets/hand{0~2}.png)이고,
-// 여기서는 손을 담는 원 배지(흰 원·테두리 색·그림자)와 시트 배치를 만든다.
+// 원 배지(흰 원·테두리 색·그림자)는 편 가르기와 같은 공용 badge를 쓴다. 여기서는 손 배치와 시트만 만든다.
 // 손 PNG는 시트 SVG 안에 data URI로 한 번씩 넣고 보통·어려움 프레임이 함께 쓴다 (씬은 atlas.svg 하나만 불러온다).
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
 import { PLAYER_COLORS } from "@hocade/shared";
-import { render, SPACING, type Frame } from "@hocade/shared/art";
+import { BADGE, BADGE_CIRCLE, badge, render, SPACING, type Frame } from "@hocade/shared/art";
 
-/** 배지 프레임 크기 (정사각형) */
-export const BADGE = 240;
+export { BADGE, BADGE_EXTENT } from "@hocade/shared/art";
 
-/** 원: 그림자가 아래로 비어져 나오도록 가운데보다 조금 위에 둔다 */
-const CIRCLE = { cx: BADGE / 2, cy: BADGE / 2 - 6, r: 108 };
-const SHADOW_DY = 7;
-const RING_W = 12;
 /** 손 그림의 긴 변 = 원 지름의 이 비율 */
 const HAND_FIT = 0.66;
 
@@ -33,7 +28,7 @@ export interface HandImage {
 
 /** 원 안에 그릴 손 크기 */
 export function handSize(img: HandImage): { w: number; h: number } {
-  const k = (2 * CIRCLE.r * HAND_FIT) / Math.max(img.w, img.h);
+  const k = (2 * BADGE_CIRCLE.r * HAND_FIT) / Math.max(img.w, img.h);
   return { w: Math.round(img.w * k), h: Math.round(img.h * k) };
 }
 
@@ -63,15 +58,11 @@ export function buildFrames(hands: readonly HandImage[]): {
   for (const colored of [true, false]) {
     hands.forEach((img, hand) => {
       const s = handSize(img);
-      const { cx, cy, r } = CIRCLE;
+      const { cx, cy } = BADGE_CIRCLE;
       const ring = colored ? PLAYER_COLORS[RING_COLORS[hand]!]!.fill : null;
       const svg =
         (frames.length === 0 ? defs : "") +
-        `<circle cx="${cx}" cy="${cy + SHADOW_DY}" r="${r}" fill="rgba(31,36,51,0.18)"/>` +
-        (ring
-          ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ring}"/><circle cx="${cx}" cy="${cy}" r="${r - RING_W}" fill="#ffffff"/>`
-          : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>`) +
-        `<use href="#rps-hand${hand}" x="${cx - s.w / 2}" y="${cy - s.h / 2}"/>`;
+        badge(`<use href="#rps-hand${hand}" x="${cx - s.w / 2}" y="${cy - s.h / 2}"/>`, ring);
       frames.push({
         name: handFrame(hand, colored),
         x: hand * cell,
@@ -84,11 +75,3 @@ export function buildFrames(hands: readonly HandImage[]): {
   }
   return { frames, width: hands.length * cell, height: 2 * cell };
 }
-
-/** 원·그림자가 프레임 안에 들어가는가 (art.test.ts) */
-export const badgeExtent = {
-  minX: CIRCLE.cx - CIRCLE.r,
-  maxX: CIRCLE.cx + CIRCLE.r,
-  minY: CIRCLE.cy - CIRCLE.r,
-  maxY: CIRCLE.cy + SHADOW_DY + CIRCLE.r,
-};

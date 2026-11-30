@@ -27,6 +27,7 @@ export type Shape =
 
 const OUTLINE = 12; // 외곽선 두께 (양쪽 합)
 const RIM = 6; // 흰 테두리 두께 (양쪽 합)
+const INK = 9; // ink 방식 외곽선 두께 (양쪽 합). 흰 테두리가 없어 OUTLINE + RIM 안에 들어간다
 
 /** 한 겹 그리기. grow만큼 도형을 키우고(dx, dy)만큼 옮긴다 */
 function layer(shapes: Shape[], color: string, grow: number, dx = 0, dy = 0): string {
@@ -47,8 +48,11 @@ function layer(shapes: Shape[], color: string, grow: number, dx = 0, dy = 0): st
 }
 
 /** 겹쳐 그리기: (외곽선) → (흰 테두리) → 음영 → 몸통. 괄호는 style에 따라 생략(왼쪽 위로 살짝 옮겨 오른쪽 아래에 음영이 보이게) */
-/** 테두리 방식: dark=흰 테두리+검은 외곽선, tone=흰 테두리+같은 계열 진한 외곽선, rim=흰 테두리만, none=없음 */
-export type OutlineStyle = "dark" | "tone" | "rim" | "none";
+/**
+ * 테두리 방식: dark=흰 테두리+검은 외곽선, tone=흰 테두리+같은 계열 진한 외곽선, rim=흰 테두리만,
+ * ink=흰 테두리 없이 먹색 외곽선만(원 배지 안 캐릭터, 가위바위보 손 그림 결), none=없음
+ */
+export type OutlineStyle = "dark" | "tone" | "rim" | "ink" | "none";
 
 /** 캐릭터는 흰 스티커 테두리를 두른다 (SPEC Q26, 2026-11-27 변경). 다른 방식은 비교용 */
 export const ATLAS_STYLE: OutlineStyle = "rim";
@@ -70,6 +74,14 @@ export function sticker(
   extra = "",
   style: OutlineStyle = "dark",
 ): string {
+  if (style === "ink") {
+    return (
+      layer(shapes, STICKER.ink, INK) +
+      layer(shapes, shade, 0) +
+      layer(shapes, fill, -4, -1.5, -2) +
+      extra
+    );
+  }
   const outline =
     style === "dark" ? STICKER.outline : style === "tone" ? darken(shade, 0.45) : undefined;
   return (
@@ -217,6 +229,37 @@ export function shapeExtent(shapes: readonly Shape[]) {
   }
   return { minX, minY, maxX, maxY };
 }
+
+// ── 원 배지 ─────────────────────────────────────────────
+// 줄에 서는 그림(가위바위보 손, 편 가르기 캐릭터)을 담는 흰 원. 두 게임이 같은 모양·크기를 쓴다 (docs/ART.md)
+
+/** 배지 프레임 크기 (정사각형) */
+export const BADGE = 240;
+/** 원: 그림자가 아래로 비어져 나오도록 가운데보다 조금 위에 둔다 */
+export const BADGE_CIRCLE = { cx: BADGE / 2, cy: BADGE / 2 - 6, r: 108 } as const;
+const BADGE_SHADOW_DY = 7;
+/** 색 테두리 두께 */
+export const BADGE_RING_W = 12;
+
+/** 그림자 → (색 테두리) → 흰 원 → 안에 그릴 것. ring이 null이면 테두리 없는 흰 원 */
+export function badge(inner: string, ring: string | null): string {
+  const { cx, cy, r } = BADGE_CIRCLE;
+  return (
+    `<circle cx="${cx}" cy="${cy + BADGE_SHADOW_DY}" r="${r}" fill="rgba(31,36,51,0.18)"/>` +
+    (ring
+      ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ring}"/><circle cx="${cx}" cy="${cy}" r="${r - BADGE_RING_W}" fill="#ffffff"/>`
+      : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>`) +
+    inner
+  );
+}
+
+/** 원·그림자가 차지하는 범위 (게임별 art.test.ts가 프레임 안인지 확인) */
+export const BADGE_EXTENT = {
+  minX: BADGE_CIRCLE.cx - BADGE_CIRCLE.r,
+  maxX: BADGE_CIRCLE.cx + BADGE_CIRCLE.r,
+  minY: BADGE_CIRCLE.cy - BADGE_CIRCLE.r,
+  maxY: BADGE_CIRCLE.cy + BADGE_SHADOW_DY + BADGE_CIRCLE.r,
+} as const;
 
 // ── 시트 ────────────────────────────────────────────────
 
