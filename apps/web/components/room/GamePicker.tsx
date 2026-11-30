@@ -46,7 +46,9 @@ function GameFace({ id, blocked = false }: { id: string; blocked?: boolean }) {
             </span>
           )}
         </span>
-        {summary && <span className="text-chalk-dim text-xs leading-snug">{summary}</span>}
+        {summary && (
+          <span className="text-chalk-dim text-xs leading-snug whitespace-pre-line">{summary}</span>
+        )}
       </span>
     </>
   );

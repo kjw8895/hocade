@@ -72,7 +72,7 @@ export default async function GamePage({
 
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold">{text.name}</h1>
-        <p className="text-chalk-dim">{about(`${id}.summary`)}</p>
+        <p className="text-chalk-dim whitespace-pre-line">{about(`${id}.summary`)}</p>
       </header>
 
       <Image
@@ -96,7 +96,7 @@ export default async function GamePage({
 
       <section className="flex flex-col gap-2">
         <h2 className="font-bold">{t("howTo")}</h2>
-        <p className="text-chalk-dim">{text.howTo}</p>
+        <p className="text-chalk-dim whitespace-pre-line">{text.howTo}</p>
       </section>
 
       <section className="flex flex-col gap-2">

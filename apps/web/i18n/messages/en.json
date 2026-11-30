@@ -251,7 +251,7 @@
       ]
     },
     "maze": {
-      "summary": "Find your way and be the first to escape the maze. You can break only one wall.",
+      "summary": "Find your way and be the first to escape the maze.\nYou can break only one wall.",
       "rules": [
         "The whole maze fits on one screen",
         "You can break one wall per round: the wall right in front of where you're facing",

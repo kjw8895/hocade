@@ -3,7 +3,7 @@ export const i18n = {
   ko: {
     name: "10초세기",
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
-    howTo: "키보드: 스페이스 / 터치: A 버튼",
+    howTo: "키보드: 스페이스\n터치: A 버튼",
     /** 결과 화면에서 순위를 정한 값(value)의 이름. 기록(record) 옆에 붙는다 */
     valueLabel: "오차",
     /** 씬: 목표 시각 (seconds = 10.00) */
@@ -19,7 +19,7 @@ export const i18n = {
   },
   en: {
     name: "Ten Seconds",
-    howTo: "Keyboard: Space / Touch: A button",
+    howTo: "Keyboard: Space\nTouch: A button",
     valueLabel: "off by",
     target: "Stop at {seconds}s",
     stopTouch: "Press A to stop",

@@ -167,7 +167,10 @@ function BigNumber({ seconds }: { seconds: number }) {
   );
 }
 
-/** 게임 이름·소개·조작법과 인원. 소개는 소개 페이지의 summary를 같이 쓴다 (M6-16) */
+/**
+ * 게임 이름·소개·조작법과 인원. 소개는 소개 페이지의 summary를 같이 쓴다 (M6-16).
+ * 두 문장 소개·키보드/터치 조작법은 문구 안의 \n에서 줄을 바꾼다 (M5-58)
+ */
 function Intro({ view }: { view: RoomView }) {
   const t = useTranslations("match");
   const about = useTranslations("gameAbout");
@@ -182,8 +185,8 @@ function Intro({ view }: { view: RoomView }) {
           className="bg-ground-up border-ink flex flex-col gap-2 rounded-2xl border-[3px] px-4 py-3"
           data-testid="game-intro"
         >
-          <p className="font-bold">{about(`${round.gameId}.summary`)}</p>
-          <p className="text-chalk-dim text-sm">{intro.howTo}</p>
+          <p className="font-bold whitespace-pre-line">{about(`${round.gameId}.summary`)}</p>
+          <p className="text-chalk-dim text-sm whitespace-pre-line">{intro.howTo}</p>
         </div>
       )}
       <p className="text-chalk-dim text-sm">

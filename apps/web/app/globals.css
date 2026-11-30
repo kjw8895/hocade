@@ -42,6 +42,13 @@
   box-shadow: 0 4px 0 var(--color-ink);
 }
 
+/* 한국어는 기본이 글자 단위 줄바꿈이라 "부/술"처럼 단어 중간에서 끊긴다. 띄어쓰기 단위로 바꾸고,
+   띄어쓰기 없이 화면보다 긴 글자열만 글자 단위로 넘긴다 (SPEC M5-58). 영어는 원래 단어 단위라 그대로다 */
+body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* 모달(로비 게임 고르기 시트 등)이 열려 있으면 뒤 화면이 스크롤되지 않게 한다 */
 html:has(dialog[open]) {
   overflow: hidden;
