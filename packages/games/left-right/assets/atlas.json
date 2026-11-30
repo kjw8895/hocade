@@ -59,12 +59,32 @@
         "w": 240,
         "h": 240
       }
+    },
+    "team3": {
+      "frame": {
+        "x": 732,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 240
+      },
+      "sourceSize": {
+        "w": 240,
+        "h": 240
+      }
     }
   },
   "meta": {
     "image": "atlas.svg",
     "size": {
-      "w": 732,
+      "w": 976,
       "h": 240
     },
     "scale": "1"

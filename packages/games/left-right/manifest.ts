@@ -3,12 +3,12 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "left-right",
-  // 규칙(편 수·점수)이 바뀌면 올린다
-  version: 1,
+  // 규칙(편 수·점수)이 바뀌면 올린다. 2: 어려움을 편 3개(좌·아래·우)에서 편 4개(좌 2·우 2)로 (M5-21)
+  version: 2,
   kind: "parallel",
   // 혼자서도 할 수 있다 (1인 경기는 점수 대신 기록을 보여 준다, SPEC Q17)
   players: { min: 1, max: 12 },
-  // 보통은 편 2개(왼쪽·오른쪽), 어려움은 편 3개(아래 추가) — docs/GAMES.md
+  // 보통은 편 2개(왼쪽·오른쪽 하나씩), 어려움은 편 4개(왼쪽 2·오른쪽 2) — docs/GAMES.md
   difficulties: ["normal", "hard"],
   defaultDifficulty: "normal",
   durationSec: 20,
