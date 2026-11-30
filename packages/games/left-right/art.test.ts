@@ -1,7 +1,8 @@
 /// <reference types="node" />
+import { BADGE_CIRCLE, BADGE_RING_W } from "@hocade/shared/art";
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildAtlas, FIGURE_H, FIGURE_W, TEAM_STYLES, teamExtent, teamFrame } from "./art";
+import { BADGE, BADGE_EXTENT, buildAtlas, TEAM_STYLES, teamExtent, teamFrame } from "./art";
 
 const dir = new URL("./assets/", import.meta.url);
 const { svg, json } = buildAtlas();
@@ -28,8 +29,9 @@ describe("left-right 아틀라스", () => {
     expect(readFileSync(new URL("atlas.json", dir), "utf8")).toBe(json);
   });
 
-  it("편 3종 + 그림자", () => {
-    expect(Object.keys(atlas.frames)).toEqual(["team0", "team1", "team2", "shadow"]);
+  it("편 3종 배지", () => {
+    expect(Object.keys(atlas.frames)).toEqual(["team0", "team1", "team2"]);
+    expect(teamFrame(2)).toBe("team2");
   });
 
   it("편마다 색과 포즈가 모두 다르다 (색만으로 구분하지 않기)", () => {
@@ -37,16 +39,25 @@ describe("left-right 아틀라스", () => {
     expect(new Set(TEAM_STYLES.map((t) => t.pose)).size).toBe(TEAM_STYLES.length);
     // 어려움이 편 3개이므로 3종은 있어야 한다 (rules.ts CONFIGS.hard.teams)
     expect(TEAM_STYLES.length).toBeGreaterThanOrEqual(3);
-    expect(teamFrame(2)).toBe("team2");
   });
 
-  it("편 그림이 외곽선까지 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
+  it("원·그림자가 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
+    const e = BADGE_EXTENT;
+    expect(e.minX >= 0 && e.minY >= 0 && e.maxX <= BADGE && e.maxY <= BADGE).toBe(true);
+  });
+
+  it("캐릭터가 외곽선까지 흰 원 안에 있다 (색 테두리를 덮지 않음)", () => {
+    const { cx, cy, r } = BADGE_CIRCLE;
+    const inner = r - BADGE_RING_W;
     TEAM_STYLES.forEach((_, team) => {
       const e = teamExtent(team);
-      expect({
-        team,
-        inside: e.minX >= 0 && e.minY >= 0 && e.maxX <= FIGURE_W && e.maxY <= FIGURE_H,
-      }).toEqual({ team, inside: true });
+      // 외곽 사각형의 네 모서리가 아니라 위·아래·좌·우 끝점이 원 안인지 본다 (캐릭터는 사각형을 채우지 않는다)
+      const inside =
+        cy - e.minY <= inner &&
+        e.maxY - cy <= inner &&
+        cx - e.minX <= inner &&
+        e.maxX - cx <= inner;
+      expect({ team, inside }).toEqual({ team, inside: true });
     });
   });
 

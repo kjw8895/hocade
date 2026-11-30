@@ -4,88 +4,68 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       }
     },
     "team1": {
       "frame": {
-        "x": 116,
+        "x": 244,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       }
     },
     "team2": {
       "frame": {
-        "x": 232,
+        "x": 488,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 112,
-        "h": 148
+        "w": 240,
+        "h": 240
       },
       "sourceSize": {
-        "w": 112,
-        "h": 148
-      }
-    },
-    "shadow": {
-      "frame": {
-        "x": 348,
-        "y": 0,
-        "w": 112,
-        "h": 32
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 112,
-        "h": 32
-      },
-      "sourceSize": {
-        "w": 112,
-        "h": 32
+        "w": 240,
+        "h": 240
       }
     }
   },
   "meta": {
     "image": "atlas.svg",
     "size": {
-      "w": 464,
-      "h": 148
+      "w": 732,
+      "h": 240
     },
     "scale": "1"
   }

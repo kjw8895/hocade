@@ -26,8 +26,10 @@ export const PLAYER_COLORS: readonly PlayerColor[] = [
 
 /** 캐릭터 외 공통 색 */
 export const STICKER = {
-  /** 흰 테두리. 캐릭터는 테두리 없음(SPEC Q26)이라 지금은 비교용 */
+  /** 흰 스티커 테두리 (SPEC Q26) */
   rim: "#ffffff",
+  /** 먹색 외곽선: 가위바위보 손 그림의 외곽선 색. 원 배지 안 캐릭터(편 가르기)에 쓴다 */
+  ink: "#38201c",
   /** 어두운 외곽선: 여의봉·스턴 별 같은 소품에 쓴다 */
   outline: "#1f2433",
   /** 바닥 그림자 */

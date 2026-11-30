@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   BADGE,
-  badgeExtent,
+  BADGE_EXTENT,
   buildAtlas,
   handFrame,
   handSize,
@@ -70,7 +70,7 @@ describe("rock-paper-scissors 아틀라스", () => {
   });
 
   it("원·그림자와 손 그림이 프레임 안에 있다 (옆 프레임에 번지지 않음)", () => {
-    const e = badgeExtent;
+    const e = BADGE_EXTENT;
     expect(e.minX >= 0 && e.minY >= 0 && e.maxX <= BADGE && e.maxY <= BADGE).toBe(true);
     for (const img of hands) {
       const s = handSize(img);
