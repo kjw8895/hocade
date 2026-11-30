@@ -1,22 +1,24 @@
 "use client";
 
-import { games } from "@hocade/games";
 import {
   blockedRounds,
   PLAYER_COLORS,
+  RANDOM_GAME,
   type ErrorCode,
   type RoomSettings,
   type RoomView,
 } from "@hocade/shared";
+import { useLocale, useTranslations } from "next-intl";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import type { Locale } from "../../lib/i18n/locale";
 import {
-  DIFFICULTY_OPTIONS,
-  GAME_OPTIONS,
+  DIFFICULTY_IDS,
+  GAME_OPTION_IDS,
   ROUND_COUNTS,
+  SELECTABLE_GAMES,
   badSettingsReason,
   capacityOptions,
-  difficultyName,
   gameName,
   isDifficultyFixed,
   withRoundCount,
@@ -26,6 +28,7 @@ import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
 import { ReactionBar } from "./Reactions";
+import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
@@ -52,6 +55,7 @@ export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => b
 }
 
 function Share({ code }: { code: string }) {
+  const t = useTranslations("lobby");
   const [link, setLink] = useState("");
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -76,29 +80,26 @@ function Share({ code }: { code: string }) {
 
   return (
     <section className="flex flex-col items-center gap-3 text-center">
-      <p className="text-chalk-dim text-sm">방 코드</p>
+      <p className="text-chalk-dim text-sm">{t("roomCode")}</p>
       <h1 className="text-5xl font-bold tracking-widest" data-room-code={code}>
         {code}
       </h1>
       {qr && (
         // eslint-disable-next-line @next/next/no-img-element -- data: URL QR은 최적화 대상이 아니다
-        <img src={qr} alt="방 링크 QR 코드" width={192} height={192} className="rounded-lg" />
+        <img src={qr} alt={t("qrAlt")} width={192} height={192} className="rounded-lg" />
       )}
       <div className="flex w-full gap-2">
-        <input
-          className="bg-ground-up border-ink text-chalk min-w-0 flex-1 rounded-lg border-2 px-3 py-2 text-sm"
+        <Input
+          small
+          className="min-w-0 flex-1"
           readOnly
           value={link}
-          aria-label="방 링크"
+          aria-label={t("linkLabel")}
           onFocus={(e) => e.target.select()}
         />
-        <button
-          type="button"
-          className="bg-ground-up border-ink text-chalk rounded-lg border-2 px-4 text-sm font-bold"
-          onClick={copy}
-        >
-          {copied ? "복사됨" : "링크 복사"}
-        </button>
+        <Button small className="shrink-0" onClick={copy}>
+          {copied ? t("copied") : t("copyLink")}
+        </Button>
       </div>
     </section>
   );
@@ -115,10 +116,11 @@ function Players({
   isHost: boolean;
   send: (msg: AppMsg) => boolean;
 }) {
+  const t = useTranslations("lobby");
   return (
     <section className="flex flex-col gap-2">
       <h2 className="font-bold">
-        참가자 {view.players.length}/{view.settings.capacity}
+        {t("players", { count: view.players.length, capacity: view.settings.capacity })}
       </h2>
       <ul className="flex flex-col gap-2" data-players={view.players.length}>
         {view.players.map((p) => (
@@ -135,18 +137,19 @@ function Players({
             />
             <span className={p.connected ? "" : "text-chalk-faint"}>{p.nickname}</span>
             {p.id === view.hostId && (
-              <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">방장</span>
+              <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">{t("host")}</span>
             )}
-            {p.id === me && <span className="text-chalk-dim text-xs">(나)</span>}
-            {!p.connected && <span className="text-chalk-faint text-xs">연결 끊김</span>}
+            {p.id === me && <span className="text-chalk-dim text-xs">{t("me")}</span>}
+            {!p.connected && <span className="text-chalk-faint text-xs">{t("disconnected")}</span>}
             {isHost && p.id !== me && (
-              <button
-                type="button"
-                className="text-coral ml-auto text-sm"
+              <Button
+                small
+                tone="danger"
+                className="ml-auto"
                 onClick={() => send({ t: "kick", target: p.id })}
               >
-                내보내기
-              </button>
+                {t("kick")}
+              </Button>
             )}
           </li>
         ))}
@@ -155,22 +158,18 @@ function Players({
   );
 }
 
+/** 선택칸에 보일 이름. 무작위는 UI 문구, 나머지는 게임 i18n의 이름 */
+function gameLabel(id: string, lang: Locale, randomLabel: string): string {
+  return id === RANDOM_GAME ? randomLabel : gameName(id, lang);
+}
+
 /**
- * 설정 거부 문구. 서버는 badSettings 코드 하나만 보내므로 무엇이 걸렸는지는
- * 거부된 설정과 지금 인원으로 가린다 (서버 settingsAllowed와 같은 순서)
+ * 설정 거부 사유 문구 키 (messages의 lobby.rejected). 서버는 badSettings 코드 하나만 보내므로
+ * 무엇이 걸렸는지는 거부된 설정과 지금 인원으로 가린다 (서버 settingsAllowed와 같은 순서)
  */
-function rejectedText(code: ErrorCode, settings: RoomSettings | null, playerCount: number): string {
-  if (code === "notHost") return "방장만 바꿀 수 있어요.";
-  switch (settings && badSettingsReason(settings, playerCount)) {
-    case "capacity":
-      return "지금 인원보다 작은 정원으로는 바꿀 수 없어요.";
-    case "rounds":
-      return "고를 수 없는 게임이 들어 있어요. 새로고침하고 다시 해 주세요.";
-    case "difficulty":
-      return "고를 수 없는 난이도예요. 새로고침하고 다시 해 주세요.";
-    default:
-      return "지금은 쓸 수 없는 설정이에요.";
-  }
+function rejectedKey(code: ErrorCode, settings: RoomSettings | null, playerCount: number): string {
+  if (code === "notHost") return "notHost";
+  return (settings && badSettingsReason(settings, playerCount)) ?? "unknown";
 }
 
 function Settings({
@@ -182,6 +181,10 @@ function Settings({
   isHost: boolean;
   send: (msg: AppMsg) => boolean;
 }) {
+  const t = useTranslations("lobby");
+  const tDifficulty = useTranslations("difficulty");
+  const tGame = useTranslations("game");
+  const lang = useLocale() as Locale;
   const rejected = useRoomStore((s) => s.rejected);
   const rejectedSettings = useRoomStore((s) => s.rejectedSettings);
   const pending = useRoomStore((s) => s.pendingSettings);
@@ -201,29 +204,34 @@ function Settings({
   if (!isHost) {
     return (
       <section className="flex flex-col gap-1 text-sm" data-settings="readonly">
-        <h2 className="mb-1 font-bold">설정</h2>
-        <p>정원 {settings.capacity}명</p>
+        <h2 className="mb-1 font-bold">{t("settings")}</h2>
+        <p>{t("readCapacity", { n: settings.capacity })}</p>
         <p>
-          {settings.rounds.length}라운드:{" "}
-          {settings.rounds
-            .map((id) => (isDifficultyFixed(id) ? `${gameName(id)} (난이도 고정)` : gameName(id)))
-            .join(", ")}
+          {t("readRounds", {
+            n: settings.rounds.length,
+            games: settings.rounds
+              .map((id) => {
+                const name = gameLabel(id, lang, tGame("random"));
+                return isDifficultyFixed(id) ? t("gameWithFixedDifficulty", { name }) : name;
+              })
+              .join(", "),
+          })}
         </p>
-        <p>난이도 {difficultyName(settings.difficulty)}</p>
-        <p className="text-chalk-dim mt-2">방장이 시작하기를 기다리는 중…</p>
+        <p>{t("readDifficulty", { name: tDifficulty(settings.difficulty) })}</p>
+        <p className="text-chalk-dim mt-2">{t("waitingHost")}</p>
       </section>
     );
   }
 
   // 지금 인원으로 할 수 없는 라운드를 선택칸에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
-  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, games));
+  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES));
   const field = "flex items-center justify-between gap-3";
   const select = "rounded-lg border-2 border-ink bg-ground-up text-chalk px-2 py-1";
   return (
     <section className="flex flex-col gap-3 text-sm" data-settings="host">
-      <h2 className="font-bold">설정</h2>
+      <h2 className="font-bold">{t("settings")}</h2>
       <label className={field}>
-        정원
+        {t("capacity")}
         <select
           className={select}
           value={settings.capacity}
@@ -231,13 +239,13 @@ function Settings({
         >
           {capacityOptions(view.players.length).map((o) => (
             <option key={o.value} value={o.value} disabled={o.disabled}>
-              {o.value}명
+              {t("capacityValue", { n: o.value })}
             </option>
           ))}
         </select>
       </label>
       <label className={field}>
-        라운드 수
+        {t("roundCount")}
         <select
           className={select}
           value={settings.rounds.length}
@@ -245,7 +253,7 @@ function Settings({
         >
           {ROUND_COUNTS.map((n) => (
             <option key={n} value={n}>
-              {n}라운드
+              {t("rounds", { n })}
             </option>
           ))}
         </select>
@@ -254,46 +262,46 @@ function Settings({
         // 배지는 label 밖에 둔다. 안에 넣으면 select 이름이 "N라운드 게임 난이도 고정"이 돼
         // 난이도 라벨과 겹친다. 그래서 select 이름은 aria-label로 직접 준다
         <div key={i} className={field} data-blocked={blocked.has(i) || undefined}>
-          <span>{i + 1}라운드 게임</span>
+          <span>{t("roundGame", { n: i + 1 })}</span>
           <span className="flex items-center gap-2">
             <select
-              aria-label={`${i + 1}라운드 게임`}
+              aria-label={t("roundGame", { n: i + 1 })}
               className={blocked.has(i) ? `${select} border-coral text-coral` : select}
               value={gameId}
               onChange={(e) => change((s) => withRoundGame(s, i, e.target.value))}
             >
-              {GAME_OPTIONS.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
+              {GAME_OPTION_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {gameLabel(id, lang, tGame("random"))}
                 </option>
               ))}
             </select>
             {/* 난이도가 하나뿐인 게임은 방 난이도를 무시한다 (SPEC Q3) */}
             {isDifficultyFixed(gameId) && (
               <span className="text-chalk-dim text-xs" data-fixed-difficulty>
-                난이도 고정
+                {t("fixedDifficulty")}
               </span>
             )}
           </span>
         </div>
       ))}
       <label className={field}>
-        난이도
+        {t("difficulty")}
         <select
           className={select}
           value={settings.difficulty}
           onChange={(e) => change((s) => ({ ...s, difficulty: e.target.value }))}
         >
-          {DIFFICULTY_OPTIONS.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
+          {DIFFICULTY_IDS.map((id) => (
+            <option key={id} value={id}>
+              {tDifficulty(id)}
             </option>
           ))}
         </select>
       </label>
       {rejected && (
         <p className="text-coral" role="alert">
-          {rejectedText(rejected, rejectedSettings, view.players.length)}
+          {t(`rejected.${rejectedKey(rejected, rejectedSettings, view.players.length)}`)}
         </p>
       )}
     </section>
@@ -306,16 +314,19 @@ function Settings({
  * 인원은 자리 수로 센다 — 유예 중(연결 끊김)인 사람도 아직 자리를 갖고 있다 (ARCHITECTURE §6.3)
  */
 function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
+  const t = useTranslations("lobby");
   const pending = useRoomStore((s) => s.pendingSettings);
   const settings = pending ?? view.settings;
-  const blocked = blockedRounds(settings.rounds, view.players.length, games);
+  const blocked = blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES);
 
   return (
     <div className="flex flex-col gap-2">
       {blocked.length > 0 && (
         <p className="text-coral text-sm" role="alert" data-testid="blocked-rounds">
-          {blocked.map((i) => `${i + 1}라운드`).join(", ")}는 지금 인원({view.players.length}명)으로
-          할 수 없어요. 게임을 바꾸거나 친구를 더 부르세요.
+          {t("blocked", {
+            rounds: blocked.map((i) => t("roundLabel", { n: i + 1 })).join(", "),
+            count: view.players.length,
+          })}
         </p>
       )}
       <Button
@@ -325,7 +336,7 @@ function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => bo
         data-testid="start"
         onClick={() => send({ t: "start" })}
       >
-        시작하기
+        {t("start")}
       </Button>
     </div>
   );

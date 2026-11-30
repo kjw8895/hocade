@@ -2,14 +2,14 @@
 // 라운드 게임은 구구단으로 지정한다 — 무작위로 두면 여의봉이 뽑혀 문제·답 흐름을 확인할 수 없다 (여의봉은 poke-out.spec.ts).
 import { games, texts } from "@hocade/games";
 import type { ParallelRules } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { FEATURES, createRng } from "@hocade/shared";
 import { devices, type Browser, type Page } from "@playwright/test";
 import { createRoomInUI, enter, expect, newPage as freshPage, test } from "./helpers";
 
 const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: number }, unknown>;
 const gugudanText = texts.gugudan;
 
-// 한 판이 라운드마다 카운트다운 5초 + 플레이 20초 + 결과 6초라 3라운드에 약 100초 걸린다
+// 한 판이 라운드마다 게임 설명 10초 + 플레이 20초 + 결과 6초라 3라운드에 약 2분 걸린다 (M5-42)
 test.setTimeout(240_000);
 
 /** 게임 캔버스가 뜰 때까지. 씬 청크(Phaser) 동적 import라 부하가 걸리면 기본 5초로는 모자란다 */
@@ -217,6 +217,7 @@ test("경기 중에 오면 기다렸다가 로비로 돌아올 때 자동 입장
 
 // M3-10: 카운트다운 동안 이번 게임의 이름·목표·조작법을 보여 준다
 // M3-11: 경기 중에도 반응을 보낼 수 있고, 보내기 바가 터치 조작 영역과 겹치지 않는다
+//        (M2-18로 꺼 두면 바가 아예 없는지만 본다. 다시 켜면 아래 반응 확인이 그대로 돌아온다)
 test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) => {
   // 손가락이 주 입력인 기기로 본다: 이때만 TouchControls가 조이스틱·버튼을 그린다
   const host = await freshPage(browser, { device: devices["Pixel 7"] });
@@ -245,18 +246,22 @@ test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) =
   await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
     timeout: CANVAS_TIMEOUT,
   });
-  await host
-    .getByRole("group", { name: "반응 보내기" })
-    .getByRole("button", { name: "박수" })
-    .click();
-  await expect(guest.locator('[data-reaction="clap"][data-from="앨리스"]')).toBeVisible();
+  if (FEATURES.reactions) {
+    await host
+      .getByRole("group", { name: "반응 보내기" })
+      .getByRole("button", { name: "박수" })
+      .click();
+    await expect(guest.locator('[data-reaction="clap"][data-from="앨리스"]')).toBeVisible();
 
-  // 반응 바가 손가락으로 조작하는 영역과 겹치지 않는다.
-  // 구구단은 number 액션이라 터치 버튼이 따로 없고 숫자패드를 씬이 캔버스 안에 그린다 (ARCHITECTURE §11.3)
-  const bar = await host.getByRole("group", { name: "반응 보내기" }).boundingBox();
-  const canvas = await host.locator("[data-testid=game-canvas] canvas").boundingBox();
-  expect(bar).not.toBeNull();
-  expect(canvas).not.toBeNull();
-  expect(bar!.y + bar!.height).toBeLessThanOrEqual(canvas!.y);
+    // 반응 바가 손가락으로 조작하는 영역과 겹치지 않는다.
+    // 구구단은 number 액션이라 터치 버튼이 따로 없고 숫자패드를 씬이 캔버스 안에 그린다 (ARCHITECTURE §11.3)
+    const bar = await host.getByRole("group", { name: "반응 보내기" }).boundingBox();
+    const canvas = await host.locator("[data-testid=game-canvas] canvas").boundingBox();
+    expect(bar).not.toBeNull();
+    expect(canvas).not.toBeNull();
+    expect(bar!.y + bar!.height).toBeLessThanOrEqual(canvas!.y);
+  } else {
+    await expect(host.getByRole("group", { name: "반응 보내기" })).toHaveCount(0);
+  }
   await host.screenshot({ path: info.outputPath("mobile-playing.png") });
 });

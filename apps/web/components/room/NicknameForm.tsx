@@ -1,20 +1,17 @@
 "use client";
 
 import { NICKNAME_MAX_LENGTH, type NicknameCheck } from "@hocade/shared";
+import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { initialNickname, saveNickname } from "../../lib/nickname";
+import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
 
 type Reason = Extract<NicknameCheck, { ok: false }>["reason"];
 
-const REASONS: Record<Reason, string> = {
-  empty: "닉네임을 입력해 주세요.",
-  tooLong: `${NICKNAME_MAX_LENGTH}자 이하로 입력해 주세요.`,
-  invalidChars: "쓸 수 없는 문자가 있어요.",
-  banned: "다른 닉네임을 써 주세요.",
-};
-
 /** 저장된 닉네임(없으면 무작위)을 채워 두고, 규칙에 맞으면 저장한 뒤 넘긴다 (SPEC Q29·Q36) */
 export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => void }) {
+  const t = useTranslations("nickname");
   const [value, setValue] = useState("");
   const [error, setError] = useState<Reason | null>(null);
 
@@ -35,11 +32,11 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
   return (
     <form className="flex w-full flex-col gap-3" onSubmit={submit}>
       <label className="text-chalk-dim text-sm" htmlFor="nickname">
-        닉네임
+        {t("label")}
       </label>
-      <input
+      <Input
         id="nickname"
-        className="bg-ground-up border-ink text-chalk rounded-xl border-2 px-4 py-3 text-center text-xl"
+        className="text-center text-xl"
         autoComplete="off"
         value={value}
         onChange={(e) => {
@@ -49,15 +46,12 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
       />
       {error && (
         <p className="text-sm text-coral" role="alert">
-          {REASONS[error]}
+          {t(error, { max: NICKNAME_MAX_LENGTH })}
         </p>
       )}
-      <button
-        type="submit"
-        className="bg-gold text-ink border-ink min-h-11 rounded-full border-[3px] py-3.5 text-lg font-bold shadow-[0_4px_0_var(--color-gold-deep)] active:translate-y-1 active:shadow-none"
-      >
-        입장
-      </button>
+      <Button type="submit" tone="primary" block>
+        {t("submit")}
+      </Button>
     </form>
   );
 }

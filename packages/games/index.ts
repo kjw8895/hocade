@@ -21,6 +21,9 @@ import { rules as flagsRules } from "./flags/rules";
 import { i18n as numberOrderI18n } from "./number-order/i18n";
 import { manifest as numberOrderManifest } from "./number-order/manifest";
 import { rules as numberOrderRules } from "./number-order/rules";
+import { i18n as patienceStairsI18n } from "./patience-stairs/i18n";
+import { manifest as patienceStairsManifest } from "./patience-stairs/manifest";
+import { rules as patienceStairsRules } from "./patience-stairs/rules";
 import { i18n as rockPaperScissorsI18n } from "./rock-paper-scissors/i18n";
 import { manifest as rockPaperScissorsManifest } from "./rock-paper-scissors/manifest";
 import { rules as rockPaperScissorsRules } from "./rock-paper-scissors/rules";
@@ -33,6 +36,7 @@ export const games = {
   "ten-seconds": { manifest: tenSecondsManifest, rules: tenSecondsRules },
   flags: { manifest: flagsManifest, rules: flagsRules },
   "number-order": { manifest: numberOrderManifest, rules: numberOrderRules },
+  "patience-stairs": { manifest: patienceStairsManifest, rules: patienceStairsRules },
   "rock-paper-scissors": { manifest: rockPaperScissorsManifest, rules: rockPaperScissorsRules },
 } satisfies Record<string, GameModule>;
 
@@ -48,8 +52,12 @@ export const texts = {
   "ten-seconds": tenSecondsI18n,
   flags: flagsI18n,
   "number-order": numberOrderI18n,
+  "patience-stairs": patienceStairsI18n,
   "rock-paper-scissors": rockPaperScissorsI18n,
-} satisfies Record<keyof typeof games, { ko: { name: string; goal: string; howTo: string } }>;
+} satisfies Record<
+  keyof typeof games,
+  Record<"ko" | "en", { name: string; goal: string; howTo: string }>
+>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
 export const scenes = {
@@ -60,5 +68,6 @@ export const scenes = {
   "ten-seconds": () => import("./ten-seconds/scene"),
   flags: () => import("./flags/scene"),
   "number-order": () => import("./number-order/scene"),
+  "patience-stairs": () => import("./patience-stairs/scene"),
   "rock-paper-scissors": () => import("./rock-paper-scissors/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

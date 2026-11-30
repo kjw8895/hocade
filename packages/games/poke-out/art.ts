@@ -11,7 +11,6 @@ import {
   figure,
   highlight,
   POKE_HAND,
-  POSES,
   render,
   shapeExtent,
   SPACING,
@@ -25,7 +24,9 @@ import {
 import { DEFAULT_CONFIG } from "./rules";
 
 // 씬이 쓰는 기준점은 공용 모듈 것을 그대로 내보낸다
-export { FIGURE_H, FIGURE_ORIGIN, FIGURE_W, POKE_HAND, POSES } from "@hocade/shared/art";
+export { FIGURE_H, FIGURE_ORIGIN, FIGURE_W, POKE_HAND } from "@hocade/shared/art";
+/** 여의봉이 쓰는 포즈 (공용 포즈 중 jump는 쓰지 않는다 — 아틀라스가 커지지 않게) */
+export const POSES = ["idle", "walk", "poke", "stun", "cheer"] as const satisfies readonly Pose[];
 
 /** 1 무대 단위 = 120px (캐릭터 판정 반지름 0.4 → 48px). 화면 배율은 씬이 정한다 */
 export const PX_PER_UNIT = 120;

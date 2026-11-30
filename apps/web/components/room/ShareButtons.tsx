@@ -1,7 +1,8 @@
 "use client";
 
-import type { ShareRow } from "../../lib/shareCard";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
+import type { ShareRow } from "../../lib/shareCard";
 import { buildShareCard, shareCardImage, shareText } from "../../lib/shareCard";
 import { Button } from "../ui/Button";
 
@@ -19,9 +20,17 @@ export function ShareButtons({
   rounds: number;
   code: string;
 }) {
+  const t = useTranslations("share");
   const [done, setDone] = useState<"image" | "text" | null>(null);
 
-  const card = () => buildShareCard({ title, rows, rounds, code, origin: window.location.origin });
+  const card = () =>
+    buildShareCard({
+      title,
+      subtitle: t("subtitle", { rounds }),
+      rows,
+      code,
+      origin: window.location.origin,
+    });
 
   const flash = (what: "image" | "text") => {
     setDone(what);
@@ -50,7 +59,7 @@ export function ShareButtons({
         onClick={() => void saveImage()}
         disabled={rows.length === 0}
       >
-        {done === "image" ? "저장됨" : "이미지 저장"}
+        {done === "image" ? t("imageDone") : t("image")}
       </Button>
       <Button
         className="flex-1"
@@ -58,7 +67,7 @@ export function ShareButtons({
         onClick={() => void copyText()}
         disabled={rows.length === 0}
       >
-        {done === "text" ? "복사됨" : "결과 복사"}
+        {done === "text" ? t("textDone") : t("text")}
       </Button>
     </div>
   );

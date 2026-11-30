@@ -1,6 +1,7 @@
 // M2-13: 이모지 반응 (정해진 목록만, 연결당 초당 3회, 로비·경기 중 모두)
+// M2-18: FEATURES.reactions가 꺼져 있으면 아래 "이모지 반응"은 건너뛰고 "비활성화"만 돈다. 다시 켜면 그대로 돌아온다
 import { runInDurableObject } from "cloudflare:test";
-import { REACTION_LIMIT } from "@hocade/shared";
+import { FEATURES, REACTION_LIMIT } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import type { RoomState } from "../room/context";
 import type { GameRoom } from "../room/GameRoom";
@@ -35,7 +36,7 @@ async function waitPong(c: Client, n: number) {
   }
 }
 
-describe("이모지 반응", () => {
+describe.skipIf(!FEATURES.reactions)("이모지 반응", () => {
   it("로비: 보낸 사람 포함 모두에게 보낸 사람·이모지를 알린다", async () => {
     const { alice, bob } = await roomWithAliceAndBob();
     alice.send({ t: "react", e: "clap" });
@@ -74,6 +75,17 @@ describe("이모지 반응", () => {
     const fromBob = reactions(alice).filter((m) => (m as { from: string }).from === "g_bob");
     expect(fromAlice).toHaveLength(REACTION_LIMIT.count);
     expect(fromBob).toEqual([{ t: "reaction", from: "g_bob", e: "cry" }]);
+  });
+});
+
+describe.runIf(!FEATURES.reactions)("이모지 반응 비활성화 (M2-18)", () => {
+  it("react를 보내도 아무에게도 알리지 않고, 연결은 그대로 산다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    alice.send({ t: "react", e: "clap" });
+    await flush(alice, 1); // pong이 오면 react는 이미 처리(무시)됐다
+    await flush(bob, 2);
+    expect(reactions(alice)).toEqual([]);
+    expect(reactions(bob)).toEqual([]);
   });
 });
 

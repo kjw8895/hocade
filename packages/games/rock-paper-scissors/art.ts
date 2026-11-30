@@ -1,4 +1,4 @@
-// 가위바위보 아트 (SPEC Q61, docs/ART.md). 손 그림은 사용자가 직접 그린 PNG(assets/hand{0~2}.png)이고,
+// 가위바위보 아트 (SPEC Q74, docs/ART.md). 손 그림은 사용자가 직접 그린 PNG(assets/hand{0~2}.png)이고,
 // 원 배지(흰 원·테두리 색·그림자)는 편 가르기와 같은 공용 badge를 쓴다. 여기서는 손 배치와 시트만 만든다.
 // 손 PNG는 시트 SVG 안에 data URI로 한 번씩 넣고 보통·어려움 프레임이 함께 쓴다 (씬은 atlas.svg 하나만 불러온다).
 // 다시 만들기: UPDATE_ATLAS=1 pnpm --filter @hocade/games test
@@ -12,7 +12,7 @@ const HAND_FIT = 0.66;
 
 /**
  * 손 번호(0 가위, 1 바위, 2 보) → 보통 난이도 원 테두리 색 (PLAYER_COLORS 번호).
- * 어려움은 테두리 없는 흰 원이라 손 모양으로만 구분한다 (docs/GAMES.md). 값은 임시값 (SPEC Q61)
+ * 어려움은 테두리 없는 흰 원이라 손 모양으로만 구분한다 (docs/GAMES.md). 값은 임시값 (SPEC Q74)
  */
 export const RING_COLORS: readonly number[] = [0, 1, 2]; // red, blue, yellow
 

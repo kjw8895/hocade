@@ -4,7 +4,7 @@
 // 서버는 문제를 보내 주지 않는다. 같은 시드로 같은 문제를 만드는 쪽이 클라이언트다 (ARCHITECTURE §7):
 // createRng(ctx.seed)를 0번부터 차례로 이어 써야 서버 채점과 어긋나지 않는다.
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { createNumpad, type Numpad } from "../_ui/numpad";
 import { manifest } from "./manifest";
@@ -18,7 +18,7 @@ const BOX = { x: W / 2, y: 500, w: 420, h: 150 };
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색") */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg.light,
 };
 
 const TEXT = {

@@ -15,7 +15,8 @@ export const FIGURE_ORIGIN = { x: 0.5, y: FOOT_Y / FIGURE_H } as const;
 /** 찌르기 포즈에서 손 위치 (발 기준 px). 여의봉을 여기서부터 그린다 */
 export const POKE_HAND = { x: 38, y: -62 } as const;
 
-export const POSES = ["idle", "walk", "poke", "stun", "cheer"] as const;
+/** 캐릭터 포즈 전부. 게임은 쓰는 것만 아틀라스에 넣는다 (여의봉: jump 없음, 인내의 계단: poke·stun 없음) */
+export const POSES = ["idle", "walk", "poke", "stun", "cheer", "jump"] as const;
 export type Pose = (typeof POSES)[number];
 
 // ── 도형 ────────────────────────────────────────────────
@@ -198,6 +199,21 @@ export function figure(pose: Pose): Figure {
           head(56, 46),
         ],
         head: { cx: 56, cy: 46 },
+      };
+    case "jump":
+      // 점프: 무릎을 접어 발을 끌어올리고 두 팔을 위로 (인내의 계단, M5-31)
+      return {
+        shapes: [
+          limb(50, 104, 40, 116, 16),
+          foot(38, 120),
+          torso(57, -4),
+          limb(64, 104, 74, 114, 16),
+          foot(78, 117),
+          limb(40, 72, 30, 50),
+          limb(73, 72, 86, 52),
+          head(58, 42),
+        ],
+        head: { cx: 58, cy: 42 },
       };
   }
 }

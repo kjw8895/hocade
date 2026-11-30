@@ -3,7 +3,7 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "left-right",
-  // 규칙(편 수·점수)이 바뀌면 올린다. 2: 어려움을 편 3개(좌·아래·우)에서 편 4개(좌 2·우 2)로 (M5-21)
+  // 규칙(편 수·점수)이 바뀌면 올린다. 2: 어려움을 편 3개(좌·아래·우)에서 편 4개(좌 2·우 2)로 (M5-46)
   version: 2,
   kind: "parallel",
   // 혼자서도 할 수 있다 (1인 경기는 점수 대신 기록을 보여 준다, SPEC Q17)
@@ -16,6 +16,7 @@ export const manifest = {
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   // 방향키를 "누르는 순간 한 번"으로 받는다. 터치 방향 버튼은 씬이 그린다 (M5-15)
   input: { actions: ["direction"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["reflex"],
   status: "beta",

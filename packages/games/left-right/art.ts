@@ -30,7 +30,7 @@ export const TEAM_STYLES: readonly { color: number; pose: Pose }[] = [
   { color: 0, pose: "idle" }, // red, 서기
   { color: 1, pose: "cheer" }, // blue, 만세
   { color: 2, pose: "poke" }, // yellow, 찌르기
-  { color: 3, pose: "stun" }, // green, 휘청 (어려움 편 4개, M5-21)
+  { color: 3, pose: "stun" }, // green, 휘청 (어려움 편 4개, M5-46)
 ];
 
 export const teamFrame = (team: number) => `team${team}`;

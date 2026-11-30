@@ -5,8 +5,10 @@ import type {
   BoardRules,
   GameManifest,
   InputFrame,
+  LaneRules,
   ParallelRules,
   PlayerSlot,
+  RankEntry,
   RealtimeRules,
   StandardInput,
 } from "./game";
@@ -20,6 +22,7 @@ export type ContractCheck =
   | "determinism"
   | "roundtrip"
   | "step-rng"
+  | "step-pure"
   | "ranking"
   | "generate"
   | "score";
@@ -53,8 +56,9 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   if (!(manifest.durationSec > 0)) bad(`durationSec(${manifest.durationSec}) ≤ 0`);
   if (manifest.input.actions.length === 0) bad("input.actions가 비어 있음");
   if (manifest.tickRate !== undefined) {
-    if (manifest.kind !== "realtime") bad("tickRate는 realtime 전용");
-    else if (!(manifest.tickRate > 0)) bad(`tickRate(${manifest.tickRate}) ≤ 0`);
+    if (manifest.kind !== "realtime" && manifest.kind !== "lane") {
+      bad("tickRate는 realtime·lane 전용");
+    } else if (!(manifest.tickRate > 0)) bad(`tickRate(${manifest.tickRate}) ≤ 0`);
   }
   return issues;
 }
@@ -119,6 +123,9 @@ export function checkRealtimeContract<Cfg, State, Input>(
 
       const sr = checkStepIgnoresRng(rules, runA, dtMs);
       if (sr) issues.push({ check: "step-rng", message: `${label}: ${sr}` });
+
+      const sp = checkStepPure(rules, runA, dtMs);
+      if (sp) issues.push({ check: "step-pure", message: `${label}: ${sp}` });
 
       const rk = checkRanking(rules, runA.state, players);
       if (rk) issues.push({ check: "ranking", message: `${label}: ${rk}` });
@@ -220,6 +227,28 @@ function checkStepIgnoresRng<Cfg, State, Input>(
   return undefined;
 }
 
+/**
+ * B형 step은 받은 상태를 바꾸지 않고 새 상태를 돌려준다: 서버는 지난 상태를 그대로 들고 있다가 되감기 판정에 쓰고(M4-22),
+ * 브라우저도 받은 스냅샷을 과거 상태로 그리며 그 위에서 예측한다
+ */
+function checkStepPure<Cfg, State, Input>(
+  rules: RealtimeRules<Cfg, State, Input>,
+  run: SimResult<State>,
+  dtMs: number,
+): string | undefined {
+  try {
+    const state = rules.decode(JSON.parse(JSON.stringify(rules.encode(run.mid.state))));
+    const before = JSON.stringify(rules.encode(state));
+    rules.step(state, run.mid.inputs as InputFrame<Input>, dtMs, createRng(1));
+    if (JSON.stringify(rules.encode(state)) !== before) {
+      return "step이 받은 상태를 바꿈 (새 상태를 만들어 돌려준다 — 서버가 지난 상태로 되감기 판정을 한다)";
+    }
+  } catch (e) {
+    return `step 중 오류: ${errorMessage(e)}`;
+  }
+  return undefined;
+}
+
 function checkRanking<Cfg, State, Input>(
   rules: RealtimeRules<Cfg, State, Input>,
   state: State,
@@ -240,6 +269,160 @@ function checkRanking<Cfg, State, Input>(
   if (badRank) return `rank는 1 이상 정수 (${badRank.playerId}: ${badRank.rank})`;
   if (ranking.some((r) => !Number.isFinite(r.value))) return "value는 유한한 수";
   return undefined;
+}
+
+// ── 사람마다 진행 ──────────────────────────────────────
+
+export interface LaneContractOptions<Input> {
+  /** 무작위 입력 생성기. 없으면 manifest.input.actions로 StandardInput을 만든다 */
+  randomInput?: (rng: Rng) => Input;
+  /** 걸음 수. 기본: durationSec × tickRate (최대 2000) */
+  steps?: number;
+}
+
+/**
+ * 사람마다 진행 계약 (ADR-31): 매니페스트, 난이도별 world 결정성·금지 API, 자리마다 start,
+ * 같은 입력열 → 같은 몸(결정성), 몸 encode → decode 왕복 뒤 이어 가도 같음, step이 받은 몸을 바꾸지 않음,
+ * 이상한 입력(null·문자열 등)에 던지지 않음, ranking에 참가자가 한 번씩·rank는 1 이상
+ */
+export function checkLaneContract<Cfg, World, Body, Input>(
+  manifest: GameManifest,
+  rules: LaneRules<Cfg, World, Body, Input>,
+  options: LaneContractOptions<Input> = {},
+): ContractIssue[] {
+  const issues = checkManifest(manifest);
+  if (manifest.kind !== "lane") {
+    issues.push({ check: "manifest", message: `kind가 lane이 아님 (${manifest.kind})` });
+  }
+  if (issues.length > 0) return issues;
+
+  const tickRate = manifest.tickRate ?? DEFAULT_TICK_RATE;
+  const dtMs = 1000 / tickRate;
+  const steps = options.steps ?? Math.min(manifest.durationSec * tickRate, MAX_STEPS);
+  const randomInput =
+    options.randomInput ??
+    ((rng: Rng) => randomStandardInput(rng, manifest.input.actions) as Input);
+  const encode = (b: Body) => JSON.stringify(rules.encode(b));
+
+  for (const difficulty of manifest.difficulties) {
+    const label = `난이도 ${difficulty}`;
+    const cfg = guard(issues, "config", `config("${difficulty}")`, () => rules.config(difficulty));
+    if (cfg === FAILED) continue;
+
+    const worlds = guard(issues, "generate", `${label}: world`, () => [
+      rules.world(createRng(SEED), cfg),
+      rules.world(createRng(SEED), cfg),
+    ]);
+    if (worlds === FAILED) continue;
+    const [world, again] = worlds as [World, World];
+    if (JSON.stringify(world) !== JSON.stringify(again)) {
+      issues.push({ check: "determinism", message: `${label}: 같은 시드인데 다른 world가 생성됨` });
+      continue;
+    }
+
+    const players = slots(manifest.players.max);
+    const bodies = guard(issues, "init", `${label}: start`, () =>
+      players.map((p) => rules.start(world, p, cfg)),
+    );
+    if (bodies === FAILED) continue;
+
+    // 이상한 입력에도 던지지 않는다 (클라이언트가 보낸 값)
+    const weird = guard(issues, "score", `${label}: 이상한 입력으로 step`, () => {
+      for (const bad of BAD_ANSWERS) rules.step(world, bodies[0]!, bad as Input, dtMs);
+      return true;
+    });
+    if (weird === FAILED) continue;
+
+    // 같은 입력열로 두 번 → 걸음마다 같은 몸
+    const run = () => {
+      const inputRng = createRng(INPUT_SEED);
+      let body: Body = bodies[0] as Body;
+      const trace = [encode(body)];
+      let mid: { body: Body; input: Input; next: string } | undefined;
+      for (let i = 0; i < steps && !rules.finished(world, body); i++) {
+        const input = randomInput(inputRng);
+        const before = body;
+        body = rules.step(world, body, input, dtMs);
+        trace.push(encode(body));
+        if (i === Math.floor(steps / 2) || mid === undefined) {
+          mid = { body: before, input, next: trace.at(-1)! };
+        }
+      }
+      return { body, trace, mid: mid! };
+    };
+    const a = guard(issues, "init", `${label}: step`, run);
+    const b = guard(issues, "init", `${label}: step`, run);
+    if (a === FAILED || b === FAILED) continue;
+    const diverged = a.trace.findIndex((t, i) => t !== b.trace[i]);
+    if (diverged !== -1) {
+      issues.push({
+        check: "determinism",
+        message: `${label}: 같은 입력열인데 ${diverged}번째 걸음 몸이 다름`,
+      });
+      continue;
+    }
+
+    if (a.mid) {
+      try {
+        const encoded = encode(a.mid.body);
+        const decoded = rules.decode(JSON.parse(encoded));
+        if (encode(decoded) !== encoded) {
+          issues.push({
+            check: "roundtrip",
+            message: `${label}: encode → decode → encode 결과가 다름`,
+          });
+        } else {
+          const before = encode(decoded);
+          const next = rules.step(world, decoded, a.mid.input, dtMs);
+          if (encode(decoded) !== before) {
+            issues.push({
+              check: "step-pure",
+              message: `${label}: step이 받은 몸을 바꿈 (새 몸을 만들어 돌려준다 — 서버가 받은 몸 위에서 예측한다)`,
+            });
+          } else if (encode(next) !== a.mid.next) {
+            issues.push({
+              check: "roundtrip",
+              message: `${label}: decode한 몸에서 step한 결과가 원래 몸에서 step한 결과와 다름`,
+            });
+          }
+        }
+      } catch (e) {
+        issues.push({
+          check: "roundtrip",
+          message: `${label}: encode/decode 중 오류: ${errorMessage(e)}`,
+        });
+      }
+    }
+
+    // 순위: 절반은 끝낸 것으로, 절반은 못 끝낸 것으로
+    let ranking: RankEntry[];
+    try {
+      ranking = rules.ranking(
+        players.map((p, i) => ({
+          playerId: p.id,
+          body: bodies[i]!,
+          ...(i % 2 === 0 ? { finishedStep: 100 + i } : {}),
+        })),
+        cfg,
+      );
+    } catch (e) {
+      issues.push({ check: "ranking", message: `${label}: ranking() 오류: ${errorMessage(e)}` });
+      continue;
+    }
+    const ids = ranking.map((r) => r.playerId).sort();
+    const expected = players.map((p) => p.id).sort();
+    if (JSON.stringify(ids) !== JSON.stringify(expected)) {
+      issues.push({
+        check: "ranking",
+        message: `${label}: ranking에 참가자가 정확히 한 번씩 있어야 함 (받음: ${ids.join(",")})`,
+      });
+    } else if (ranking.some((r) => !Number.isInteger(r.rank) || r.rank < 1)) {
+      issues.push({ check: "ranking", message: `${label}: rank는 1 이상 정수` });
+    } else if (ranking.some((r) => !Number.isFinite(r.value))) {
+      issues.push({ check: "ranking", message: `${label}: value는 유한한 수` });
+    }
+  }
+  return issues;
 }
 
 // ── A형 ────────────────────────────────────────────────

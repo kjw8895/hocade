@@ -20,7 +20,7 @@ describe("짧은 방 주소", () => {
       const res = await get(path);
       expect(res.status).toBe(404);
       const html = await res.text();
-      expect(html).toContain("This page could not be found");
+      expect(html).toContain('data-page="not-found"'); // app/not-found.tsx (문구는 언어마다 다르다)
       expect(html).not.toContain("data-room-status");
     },
   );

@@ -60,7 +60,7 @@ export function checkNickname(input: string, banned?: Iterable<string>): Nicknam
   return { ok: true, nickname };
 }
 
-// ── 무작위 닉네임 ("형용사 + 동물") ──────────────────────
+// ── 무작위 닉네임 ("형용사 + 동물", 공백 없이 붙여 쓴다) ──────────────────────
 
 const WORDS: Record<
   NicknameLocale,
@@ -103,10 +103,10 @@ const WORDS: Record<
       "사슴",
       "너구리",
     ],
-    join: " ",
+    join: "",
   },
   en: {
-    // 형용사 5자 + 공백 + 동물 6자 이하라 어떤 조합도 12자를 넘지 않는다
+    // 형용사 5자 + 동물 6자 이하라 어떤 조합도 11자다 (공백 없이 붙여 쓴다)
     adjectives: [
       "Swift",
       "Lazy",
@@ -143,7 +143,7 @@ const WORDS: Record<
       "Llama",
       "Seal",
     ],
-    join: " ",
+    join: "",
   },
   ja: {
     adjectives: [

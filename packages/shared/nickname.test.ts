@@ -116,6 +116,7 @@ describe("무작위 닉네임 (Q36)", () => {
       for (const a of adjectives) {
         for (const b of animals) {
           const name = `${a}${join}${b}`;
+          expect(name).not.toContain(" "); // 가운데 공백 없이 붙여 쓴다 (Q29)
           expect(checkNickname(name)).toEqual({ ok: true, nickname: name });
         }
       }
@@ -126,8 +127,8 @@ describe("무작위 닉네임 (Q36)", () => {
     const seq = [0, 0.999];
     let i = 0;
     const random = () => seq[i++ % seq.length]!;
-    expect(randomNickname("ko", random)).toBe("빠른 너구리");
-    expect(randomNickname("en", () => 0)).toBe("Swift Otter");
+    expect(randomNickname("ko", random)).toBe("빠른너구리");
+    expect(randomNickname("en", () => 0)).toBe("SwiftOtter");
     expect(randomNickname("ja", () => 0)).toBe("はやいカワウソ");
   });
 

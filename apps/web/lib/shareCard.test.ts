@@ -22,11 +22,11 @@ const rank = (playerId: string, r: number, value: number): RankEntry => ({
   value,
 });
 const points = (v: number) => `${v}점`;
-const rows = (ranking: RankEntry[]) => rankingRows(VIEW, ranking, points);
+const rows = (ranking: RankEntry[]) => rankingRows(VIEW, ranking, points, "나간 사람");
 const card = (list: ShareRow[], rounds = 3) =>
   buildShareCard({
     title: "최종 순위",
-    rounds,
+    subtitle: `${rounds}라운드`,
     rows: list,
     code: VIEW.code,
     origin: "https://hocade.example",

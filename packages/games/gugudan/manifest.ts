@@ -15,6 +15,7 @@ export const manifest = {
   // 정답 +1, 오답 -1이라 점수는 음수가 될 수 있다. 구구단은 tieBreak이 shared라 같은 점수면 공동 순위 (SPEC Q47)
   scoring: { metric: "points", order: "desc", tieBreak: "shared" },
   input: { actions: ["number"] },
+  stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["quiz", "calc"],
   status: "beta",

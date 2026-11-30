@@ -7,7 +7,7 @@
 // 맞힘·틀림 모션은 입력을 막지 않는다 (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
 // 돌던 모션은 그 타일을 다시 누르면 그 자리에서 끝내고 새로 시작한다. 점수는 보여 주지 않는다.
 import type { GameScene, GameSceneContext } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
 import { type NumberOrderPlay, rules, tileNumber } from "./rules";
@@ -27,13 +27,13 @@ const SHAKE_PX = 12;
 
 const COLORS = {
   /** 밝은 바탕 (docs/ART.md "무대 색"). 편 가르기·만국기와 같은 톤 */
-  bg: 0xe8e2d2,
+  bg: SCENE_UI.bg[manifest.stage],
   /** 타일은 앱 UI와 같은 어두운 톤 (SPEC Q50) */
-  tile: 0x3f4860,
+  tile: SCENE_UI.button.panel,
   wrong: 0xd94a4f,
 };
 
-const TEXT = { ink: "#1f2433", dim: "#5b6272", tile: "#ffffff" };
+const TEXT = { ink: "#1f2433", dim: "#5b6272", tile: SCENE_UI.text.on };
 
 interface Tile {
   box: Phaser.GameObjects.Container;
@@ -60,7 +60,7 @@ export const scene: GameScene = {
       create() {
         this.cameras.main.setBackgroundColor(COLORS.bg);
         this.add
-          .text(W / 2, 170, "다음 숫자", {
+          .text(W / 2, 170, ctx.t("next"), {
             fontFamily: "sans-serif",
             fontSize: "44px",
             color: TEXT.dim,

@@ -12,8 +12,11 @@
 //   pnpm --filter @hocade/server bot -- --players 12
 //   # 혼자 조작감 보기: 브라우저로 **먼저** 방을 만들어 입장하고(그래야 사람이 방장이다) 그 코드로 봇을 붙인다
 //   pnpm --filter @hocade/server bot -- --join K7QM --players 3 --keep
+//   # staging 방에 붙이기 (origin이 로컬이 아니면 봇마다 IP인 척하지 않는다, freshIp 주석)
+//   pnpm --filter @hocade/server bot -- --origin https://hocade-staging.hocade.workers.dev --join K7QM --players 4 --keep
 //
-// local에서만 돌린다 (.claude/rules/cloudflare-safety.md: 부하 테스트는 local 또는 staging).
+// local 또는 staging에서만 돌린다 (.claude/rules/cloudflare-safety.md: 부하 테스트는 local 또는 staging,
+// 실행 전에 예상 요청 수와 비용을 사용자에게 알린다).
 
 const DEFAULTS = {
   origin: "http://localhost:8787",
@@ -28,10 +31,10 @@ const DEFAULTS = {
   join: "",
 };
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 5;
 /** 서버 틱 간격과 묶음 크기 (packages/shared/netcode.ts INPUT_BATCH, ADR-23) */
 const TICK_MS = 50;
-const INPUT_BATCH = 2;
+const INPUT_BATCH = 1;
 /** 이 반지름(무대 단위)보다 멀어지면 가운데로 돌아온다. 무대는 4 + 0.5×인원으로 시작한다 */
 const SAFE_RADIUS = 2;
 const MOVES = [
@@ -58,14 +61,22 @@ function parseArgs(argv) {
   return opts;
 }
 
-/** 요청 제한(SPEC Q28·Q34)이 봇끼리 묶이지 않게 봇마다 다른 IP인 척한다 (운영에서는 엣지가 덮어쓴다) */
+/**
+ * 요청 제한(SPEC Q28·Q34)이 봇끼리 묶이지 않게 봇마다 다른 IP인 척한다. **로컬에서만** 쓴다 —
+ * Cloudflare 엣지는 사설 IP가 든 CF-Connecting-IP를 덮어쓰지 않고 막는다 (403, error 1000)
+ */
 let ipSeq = 0;
 const freshIp = () => `10.99.${(++ipSeq >> 8) % 256}.${ipSeq % 256}`;
+const isLocal = (origin) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(origin);
 
 async function postJson(origin, path, body, ip) {
   const res = await fetch(`${origin}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    headers: {
+      "Content-Type": "application/json",
+      // 원격(staging)에서는 봇들이 내 IP 하나를 같이 쓴다 (입장에 봇당 2건이라 분당 60건 제한에 걸리지 않는다)
+      ...(isLocal(origin) ? { "CF-Connecting-IP": ip } : {}),
+    },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${path} → ${res.status} ${await res.text()}`);
@@ -166,7 +177,9 @@ class Bot {
    * 다른 모양이면 그냥 무작위로 움직인다 (측정에는 영향이 없다)
    */
   readMyBody(snapshot) {
-    const me = snapshot?.bodies?.find((b) => b.id === this.me);
+    // 사람마다 진행(인내의 계단)은 bodies가 {id: 몸} 객체다. 읽지 않고 무작위로 움직인다
+    if (!Array.isArray(snapshot?.bodies)) return;
+    const me = snapshot.bodies.find((b) => b.id === this.me);
     if (!me) return;
     this.pos = { x: me.x, y: me.y };
     this.alive = me.outAt === null;
@@ -174,7 +187,7 @@ class Bot {
 
   setPhase(phase) {
     this.phase = phase;
-    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 움직이는 동안 틱마다 입력, 2개씩 묶어 초당 10회)
+    // 틱이 도는 동안에만 조작한다 (ARCHITECTURE §7: 움직이는 동안 틱마다 입력, 초당 20회)
     if (phase === "playing") this.startInput();
     else this.stopInput();
   }

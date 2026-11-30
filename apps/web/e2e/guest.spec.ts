@@ -12,7 +12,7 @@ async function storedGuestId(page: Page): Promise<string> {
 }
 
 test("새로고침 후에도 같은 guestId", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/ko");
   const first = await storedGuestId(page);
   expect(first).toMatch(/^g_[A-Za-z0-9_-]{22}$/);
 
@@ -21,7 +21,7 @@ test("새로고침 후에도 같은 guestId", async ({ page }) => {
 });
 
 test("하루가 지난 토큰은 서버에서 갱신해도 같은 guestId", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/ko");
   const first = await storedGuestId(page);
 
   // 받은 시각을 이틀 전으로 돌려 갱신 요청을 유도한다

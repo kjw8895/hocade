@@ -2,24 +2,44 @@
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
 
-/**
- * 예측이 고쳐질 때(상대가 방향을 바꾸거나 찔렀을 때) 상대 캐릭터가 보이던 자리에서 새 자리로 옮겨 가는 시간 (ms).
- * 한 번에 옮기지 않고 이만큼에 걸쳐 차이를 줄인다 (ARCHITECTURE §7, ADR-24, SPEC Q60 임시값)
- */
-export const CORRECTION_MS = 100;
-
 /** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;
 
 /**
- * B형 입력 흐름 (ARCHITECTURE §7, ADR-23, SPEC Q58 임시값).
- * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(20Hz 틱이면 초당 10회).
- * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다.
- * 줄이 MAX_QUEUE를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다)
+ * B형 입력 흐름 (ARCHITECTURE §7, ADR-23·ADR-27, SPEC Q65).
+ * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(1이면 틱마다, 20Hz 틱이면 초당 20회).
+ * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다
+ * (1이면 오는 대로 바로 쓴다. 네트워크가 흔들려 한 번 마르면 그만큼 줄에 여유가 생겨 다음 흔들림을 흡수한다).
+ * 줄이 MAX_QUEUE를 넘으면 오래된 것부터 버린다 (빨리 보내도 빨라지지 않는다).
+ * 2026-11-28 staging 측정에서 묶음 2·기다림 2는 입력이 서버에 쓰이기까지 왕복 외에 약 75ms를 더했다 (M4-20)
  */
-export const INPUT_BATCH = 2;
-export const JITTER_TARGET = 2;
+export const INPUT_BATCH = 1;
+export const JITTER_TARGET = 1;
 export const MAX_QUEUE = 6;
+
+/**
+ * 찌르기 같은 판정을 몇 틱까지 되감는가 (lag compensation, SPEC Q67 임시값, 20Hz면 0.4초, M4-22).
+ * 브라우저는 입력마다 그때 화면에 상대를 그리던 서버 틱(view)을 싣고, 서버는 그 입력을 쓰는 틱에서
+ * lag = (틱 − view)를 구해 그 사람의 판정에서 상대를 lag틱 과거 상태로 본다 (RealtimeRules.step의 views).
+ * 입력이 없는 틱은 마지막 lag를 그대로 쓴다. lag는 0~MAX_REWIND_TICKS로 자른다 — 크면 지연이 큰 상대에게
+ * "피했는데 맞음"이 커진다
+ */
+export const MAX_REWIND_TICKS = 8;
+
+/**
+ * 사람마다 진행(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 틱마다 보낸다.
+ * - LANE_MAX_AHEAD_TICKS: 실제 흐른 서버 틱보다 이만큼 넘게 앞선 걸음은 버린다 (속도 조작 방지, 20Hz면 0.5초)
+ * - LANE_MAX_BEHIND_TICKS: 이만큼 넘게 뒤처지면 서버가 입력 없음으로 채운다 (끊긴 사람, 20Hz면 1초).
+ *   멈춰서 벌 수 있는 시간도 이것이 상한이다
+ */
+export const LANE_MAX_AHEAD_TICKS = 10;
+export const LANE_MAX_BEHIND_TICKS = 20;
+
+/** 입력을 쓰는 틱(tick)과 그 입력의 view로 되감을 틱 수. view가 없으면 0 (서버·브라우저 예측 공용) */
+export function rewindLag(tick: number, view: number | undefined): number {
+  if (view === undefined || !Number.isFinite(view)) return 0;
+  return Math.max(0, Math.min(MAX_REWIND_TICKS, Math.round(tick - view)));
+}
 
 /**
  * 두 스냅샷 사이 보간 계수 0~1.

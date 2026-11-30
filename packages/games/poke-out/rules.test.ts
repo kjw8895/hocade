@@ -353,6 +353,120 @@ describe("여의봉", () => {
   });
 });
 
+describe("되감기 판정: 찌른 사람 화면에 보이던 자리로 맞힌다 (views, M4-22·ADR-28)", () => {
+  /** views를 틱마다 넘기며 진행 */
+  function runSeen(
+    state: PokeOutState,
+    ticks: number,
+    script: Script,
+    views: (s: PokeOutState) => Record<string, PokeOutState>,
+  ): PokeOutState {
+    let s = state;
+    for (let i = 1; i <= ticks; i++) s = rules.step(s, script(i), DT, rng, views(s));
+    return s;
+  }
+  /** s에서 id의 위치만 바꾼 상태 (그 사람 화면에 보이던 과거 상태 대신) */
+  const moved = (s: PokeOutState, id: string, x: number, y = 0): PokeOutState => ({
+    ...s,
+    bodies: s.bodies.map((b) => (b.id === id ? { ...b, x, y } : b)),
+  });
+  const FAR = C.bodyRadius + C.staffLength + C.hurtHalfWidth + C.staffHalfWidth + 0.5;
+
+  it("지금은 사거리 밖으로 피했어도 내 화면에서 사거리 안이었으면 맞고, 넉백은 지금 몸에서 시작한다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: FAR, y: 0, fx: -1 },
+    ]);
+    // p0 화면에는 p1이 아직 x=2에 보인다
+    const s = runSeen(start, 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1), (now) => ({
+      p0: moved(now, "p1", 2),
+    }));
+    expect(body(s, "p1").stunMs).toBe(C.stunMs - KNOCK_TICKS * DT);
+    expect(body(s, "p1").x).toBeCloseTo(FAR + C.knockbackDistance);
+  });
+
+  it("지금은 사거리 안이어도 내 화면에서 사거리 밖이었으면 맞지 않는다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0, fx: -1 },
+    ]);
+    const s = runSeen(start, 1 + HIT_DELAY, press("p0", 1), (now) => ({
+      p0: moved(now, "p1", FAR),
+    }));
+    expect(body(s, "p1").stunMs).toBe(0);
+  });
+
+  it("다른 사람의 화면은 내 찌르기에 쓰지 않는다 (views가 없는 사람은 지금 위치)", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0, fx: -1 },
+      { x: 0, y: 8 },
+    ]);
+    const s = runSeen(start, 1 + HIT_DELAY, press("p0", 1), (now) => ({
+      p2: moved(now, "p1", FAR),
+    }));
+    expect(body(s, "p1").stunMs).toBe(C.stunMs);
+  });
+
+  it("views가 빈 객체면 넘기지 않은 것과 결과가 같다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0, fx: -1 },
+    ]);
+    const a = run(start, 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1));
+    const b = runSeen(start, 1 + HIT_DELAY + KNOCK_TICKS, press("p0", 1), () => ({}));
+    expect(b).toEqual(a);
+  });
+
+  it("조준 보정도 내 화면에 보이던 자리로 꺾는다", () => {
+    // 지금 p1은 정면 멀리, 내 화면에는 오른쪽에서 아래로 14° 거리 4.2에 보인다
+    const a = (14 * Math.PI) / 180;
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: FAR + 3, y: 0, fx: -1 },
+    ]);
+    const s = runSeen(start, 1, press("p0", 1), (now) => ({
+      p0: moved(now, "p1", 4.2 * Math.cos(a), 4.2 * Math.sin(a)),
+    }));
+    expect(body(s, "p0").ax).toBeCloseTo(Math.cos(a));
+    expect(body(s, "p0").ay).toBeCloseTo(Math.sin(a));
+  });
+
+  it("지금 떨어진 상대는 내 화면에서 살아 보여도 맞지 않는다", () => {
+    const start = setup([
+      { x: 0, y: 0 },
+      { x: 2, y: 0, fx: -1 },
+    ]);
+    const seen = start;
+    // 찌른 직후 p1이 떨어졌다 (판정 전)
+    const s1 = run(start, 1, press("p0", 1));
+    const out: PokeOutState = {
+      ...s1,
+      bodies: s1.bodies.map((b) => (b.id === "p1" ? { ...b, outAt: s1.t } : b)),
+    };
+    const s = runSeen(
+      out,
+      HIT_DELAY,
+      () => ({}),
+      () => ({ p0: seen }),
+    );
+    expect(body(s, "p1").stunMs).toBe(0);
+    expect(body(s, "p0").attackResolved).toBe(true);
+  });
+
+  it("허수아비는 되감지 않는다 (화면에서도 지금 위치로 그린다)", () => {
+    const s0 = rules.init(slots(1), rng, C);
+    const d = s0.bodies[1]!;
+    Object.assign(s0.bodies[0]!, { x: d.x - 2, y: d.y, fx: 1, fy: 0 });
+    const start = { ...s0, startRadius: 20 };
+    // 내 화면의 허수아비가 멀리 있다고 해도 지금 위치로 맞는다
+    const s = runSeen(start, 1 + HIT_DELAY, press("p0", 1), (now) => ({
+      p0: moved(now, "dummy-0", d.x + FAR, d.y),
+    }));
+    expect(body(s, "dummy-0").stunMs).toBe(C.stunMs);
+  });
+});
+
 describe("달리기 (input.run)", () => {
   const WALK = (C.moveSpeed * DT) / 1000;
   const RUN = WALK * C.runSpeedMul;
