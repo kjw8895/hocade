@@ -15,7 +15,9 @@ export const ROOM_HUB_NAME = "global";
  * 처음 만든 지역에 방이 고정되기 때문이다 (RESEARCH "Full Tilt 교훈").
  *
  * 만료 (SPEC Q27): 생성 후 10분 안에 아무도 들어오지 않으면 해제. 누가 들어오면 GameRoom이 activate()로
- * 만료를 풀고, 마지막 참가자의 재접속 유예가 끝나면 release()로 해제한다 (room/lobby.ts)
+ * 만료를 풀고, 마지막 참가자의 재접속 유예가 끝나면 release()로 해제한다 (room/lobby.ts).
+ * 둘 다 코드와 GameRoom ID가 함께 맞을 때만 바꾼다 (M7-18): 정리된 방이 늦게 온 티켓으로 깨어나도,
+ * 그 사이 같은 코드를 받은 다른 방의 코드를 풀거나 지우지 못한다
  */
 export class RoomHub extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -59,16 +61,20 @@ export class RoomHub extends DurableObject<Env> {
     return this.lookup(code, Date.now())?.room_id ?? null;
   }
 
-  /** 첫 참가자가 들어오면 만료를 푼다. 코드가 없거나 이미 만료됐으면 false */
-  activate(code: string): boolean {
-    if (!this.lookup(code, Date.now())) return false;
-    this.sql.exec("UPDATE rooms SET expires_at = NULL WHERE code = ?", code);
+  /** 첫 참가자가 들어오면 만료를 푼다. 코드가 없거나, 만료됐거나, 다른 방에 묶여 있으면 false */
+  activate(code: string, roomId: string): boolean {
+    if (this.lookup(code, Date.now())?.room_id !== roomId) return false;
+    this.sql.exec(
+      "UPDATE rooms SET expires_at = NULL WHERE code = ? AND room_id = ?",
+      code,
+      roomId,
+    );
     return true;
   }
 
-  /** 방이 정리되면 코드를 해제한다 */
-  release(code: string): void {
-    this.sql.exec("DELETE FROM rooms WHERE code = ?", code);
+  /** 방이 정리되면 코드를 해제한다. 코드가 이미 다른 방에 묶여 있으면 그대로 둔다 */
+  release(code: string, roomId: string): void {
+    this.sql.exec("DELETE FROM rooms WHERE code = ? AND room_id = ?", code, roomId);
   }
 
   /** 만료된 코드를 지우고, 남은 만료 예정 중 가장 이른 시각에 다시 깨어난다 */

@@ -60,6 +60,9 @@ function setup(tickets: FetchResult[] = []) {
   const statuses: [ConnectionStatus, CloseReason | undefined][] = [];
   const messages: unknown[] = [];
   const fetchCalls: { url: string; body: unknown }[] = [];
+  /** 재접속 대기(Q78)로 부른 sleep 시간. 테스트에서는 기다리지 않고 바로 넘어간다 */
+  const sleeps: number[] = [];
+  let sleepGate: Promise<void> = Promise.resolve();
   const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
     fetchCalls.push({ url, body: JSON.parse(String(init?.body)) });
     const next = tickets.shift();
@@ -79,6 +82,11 @@ function setup(tickets: FetchResult[] = []) {
       now: () => clock,
       guestToken: async () => "guest-token",
       reconnectDelay: { min: 1, max: 5, grow: 1 },
+      random: () => 0.5,
+      sleep: (ms) => {
+        sleeps.push(ms);
+        return sleepGate;
+      },
     },
   });
   return {
@@ -86,6 +94,13 @@ function setup(tickets: FetchResult[] = []) {
     statuses,
     messages,
     fetchCalls,
+    sleeps,
+    /** 다음 sleep들을 release()를 부를 때까지 멈춰 둔다 */
+    holdSleep: () => {
+      let release!: () => void;
+      sleepGate = new Promise((resolve) => (release = resolve));
+      return release;
+    },
     advance: (ms: number) => (clock += ms),
     now: () => clock,
     /** n번째(0부터) 소켓이 만들어질 때까지 */
@@ -121,6 +136,8 @@ describe("clockSample / bestOffset", () => {
 describe("readTicketResponse", () => {
   it.each([
     [Response.json({ ticket: "abc", exp: 1 }), { ticket: "abc" }],
+    [Response.json({ ticket: "abc", exp: 1, roomId: "r1" }), { ticket: "abc", roomId: "r1" }],
+    [Response.json({ ticket: "abc", exp: 1, roomId: 7 }), { ticket: "abc" }],
     [Response.json({ error: "room_not_found" }, { status: 404 }), { terminal: "roomNotFound" }],
     [Response.json({ error: "bad_nickname" }, { status: 400 }), { terminal: "badNickname" }],
     [Response.json({ error: "bad_guest_token" }, { status: 401 }), { terminal: "badGuest" }],
@@ -190,6 +207,44 @@ describe("connectRoom", () => {
     second.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: t.now() });
     expect(status(t)).toEqual(["open", undefined]);
     expect(t.statuses.map(([s]) => s)).toEqual(["connecting", "open", "reconnecting", "open"]);
+  });
+
+  it("처음 접속은 기다리지 않고, 재접속은 티켓 요청 전에 0~3초 무작위로 기다린다 (Q78)", async () => {
+    const t = setup();
+    const first = await t.socket(0);
+    expect(t.sleeps).toEqual([]);
+    first.open();
+    first.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: t.now() });
+
+    const release = t.holdSleep();
+    first.drop();
+    await vi.waitFor(() => expect(t.sleeps).toEqual([1500])); // random 0.5 × 3000
+    expect(t.fetchCalls).toHaveLength(1); // 기다리는 동안은 티켓을 받지 않는다
+    release();
+    await t.socket(1);
+    expect(t.fetchCalls).toHaveLength(2);
+  });
+
+  it("재접속을 기다리는 동안 close()하면 티켓을 받지 않고 다시 붙지 않는다", async () => {
+    const t = setup();
+    const first = await t.socket(0);
+    first.open();
+    first.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: t.now() });
+    const release = t.holdSleep();
+    first.drop();
+    await vi.waitFor(() => expect(t.sleeps).toHaveLength(1));
+    t.conn.close();
+    release();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.fetchCalls).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(status(t)).toEqual(["closed", "closedByClient"]);
+  });
+
+  it("티켓 응답에 roomId가 있으면 /ws/:code?room=으로 붙는다 (M7-16)", async () => {
+    const t = setup([Response.json({ ticket: "t1", exp: 0, roomId: "abc/123" })]);
+    const ws = await t.socket(0);
+    expect(ws.url).toBe("wss://hocade.test/ws/K7QM?room=abc%2F123");
   });
 
   it("오프라인 등으로 티켓을 못 받으면 다시 시도한다", async () => {

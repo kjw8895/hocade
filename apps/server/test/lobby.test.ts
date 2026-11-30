@@ -54,15 +54,14 @@ describe("입장", () => {
       },
     });
     expect(Math.abs((welcome.serverTime as number) - Date.now())).toBeLessThan(5000);
-    // activateCode(RoomHub RPC)는 welcome을 보낸 뒤 부르므로 welcome보다 늦게 끝날 수 있다. 풀릴 때까지 본다
-    const expiresAt = () =>
-      runInDurableObject(
-        env.ROOM_HUB.getByName(ROOM_HUB_NAME),
-        (_hub: RoomHub, state) =>
-          state.storage.sql.exec("SELECT expires_at FROM rooms WHERE code = ?", code).one()
-            .expires_at,
-      );
-    await expect.poll(expiresAt, { timeout: 3000, interval: 20 }).toBeNull();
+    // 만료는 hello 확인 때 welcome보다 먼저 풀린다 (M7-18)
+    const expiresAt = await runInDurableObject(
+      env.ROOM_HUB.getByName(ROOM_HUB_NAME),
+      (_hub: RoomHub, state) =>
+        state.storage.sql.exec("SELECT expires_at FROM rooms WHERE code = ?", code).one()
+          .expires_at,
+    );
+    expect(expiresAt).toBeNull();
   });
 
   it("두 번째 입장: 새 참가자는 전체 목록, 기존 참가자는 목록 patch를 받는다", async () => {

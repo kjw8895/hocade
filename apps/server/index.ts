@@ -47,17 +47,28 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /**
- * GET /ws/:code (WebSocket) → 코드로 GameRoom을 찾아 업그레이드 요청을 넘긴다 (ARCHITECTURE §9.3).
+ * GET /ws/:code[?room=<GameRoom ID>] (WebSocket) → GameRoom에 업그레이드 요청을 넘긴다 (ARCHITECTURE §9.3).
+ * room이 있으면(티켓 응답의 roomId, M7-16) RoomHub를 거치지 않고 바로 넘긴다 — 재접속마다 전역 RoomHub를 두 번
+ * 부르지 않게. 경로의 코드가 그 방 코드인지는 GameRoom이 첫 입장 때 RoomHub activate로 확인하고(M7-18),
+ * 티켓이 방 ID에 묶여 있어 다른 방으로는 들어갈 수 없다. room이 없으면(구버전 탭) 코드로 RoomHub에서 찾는다.
  * 없는 코드도 404 대신 접속을 받고 첫 메시지에 거부한다. 404를 주면 조회 제한(Q34) 없이 코드가 있는지 알 수 있기 때문이다
  */
 async function handleSocket(request: Request, env: Env, input: string): Promise<Response> {
   if (request.headers.get("Upgrade") !== "websocket") {
     return Response.json({ error: "upgrade_required" }, { status: 426 });
   }
-  const room = await resolveRoom(env, input);
-  if (!room) return unknownRoomSocket();
+  // RoomHub·GameRoom을 부르기 전에 막는다: 아무 코드로나 업그레이드를 보내도 DO 요청이 과금되지 않게 (SPEC Q75)
+  if (!(await allowSocket(request, env))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
+  const direct = new URL(request.url).searchParams.get("room");
+  const roomId =
+    direct === null
+      ? ((await resolveRoom(env, input))?.roomId ?? null)
+      : normalizeRoomCode(input) && direct;
+  const id = roomId ? gameRoomId(env, roomId) : null;
+  if (!id) return unknownRoomSocket();
   // 방 DO는 처음 접속한 사람 근처 지역에 만든다 (힌트는 처음 만들 때만 쓰인다, region.ts)
-  const id = env.GAME_ROOM.idFromString(room.roomId);
   return env.GAME_ROOM.get(id, {
     locationHint: roomRegion(request.cf as IncomingRequestCfProperties | undefined),
   }).fetch(request);
@@ -80,6 +91,9 @@ async function serveRoomShell(request: Request, env: Env): Promise<Response> {
 
 const MAX_BODY = 4096;
 
+/** FLAGS KV의 방 생성 킬 스위치 키. 값이 "off"면 막는다 (SPEC M7-3) */
+const ROOM_CREATE_FLAG = "room_create";
+
 const TicketRequestSchema = z.object({
   guestToken: z.string().max(1024),
   nickname: z.string().max(256),
@@ -89,7 +103,8 @@ const CreateRoomRequestSchema = z.object({ turnstileToken: z.string().min(1).max
 
 /**
  * POST /api/rooms { turnstileToken } → 201 { code }
- * IP당 분당 10회 제한(Q28) → Turnstile 확인 → RoomHub 코드 발급 순서. 제한을 먼저 봐서 초과 요청은 Turnstile을 부르지 않는다
+ * 킬 스위치(M7-3) → IP당 분당 10회 제한(Q28) → Turnstile 확인 → RoomHub 코드 발급 순서.
+ * 앞에서 막힌 요청은 뒤(Turnstile, RoomHub)를 부르지 않는다
  */
 async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") {
@@ -100,6 +115,11 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   }
   if (!env.TURNSTILE_SECRET_KEY) {
     return Response.json({ error: "misconfigured" }, { status: 500 });
+  }
+  // 킬 스위치 (SPEC M7-3, INFRA §5): 요청 제한·Turnstile·RoomHub보다 먼저 봐서 막힌 요청은 아무것도 부르지 않는다.
+  // 60초 캐시라 켜고 끈 값은 최대 1분 뒤에 반영된다
+  if ((await env.FLAGS.get(ROOM_CREATE_FLAG, { cacheTtl: 60 })) === "off") {
+    return Response.json({ error: "room_creation_paused" }, { status: 503 });
   }
   const ip = request.headers.get("CF-Connecting-IP");
   const { success } = await env.ROOM_CREATE_LIMITER.limit({ key: ip ?? "unknown" });
@@ -193,6 +213,27 @@ async function allowLookup(request: Request, env: Env): Promise<boolean> {
   return (await env.ROOM_LOOKUP_LIMITER.limit({ key: ip })).success;
 }
 
+/**
+ * /ws 접속 제한: IP당 분당 60회, 조회 제한과 따로 센다 (SPEC Q75).
+ * 운영에서는 Cloudflare 엣지가 CF-Connecting-IP를 늘 붙이고 클라이언트가 덮어쓸 수 없다. 헤더가 없는 것은
+ * 로컬 개발·테스트뿐이라 세지 않는다 — Playwright는 WebSocket 요청에 헤더를 붙일 수 없어(context.route가
+ * /ws를 타지 않는다), 하나로 묶으면 E2E 전체가 분당 60회에 걸린다
+ */
+async function allowSocket(request: Request, env: Env): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (!ip) return true;
+  return (await env.ROOM_SOCKET_LIMITER.limit({ key: ip })).success;
+}
+
+/** 문자열 → GameRoom ID. 형식이 틀렸거나 이 네임스페이스가 만든 ID가 아니면 null */
+function gameRoomId(env: Env, roomId: string): DurableObjectId | null {
+  try {
+    return env.GAME_ROOM.idFromString(roomId);
+  } catch {
+    return null;
+  }
+}
+
 /** GameRoom ID. 없거나 만료된 코드·형식이 틀린 코드면 null */
 async function resolveRoom(
   env: Env,
@@ -204,7 +245,7 @@ async function resolveRoom(
 }
 
 /**
- * POST /api/rooms/:code/ticket { guestToken, nickname } → { ticket, exp }
+ * POST /api/rooms/:code/ticket { guestToken, nickname } → { ticket, exp, roomId }
  * 게스트 토큰·닉네임·방 코드를 확인하고 60초짜리 접속 티켓을 준다 (ARCHITECTURE §9.3).
  * 정원·강퇴 여부는 GameRoom이 hello 때 판단한다
  */
@@ -248,5 +289,9 @@ async function handleTicket(request: Request, env: Env, input: string): Promise<
     room.roomId,
     now,
   );
-  return Response.json(issued, { headers: { "Cache-Control": "no-store" } });
+  // roomId: 브라우저가 /ws/:code?room=으로 RoomHub를 거치지 않고 붙는다 (M7-16). 티켓 안에도 들어 있는 값이다
+  return Response.json(
+    { ...issued, roomId: room.roomId },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

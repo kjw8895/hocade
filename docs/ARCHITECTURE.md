@@ -318,7 +318,7 @@ export const scenes = {
 |---|---|
 | `index.ts` | HTTP 라우팅, 게스트 토큰 발급, 접속 티켓 발급, WebSocket을 GameRoom으로 전달 |
 | `token.ts` | HMAC 서명·검증. 게스트 토큰(30일, 방문 시 갱신)과 접속 티켓이 키 하나(`AUTH_SECRET`)를 쓰고, 서명 내용에 용도를 넣어 서로 바꿔 쓸 수 없다 |
-| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27) |
+| `RoomHub.ts` | 짧은 방 코드 발급·조회·만료. 전역 인스턴스 하나(`global`)가 코드 ↔ 무작위 GameRoom ID를 SQLite에 둔다. 생성 후 10분 안에 아무도 들어오지 않으면 해제되고, GameRoom이 첫 입장(hello 확인, welcome 전) 때 `activate`, 방 정리 때 `release`를 부른다 (SPEC Q27). 둘 다 **코드와 GameRoom ID가 함께 맞을 때만** 바꾸고, `activate`가 false면 그 hello를 `badTicket`으로 거부한다 — 정리된 방이 아직 유효한 티켓으로 되살아나거나, 같은 코드를 다시 받은 다른 방의 코드를 지우지 않게 (M7-18) |
 | `room/GameRoom.ts` | DO 클래스. WebSocket 연결, 메시지 검증 후 분배, DO Storage 저장·복구만 담당 (얇게 유지) |
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
@@ -343,7 +343,6 @@ export interface RoomContext {
   broadcast(msg: ServerMsg, except?: PlayerId): void;
   live(): ReadonlySet<PlayerId>;                // 지금 살아 있는 연결의 참가자 (연결 점검, SPEC Q59)
   reject(to: PlayerId, code: ErrorCode): void;  // error 후 연결 종료 (정원 초과, 강퇴)
-  activateCode(): Promise<void>;                // 첫 입장 때 RoomHub 코드 만료 해제 (SPEC Q27)
   closeRoom(): Promise<void>;                   // 마지막 참가자가 빠지면 코드 해제 + Storage 삭제
   schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
   cancel(kind: string, key?: string): Promise<void>;
@@ -478,7 +477,7 @@ stateDiagram-v2
 |---|---|
 | 일시 끊김 | 30초 유예 (`graceExpired` 예약, key = playerId). 같은 `playerId`로 재접속하면 자리 복구·예약 취소, 유예가 지나면 자리가 빠지고 다시 오면 새 참가자. DO가 다시 시작하면 끊김 이벤트를 못 받은 자리도 유예를 시작한다. 배포 뒤 아무도 다시 오지 않아 DO가 깨어나지 않는 방은 **연결 점검**(`connectionCheck`, 자리가 있는 동안 페이즈와 상관없이 10분마다, 입장할 때마다 다시 건다)이 깨워 같은 처리를 한다 (SPEC Q59) |
 | 방장 이탈 | 유예 만료 시 연결된 참가자 중 가장 먼저 들어온 사람에게 방장 위임, 연결된 사람이 없으면 남은 사람 중 가장 먼저 들어온 사람 (SPEC Q39) |
-| 마지막 참가자 이탈 | 유예가 끝나면 RoomHub 코드 해제 + DO Storage 전부 삭제 (SPEC Q27). 배포로 끊긴 뒤 아무도 오지 않은 방은 연결 점검 + 유예로 늦어도 10분 30초 뒤 정리된다 (SPEC Q59). hello 전 연결은 Storage에 쓰지 않으므로 아무도 들어오지 않은 방은 남는 데이터가 없다 |
+| 마지막 참가자 이탈 | 유예가 끝나면 RoomHub 코드 해제 + DO Storage 전부 삭제 (SPEC Q27). 배포로 끊긴 뒤 아무도 오지 않은 방은 연결 점검 + 유예로 늦어도 10분 30초 뒤 정리된다 (SPEC Q59). hello 전 연결은 방 상태를 저장하지 않으므로 아무도 들어오지 않은 방은 남는 데이터가 없다 (hello 마감 예약 한 줄은 실행 뒤 지워진다, §9.3) |
 | 게임 중 이탈 | 따로 처리하지 않는다. 입력이 없는 참가자와 같아 그 라운드는 그대로 집계된다. 유예(30초)가 지나 자리가 빠지면 그 뒤 라운드의 참가자에 들어가지 않는다 (라운드 시작 때 자리로 참가자를 정하기 때문) |
 | 새 참가자 입장 | **로비에서만 허용.** 경기 중(첫 카운트다운 ~ 최종 결과)에 링크로 온 사람은 자리를 받지 못하고 `waiting{matchInProgress}`만 받는다 (연결은 유지). 방이 로비로 돌아올 때 `lobby.admitWaiting`이 들어온 순서대로 들여보내고, 정원이 찼으면 그때 `roomFull`로 거부한다. 대기자는 자리가 없으므로 **broadcast를 받지 않는다** (경기 내용을 흘리지 않는다). 관전 모드는 필요해지면 추후 개발 |
 | 강퇴 | 방장 권한, **로비에서만** (경기 중 `kick`·`settings`는 `lobby.handle`이 무시한다). 유예 중인 사람도 가능. 같은 방 재입장 차단 (방 상태의 `kicked` 목록, guestId 기준. 브라우저 저장소를 지우면 우회 가능하며, 비회원 단계에서는 감수) |
@@ -577,6 +576,7 @@ type ServerMsg =
 ```
 
 - 모든 수신 메시지는 zod 스키마로 검증 후 처리
+- **크기·빈도 제한** (SPEC Q76, `room/messageLimit.ts`): 메시지 하나 8,192자, 연결 하나가 2초에 120개. 넘으면 hello 전후 상관없이 `error{code:"badMessage"}` 후 연결을 닫는다 (자리가 있으면 바로 재접속 유예 시작). 파싱·처리 전에 확인한다. 정상 클라이언트는 초당 20개 + ping, lane 따라잡기도 한 틱에 최대 5메시지라 닿지 않는다. 새 에러 코드를 만들지 않아 `PROTOCOL_VERSION`은 그대로다 — 클라이언트는 `badMessage`를 종료 에러로 보지 않아 평소처럼 재접속하고, 재접속은 `/ws`·티켓 요청 제한(Q75·Q34)에 걸린다
 - **버전 확인**: `hello.v`가 서버 최소 버전보다 낮으면 `upgradeRequired`. 앱스토어 버전은 웹보다 늦게 갱신되므로 필요
 - 게임 규칙이 바뀌면 `manifest.version` 증가. 클라이언트 번들에 없는 게임 버전이면 해당 게임을 후보에서 제외
 
@@ -609,14 +609,18 @@ GameRoom은 이 타입만 안다. 회원 여부에 따라 달라지는 것은 **
 
 ```
 1. 클라이언트 → Worker  POST /api/rooms/:code/ticket  (게스트 토큰 또는 회원 세션)
-2. Worker → 짧은 수명(60초) 서명 티켓 { playerId, kind, nickname, roomId, exp }
-3. 클라이언트 → WS /ws/:code  hello{ticket}
-4. GameRoom DO → 티켓 서명·만료 검증 함수 → 입장
+2. Worker → 짧은 수명(60초) 서명 티켓 { playerId, kind, nickname, roomId, exp } + 응답에 roomId
+3. 클라이언트 → WS /ws/:code?room=<roomId>  hello{ticket}
+4. GameRoom DO → 티켓 서명·만료·방 ID 검증 → (첫 입장이면 RoomHub activate) → 입장
 ```
+
+**RoomHub를 한 번만 거친다** (SPEC M7-16): RoomHub는 전역 인스턴스 하나라, 재접속마다 티켓 발급과 `/ws`에서 두 번 부르면 배포 직후 모두가 함께 다시 붙을 때 한곳에 몰린다. 그래서 티켓 응답에 `roomId`를 실어 `/ws/:code?room=`이면 Worker가 RoomHub 없이 바로 GameRoom에 넘긴다. 경로의 코드가 그 방 코드인지는 첫 입장 때 RoomHub `activate(code, roomId)`가 확인하고(M7-18), 티켓이 방 ID에 묶여 있어 다른 방에는 들어갈 수 없다. `room`이 없는 요청(구버전 탭)은 코드로 RoomHub에서 찾는다. 형식이 틀리거나 이 네임스페이스가 만들지 않은 `room`은 없는 방과 같이 처리한다. 브라우저는 재접속마다 티켓을 받기 전에 0~3초 무작위로 기다린다 (SPEC Q78, `RECONNECT_JITTER_MS`) — PartySocket은 첫 재시도를 지연 없이, 무작위성 없이 하기 때문이다.
 
 DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에서 DB 의존 제거).
 
 없는 방 코드로 `/ws/:code`에 오면 Worker가 404 대신 업그레이드를 받고, 첫 메시지에 있는 방과 같은 규칙으로 거부한다 (`room/handshake.ts`). 404를 주면 조회 제한(SPEC Q34) 없이 코드가 있는지 알아낼 수 있기 때문이다.
+
+**hello 마감** (SPEC Q77): 접속 뒤 10초(`HELLO_TIMEOUT_MS`) 안에 첫 메시지가 없으면 `badTicket`으로 닫는다. GameRoom은 연결 attachment에 접속 시각(`at`)을 두고 `helloCheck` 예약 하나로 점검한다 — 예약이 이미 있으면 새 연결이 바꿔 쓰지 않아(먼저 온 연결의 마감이 밀리지 않게), 점검 때 남은 연결 중 가장 이른 마감에 다시 건다. 첫 메시지를 받으면(결과와 상관없이) 마감 대상에서 빠지고, 더 기다리는 연결이 없으면 예약을 지운다. 없는 방 코드의 Worker 연결은 `setTimeout`으로 같이 닫는다.
 
 ### 9.4 출시 단계
 
@@ -735,7 +739,7 @@ apps/web/
 │  ├ AdSlot.tsx
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
-   ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초), 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
+   ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초, 재접속마다 0~3초 무작위 대기), 티켓의 roomId로 /ws?room= 연결, 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
    ├ netcode/                     B형 전용: 나·입력 없는 사물 예측(가장 최근 스냅샷 + rules.step), 상대 과거 상태(받은 스냅샷을 2틱 늦게), 입력 전송({seq, i}).
    │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
    ├ input/                       키보드·터치 → 표준 액션
@@ -868,6 +872,7 @@ apps/web/
 | ADR-31 | 몸끼리 부딪히지 않는 실시간 게임(인내의 계단)은 새 게임 형태 `kind: "lane"`(`LaneRules`, `room/laneRound.ts`)으로 둔다. 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음씩 진행하고, 브라우저는 가만히 있어도 틱마다 입력을 보낸다. 메시지 모양은 B형과 같아 `PROTOCOL_VERSION`을 올리지 않는다 (SPEC M5-30, Q71) | B형 runner를 그대로 쓰기, B형 runner에 "사람마다 진행" 분기 넣기, 가만히 있는 동안을 "멈춤 n틱"으로 묶어 보내기 | B형은 서버 틱에 입력을 맞추므로 한 틱만 밀려도 점프 착지가 달라져 내 캐릭터가 고쳐진다. 부딪히지 않으면 남의 입력을 기다릴 이유가 없어 사람마다 진행하면 예측이 정확히 맞는다 (지연 시뮬레이션 고쳐짐 0번). B형 runner에 분기를 넣으면 형태 분기가 `match.ts` 밖으로 샌다 (ADR-03). 묶어 보내기는 메시지를 줄이지만 사용자 결정으로 하지 않는다. 대가: 가만히 있는 사람도 초당 20개 메시지 (DO 요청 과금) |
 | ADR-32 | 애드센스 스크립트는 **빌드 플래그 `HOCADE_ADS`**로 정적 HTML `<head>`에 넣고, production 빌드만 켠다 (SPEC M6-14) | 모든 빌드에 넣기, JS가 `/api/config`(KV)를 읽은 뒤 스크립트를 끼우기, Worker HTMLRewriter로 넣기 | 모든 빌드에 넣으면 로컬·E2E·staging에서도 구글로 요청이 나가고, 개발 중 클릭이 무효 트래픽이 될 수 있다. JS로 끼우면 HTML 원문에 스니펫이 없어 소유권 확인이 실패할 수 있다. HTMLRewriter는 정적 HTML을 Worker로 돌려야 한다(`run_worker_first`). 대가: 켜고 끄려면 재빌드·재배포. 광고를 멈추는 건 M6-8·M6-9의 KV 값으로 한다 |
 | ADR-33 | 여의봉(유일한 B형 게임)을 지우면서 **B형 기반(`realtimeRound`, 넷코드, 입력·스냅샷 프로토콜, `_template-realtime`, `new:game --kind realtime`)은 남긴다** (SPEC M5-48) | B형 기반까지 제거 | 인내의 계단(lane)이 B형 넷코드 일부(`realtimeNet`의 보간·스냅샷 타입, `predict`, `stageNet`, 이동 입력)를 함께 쓴다. 몸끼리 부딪히는 실시간 게임을 다시 만들 때 그대로 쓸 수 있다. 여의봉에 기대던 B형 테스트는 테스트 안의 가짜 B형 게임과 `realtimeRound.test.ts`(되감기 등 단위 테스트)가 맡는다. 측정 봇(`bot.mjs`·`latency.mjs`)은 여의봉 스냅샷 모양을 가정해 함께 지웠다 |
+| ADR-34 | 재접속 몰림은 **브라우저 재접속 무작위 대기(0~3초) + 티켓 응답의 `roomId`로 `/ws`가 RoomHub를 건너뛰기**로 줄인다. 코드가 방에 묶였는지는 첫 입장 때 RoomHub `activate(code, roomId)`가 확인한다 (SPEC M7-16·M7-18, Q78) | RoomHub를 코드 앞글자로 샤딩, 무작위 대기만 | 샤딩은 효과가 가장 크지만 기존 방 코드 이관이 필요하고 지금 규모에는 과하다. 무작위 대기만으로는 재접속당 RoomHub 호출이 2번 그대로다. 대가: 재접속이 평균 1.5초 늦어진다 (재접속 유예 30초 안) |
 
 ---
 

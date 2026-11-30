@@ -65,11 +65,11 @@ flowchart TB
 | 그 밖에 정적 파일에 없는 주소 | Worker → `404.html`을 404로 반환 | — |
 | `POST /api/rooms` | Turnstile 검증 → RoomHub에 코드 발급 요청 | — |
 | `GET /api/rooms/:code` | RoomHub 조회 (존재·인원·게임 정보) | — |
-| `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 | — |
+| `POST /api/rooms/:code/ticket` | 신원 확인 → 60초 접속 티켓 발급 (응답에 방 ID 포함, `/ws?room=`용) | — |
 | `POST /api/guest` | 게스트 토큰 발급 | — |
 | `/api/auth/*` | Better Auth (요청마다 인스턴스 생성) | — |
 | `GET /api/config` | KV 원격 설정 | 60초 |
-| `GET /ws/:code` | RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달. 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
+| `GET /ws/:code` | IP당 분당 60회 제한(SPEC Q75) → `?room=`(티켓 응답의 방 ID)이 있으면 RoomHub 없이, 없으면 RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달 (ARCHITECTURE §9.3). 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
 | `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets | |
 
 ---
@@ -88,7 +88,7 @@ flowchart TB
 - 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging`·`env.prod` **모두** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다. Turnstile은 로컬·CI에서 Cloudflare가 공개한 "항상 통과" 테스트 키를 쓰고 (E2E의 방 생성은 실제 siteverify를 부르므로 네트워크가 필요하다, SPEC Q41), 사이트 키(공개값)는 GitHub 환경(`staging`·`prod`)별 변수 `TURNSTILE_SITE_KEY`를 빌드에 넘긴다 (`deploy.yml`, `deploy-production.yml`)
 - 공개값(`vars`)도 환경에 상속되지 않아 세 곳에 모두 적는다. 지금은 `HIDDEN_GAMES` 하나다 — `manifest.status: "hidden"`인 게임을 로비 선택지·무작위 후보에 넣을지 (루트 `show`, staging·prod `hide`, ARCHITECTURE §5.1). 웹은 같은 일을 빌드 환경변수 `HOCADE_HIDDEN_GAMES`로 한다 (`next.config.ts`, 배포 워크플로가 `"false"`를 준다)
 - 애드센스 스크립트는 웹 빌드 환경변수 `HOCADE_ADS`로 넣는다 (`next.config.ts`, 기본 끔). production 워크플로만 `"true"`, staging은 `"false"`. 스크립트가 `<head>`에 정적으로 박혀야 소유권 확인이 되므로 실행 중에 켜고 끄지 않는다 — 광고 노출 여부·빈도는 KV 원격 설정이 맡는다 (SPEC M6-14, ADR-32). `ads.txt`는 `apps/web/public/`에 있어 모든 환경에 나간다
-- 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.prod`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·prod 3001, 방 조회 로컬 1002·staging 2002·prod 3002)
+- 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.prod`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·prod 3001, 방 조회 로컬 1002·staging 2002·prod 3002, `/ws` 접속 로컬 1003·staging 2003·prod 3003)
 
 ---
 
@@ -180,7 +180,24 @@ flowchart LR
 
 - Cloudflare 결제 알림: 월 $50 / $200 / $500 단계 알림
 - 일일 지표 대시보드: DO 요청 수, GB-s, 동시 방 수
-- 비정상 급증 시 KV 플래그로 방 생성 일시 차단 (킬 스위치)
+- 비정상 급증 시 KV 플래그로 방 생성 일시 차단 (킬 스위치, SPEC M7-3)
+
+### 킬 스위치 (방 생성 차단)
+
+KV 바인딩 `FLAGS`의 `room_create` 키가 `"off"`면 `POST /api/rooms`가 503 `{error: "room_creation_paused"}`를 준다. 요청 제한·Turnstile·RoomHub보다 먼저 확인해 막힌 요청은 아무것도 부르지 않는다. 키가 없거나 다른 값이면 평소대로 만든다. 읽기는 60초 캐시라 켜고 끈 값은 **최대 1분 뒤** 반영된다. 웹은 기존 "방을 만들지 못했어요" 문구를 보여 준다.
+
+- **막는 것**: 새 방 만들기뿐이다. 이미 있는 방의 입장·재접속·경기는 그대로 진행된다
+- 네임스페이스: staging `staging-FLAGS`, prod `prod-FLAGS` (id는 `wrangler.jsonc`). 루트(로컬·테스트)는 시뮬레이션이라 id가 아무 값이나 된다
+- 켜고 끄기는 사용자가 한다 ([cloudflare-safety.md](../.claude/rules/cloudflare-safety.md)):
+
+```bash
+# 차단
+pnpm --filter @hocade/server exec wrangler kv key put room_create off --binding FLAGS --env prod --remote
+# 해제 (되돌리기)
+pnpm --filter @hocade/server exec wrangler kv key delete room_create --binding FLAGS --env prod --remote
+# 지금 값 보기 (읽기)
+pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAGS --env prod --remote
+```
 
 ---
 
@@ -190,8 +207,9 @@ flowchart LR
 |---|---|
 | 방 생성 봇 | Turnstile + IP당 분당 10회 생성 제한 (Rate Limiting 바인딩, SPEC Q28) |
 | 방 코드 추측 | 코드 31자 × 4자리(≈92만) + 방 정보 조회·티켓 발급 IP당 분당 60회 (성공·실패 모두 셈, SPEC Q34). 비공개 방은 6자리 옵션 |
-| 위조 접속 | HMAC 서명 티켓, 60초 만료, 방 ID 바인딩 |
-| 메시지 폭주 | 연결당 초당 메시지 수 제한, 메시지 크기 상한 (예: 2KB) |
+| 위조 접속 | HMAC 서명 티켓, 60초 만료, 방 ID 바인딩. hello 없이 10초가 지나면 연결 종료 (SPEC Q77) |
+| 접속 폭주 | `/ws` 업그레이드 IP당 분당 60회 (조회 제한과 따로 셈, SPEC Q75). RoomHub·GameRoom을 부르기 전에 막아 DO 요청이 과금되지 않는다. `CF-Connecting-IP`가 없는 요청(로컬·테스트만)은 세지 않는다 |
+| 메시지 폭주 | 연결당 2초에 120개, 메시지 하나 8,192자. 넘으면 `badMessage` 후 연결 종료 (SPEC Q76, ARCHITECTURE §8) |
 | 점수 조작 | 서버 권위 판정. 클라이언트 점수는 표시용 |
 | 부적절한 닉네임 | 금칙어 필터 (언어별), 방장 강퇴 |
 | 비밀값 유출 | `wrangler secret`, GitHub Actions OIDC/암호화 시크릿 |

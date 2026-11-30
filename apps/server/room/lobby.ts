@@ -120,15 +120,13 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
     state.players.push({ id, nickname: player.nickname, index: freeIndex(state), connected: true });
     state.hostId ??= id;
   }
-  const firstJoin = !state.activated;
+  // RoomHub 코드 만료는 GameRoom이 hello 확인 때 먼저 풀었다 (M7-18)
   state.activated = true;
   await ctx.save();
   ctx.send(id, { t: "welcome", you: id, state: toView(state), serverTime: Date.now() });
   ctx.broadcast({ t: "state", patch: { players: state.players } }, id);
   // 입장마다 다시 걸어 둔다. 점검이 생기기 전 배포에서 만들어진 방도 다음 입장 때 예약을 받는다
   await watchConnections(ctx);
-  // RoomHub 호출은 다른 DO로 가는 요청이라 기다리는 동안 다른 메시지가 처리될 수 있다. welcome을 먼저 보내 순서를 지킨다
-  if (firstJoin) await ctx.activateCode();
 }
 
 /**

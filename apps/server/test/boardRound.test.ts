@@ -79,7 +79,6 @@ function fakeRoom(players: string[], difficulty = "normal") {
     live: () => new Set(),
     reject: () => {},
     waiting: () => [],
-    activateCode: async () => {},
     closeRoom: async () => {},
     schedule: async () => {},
     cancel: async () => {},

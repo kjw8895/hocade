@@ -4,6 +4,9 @@ import { PROTOCOL_VERSION, parseClientMsg, type ErrorCode, type ServerMsg } from
 /** 거부할 때 닫는 코드 (RFC 6455 policy violation) */
 export const REJECT_CLOSE_CODE = 1008;
 
+/** 접속 뒤 이 시간 안에 유효한 hello가 없으면 badTicket으로 닫는다 (SPEC Q77, M7-17) */
+export const HELLO_TIMEOUT_MS = 10_000;
+
 /** JSON·스키마가 틀리면 badMessage, 그 밖(hello가 아니거나 티켓이 틀림)은 badTicket */
 export function rejectionFor(raw: unknown): ErrorCode {
   return parseClientMsg(raw) ? "badTicket" : "badMessage";
@@ -42,12 +45,18 @@ export function reject(ws: WebSocket, code: ErrorCode): void {
 
 /**
  * 없는 방 코드로 온 접속. 있는 방과 똑같이 업그레이드를 받고, 첫 메시지에 거부한다.
- * 유효한 티켓은 있는 방에서만 발급되므로(요청 제한 Q34) 이 연결은 항상 거부된다
+ * 유효한 티켓은 있는 방에서만 발급되므로(요청 제한 Q34) 이 연결은 항상 거부된다.
+ * 아무 메시지도 없으면 있는 방과 같이 HELLO_TIMEOUT_MS 뒤에 badTicket으로 닫는다 (M7-17)
  */
 export function unknownRoomSocket(): Response {
   const pair = new WebSocketPair();
   const server = pair[1];
   server.accept();
-  server.addEventListener("message", (event) => reject(server, rejectionFor(event.data)));
+  const timer = setTimeout(() => reject(server, "badTicket"), HELLO_TIMEOUT_MS);
+  server.addEventListener("message", (event) => {
+    clearTimeout(timer);
+    reject(server, rejectionFor(event.data));
+  });
+  server.addEventListener("close", () => clearTimeout(timer));
   return new Response(null, { status: 101, webSocket: pair[0] });
 }
