@@ -12,6 +12,7 @@ import type {
   RealtimeRules,
   StandardInput,
 } from "./game";
+import { emitLaneEvent } from "./netcode";
 import { createRng, type Rng } from "./rng";
 
 export type ContractCheck =
@@ -25,7 +26,8 @@ export type ContractCheck =
   | "step-pure"
   | "ranking"
   | "generate"
-  | "score";
+  | "score"
+  | "events";
 
 export interface ContractIssue {
   check: ContractCheck;
@@ -290,7 +292,9 @@ export interface LaneContractOptions<Input> {
 /**
  * 사람마다 진행 계약 (ADR-31): 매니페스트, 난이도별 world 결정성·금지 API, 자리마다 start,
  * 같은 입력열 → 같은 몸(결정성), 몸 encode → decode 왕복 뒤 이어 가도 같음, step이 받은 몸을 바꾸지 않음,
- * 이상한 입력(null·문자열 등)에 던지지 않음, ranking에 참가자가 한 번씩·rank는 1 이상
+ * 이상한 입력(null·문자열 등)에 던지지 않음, ranking에 참가자가 한 번씩·rank는 1 이상.
+ * 공유 사건(emit·apply, SPEC M5-50)이 있으면: 둘 다 있는지, 이상한 사건에 던지지 않는지, apply가 받은 world를 바꾸지 않는지,
+ * 내 걸음이 낸 사건을 world에 반영하며 진행해도 같은 입력열 → 같은 몸·같은 사건인지
  */
 export function checkLaneContract<Cfg, World, Body, Input>(
   manifest: GameManifest,
@@ -301,7 +305,14 @@ export function checkLaneContract<Cfg, World, Body, Input>(
   if (manifest.kind !== "lane") {
     issues.push({ check: "manifest", message: `kind가 lane이 아님 (${manifest.kind})` });
   }
+  if ((rules.emit === undefined) !== (rules.apply === undefined)) {
+    issues.push({
+      check: "events",
+      message: "emit·apply는 둘 다 두거나 둘 다 두지 않는다 (하나만 있으면 사건이 무시된다)",
+    });
+  }
   if (issues.length > 0) return issues;
+  const hasEvents = rules.emit !== undefined;
 
   const tickRate = manifest.tickRate ?? DEFAULT_TICK_RATE;
   const dtMs = 1000 / tickRate;
@@ -340,19 +351,38 @@ export function checkLaneContract<Cfg, World, Body, Input>(
     });
     if (weird === FAILED) continue;
 
-    // 같은 입력열로 두 번 → 걸음마다 같은 몸
+    // 공유 사건: 모양이 이상한 사건(서버를 거쳐 왔어도 믿지 않는다)에 던지지 않는다
+    if (hasEvents) {
+      const weirdEvent = guard(issues, "events", `${label}: 이상한 사건으로 apply`, () => {
+        for (const bad of BAD_ANSWERS) rules.apply!(world, bad);
+        return true;
+      });
+      if (weirdEvent === FAILED) continue;
+    }
+
+    // 같은 입력열로 두 번 → 걸음마다 같은 몸 (공유 사건이 있으면 내 걸음이 낸 사건을 world에 바로 반영하며 진행한다)
+    let applyMutated = false;
     const run = () => {
       const inputRng = createRng(INPUT_SEED);
+      let w = world;
       let body: Body = bodies[0] as Body;
       const trace = [encode(body)];
-      let mid: { body: Body; input: Input; next: string } | undefined;
-      for (let i = 0; i < steps && !rules.finished(world, body); i++) {
+      let mid: { world: World; body: Body; input: Input; next: string } | undefined;
+      for (let i = 0; i < steps && !rules.finished(w, body); i++) {
         const input = randomInput(inputRng);
         const before = body;
-        body = rules.step(world, body, input, dtMs);
+        body = rules.step(w, body, input, dtMs);
         trace.push(encode(body));
         if (i === Math.floor(steps / 2) || mid === undefined) {
-          mid = { body: before, input, next: trace.at(-1)! };
+          mid = { world: w, body: before, input, next: trace.at(-1)! };
+        }
+        const e = emitLaneEvent(rules, w, before, body);
+        if (e !== undefined) {
+          const was = JSON.stringify(w);
+          const next = rules.apply!(w, e);
+          if (JSON.stringify(w) !== was) applyMutated = true;
+          w = next;
+          trace.push(`event ${JSON.stringify(e)} → ${JSON.stringify(w)}`);
         }
       }
       return { body, trace, mid: mid! };
@@ -360,11 +390,18 @@ export function checkLaneContract<Cfg, World, Body, Input>(
     const a = guard(issues, "init", `${label}: step`, run);
     const b = guard(issues, "init", `${label}: step`, run);
     if (a === FAILED || b === FAILED) continue;
+    if (applyMutated) {
+      issues.push({
+        check: "events",
+        message: `${label}: apply가 받은 world를 바꿈 (새 world를 만들어 돌려준다 — 브라우저가 시드 world에서 다시 쌓는다)`,
+      });
+      continue;
+    }
     const diverged = a.trace.findIndex((t, i) => t !== b.trace[i]);
     if (diverged !== -1) {
       issues.push({
         check: "determinism",
-        message: `${label}: 같은 입력열인데 ${diverged}번째 걸음 몸이 다름`,
+        message: `${label}: 같은 입력열인데 ${diverged}번째 걸음 몸(또는 사건)이 다름`,
       });
       continue;
     }
@@ -380,7 +417,7 @@ export function checkLaneContract<Cfg, World, Body, Input>(
           });
         } else {
           const before = encode(decoded);
-          const next = rules.step(world, decoded, a.mid.input, dtMs);
+          const next = rules.step(a.mid.world, decoded, a.mid.input, dtMs);
           if (encode(decoded) !== before) {
             issues.push({
               check: "step-pure",

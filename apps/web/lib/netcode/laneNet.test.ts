@@ -391,3 +391,269 @@ describe("내 몸 예측", () => {
     expect(r.maxBehind).toBeLessThan(120 / STEP + 1);
   });
 });
+
+// ── 공유 사건 (SPEC M5-50, ADR-36) ──
+// 더미: 1차원 오르기 + 칸막이. walls 높이로는 오를 수 없고, action1이면 바로 위 칸막이를 부순다 (1회).
+// 부순 걸음에는 아직 칸막이가 있고(다음 걸음부터 지나간다), 몸에 broke를 남겨 emit이 사건으로 낸다
+
+interface GateWorld {
+  walls: number[];
+}
+interface Gate {
+  y: number;
+  n: number;
+  used: boolean;
+  broke?: number;
+}
+type GateInput = { move?: { y: number }; action1?: boolean };
+const gateRules: LaneRules<unknown, GateWorld, Gate, GateInput> = {
+  config: () => ({}),
+  world: () => ({ walls: [2, 5, 40, 80] }),
+  start: () => ({ y: 0, n: 0, used: false }),
+  step: (w, b, i) => {
+    const hit = i?.action1 === true && !b.used && w.walls.includes(b.y + 1);
+    const y = (i?.move?.y ?? 0) < 0 && !w.walls.includes(b.y + 1) ? b.y + 1 : b.y;
+    return hit ? { y, n: b.n + 1, used: true, broke: b.y + 1 } : { y, n: b.n + 1, used: b.used };
+  },
+  finished: () => false,
+  ranking: () => [],
+  encode: (b) => ({ ...b }),
+  decode: (d) => d as Gate,
+  emit: (_w, _b, after) => (after.broke === undefined ? undefined : { cell: after.broke }),
+  apply: (w, e) => {
+    const cell = (e as { cell?: unknown } | null)?.cell;
+    return typeof cell === "number" ? { walls: w.walls.filter((c) => c !== cell) } : w;
+  },
+};
+
+function setupGate() {
+  const clock = { ms: 0 };
+  const sent: { seq: number; i: unknown[] }[] = [];
+  const got: LaneSnapshot[] = [];
+  const net = createLaneNet({
+    rules: gateRules as LaneRules,
+    manifest,
+    me: "me",
+    seed: 1,
+    difficulty: "normal",
+    send: (msg) => sent.push({ seq: msg.seq, i: msg.i }),
+    autoTick: false,
+    now: () => clock.ms,
+  });
+  net.net.onSnapshot((s) => got.push(s as LaneSnapshot));
+  const last = () => got.at(-1)!;
+  const mine = () => last().bodies.me as Gate;
+  /** k걸음째까지 이 입력으로 걷는다 */
+  const walk = (input: GateInput, k: number) => {
+    net.net.send(input);
+    clock.ms = atStep(k);
+    net.tick();
+  };
+  return { net, sent, last, mine, clock, walk };
+}
+const gateSnap = (
+  tick: number,
+  bodies: Record<string, Gate>,
+  ack: Record<string, number>,
+  events?: LaneSnapshot["events"],
+) => ({ tick, s: events ? { bodies, events } : { bodies }, ack }) satisfies SnapIn;
+const start: Gate = { y: 1, n: 0, used: false };
+
+describe("공유 사건 (SPEC M5-50)", () => {
+  it("내가 부순 벽은 서버를 기다리지 않고 바로 지나가고, 씬에 넘기는 events에 내 예측 사건이 실린다", () => {
+    const { net, mine, last, walk } = setupGate();
+    net.receive(gateSnap(0, { me: start }, { me: 0 }));
+    walk({ move: { y: -1 }, action1: true }, 1); // 1걸음: 칸막이 2를 부순다 (그 걸음엔 막힘)
+    walk({ move: { y: -1 } }, 3); // 2·3걸음: 2를 지나 3까지 (5에 막히기 전)
+    expect(mine()).toEqual({ y: 3, n: 3, used: true });
+    expect(last().events).toEqual([{ e: { cell: 2 }, at: { me: 1 } }]);
+  });
+
+  it("서버가 내 사건을 확인하면(ack) 예측 사건 대신 서버 사건을 싣는다 — 두 번 실리지 않는다", () => {
+    const { net, mine, last, walk } = setupGate();
+    net.receive(gateSnap(0, { me: start }, { me: 0 }));
+    walk({ move: { y: -1 }, action1: true }, 1);
+    walk({ move: { y: -1 } }, 3);
+    const server = [{ e: { cell: 2 }, at: { me: 1, other: 7 } }];
+    net.receive(gateSnap(1, { me: { y: 1, n: 1, used: true, broke: 2 } }, { me: 1 }, server));
+    expect(mine()).toEqual({ y: 3, n: 3, used: true });
+    expect(last().events).toEqual(server);
+  });
+
+  it("남이 부순 벽: 알림을 받은 뒤의 걸음부터 지나가고, 이미 막혀 있던 예측은 서버 결과대로 고쳐진다", () => {
+    const { net, mine, last, walk } = setupGate();
+    net.receive(gateSnap(0, { me: start }, { me: 0 }));
+    walk({ move: { y: -1 } }, 3); // 2에 막혀 y 1 그대로
+    expect(mine()).toEqual({ y: 1, n: 3, used: false });
+    // 서버: 내 1걸음을 쓴 뒤 상대가 2를 부쉈다 → 내 2·3걸음은 새 무대에서 다시 계산된다
+    const server = [{ e: { cell: 2 }, at: { me: 1, other: 9 } }];
+    net.receive(gateSnap(1, { me: { y: 1, n: 1, used: false } }, { me: 1 }, server));
+    expect(mine()).toEqual({ y: 3, n: 3, used: false });
+    expect(last().events).toEqual(server);
+  });
+
+  it("같은 벽을 내가 예측으로 부쉈는데 서버에선 남이 먼저 부쉈다: 내 횟수가 되돌아온다", () => {
+    const { net, mine, walk } = setupGate();
+    net.receive(gateSnap(0, { me: start }, { me: 0 }));
+    walk({ move: { y: -1 } }, 1);
+    walk({ move: { y: -1 }, action1: true }, 2); // 내 예측: 2걸음째에 2를 부숨
+    expect(mine().used).toBe(true);
+    // 서버: 내 1걸음 뒤 상대가 먼저 2를 부쉈다. 내 2걸음째 action1은 벽이 없어 아무 일도 없다
+    const server = [{ e: { cell: 2 }, at: { me: 1, other: 4 } }];
+    net.receive(gateSnap(1, { me: { y: 1, n: 1, used: false } }, { me: 1 }, server));
+    expect(mine()).toEqual({ y: 2, n: 2, used: false });
+  });
+
+  // 서버 흉내 (위 simulate와 같은 지연 0~400ms) + 공유 world. otherBreakAt이 있으면 그 시각에 상대가 칸막이 40을 부순다
+  const simulateGate = (otherBreakAt: number | undefined, seed: number) => {
+    const { net, sent, mine, clock } = setupGate();
+    let rand = seed;
+    const next = () => {
+      rand = (rand * 1103515245 + 12345) % 2 ** 31;
+      return rand;
+    };
+    let world = gateRules.world(null as never, {});
+    let server: Gate = { y: 0, n: 0, used: false };
+    const events: NonNullable<LaneSnapshot["events"]> = [];
+    let applied = 0;
+    let delivered = 0;
+    const toServer: { at: number; msg: { seq: number; i: unknown[] } }[] = [];
+    const toClient: { at: number; snap: SnapIn }[] = [];
+    let upAt = 0;
+    let downAt = 0;
+    let serverTick = 0;
+    let corrections = 0;
+    net.receive(gateSnap(0, { me: server }, { me: 0 }));
+    while (clock.ms < 8000) {
+      clock.ms += 1000 / 60;
+      // 계속 오르며 부수기를 누른다 (첫 칸막이 2를 부수고, 5·40·80에 막힌다)
+      net.net.send({ move: { y: -1 }, action1: Math.floor(clock.ms / 200) % 2 === 0 });
+      net.net.frame!();
+      for (const m of sent.slice(delivered)) {
+        upAt = Math.max(upAt, clock.ms + (next() % 400));
+        toServer.push({ at: upAt, msg: m });
+      }
+      delivered = sent.length;
+      while ((serverTick + 1) * T.snapMs <= clock.ms) {
+        serverTick += 1;
+        const now = serverTick * T.snapMs;
+        if (otherBreakAt !== undefined && now >= otherBreakAt && events.length === 1) {
+          events.push({ e: { cell: 40 }, at: { me: applied, other: 1 } });
+          world = gateRules.apply!(world, { cell: 40 });
+        }
+        for (const x of toServer.filter((y) => y.at <= now)) {
+          x.msg.i.forEach((i, k) => {
+            const before = server;
+            server = gateRules.step(world, server, i as GateInput, STEP);
+            const e = gateRules.emit!(world, before, server);
+            if (e) {
+              world = gateRules.apply!(world, e);
+              events.push({ e, at: { me: x.msg.seq + k, other: 0 } });
+            }
+          });
+          applied = x.msg.seq + x.msg.i.length - 1;
+        }
+        toServer.splice(0, toServer.length, ...toServer.filter((y) => y.at > now));
+        downAt = Math.max(downAt, now + (next() % 400));
+        toClient.push({
+          at: downAt,
+          snap: gateSnap(serverTick, { me: server }, { me: applied }, [...events]),
+        });
+      }
+      for (const x of toClient.filter((y) => y.at <= clock.ms)) {
+        const before = JSON.stringify(mine());
+        net.receive(x.snap);
+        if (JSON.stringify(mine()) !== before) corrections++;
+      }
+      toClient.splice(0, toClient.length, ...toClient.filter((y) => y.at > clock.ms));
+    }
+    return { corrections, mine: mine(), server, events };
+  };
+
+  it("지연 시뮬레이션: 내 사건만 있으면 내 몸이 한 번도 고쳐지지 않는다", () => {
+    const r = simulateGate(undefined, 7);
+    expect(r.events.map((e) => e.e)).toEqual([{ cell: 2 }]);
+    expect(r.corrections).toBe(0);
+    expect(r.mine.y).toBe(4); // 2를 부수고 5에 막힌다
+  });
+
+  it("지연 시뮬레이션: 내 길과 상관없는 곳의 남의 사건은 내 몸을 고치지 않는다", () => {
+    // 2를 부순 뒤 5에 막혀 있다가, 상대가 5가 아닌 40을 부숴도 5에 막힌 결과는 그대로다 → 고쳐짐 0
+    const far = simulateGate(3000, 11);
+    expect(far.corrections).toBe(0);
+    expect(far.mine).toEqual(expect.objectContaining({ y: 4, used: true }));
+  });
+});
+
+describe("공유 사건: 상대가 내 앞 벽을 부순다 (지연 시뮬레이션)", () => {
+  it("서버 결과 = 브라우저 예측, 고쳐짐은 사건 무렵에만", () => {
+    // 칸막이 2만 있고 나는 부수지 않는다. 상대가 1초에 2를 부순다
+    const rulesNoBreak: LaneRules<unknown, GateWorld, Gate, GateInput> = {
+      ...gateRules,
+      world: () => ({ walls: [2] }),
+    };
+    const clock = { ms: 0 };
+    const sent: { seq: number; i: unknown[] }[] = [];
+    const got: LaneSnapshot[] = [];
+    const net = createLaneNet({
+      rules: rulesNoBreak as LaneRules,
+      manifest,
+      me: "me",
+      seed: 1,
+      difficulty: "normal",
+      send: (msg) => sent.push({ seq: msg.seq, i: msg.i }),
+      autoTick: false,
+      now: () => clock.ms,
+    });
+    net.net.onSnapshot((s) => got.push(s as LaneSnapshot));
+    const mine = () => got.at(-1)!.bodies.me as Gate;
+    let world = rulesNoBreak.world(null as never, {});
+    let server: Gate = { y: 0, n: 0, used: false };
+    const events: NonNullable<LaneSnapshot["events"]> = [];
+    let applied = 0;
+    let delivered = 0;
+    const toServer: { at: number; msg: { seq: number; i: unknown[] } }[] = [];
+    const toClient: { at: number; snap: SnapIn }[] = [];
+    let serverTick = 0;
+    let corrections = 0;
+    const LAG = 150;
+    net.receive(gateSnap(0, { me: server }, { me: 0 }));
+    const step = () => {
+      clock.ms += 1000 / 60;
+      net.net.send(clock.ms < 3000 ? { move: { y: -1 } } : { move: { y: 0 } });
+      net.net.frame!();
+      for (const m of sent.slice(delivered)) toServer.push({ at: clock.ms + LAG, msg: m });
+      delivered = sent.length;
+      while ((serverTick + 1) * T.snapMs <= clock.ms) {
+        serverTick += 1;
+        const now = serverTick * T.snapMs;
+        if (now >= 1000 && events.length === 0) {
+          events.push({ e: { cell: 2 }, at: { me: applied, other: 1 } });
+          world = rulesNoBreak.apply!(world, { cell: 2 });
+        }
+        for (const x of toServer.filter((y) => y.at <= now)) {
+          for (const i of x.msg.i) server = rulesNoBreak.step(world, server, i as GateInput, STEP);
+          applied = x.msg.seq + x.msg.i.length - 1;
+        }
+        toServer.splice(0, toServer.length, ...toServer.filter((y) => y.at > now));
+        toClient.push({
+          at: now + LAG,
+          snap: gateSnap(serverTick, { me: server }, { me: applied }, [...events]),
+        });
+      }
+      for (const x of toClient.filter((y) => y.at <= clock.ms)) {
+        const before = JSON.stringify(mine());
+        net.receive(x.snap);
+        if (JSON.stringify(mine()) !== before) corrections++;
+      }
+      toClient.splice(0, toClient.length, ...toClient.filter((y) => y.at > clock.ms));
+    };
+    while (clock.ms < 5000) step();
+    // 3초부터 멈췄다 (멈춘 뒤에도 걸음마다 보내므로 걸음 수 n은 서버가 지연만큼 뒤다). 높이는 서버와 같다
+    expect(server.y).toBeGreaterThan(2);
+    expect(mine()).toEqual({ ...server, n: mine().n });
+    expect(mine().n - server.n).toBeLessThanOrEqual((2 * LAG) / STEP + T.stepsPerMessage);
+    // 고쳐짐은 사건이 처음 도착한 스냅샷 하나뿐 (그 뒤로는 서버 world를 같이 쓴다)
+    expect(corrections).toBe(1);
+  });
+});

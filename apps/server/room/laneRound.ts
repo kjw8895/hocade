@@ -11,12 +11,19 @@
 // 틱 타이머(snapshotRate, 기본 20Hz)는 스냅샷 전송, 뒤처진 사람 채우기, 모두 끝났는지 보기만 한다. playing에서만 돈다 (INFRA §5)
 // 스냅샷 번호는 보낸 횟수가 아니라 흐른 시간 / snapMs다 — 브라우저가 번호로 시각을 잰다 (nextTick)
 //
+// 공유 사건 (SPEC M5-50, ADR-36): 게임에 emit·apply가 있으면 한 사람의 걸음이 낸 사건(미로찾기의 벽 부수기)을 받는 즉시
+// 방의 world에 반영하고, 그 순간 사람마다 걸음 수를 at에 적는다. world는 방에 하나다 — 사건 뒤의 걸음은 누구든 새 world를,
+// 그 전 걸음은 옛 world를 썼으므로 at과 맞는다. 사건 목록은 스냅샷마다 전부 싣는다 (브라우저 예측·씬이 같은 world를 만든다)
+//
 // 라운드 상태는 메모리에만 둔다 (SPEC Q53, realtimeRound와 같다). DO가 다시 시작하면 end()가 빈 순위 → 점수 없이 넘어간다
 import {
   createRng,
   laneTiming,
   difficultyFor,
   type GameModule,
+  applyLaneEvents,
+  emitLaneEvent,
+  type LaneEvent,
   type LaneRules,
   type LaneTiming,
   type LaneSnapshot,
@@ -38,7 +45,10 @@ interface LiveRound {
   round: number;
   rules: LaneRules;
   cfg: unknown;
+  /** 지금 무대 = 시드 world + events. 사건이 생기면 바뀐다 */
   world: unknown;
+  /** 지금까지의 공유 사건 (적용 순서대로) */
+  events: LaneEvent[];
   /** 플레이 시작 때 자리에 있던 참가자. 순위는 이 사람들로 매긴다 */
   runners: Map<PlayerId, Runner>;
   /** 걸음·스냅샷 간격, 제한시간 걸음 수(이것을 넘는 걸음은 버린다), 앞섬·뒤처짐 한도 */
@@ -78,10 +88,18 @@ function elapsedSteps(live: LiveRound): number {
   return Math.floor((Date.now() - live.startedAt) / live.timing.stepMs);
 }
 
-/** 한 걸음 적용. 끝났으면 끝낸 걸음을 적는다 */
+/** 한 걸음 적용. 공유 사건이 나오면 모두의 무대에 바로 반영하고, 끝났으면 끝낸 걸음을 적는다 */
 function advance(live: LiveRound, r: Runner, input: unknown): void {
-  r.body = live.rules.step(live.world, r.body, input, live.timing.stepMs);
+  const before = r.body;
+  r.body = live.rules.step(live.world, before, input, live.timing.stepMs);
   r.steps += 1;
+  const e = emitLaneEvent(live.rules, live.world, before, r.body);
+  if (e !== undefined) {
+    live.world = applyLaneEvents(live.rules, live.world, [{ e }]);
+    const at: Record<PlayerId, number> = {};
+    for (const [id, other] of live.runners) at[id] = other.steps;
+    live.events.push({ e, at });
+  }
   if (live.rules.finished(live.world, r.body)) r.finishedStep = r.steps;
 }
 
@@ -92,7 +110,11 @@ function snapshot(live: LiveRound): LaneSnapshot {
     bodies[id] = live.rules.encode(r.body);
     if (r.finishedStep !== undefined) done[id] = r.finishedStep;
   }
-  return Object.keys(done).length > 0 ? { bodies, done } : { bodies };
+  const out: LaneSnapshot = { bodies };
+  if (Object.keys(done).length > 0) out.done = done;
+  // 복사해 싣는다: 보낸 메시지가 뒤에 생긴 사건으로 바뀌지 않게 (사건 하나하나는 바꾸지 않는다)
+  if (live.events.length > 0) out.events = live.events.slice();
+  return out;
 }
 
 function acks(live: LiveRound): Record<PlayerId, number> {
@@ -130,6 +152,7 @@ export const laneRound: RoundRunner = {
       rules,
       cfg,
       world,
+      events: [],
       runners: new Map(
         ctx.state.players.map((p) => [
           p.id,

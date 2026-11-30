@@ -1,8 +1,11 @@
 // 클라이언트 ↔ GameRoom 메시지 (ARCHITECTURE §8). 받은 메시지는 전부 여기 스키마로 검증한 뒤 처리한다
 import { z } from "zod";
 
-/** 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4) */
-export const PROTOCOL_VERSION = 6;
+/**
+ * 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4).
+ * 7: lane 스냅샷 `s.events` 공유 사건 (SPEC M5-50, ADR-36) — 이전 번들은 사건을 무대에 반영하지 못한다
+ */
+export const PROTOCOL_VERSION = 7;
 
 // ── 공통 값 ────────────────────────────────────────────
 

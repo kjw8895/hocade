@@ -9,11 +9,22 @@
 //              네트워크가 늦어도 내 캐릭터는 고쳐지지 않는다 (서버가 뒤처진 나를 입력 없음으로 채웠을 때만 바뀐다)
 //   그리기   → frame()이 내 몸의 직전·지금 걸음과 걸음 시계로 잰 비율을, 상대는 시계로 잰 과거 시점(INTERP_TICKS 스냅샷 전)의
 //              앞뒤 스냅샷과 비율을 돌려준다 (LaneFrame). 받은 시각 기준 보간이 아니라 시계 기준이라 도착 간격이 흔들려도 고르다
-// 씬이 받는 snapshot·confirmed·past는 모두 LaneSnapshot 모양 (encode한 몸들). snapshot의 내 몸만 예측이다
-import { INPUT_MAX_PER_MESSAGE, createRng, laneTiming } from "@hocade/shared";
+//   공유 사건 → (emit·apply가 있는 게임, SPEC M5-50·ADR-36) 무대 = 시드 world + 서버 사건 전부 + 내 예측 사건. 서버 사건은 모두
+//              ack 이전에 적용된 것이라(at[나] ≤ ack) 다시 적용하기 전에 먼저 반영하고, ack 이후 내 걸음이 낸 사건은 걸음마다 바로
+//              반영한다 — 내가 부순 벽은 내 화면에서 바로 사라진다. 남의 사건이 이미 예측한 내 걸음 사이에 끼어들었을 때만
+//              내 몸이 고쳐질 수 있다 (그 사건 자리에 붙어 있던 순간뿐)
+// 씬이 받는 snapshot·confirmed·past는 모두 LaneSnapshot 모양 (encode한 몸들). snapshot의 내 몸과 events의 내 예측 사건만 예측이다
+import {
+  INPUT_MAX_PER_MESSAGE,
+  applyLaneEvents,
+  createRng,
+  emitLaneEvent,
+  laneTiming,
+} from "@hocade/shared";
 import type {
   GameManifest,
   GameSceneContext,
+  LaneEvent,
   LaneFrame,
   LaneRules,
   LaneSnapshot,
@@ -57,7 +68,13 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const { stepMs, snapMs, stepsPerMessage, maxSteps, behindSteps } = laneTiming(manifest);
   const maxUnacked = Math.ceil(MAX_UNACKED_MS / stepMs);
   const cfg = rules.config(opts.difficulty);
-  const world = rules.world(createRng(opts.seed), cfg);
+  const seedWorld = rules.world(createRng(opts.seed), cfg);
+  /** 내 예측에 쓰는 무대 = 시드 world + serverEvents + myEvents */
+  let world = seedWorld;
+  /** 마지막 스냅샷의 공유 사건 (서버가 적용한 것 전부) */
+  let serverEvents: LaneEvent[] = [];
+  /** ack 이후 내 걸음이 낸 사건 (예측). at에는 내 걸음 번호만 적는다 */
+  let myEvents: LaneEvent[] = [];
   const listeners = new Set<(s: unknown, confirmed?: unknown, past?: unknown) => void>();
   const now = opts.now ?? (() => performance.now());
   /** 걸음 시계: 걸음 0(= 스냅샷 틱 0)의 시각. 스냅샷마다 다시 재어 앞으로만 당긴다 */
@@ -91,18 +108,30 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
    * 서버 몸에서 ack 이후 내 입력을 다시 적용한다. 결과가 지금 예측과 같으면(평소) 그대로 둔다 — 그리기 보간을 끊지 않는다
    */
   const repredict = () => {
+    serverEvents = base?.raw.events ?? [];
+    let w = applyLaneEvents(rules, seedWorld, serverEvents);
     const raw = base?.raw.bodies[me];
     if (raw === undefined) {
+      world = w;
+      myEvents = [];
       mine = minePrev = undefined;
       return;
     }
     let body = rules.decode(raw);
     let prev = body;
+    const predicted: LaneEvent[] = [];
     for (const e of unacked) {
-      if (rules.finished(world, body)) break;
+      if (rules.finished(w, body)) break;
       prev = body;
-      body = rules.step(world, body, e.input, stepMs);
+      body = rules.step(w, body, e.input, stepMs);
+      const ev = emitLaneEvent(rules, w, prev, body);
+      if (ev !== undefined) {
+        w = applyLaneEvents(rules, w, [{ e: ev }]);
+        predicted.push({ e: ev, at: { [me]: e.seq } });
+      }
     }
+    world = w;
+    myEvents = predicted;
     if (mine !== undefined && same(body, mine)) return;
     mine = body;
     minePrev = prev;
@@ -133,6 +162,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     if (!base) return;
     const snapshot: LaneSnapshot = { ...base.raw, bodies: { ...base.raw.bodies } };
     if (mine !== undefined) snapshot.bodies[me] = rules.encode(mine);
+    if (myEvents.length > 0) snapshot.events = [...serverEvents, ...myEvents];
     last = snapshot;
     const p = pastFrame();
     const shown = p ? (p.alpha < 0.5 ? p.from : p.to) : undefined;
@@ -160,6 +190,11 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       pending.push(input);
       minePrev = mine;
       mine = rules.step(world, mine, input, stepMs);
+      const ev = emitLaneEvent(rules, world, minePrev, mine);
+      if (ev !== undefined) {
+        world = applyLaneEvents(rules, world, [{ e: ev }]);
+        myEvents.push({ e: ev, at: { [me]: seq } });
+      }
       if (pending.length === INPUT_MAX_PER_MESSAGE) flush();
       stepped = true;
     }
@@ -238,6 +273,9 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       base = null;
       past.clear();
       clockStart = undefined;
+      world = seedWorld;
+      serverEvents = [];
+      myEvents = [];
     },
   };
 }

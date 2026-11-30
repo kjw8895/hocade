@@ -434,3 +434,100 @@ describe("checkLaneContract", () => {
     expect(checkLaneContract(laneManifest, rules)[0]?.check).toBe("init");
   });
 });
+
+// ── 공유 사건 (SPEC M5-50): 칸막이를 부수며 오르기. 부순 걸음에 몸에 broke를 남기고 emit이 사건으로 낸다 ──
+
+interface Gate {
+  y: number;
+  used: boolean;
+  broke?: number;
+}
+interface GateWorld {
+  goal: number;
+  walls: number[];
+}
+const gateManifest: GameManifest = {
+  ...laneManifest,
+  id: "dummy-gate",
+  input: { actions: ["move", "action1"] },
+};
+const goodGate: LaneRules<null, GateWorld, Gate, StandardInput> = {
+  config: () => null,
+  world: () => ({ goal: 30, walls: [2, 6] }),
+  start: () => ({ y: 0, used: false }),
+  step: (w, b, input) => {
+    const hit = input?.action1 === true && !b.used && w.walls.includes(b.y + 1);
+    const move = (input?.move?.y ?? 0) < 0 && !w.walls.includes(b.y + 1) ? 1 : 0;
+    return hit ? { y: b.y + move, used: true, broke: b.y + 1 } : { y: b.y + move, used: b.used };
+  },
+  finished: (w, b) => b.y >= w.goal,
+  ranking: (entries) => entries.map((e) => ({ playerId: e.playerId, rank: 1, value: 0 })),
+  encode: (b) => ({ ...b }),
+  decode: (d) => ({ ...(d as Gate) }),
+  emit: (_w, _before, after) => (after.broke === undefined ? undefined : { cell: after.broke }),
+  apply: (w, e) => {
+    const cell = (e as { cell?: unknown } | null)?.cell;
+    return typeof cell === "number" ? { ...w, walls: w.walls.filter((c) => c !== cell) } : w;
+  },
+};
+
+describe("checkLaneContract 공유 사건 (SPEC M5-50)", () => {
+  it("정상 게임은 통과 (무작위 입력에서 실제로 사건이 생긴다)", () => {
+    let emitted = 0;
+    const rules = {
+      ...goodGate,
+      emit: (w: GateWorld, before: Gate, after: Gate) => {
+        const e = goodGate.emit!(w, before, after);
+        if (e) emitted++;
+        return e;
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)).toEqual([]);
+    expect(emitted).toBeGreaterThan(0);
+  });
+
+  it("emit·apply 중 하나만 있으면 잡는다", () => {
+    const onlyEmit = { ...goodGate, apply: undefined };
+    expect(checkLaneContract(gateManifest, onlyEmit)[0]?.check).toBe("events");
+  });
+
+  it("apply가 받은 world를 바꾸면 잡는다", () => {
+    const rules = {
+      ...goodGate,
+      apply: (w: GateWorld, e: unknown) => {
+        const cell = (e as { cell?: unknown } | null)?.cell;
+        if (typeof cell === "number") w.walls = w.walls.filter((c) => c !== cell);
+        return w;
+      },
+    };
+    const issues = checkLaneContract(gateManifest, rules);
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues[0]).toMatchObject({ check: "events", message: expect.stringContaining("바꿈") });
+  });
+
+  it("이상한 사건에 던지면 잡는다", () => {
+    const rules = {
+      ...goodGate,
+      apply: (w: GateWorld, e: unknown) => {
+        const cell = (e as { cell: number }).cell; // null이면 던진다
+        return { ...w, walls: w.walls.filter((c) => c !== cell) };
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("events");
+  });
+
+  it("사건을 반영하지 않으면 어긋나는 step도 world를 이어 써서 검사한다 (부순 칸막이를 지나간다)", () => {
+    // 사건 뒤 world를 쓰지 않으면 칸막이 2에 막혀 끝까지 못 오른다 → 이 검사는 그 반대를 확인한다
+    let passed = false;
+    const rules = {
+      ...goodGate,
+      step: (w: GateWorld, b: Gate, input: StandardInput | undefined) => {
+        const next = goodGate.step(w, b, input, 50);
+        if (next.y > 2) passed = true;
+        return next;
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)).toEqual([]);
+    expect(passed).toBe(true);
+  });
+});

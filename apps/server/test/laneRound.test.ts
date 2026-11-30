@@ -380,3 +380,111 @@ describe("걸음 60Hz·스냅샷 20Hz (SPEC M5-52)", () => {
     laneRound.end(ctx, GAME60);
   });
 });
+
+// ── 공유 사건 (SPEC M5-50, ADR-36) ──
+// 더미: 1차원 오르기 + 칸막이. walls의 높이로는 오를 수 없고, a를 누르면 바로 위 칸막이를 부순다 (사람마다 1회).
+// 부순 걸음에는 몸에 broke를 남기고 emit이 그것을 사건으로 낸다 — 미로찾기의 벽 부수기와 같은 모양
+
+interface GateWorld {
+  goal: number;
+  walls: number[];
+}
+interface GateBody {
+  y: number;
+  used: boolean;
+  broke?: number;
+}
+type GateInput = { up?: boolean; a?: boolean };
+
+const gateRules: LaneRules<null, GateWorld, GateBody, GateInput> = {
+  config: () => null,
+  world: () => ({ goal: 10, walls: [2, 5] }),
+  start: () => ({ y: 0, used: false }),
+  step: (w, b, inp) => {
+    let used = b.used;
+    let broke: number | undefined;
+    if (inp?.a === true && !used && w.walls.includes(b.y + 1)) {
+      broke = b.y + 1;
+      used = true;
+    }
+    // 부순 걸음에는 아직 world에 벽이 있다 (다음 걸음부터 지나간다)
+    const y = inp?.up === true && !w.walls.includes(b.y + 1) ? b.y + 1 : b.y;
+    return broke === undefined ? { y, used } : { y, used, broke };
+  },
+  finished: (w, b) => b.y >= w.goal,
+  ranking: (entries) => entries.map((e) => ({ playerId: e.playerId, rank: 1, value: 0 })),
+  encode: (b) => ({ ...b }),
+  decode: (d) => d as GateBody,
+  emit: (_w, _before, after) => (after.broke === undefined ? undefined : { cell: after.broke }),
+  apply: (w, e) => {
+    const cell = (e as { cell?: unknown } | null)?.cell;
+    return typeof cell === "number" && w.walls.includes(cell)
+      ? { ...w, walls: w.walls.filter((c) => c !== cell) }
+      : w;
+  },
+};
+const GATE = { manifest, rules: gateRules } as unknown as GameModule;
+const up: GateInput = { up: true };
+const hit: GateInput = { a: true };
+const gateBody = (ctx: RoomContext, id: string) => runner(ctx, id).body as GateBody;
+const events = (sent: ServerMsg[]) => (lastSnap(sent).s as LaneSnapshot).events;
+
+describe("공유 사건 (SPEC M5-50)", () => {
+  it("한 사람이 부순 벽을 다른 사람이 지나간다. 사건에 그 순간 사람마다 걸음 수(at)를 적는다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, GATE);
+    await laneRound.onMessage(ctx, GATE, as("g_alice"), input(1, up, hit));
+    await laneRound.onMessage(ctx, GATE, as("g_bob"), input(1, up, up, up));
+    expect(gateBody(ctx, "g_alice")).toEqual({ y: 1, used: true, broke: 2 });
+    expect(gateBody(ctx, "g_bob")).toEqual({ y: 3, used: false });
+    await ticks(1);
+    expect(events(sent)).toEqual([{ e: { cell: 2 }, at: { g_alice: 2, g_bob: 0 } }]);
+    laneRound.end(ctx, GATE);
+  });
+
+  it("사건 전의 걸음은 옛 무대, 뒤의 걸음은 새 무대를 쓴다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, GATE);
+    await laneRound.onMessage(ctx, GATE, as("g_bob"), input(1, up, up)); // 2걸음째는 막힌다
+    expect(gateBody(ctx, "g_bob").y).toBe(1);
+    await laneRound.onMessage(ctx, GATE, as("g_alice"), input(1, up, hit));
+    await laneRound.onMessage(ctx, GATE, as("g_bob"), input(3, up));
+    expect(gateBody(ctx, "g_bob").y).toBe(2);
+    await ticks(1);
+    expect(events(sent)).toEqual([{ e: { cell: 2 }, at: { g_alice: 2, g_bob: 2 } }]);
+    laneRound.end(ctx, GATE);
+  });
+
+  it("같은 벽을 둘이 부수면 서버가 먼저 받은 쪽만 부수고, 늦은 쪽은 횟수를 쓰지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, GATE);
+    await laneRound.onMessage(ctx, GATE, as("g_bob"), input(1, up, hit));
+    await laneRound.onMessage(ctx, GATE, as("g_alice"), input(1, up, hit));
+    expect(gateBody(ctx, "g_bob").used).toBe(true);
+    expect(gateBody(ctx, "g_alice")).toEqual({ y: 1, used: false });
+    await ticks(1);
+    expect(events(sent)).toEqual([{ e: { cell: 2 }, at: { g_alice: 0, g_bob: 2 } }]);
+    laneRound.end(ctx, GATE);
+  });
+
+  it("사건은 생긴 순서대로 쌓이고, 앞서 보낸 스냅샷은 뒤에 생긴 사건으로 바뀌지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, GATE);
+    await laneRound.onMessage(ctx, GATE, as("g_alice"), input(1, up, hit));
+    await ticks(1);
+    const first = lastSnap(sent);
+    // 밥: 부서진 2를 지나 4까지 오른 뒤 5를 부순다
+    await laneRound.onMessage(ctx, GATE, as("g_bob"), input(1, up, up, up, up, hit));
+    await ticks(1);
+    expect((first.s as LaneSnapshot).events).toHaveLength(1);
+    expect(events(sent)).toEqual([
+      { e: { cell: 2 }, at: { g_alice: 2, g_bob: 0 } },
+      { e: { cell: 5 }, at: { g_alice: 2, g_bob: 5 } },
+    ]);
+    laneRound.end(ctx, GATE);
+  });
+
+  it("사건이 없으면 스냅샷에 events를 싣지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice"], undefined, GATE);
+    await laneRound.onMessage(ctx, GATE, as("g_alice"), input(1, up, up));
+    await ticks(1);
+    expect(lastSnap(sent).s).not.toHaveProperty("events");
+    laneRound.end(ctx, GATE);
+  });
+});

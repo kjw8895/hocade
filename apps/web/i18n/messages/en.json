@@ -245,6 +245,17 @@
         "On Normal each hand has its own ring colour. On Hard they're all white, so only the shape tells them apart",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
+    },
+    "maze": {
+      "summary": "Find your way and be the first to escape the maze. You can break only one wall.",
+      "rules": [
+        "The whole maze fits on one screen",
+        "You can break one wall per round: the wall right in front of where you're facing",
+        "The outer border can't be broken",
+        "A broken wall opens up for everyone",
+        "Rank follows the order you escape. Anyone who runs out of time ties for last",
+        "Players pass through each other without bumping"
+      ]
     }
   }
 }
