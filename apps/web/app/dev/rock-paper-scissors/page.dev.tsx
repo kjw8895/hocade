@@ -1,0 +1,127 @@
+"use client";
+
+import { games, scenes } from "@hocade/games";
+import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { useEffect, useState } from "react";
+import { GameCanvas } from "../../../components/GameCanvas";
+import { createKeyboardInput } from "../../../lib/input/keyboard";
+import { createLocalParallelLoop, type LocalParallelLoop } from "../../../lib/localParallelLoop";
+import { formatValue } from "../../../lib/resultText";
+
+// M5-10 데모: 서버 없이 혼자 가위바위보. 경기 중에는 점수를 보여 주지 않는다 (정답 여부만 모션으로).
+// 남은 시간은 M3-6에서 React가 맡을 몫이라, 여기서는 확인용으로만 띄운다.
+const { manifest, rules } = games["rock-paper-scissors"];
+const ME = "p0";
+/** E2E가 같은 시드로 정답을 계산할 수 있게 고정한다 (라운드마다 +1) */
+const BASE_SEED = 5000;
+
+export default function RockPaperScissorsDemoPage() {
+  const [scene, setScene] = useState<GameScene | null>(null);
+  const [round, setRound] = useState(0);
+  const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
+  const [result, setResult] = useState<RankEntry | null>(null);
+  const [left, setLeft] = useState<number>(manifest.durationSec);
+  const [setup, setSetup] = useState<{ loop: LocalParallelLoop; ctx: GameSceneContext } | null>(
+    null,
+  );
+
+  // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
+  useEffect(() => {
+    void scenes["rock-paper-scissors"]().then((m) => setScene(m.scene));
+  }, []);
+
+  useEffect(() => {
+    const seed = BASE_SEED + round;
+    const keyboard = createKeyboardInput(manifest.input.actions);
+    const loop = createLocalParallelLoop({
+      manifest,
+      rules,
+      difficulty,
+      seed,
+      me: ME,
+      onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+    });
+    loop.start();
+    const ctx: GameSceneContext = {
+      me: ME,
+      players: [{ id: ME, index: 0, nickname: "나" }],
+      difficulty,
+      seed,
+      startedAt: performance.now(),
+      input: { read: () => keyboard.read() },
+      net: loop.net,
+      events: { emit: () => {} },
+      t: (key) => key,
+    };
+    window.__hocade = { ...window.__hocade, rockPaperScissors: loop.peek };
+    setSetup({ loop, ctx });
+    setResult(null);
+    setLeft(manifest.durationSec);
+
+    const tick = setInterval(() => {
+      const endsAt = loop.peek().endsAt;
+      if (endsAt !== null) setLeft(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)));
+    }, 200);
+
+    return () => {
+      clearInterval(tick);
+      loop.stop();
+      keyboard.dispose();
+    };
+  }, [round, difficulty]);
+
+  return (
+    <>
+      <h1 className="mb-2 text-xl font-bold">가위바위보 혼자 플레이</h1>
+      <p className="mb-2 text-sm text-slate-600">
+        맨 앞 손을 이기는 손을 내세요 (← 가위, ↓ 바위, → 보). 화면 버튼도 됩니다. 맞히면 진 손이
+        날아가고, 틀리면 ✕가 떴다 사라집니다. 점수는 보여 주지 않습니다.
+      </p>
+      <div className="mb-3 flex items-center gap-3 text-sm">
+        <span data-testid="time-left">남은 시간 {left}초</span>
+        {manifest.difficulties.map((d) => (
+          <button
+            key={d}
+            type="button"
+            data-testid={`difficulty-${d}`}
+            className={`rounded px-3 py-1 ${difficulty === d ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-900"}`}
+            onClick={() => setDifficulty(d)}
+          >
+            {d === "normal" ? "보통" : "어려움"}
+          </button>
+        ))}
+      </div>
+      {/* 세로 캔버스를 화면 높이에 맞춘다: 데스크톱에서 손 버튼이 아래로 잘리지 않게 */}
+      <div className="relative mx-auto aspect-[9/16] h-[70vh]">
+        {scene && setup && (
+          <GameCanvas
+            // key는 setup에서 뽑는다. state가 먼저 바뀌면 캔버스가 예전 ctx로 리마운트된다 (M3-13)
+            key={`${setup.ctx.seed}-${setup.ctx.difficulty}`}
+            width={720}
+            height={1280}
+            className="h-full w-full overflow-hidden rounded"
+            scenes={() => [scene.create(setup.ctx)]}
+          />
+        )}
+        {result && (
+          <div
+            data-testid="result"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
+          >
+            <p className="text-2xl font-bold">결과</p>
+            <p data-testid="result-value">
+              {formatValue(manifest.id, result.value, result.record)}
+            </p>
+            <button
+              type="button"
+              className="rounded bg-white px-4 py-2 font-bold text-slate-900"
+              onClick={() => setRound((r) => r + 1)}
+            >
+              다시 하기
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
