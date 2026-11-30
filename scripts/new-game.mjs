@@ -40,7 +40,10 @@ const ICON_PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6
 <rect x="10" y="10" width="44" height="44" rx="6" stroke-dasharray="4 5"/><path d="M26 26c0-8 12-8 12-1 0 4-6 5-6 9"/><circle cx="32" cy="41" r="1.4" fill="#fff"/>
 </svg>
 `;
-/** 소개 문구 자리. 규칙(docs/GAMES.md)을 쓴 뒤 바꾼다 */
+/**
+ * 소개 문구 자리. 규칙(docs/GAMES.md)을 쓴 뒤 바꾼다. summary가 두 문장이면 문장 사이에 \n을 넣는다 —
+ * 화면이 그 자리에서 줄을 바꾼다 (M5-58). 조작법(howTo)도 키보드·터치를 \n으로 나눈다
+ */
 const ABOUT_PLACEHOLDER = {
   ko: { summary: "(소개 문구를 쓴다)", rules: ["(규칙을 한 줄씩 쓴다)"] },
   en: { summary: "(Write the summary)", rules: ["(One rule per line)"] },

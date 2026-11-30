@@ -65,7 +65,9 @@ export default async function GamesPage({ params }: { params: Promise<{ lang: st
                 />
                 <div className="flex flex-col gap-1 p-4">
                   <h2 className="font-bold">{name}</h2>
-                  <p className="text-chalk-dim text-sm">{about(`${id}.summary`)}</p>
+                  <p className="text-chalk-dim text-sm whitespace-pre-line">
+                    {about(`${id}.summary`)}
+                  </p>
                   <p className="text-chalk-faint mt-1 text-xs">
                     {t("players", { min: facts.players.min, max: facts.players.max })} ·{" "}
                     {t("duration", { sec: facts.durationSec })}

@@ -3,11 +3,11 @@ export const i18n = {
   ko: {
     name: "template-realtime",
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
-    howTo: "방향키·WASD로 이동. 터치는 왼쪽 아래 조이스틱",
+    howTo: "키보드: 방향키·WASD 이동\n터치: 왼쪽 아래 조이스틱",
   },
   en: {
     name: "template-realtime",
-    howTo: "Arrow keys or WASD to move. On touch, use the joystick at the bottom left",
+    howTo: "Keyboard: arrow keys or WASD to move\nTouch: joystick at the bottom left",
   },
 } as const;
 
