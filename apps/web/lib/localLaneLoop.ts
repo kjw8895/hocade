@@ -1,17 +1,19 @@
 // 혼자 플레이용 사람마다 진행 루프 (M5-30). 브라우저 안에서 서버(laneRound) 역할을 한다:
 // 걸음 시계(시작 시각 + n × stepMs)보다 뒤처진 만큼 최신 입력으로 내 몸을 진행하고 LaneSnapshot을 보낸다. 진행은 씬이 매 프레임
 // 부르는 frame()에서 하고, 타이머(snapMs)는 프레임이 멈출 때를 위한 예비다 — laneNet과 같은 규칙 (SPEC M5-52, ADR-35).
-// 씬은 GameSceneContext.net으로만 만나므로 멀티(laneNet)와 씬 코드가 같다. 끝나거나(finished) 제한시간이 되면 순위를 알린다
+// 씬은 GameSceneContext.net으로만 만나므로 멀티(laneNet)와 씬 코드가 같다. 끝나거나(finished) 제한시간이 되면 순위를 알린다.
+// 공유 사건(emit·apply, SPEC M5-50)은 내 걸음이 낸 것을 바로 무대에 반영하고 스냅샷 events에 싣는다 (서버와 같다)
 import type {
   GameManifest,
   GameSceneContext,
+  LaneEvent,
   LaneFrame,
   LaneRules,
   LaneSnapshot,
   PlayerSlot,
   RankEntry,
 } from "@hocade/shared";
-import { createRng, laneTiming } from "@hocade/shared";
+import { applyLaneEvents, createRng, emitLaneEvent, laneTiming } from "@hocade/shared";
 import { latchButtons } from "./netcode";
 
 export interface LocalLaneLoop {
@@ -34,7 +36,9 @@ export interface LocalLaneLoopOptions {
 export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
   const { manifest, rules, me } = opts;
   const cfg = rules.config(opts.difficulty ?? manifest.defaultDifficulty);
-  const world = rules.world(createRng(opts.seed), cfg);
+  /** 무대 = 시드 world + events */
+  let world = rules.world(createRng(opts.seed), cfg);
+  const events: LaneEvent[] = [];
   const { stepMs, snapMs, maxSteps, behindSteps } = laneTiming(manifest);
   let body = rules.start(world, me, cfg);
   /** 직전 걸음의 몸 (그리기 보간용) */
@@ -52,6 +56,7 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
   const snapshot = (): LaneSnapshot => ({
     bodies: { [me.id]: rules.encode(body) },
     ...(finishedStep === undefined ? {} : { done: { [me.id]: finishedStep } }),
+    ...(events.length === 0 ? {} : { events: events.slice() }),
   });
 
   const stop = () => {
@@ -75,6 +80,11 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
       prevBody = body;
       body = rules.step(world, body, input, stepMs);
       steps += 1;
+      const e = emitLaneEvent(rules, world, prevBody, body);
+      if (e !== undefined) {
+        world = applyLaneEvents(rules, world, [{ e }]);
+        events.push({ e, at: { [me.id]: steps } });
+      }
       if (rules.finished(world, body)) finishedStep = steps;
     }
     pressed.clear();

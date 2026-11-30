@@ -1,7 +1,35 @@
 // 넷코드 공용 계산 (ARCHITECTURE §7). 서버 스냅샷을 그리는 쪽이 모두 같은 규칙을 쓰도록 한 곳에 둔다:
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
-import type { GameManifest } from "./game";
+import type { GameManifest, LaneEvent, LaneRules } from "./game";
+
+/**
+ * 공유 사건을 차례로 반영한 world (SPEC M5-50). 게임에 apply가 없거나 사건이 없으면 받은 world 그대로다.
+ * 서버(laneRound)·브라우저 예측(laneNet·로컬 루프)·씬이 같은 함수로 무대를 맞춘다
+ */
+export function applyLaneEvents<World>(
+  rules: Pick<LaneRules<unknown, World>, "apply">,
+  world: World,
+  events: readonly Pick<LaneEvent, "e">[] | undefined,
+): World {
+  if (!rules.apply || !events) return world;
+  let w = world;
+  for (const ev of events) w = rules.apply(w, ev.e);
+  return w;
+}
+
+/**
+ * 한 걸음(before → after)이 낸 공유 사건. 게임에 emit·apply가 둘 다 있을 때만 (없으면 undefined)
+ */
+export function emitLaneEvent<World, Body>(
+  rules: Pick<LaneRules<unknown, World, Body>, "emit" | "apply">,
+  world: World,
+  before: Body,
+  after: Body,
+): object | undefined {
+  if (!rules.emit || !rules.apply) return undefined;
+  return rules.emit(world, before, after);
+}
 
 /** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;

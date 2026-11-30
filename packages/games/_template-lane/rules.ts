@@ -6,6 +6,11 @@
 //
 // 뼈대 규칙: 위로 올라가 결승선(시드로 정한 높이)에 먼저 닿는 사람이 이긴다. 좌우는 무대 폭 안으로 자른다.
 // World·Body·step·finished를 이 게임에 맞게 바꾼다. encode·decode는 스냅샷 왕복이 같아야 한다 (계약 테스트).
+//
+// 공유 사건 (선택, SPEC M5-50, ADR-36): 한 사람의 걸음이 **모두의 무대**를 바꾸는 게임(미로찾기의 벽 부수기)만
+// `emit(world, before, after)`과 `apply(world, event)`을 둘 다 둔다. step은 무대를 바꾸지 않고 몸에 표시만 남기고
+// (예: broke), emit이 그 표시를 사건으로 내면 서버가 모두의 무대에 apply한다. apply는 새 world를 돌려주고, 모양이
+// 맞지 않는 사건은 무시한다. 씬은 스냅샷 events를 시드 world에 차례로 apply해 그린다 (applyLaneEvents). 예: packages/games/maze
 import {
   rankByFinish,
   type LaneEntry,

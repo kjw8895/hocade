@@ -24,6 +24,9 @@ import { rules as patienceStairsRules } from "./patience-stairs/rules";
 import { i18n as rockPaperScissorsI18n } from "./rock-paper-scissors/i18n";
 import { manifest as rockPaperScissorsManifest } from "./rock-paper-scissors/manifest";
 import { rules as rockPaperScissorsRules } from "./rock-paper-scissors/rules";
+import { i18n as mazeI18n } from "./maze/i18n";
+import { manifest as mazeManifest } from "./maze/manifest";
+import { rules as mazeRules } from "./maze/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -34,6 +37,7 @@ export const games = {
   "number-order": { manifest: numberOrderManifest, rules: numberOrderRules },
   "patience-stairs": { manifest: patienceStairsManifest, rules: patienceStairsRules },
   "rock-paper-scissors": { manifest: rockPaperScissorsManifest, rules: rockPaperScissorsRules },
+  maze: { manifest: mazeManifest, rules: mazeRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -50,6 +54,7 @@ export const texts = {
   "number-order": numberOrderI18n,
   "patience-stairs": patienceStairsI18n,
   "rock-paper-scissors": rockPaperScissorsI18n,
+  maze: mazeI18n,
 } satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -62,4 +67,5 @@ export const scenes = {
   "number-order": () => import("./number-order/scene"),
   "patience-stairs": () => import("./patience-stairs/scene"),
   "rock-paper-scissors": () => import("./rock-paper-scissors/scene"),
+  maze: () => import("./maze/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

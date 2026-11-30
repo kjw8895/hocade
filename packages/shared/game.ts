@@ -260,15 +260,38 @@ export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input
   /** 스냅샷 직렬화 (몸 하나) */
   encode(body: Body): object;
   decode(data: unknown): Body;
+  /**
+   * 공유 사건 (선택, SPEC M5-50, ADR-36): 이 걸음(before → after)에서 **모두의 무대**에 적용할 사건이 생겼는지.
+   * 미로찾기의 벽 부수기처럼 한 사람의 걸음이 남의 무대를 바꾸는 게임만 둔다. 결정적, 받은 값을 바꾸지 않는다.
+   * emit·apply는 둘 다 두거나 둘 다 두지 않는다 (checkLaneContract가 확인)
+   */
+  emit?(world: World, before: Body, after: Body): object | undefined;
+  /**
+   * 사건을 반영한 새 world. 순수·결정적, 받은 world를 바꾸지 않는다. 사건은 서버가 만든 것이지만 모양을 믿지 않는다 —
+   * 맞지 않으면 world를 그대로 돌려준다
+   */
+  apply?(world: World, event: unknown): World;
+}
+
+/**
+ * 공유 사건 하나 (SPEC M5-50, ADR-36). `e`는 emit이 낸 사건, `at[p]`는 서버가 적용한 순간 p의 걸음 수 —
+ * p에게는 걸음 `at[p] + 1`부터 유효하다. 플레이 시작 때 자리에 있던 사람마다 하나씩 있다
+ */
+export interface LaneEvent {
+  e: object;
+  at: Record<PlayerId, number>;
 }
 
 /**
  * 사람마다 진행의 스냅샷 (서버 snap의 s, 씬이 받는 snapshot·confirmed·past 모두 이 모양).
- * bodies는 사람마다 encode한 몸, done은 끝낸 사람의 걸음 수. 무대는 싣지 않는다 (씬이 시드로 world를 만든다)
+ * bodies는 사람마다 encode한 몸, done은 끝낸 사람의 걸음 수. 무대는 싣지 않는다 (씬이 시드로 world를 만든다).
+ * events는 지금까지의 공유 사건 전부 (적용 순서대로, 없으면 뺀다). 사건은 사람당 몇 개뿐이라 매번 전부 싣는다 —
+ * 스냅샷을 놓치거나 다시 접속해도 따로 맞출 필요가 없다. 씬은 시드 world에 이것을 차례로 apply해 그린다
  */
 export interface LaneSnapshot {
   bodies: Record<PlayerId, unknown>;
   done?: Record<PlayerId, number>;
+  events?: LaneEvent[];
 }
 
 /**
