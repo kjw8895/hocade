@@ -4,8 +4,6 @@
 // 서버는 문제를 보내 주지 않는다. 같은 시드로 같은 문제를 만드는 쪽이 클라이언트다 (ARCHITECTURE §7):
 // createRng(ctx.seed)를 0번부터 차례로 이어 써야 서버 채점과 어긋나지 않는다.
 //
-// 줄의 손은 나를 향해(손끝이 아래로) 서 있고, 내가 낸 손은 위로 향한다.
-//
 // 모션은 **입력을 막지 않는다** (docs/GAMES.md "틀린 뒤에 입력이 막히는 시간은 없다").
 // 논리 상태(q·서버 전송)는 누른 즉시 진행하고, 돌던 트윈은 다음 입력이 오면 그 자리에서 끝낸다.
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
@@ -35,9 +33,9 @@ const DIR_LABEL: Record<(typeof HAND_DIRS)[number], string> = {
 const QUEUE_SHOWN = 6;
 const QUEUE_X = W / 2;
 const FRONT_Y = 740;
-/** 1번 자리(맨 앞 바로 뒤) 위치와 그 뒤 간격 */
-const BEHIND_Y = 580;
-const QUEUE_GAP = 96;
+/** 1번 자리(맨 앞 바로 뒤) 위치와 그 뒤 간격. 뒤 손끼리 반쯤 겹쳐 쌓인다 */
+const BEHIND_Y = 610;
+const QUEUE_GAP = 60;
 const FRONT_SCALE = 1.5;
 const BEHIND_SCALE = 0.85;
 const BEHIND_ALPHA = 0.8;
@@ -124,8 +122,8 @@ export const scene: GameScene = {
 
         const spot = this.add.graphics().setDepth(-2);
         spot.fillStyle(COLORS.spot, 0.22);
-        // 뒤집은 손은 손바닥이 그림 가운데보다 위에 있어 원도 그만큼 올린다
-        spot.fillCircle(QUEUE_X, FRONT_Y - 20, 150);
+        // 손바닥이 그림 가운데보다 아래에 있어 원도 그만큼 내린다
+        spot.fillCircle(QUEUE_X, FRONT_Y + 20, 150);
 
         this.buildQueue();
         this.buildCross();
@@ -299,19 +297,14 @@ export const scene: GameScene = {
       // ── 그리기 ──────────────────────────────────────────
 
       private buildQueue() {
-        // 앞 손이 뒤 손을 가리도록 깊이를 준다 (맨 앞이 가장 위). 줄의 손은 나를 향해 뒤집는다
+        // 앞 손이 뒤 손을 가리도록 깊이를 준다 (맨 앞이 가장 위)
         for (let i = 0; i < QUEUE_SHOWN; i++) {
           this.queue[i] = this.add
             .image(QUEUE_X, 0, ATLAS, this.frameOf(0))
-            .setFlipY(true)
             .setDepth(QUEUE_SHOWN - i);
         }
         // 빠지는 손·내가 낸 손은 줄 위를 지나간다
-        this.leaving = this.add
-          .image(0, 0, ATLAS, this.frameOf(0))
-          .setFlipY(true)
-          .setDepth(20)
-          .setVisible(false);
+        this.leaving = this.add.image(0, 0, ATLAS, this.frameOf(0)).setDepth(20).setVisible(false);
         this.thrown = this.add.image(0, 0, ATLAS, this.frameOf(0)).setDepth(21).setVisible(false);
       }
 
