@@ -90,6 +90,18 @@ describe("/ws/:code 접속 거부 (티켓 없음·틀림)", () => {
       ]);
     }
   });
+
+  it(
+    "없는 방 코드 연결도 아무것도 보내지 않으면 10초 뒤 badTicket으로 닫힌다 (M7-17)",
+    async () => {
+      const c = await connect("ZZZZ");
+      await new Promise((r) => setTimeout(r, HELLO_TIMEOUT_MS - 1000));
+      expect(c.received).toEqual([]); // 9초까지는 열려 있다
+      expect(await c.closed()).toEqual({ code: 1008, reason: "badTicket" });
+      expect(c.received).toEqual([{ t: "error", code: "badTicket" }]);
+    },
+    HELLO_TIMEOUT_MS + 5000,
+  );
 });
 
 describe("/ws/:code 접속 허용 (유효한 티켓)", () => {
