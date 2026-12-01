@@ -282,6 +282,7 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 | 주소 | 색인 | 방법 |
 |---|---|---|
 | `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수)). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`) |
+| `/[lang]/privacy`, `/[lang]/terms` | 막지 않음 | 정책 페이지 (SPEC M6-5). 푸터 링크로 찾아간다. sitemap에 넣을지는 M6-6에서 정한다 |
 | `/` | sitemap에 넣지 않음 | 브라우저에서 `/ko`·`/en`으로 보내는 빈 페이지 (SPEC Q61). hreflang으로 `/en`을 x-default로 알린다 |
 | 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex |
 | 데모 `/dev/*` | 안 함 | production 빌드에 없다 |
