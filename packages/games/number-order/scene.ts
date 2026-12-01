@@ -117,8 +117,10 @@ export const scene: GameScene = {
         this.q += 1;
         this.play = rules.move(this.board, before, i, 0, this.cfg);
         this.redraw();
-        if (this.play.correct > before.correct) this.pop(i);
+        const correct = this.play.correct > before.correct;
+        if (correct) this.pop(i);
         else this.shake(i);
+        ctx.sound?.play(correct ? "correct" : "wrong");
       }
 
       private redraw() {

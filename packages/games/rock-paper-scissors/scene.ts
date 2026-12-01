@@ -161,6 +161,7 @@ export const scene: GameScene = {
         ctx.net.send({ q: this.q, a: hand });
         this.q += 1;
         this.advance(hand, correct);
+        ctx.sound?.play(correct ? "correct" : "wrong");
       }
 
       override update() {

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { readRoomCode } from "../../lib/roomPath";
+import { unlockSoundOnGesture } from "../../lib/sound";
 import { NicknameForm } from "./NicknameForm";
 import { RoomSession } from "./RoomSession";
 
@@ -18,6 +19,9 @@ export function RoomShell() {
   const [code, setCode] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("checking");
   const [nickname, setNickname] = useState<string | null>(null);
+
+  // 모바일은 사용자 동작 안에서만 소리를 켤 수 있다. 입장·시작 버튼을 누를 때 깨워 둔다 (SPEC M10-5)
+  useEffect(() => unlockSoundOnGesture(), []);
 
   useEffect(() => {
     const found = readRoomCode(window.location.pathname);

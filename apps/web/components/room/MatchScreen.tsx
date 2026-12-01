@@ -2,17 +2,19 @@
 
 import type { RoomView } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
 import { COUNT_FROM_MS, previewsStage, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
+import { playSound } from "../../lib/sound";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameStage, prefetchStage, wideStage } from "./GameStage";
 import { ReactionBar } from "./Reactions";
+import { SoundToggle } from "./SoundToggle";
 import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
@@ -46,6 +48,7 @@ export function MatchScreen({
   useEffect(() => {
     if (gameId) prefetchStage(gameId);
   }, [gameId, roundNo]);
+  usePhaseSounds(view, me);
   const preview = previewsStage(games[gameId as keyof typeof games]?.manifest);
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
@@ -69,6 +72,7 @@ export function MatchScreen({
         {round && (
           <span>· {t("progress", { round: round.round, total: view.settings.rounds.length })}</span>
         )}
+        <SoundToggle className="ml-auto" />
       </header>
 
       {/*
@@ -159,7 +163,29 @@ function CountdownOverlay({ view, serverNow }: { view: RoomView; serverNow: () =
   );
 }
 
+/**
+ * 페이즈가 바뀔 때 소리 (SPEC M10-5): 시작, 라운드 끝, 최종 1위(여럿일 때만).
+ * 화면이 처음 붙을 때(재접속·경기 중 입장)는 바뀐 것이 아니라 울리지 않는다.
+ * 서버는 result를 페이즈보다 먼저 보내므로(room/match.ts enterPhase) final이 된 순간의 result가 최종 순위다
+ */
+function usePhaseSounds(view: RoomView, me: string | null) {
+  const prev = useRef(view.phase);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = view.phase;
+    if (before === view.phase) return;
+    if (view.phase === "playing") playSound("go");
+    else if (view.phase === "roundResult") playSound("roundEnd");
+    else if (view.phase === "final" && view.players.length > 1) {
+      const mine = useRoomStore.getState().result?.ranking.find((r) => r.playerId === me);
+      if (mine?.rank === 1) playSound("win");
+    }
+  }, [view.phase, view.players.length, me]);
+}
+
 function BigNumber({ seconds }: { seconds: number }) {
+  // 숫자가 바뀔 때마다 한 번 (설명 화면 5·4·3·2·1, 실시간 게임 준비 3·2·1)
+  useEffect(() => playSound("tick"), [seconds]);
   return (
     <p
       className="text-gold text-8xl leading-none font-bold tabular-nums"

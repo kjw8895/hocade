@@ -8,9 +8,10 @@ import { GameCanvas } from "../../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../../lib/input/keyboard";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { gameT } from "../../../../lib/lobby";
+import { playSound } from "../../../../lib/sound";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 
-// M3-5 데모: 서버 없이 혼자 구구단. 경기 중에는 점수·정오를 보여 주지 않는다 (SPEC Q49).
+// M3-5 데모: 서버 없이 혼자 구구단. 답을 내면 정답 여부를 바로 보여 주고, 점수는 경기 중에 보여 주지 않는다 (SPEC Q49·M10-6).
 // 남은 시간은 M3-6에서 React가 맡을 몫이라, 여기서는 확인용으로만 띄운다.
 const { manifest, rules } = games.gugudan;
 const ME = "p0";
@@ -44,6 +45,8 @@ export default function GugudanDemoPage() {
       me: ME,
       onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
     });
+    // 씬이 보여 준 정답 여부 (M10-6). E2E가 채점 결과와 맞는지 본다
+    const feedback: boolean[] = [];
     const ctx: GameSceneContext = {
       me: ME,
       players: [{ id: ME, index: 0, nickname: "나" }],
@@ -51,10 +54,15 @@ export default function GugudanDemoPage() {
       seed,
       input: { read: () => keyboard.read() },
       net: loop.net,
-      events: { emit: () => {} },
+      events: {
+        emit: (type, payload) => {
+          if (type === "feedback") feedback.push((payload as { correct: boolean }).correct);
+        },
+      },
+      sound: { play: playSound },
       t: gameT(manifest.id, lang),
     };
-    window.__hocade = { ...window.__hocade, gugudan: loop.peek };
+    window.__hocade = { ...window.__hocade, gugudan: loop.peek, feedback: () => feedback };
     setSetup({ loop, ctx });
     setResult(null);
     setLeft(manifest.durationSec);
@@ -76,8 +84,8 @@ export default function GugudanDemoPage() {
     <>
       <h1 className="mb-2 text-xl font-bold">구구단 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
-        숫자 키로 입력, Enter로 제출, Backspace로 지우기. 화면 숫자패드도 씁니다. 경기 중에는 점수와
-        정답 여부를 보여 주지 않습니다.
+        숫자 키로 입력, Enter로 제출, Backspace로 지우기. 화면 숫자패드도 씁니다. 답을 내면 정답
+        여부가 바로 뜨고, 점수는 경기 중에 보여 주지 않습니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>

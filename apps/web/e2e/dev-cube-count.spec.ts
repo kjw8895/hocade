@@ -3,7 +3,7 @@ import type { AnswerResult, ParallelRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import { expect, type Page, test } from "@playwright/test";
 
-// M5-2: 서버 없이 혼자 큐브세기. 큐브 총 개수를 제출하면 다음 문제로 넘어가고, 경기 중 점수·정오는 보이지 않는다.
+// M5-2: 서버 없이 혼자 큐브세기. 큐브 총 개수를 제출하면 다음 문제로 넘어가고, 정답 여부는 바로 보인다 (M10-6). 경기 중 점수는 보이지 않는다.
 // 정답은 테스트가 시드로 직접 계산한다 → 씬·로컬 루프가 서버와 같은 문제열을 쓰는지 바깥에서 한 번 더 확인하는 셈
 const rules = games["cube-count"].rules as ParallelRules<unknown, { heights: number[] }, unknown>;
 /** 데모 페이지의 BASE_SEED + round(0) */
@@ -127,6 +127,8 @@ test("큐브세기 혼자 플레이: 키보드로 풀기, 오답도 다음 문�
 
   // 정답 +1, 오답 -1, 정답 +1
   expect((await state(page))!.score).toBe(1);
+  // M10-6: 답마다 화면에 보여 준 정답 여부가 채점과 같다
+  expect(await page.evaluate(() => window.__hocade?.feedback?.())).toEqual([true, false, true]);
   await page.screenshot({ path: info.outputPath("2-after-answers.png") });
 });
 

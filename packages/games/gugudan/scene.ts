@@ -1,4 +1,4 @@
-// 구구단 씬 (M3-5). 캔버스 안에는 문제·입력칸·숫자패드만 그린다.
+// 구구단 씬 (M3-5). 캔버스 안에는 문제·입력칸·숫자패드만 그린다. 답을 내면 입력칸에 정답 여부가 잠깐 뜬다 (M10-6).
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10) — SPEC Q49.
 //
 // 서버는 문제를 보내 주지 않는다. 같은 시드로 같은 문제를 만드는 쪽이 클라이언트다 (ARCHITECTURE §7):
@@ -82,12 +82,18 @@ export const scene: GameScene = {
 
       /**
        * 제출. 서버는 q가 지금까지 낸 답 수와 같을 때만 받으므로 (SPEC Q46)
-       * 보내는 쪽도 문제당 한 번만 보내고 바로 다음 문제로 넘어간다. 정답 여부는 보여 주지 않는다
+       * 보내는 쪽도 문제당 한 번만 보내고 바로 다음 문제로 넘어간다.
+       * 정답 여부는 같은 check로 바로 보여 준다 (표시용, 점수는 서버가 정한다 — SPEC M10-6)
        */
       private submit(value: number) {
-        ctx.net.send({ q: this.q, a: value });
+        const q = this.q;
+        const correct = rules.check(this.puzzleAt(q), value);
+        ctx.net.send({ q, a: value });
         this.q += 1;
         this.showPuzzle();
+        this.numpad.showResult(correct);
+        ctx.sound?.play(correct ? "correct" : "wrong");
+        ctx.events.emit("feedback", { q, correct });
       }
 
       override update() {

@@ -25,6 +25,7 @@ import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
 import { RoundGames } from "./GamePicker";
 import { ReactionBar } from "./Reactions";
+import { SoundToggle } from "./SoundToggle";
 import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
@@ -39,9 +40,10 @@ export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => b
   const isHost = me === view.hostId;
   return (
     <main
-      className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0"
+      className="relative mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0"
       data-room-status="lobby"
     >
+      <SoundToggle className="absolute top-4 right-4" />
       <Share code={view.code} />
       <Players view={view} me={me} isHost={isHost} send={send} />
       <Settings view={view} isHost={isHost} send={send} />

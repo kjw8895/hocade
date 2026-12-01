@@ -319,6 +319,14 @@ export interface AssetManifest {
   sounds?: readonly { key: string; urls: readonly string[] }[];
 }
 
+/**
+ * 효과음 이름 (SPEC M10-5, Q84). 씬은 correct·wrong을 내고, 나머지(카운트다운 틱·시작·라운드 끝·최종 1위)는
+ * 방 화면(React)이 페이즈에 맞춰 낸다. 소리 자체는 apps/web/lib/sound.ts가 Web Audio로 만든다
+ */
+export const SOUND_NAMES = ["tick", "go", "correct", "wrong", "roundEnd", "win"] as const;
+
+export type SoundName = (typeof SOUND_NAMES)[number];
+
 export interface GameSceneContext {
   me: PlayerId;
   players: readonly (PlayerSlot & { nickname: string })[];
@@ -356,8 +364,16 @@ export interface GameSceneContext {
      */
     frame?(): unknown;
   };
-  /** 씬 → React 알림 (점수 변화, 결과) */
+  /**
+   * 씬 → React 알림 (점수 변화, 결과). 점수형 숫자 입력 게임(구구단·큐브세기)은 답을 낼 때마다
+   * `feedback`({ q, correct })을 낸다 — 데모 페이지가 E2E에 보여 주는 용도 (SPEC M10-6)
+   */
   events: { emit(type: string, payload?: unknown): void };
+  /**
+   * 효과음 (SPEC M10-5). 씬은 답을 낸 즉시 정답·오답 소리를 낸다. 켜고 끄기·소리 만들기는 웹이 맡고
+   * 꺼져 있으면 아무 일도 하지 않는다. 없으면(데모 일부·테스트) 소리 없이 진행한다
+   */
+  sound?: { play(name: SoundName): void };
   /** 화면 조작 UI 연결 (없으면 씬이 알아서 표시). 프레임마다 불러도 된다 (React state를 거치지 않는다) */
   hud?: {
     /** 터치 조작 기기인지. 아니면(키보드) 화면에 버튼이 없으므로 씬이 쿨타임 등을 직접 그린다 */

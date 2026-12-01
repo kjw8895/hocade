@@ -155,12 +155,18 @@ export const scene: GameScene = {
 
       /**
        * 제출. 서버는 q가 지금까지 낸 답 수와 같을 때만 받으므로 (SPEC Q46)
-       * 보내는 쪽도 문제당 한 번만 보내고 바로 다음 문제로 넘어간다. 정답 여부는 보여 주지 않는다
+       * 보내는 쪽도 문제당 한 번만 보내고 바로 다음 문제로 넘어간다.
+       * 정답 여부는 같은 check로 바로 보여 준다 (표시용, 점수는 서버가 정한다 — SPEC M10-6)
        */
       private submit(value: number) {
-        ctx.net.send({ q: this.q, a: value });
+        const q = this.q;
+        const correct = rules.check(this.puzzleAt(q), value);
+        ctx.net.send({ q, a: value });
         this.q += 1;
         this.shownAt = this.time.now;
+        this.numpad.showResult(correct);
+        ctx.sound?.play(correct ? "correct" : "wrong");
+        ctx.events.emit("feedback", { q, correct });
       }
 
       override update() {
