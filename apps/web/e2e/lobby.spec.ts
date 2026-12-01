@@ -1,6 +1,6 @@
 // M2-11: 홈에서 방을 만들고, 다른 브라우저가 코드로 들어와 같은 로비를 실시간으로 본다. M5-56: 나가기
 // 방 생성은 Turnstile 공개 테스트 키(항상 통과)로 실제 위젯·확인 서버를 쓴다 (SPEC Q41)
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import ko from "../i18n/messages/ko.json" with { type: "json" };
 import {
   createRoom,
@@ -128,4 +128,103 @@ test("홈에서 형식이 틀린 코드는 이동하지 않고 안내", async ({
   await page.getByRole("button", { name: "입장" }).click();
   await expect(page.getByText(/코드는 4자리예요/)).toBeVisible();
   await expect(page).toHaveURL(/\/ko$/); // 홈에 그대로 (M6-1부터 홈 주소에 lang이 붙는다)
+});
+
+// M10-13: 친구 초대. 공유 창(navigator.share)은 브라우저마다 있고 없고가 달라 테스트에서 직접 정한다
+test.describe("친구 초대", () => {
+  test("공유 창을 열 수 있으면 방 링크와 방 코드가 든 문구를 넘긴다", async ({ page, request }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "share", {
+        configurable: true,
+        value: async (data: ShareData) => {
+          (window as unknown as { __shared: ShareData[] }).__shared ??= [];
+          (window as unknown as { __shared: ShareData[] }).__shared.push(data);
+        },
+      });
+    });
+    const code = await createRoom(request);
+    await page.goto(`/${code}`);
+    await enter(page, "앨리스");
+    await page.getByRole("button", { name: ko.lobby.invite }).click();
+    const shared = () =>
+      page.evaluate(() => (window as unknown as { __shared?: ShareData[] }).__shared ?? []);
+    await expect.poll(shared).toHaveLength(1);
+    const [data] = await shared();
+    expect(data!.url).toMatch(new RegExp(`^https?://[^/]+/${code}$`));
+    expect(data!.text).toBe(ko.lobby.inviteText.replace("{code}", code));
+  });
+
+  test("공유 창을 닫으면 아무 일도 없고, 공유에 실패하면 링크를 복사한다", async ({ browser }) => {
+    const page = await newPage(browser, { clipboard: true });
+    await page.addInitScript(() => {
+      let calls = 0;
+      Object.defineProperty(Navigator.prototype, "share", {
+        configurable: true,
+        // 첫 번째는 사용자가 닫은 것, 두 번째는 그 밖의 실패
+        value: async () => {
+          calls += 1;
+          throw new DOMException("", calls === 1 ? "AbortError" : "NotAllowedError");
+        },
+      });
+    });
+    const code = await createRoomInUI(page);
+    await enter(page, "앨리스");
+    const invite = page.getByRole("button", { name: ko.lobby.invite });
+    const copy = page.getByRole("button", { name: ko.lobby.copyLink });
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    // 닫으면 복사도 하지 않는다
+    await invite.click();
+    await expect(copy).toBeVisible();
+    expect(await clipboard()).toBe("");
+    await invite.click();
+    await expect(page.getByRole("button", { name: ko.lobby.copied })).toBeVisible();
+    expect(await clipboard()).toMatch(new RegExp(`/${code}$`));
+  });
+
+  test("공유 창이 없는 브라우저는 초대 버튼을 숨기고 링크 복사만 둔다", async ({
+    page,
+    request,
+  }) => {
+    await page.addInitScript(() => {
+      delete (Navigator.prototype as { share?: unknown }).share;
+    });
+    const code = await createRoom(request);
+    await page.goto(`/${code}`);
+    await enter(page, "앨리스");
+    await expect(page.getByRole("button", { name: ko.lobby.copyLink })).toBeVisible();
+    await expect(page.getByRole("button", { name: ko.lobby.invite })).toHaveCount(0);
+  });
+
+  test("모바일 폭은 QR을 접어 두고 눌러 펼친다, PC 폭은 바로 보인다", async ({
+    browser,
+    request,
+  }, info) => {
+    const code = await createRoom(request);
+    const phone = await newPage(browser, { device: devices["Pixel 7"] });
+    // 실제 휴대폰 브라우저처럼 공유 창이 있다 (테스트용 크롬에는 없다)
+    await phone.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "share", {
+        configurable: true,
+        value: async () => {},
+      });
+    });
+    await phone.goto(`/${code}`);
+    await enter(phone, "앨리스");
+    const qr = phone.getByRole("img", { name: ko.lobby.qrAlt });
+    await expect(qr).toBeHidden();
+    // 첫 화면(스크롤 전)에 초대 버튼이 보인다
+    await expect(phone.getByRole("button", { name: ko.lobby.invite })).toBeInViewport();
+    await phone.screenshot({ path: info.outputPath("lobby-mobile.png") });
+    await phone.getByRole("button", { name: ko.lobby.showQr }).click();
+    await expect(qr).toBeVisible();
+    await phone.getByRole("button", { name: ko.lobby.hideQr }).click();
+    await expect(qr).toBeHidden();
+
+    const pc = await newPage(browser);
+    await pc.goto(`/${code}`);
+    await enter(pc, "밥");
+    await expect(pc.getByRole("img", { name: ko.lobby.qrAlt })).toBeVisible();
+    await expect(pc.getByRole("button", { name: ko.lobby.showQr })).toBeHidden();
+    await pc.screenshot({ path: info.outputPath("lobby-pc.png") });
+  });
 });

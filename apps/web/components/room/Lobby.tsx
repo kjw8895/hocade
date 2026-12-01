@@ -28,7 +28,7 @@ import { ReactionBar } from "./Reactions";
 import { SoundToggle } from "./SoundToggle";
 import { Input } from "../ui/Input";
 
-// 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 링크·QR·코드 공유.
+// 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 친구 초대·링크·QR·코드 공유.
 // 라운드별 게임은 그림·설명이 있는 목록과 고르기 시트로 보여 준다 (GamePicker, SPEC M5-57).
 // 화면은 서버가 보낸 상태를 그리고, 바꾸고 싶은 값은 보내기만 한다 (서버 권위). 방장 화면만 보낸 설정을
 // 반영 전까지 먼저 보여 준다. 시작 버튼은 방장에게만 보이고, 지금 인원으로 할 수 없는 라운드가 있으면
@@ -78,19 +78,38 @@ function LeaveButton({ send }: { send: (msg: AppMsg) => boolean }) {
   );
 }
 
+/**
+ * 초대 (SPEC M10-13). 공유 창(navigator.share)을 열 수 있는 브라우저에는 "친구 초대" 버튼을 맨 위에 두고,
+ * 없는 브라우저는 버튼을 숨긴다 (눌러도 링크 복사와 같아 버튼이 겹친다). QR은 모바일 폭(640px 미만)에서 접어 두고
+ * 눌러 펼친다 — 첫 화면에 참가자·설정이 보이게. PC는 바로 보인다 (화면을 띄워 두고 휴대폰으로 찍는다)
+ */
 function Share({ code }: { code: string }) {
   const t = useTranslations("lobby");
   const [link, setLink] = useState("");
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** 공유 창을 열 수 있는지. 정적 HTML에는 브라우저 정보가 없어 그린 뒤에 본다 */
+  const [canShare, setCanShare] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   useEffect(() => {
     const url = `${window.location.origin}/${code}`;
     setLink(url);
+    setCanShare(typeof navigator.share === "function");
     QRCode.toDataURL(url, { margin: 1, width: 192 })
       .then(setQr)
       .catch(() => setQr(null));
   }, [code]);
+
+  async function invite() {
+    try {
+      await navigator.share({ text: t("inviteText", { code }), url: link });
+    } catch (error) {
+      // 공유 창을 닫았으면 아무것도 하지 않는다. 그 밖의 실패는 링크 복사로 대신한다
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      await copy();
+    }
+  }
 
   async function copy() {
     try {
@@ -108,9 +127,10 @@ function Share({ code }: { code: string }) {
       <h1 className="text-5xl font-bold tracking-widest" data-room-code={code}>
         {code}
       </h1>
-      {qr && (
-        // eslint-disable-next-line @next/next/no-img-element -- data: URL QR은 최적화 대상이 아니다
-        <img src={qr} alt={t("qrAlt")} width={192} height={192} className="rounded-lg" />
+      {canShare && (
+        <Button tone="primary" block onClick={invite}>
+          {t("invite")}
+        </Button>
       )}
       <div className="flex w-full gap-2">
         <Input
@@ -125,6 +145,25 @@ function Share({ code }: { code: string }) {
           {copied ? t("copied") : t("copyLink")}
         </Button>
       </div>
+      <button
+        type="button"
+        className="text-chalk-dim text-sm underline sm:hidden"
+        aria-expanded={qrOpen}
+        onClick={() => setQrOpen((open) => !open)}
+      >
+        {qrOpen ? t("hideQr") : t("showQr")}
+      </button>
+      {qr && (
+        // eslint-disable-next-line @next/next/no-img-element -- data: URL QR은 최적화 대상이 아니다
+        <img
+          src={qr}
+          alt={t("qrAlt")}
+          width={192}
+          height={192}
+          className={`rounded-lg ${qrOpen ? "" : "hidden sm:block"}`}
+          data-qr-open={qrOpen}
+        />
+      )}
     </section>
   );
 }
