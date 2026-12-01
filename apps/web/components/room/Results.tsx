@@ -6,21 +6,29 @@ import type { Locale } from "../../lib/i18n/locale";
 import { useValueText } from "../../lib/i18n/useValueText";
 import { gameName } from "../../lib/lobby";
 import { describeEntry, formatEntry, formatValue, type ValueText } from "../../lib/resultText";
+import { splitPodium, type Step } from "../../lib/podium";
 import { useRoomStore } from "../../lib/room-store";
 import { rankingRows, type ShareRow } from "../../lib/shareCard";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
+import { Figure } from "./Figure";
 import { ShareButtons } from "./ShareButtons";
 
 // 라운드 결과와 최종 결과 (SPEC Q17·Q18·Q43).
-// 라운드 결과는 이번 라운드 순위만, 최종 결과는 누적 점수. 1인 경기는 순위 대신 자기 기록.
+// 라운드 결과는 이번 라운드 순위만, 최종 결과는 누적 점수(시상대 + 목록, 캐릭터와 1등 왕관. SPEC M10-31).
+// 1인 경기는 순위 대신 자기 기록.
 
 function nicknameOf(view: RoomView, playerId: string, leftLabel: string): string {
   return view.players.find((p) => p.id === playerId)?.nickname ?? leftLabel;
 }
 
+/** 방 입장 순서 = 캐릭터 색 번호. 나간 사람은 undefined */
+function indexOf(view: RoomView, playerId: string): number | undefined {
+  return view.players.find((p) => p.id === playerId)?.index;
+}
+
 function colorOf(view: RoomView, playerId: string): string | undefined {
-  const index = view.players.find((p) => p.id === playerId)?.index;
+  const index = indexOf(view, playerId);
   return index === undefined ? undefined : PLAYER_COLORS[index]?.fill;
 }
 
@@ -144,7 +152,7 @@ export function FinalResult({
   const solo = view.players.length === 1;
 
   return (
-    <section className="flex flex-1 flex-col gap-4" data-testid="final-result">
+    <section className="flex min-h-0 flex-1 flex-col gap-4" data-testid="final-result">
       <header className="text-center">
         <h2 className="text-3xl font-bold">{solo ? t("soloTitle") : t("finalTitle")}</h2>
         <p className="text-chalk-dim text-sm">{t("roundsDone", { count: history.length })}</p>
@@ -170,7 +178,7 @@ export function FinalResult({
           ))}
         </ol>
       ) : (
-        result && <Scoreboard view={view} me={me} ranking={result.ranking} gameId={null} />
+        result && <FinalBoard view={view} me={me} ranking={result.ranking} />
       )}
 
       <div className="mt-auto flex flex-col gap-2">
@@ -200,6 +208,101 @@ export function FinalResult({
         <p className="text-chalk-faint text-center text-xs">{t("backToLobby")}</p>
       </div>
     </section>
+  );
+}
+
+/** 시상대 받침: 색과 높이(px). 순위 숫자를 따른다 (lib/podium) */
+const STEP_STYLE: Record<Step, { className: string; height: number }> = {
+  gold: { className: "bg-gold", height: 88 },
+  silver: { className: "bg-silver", height: 62 },
+  bronze: { className: "bg-bronze", height: 46 },
+};
+
+/**
+ * 최종 순위 (SPEC M10-31): 앞 3명은 시상대(캐릭터 → 이름 → 점수 알약 → 순위 받침, 1등은 만세 + 왕관),
+ * 4등부터는 "순위 · 작은 캐릭터 · 이름 · 점수" 목록. 문서 순서는 순위표 그대로(1·2·3)이고 시상대의 보이는 자리만
+ * CSS order로 2·1·3이다. E2E는 라운드 순위표와 같이 `scoreboard` 안의 li[data-rank][data-player]를 읽는다
+ */
+function FinalBoard({
+  view,
+  me,
+  ranking,
+}: {
+  view: RoomView;
+  me: string | null;
+  ranking: readonly RankEntry[];
+}) {
+  const t = useTranslations("results");
+  const tValue = useValueText();
+  const lang = useLocale() as Locale;
+  const { podium, rest } = splitPodium(ranking);
+  const name = (id: string) => nicknameOf(view, id, t("leftPlayer"));
+  const score = (e: RankEntry) => formatEntry(null, e, tValue, lang);
+  const mine = (id: string) =>
+    id === me && <span className="text-chalk-dim shrink-0 text-xs font-normal">{t("me")}</span>;
+
+  return (
+    // 경기 화면은 높이가 화면에 고정(h-dvh, overflow-hidden)이라, 12명이면 순위만 스크롤하고 공유·다시 하기 버튼은 남긴다
+    <div
+      className="flex min-h-0 flex-col gap-2 overflow-y-auto"
+      data-testid="scoreboard"
+      data-rows={ranking.length}
+    >
+      <ol
+        className="border-ink flex items-end justify-center gap-1.5 border-b-[3px] pt-2"
+        data-testid="podium"
+      >
+        {podium.map(({ entry: e, order, step, crowned }) => (
+          <li
+            key={e.playerId}
+            data-rank={e.rank}
+            data-player={name(e.playerId)}
+            className="flex max-w-28 min-w-0 flex-1 flex-col items-center"
+            style={{ order }}
+          >
+            <Figure
+              pose={crowned ? "cheer" : "idle"}
+              colorIndex={indexOf(view, e.playerId)}
+              crown={crowned}
+              height={crowned ? 88 : 64}
+            />
+            <span className="mt-0.5 flex max-w-full items-baseline gap-1 text-sm font-bold">
+              <span className="truncate">{name(e.playerId)}</span>
+              {mine(e.playerId)}
+            </span>
+            <span className="bg-chalk text-ink mt-1 rounded-full px-2.5 text-sm font-bold tabular-nums">
+              {score(e)}
+            </span>
+            <span
+              className={`${STEP_STYLE[step].className} border-ink text-ink mt-1 flex w-full justify-center rounded-t-xl border-[3px] border-b-0 pt-1 text-2xl font-bold tabular-nums`}
+              style={{ height: STEP_STYLE[step].height }}
+            >
+              {e.rank}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {rest.length > 0 && (
+        <ol className="flex flex-col gap-1.5" data-testid="final-rest">
+          {rest.map((e) => (
+            <li
+              key={e.playerId}
+              data-rank={e.rank}
+              data-player={name(e.playerId)}
+              className="bg-ground-up flex items-center gap-2 rounded-2xl px-3 py-1"
+            >
+              <span className="w-6 shrink-0 text-center text-lg font-bold tabular-nums">
+                {e.rank}
+              </span>
+              <Figure pose="idle" colorIndex={indexOf(view, e.playerId)} height={36} />
+              <span className="truncate">{name(e.playerId)}</span>
+              {mine(e.playerId)}
+              <span className="ml-auto shrink-0 font-bold tabular-nums">{score(e)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 

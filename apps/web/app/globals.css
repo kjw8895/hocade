@@ -21,6 +21,9 @@
   /* 주 동작·강조 (palette yellow) */
   --color-gold: #ffc93c;
   --color-gold-deep: #c7921b;
+  /* 최종 결과 시상대 2·3등 받침 (SPEC M10-31). 먹색 글자가 또렷한 밝은 은색·동색 */
+  --color-silver: #d9dde8;
+  --color-bronze: #e0a46e;
   /* 터치 입력 UI. 씬이 그리는 버튼(@hocade/shared SCENE_UI.button.panel)과 같은 값이라
      밝은 무대·어두운 무대 어느 쪽에서도 글자 대비가 변하지 않는다 (M5-22) */
   --color-key: #3f4860;

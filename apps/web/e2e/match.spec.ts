@@ -129,6 +129,13 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
   await waitPhase(all, "final");
   await expect(host.getByTestId("final-result")).toBeVisible();
   await expect(host.getByTestId("scoreboard")).toHaveAttribute("data-rows", "4");
+  // M10-31: 앞 3명은 시상대(1등 방장에게만 왕관), 4등은 아래 목록
+  const podium = host.getByTestId("podium");
+  await expect(podium.locator("li")).toHaveCount(3);
+  await expect(podium.locator('li[data-rank="1"]')).toHaveAttribute("data-player", "앨리스");
+  await expect(podium.locator('li[data-rank="1"] [data-crown]')).toHaveCount(1);
+  await expect(host.locator("[data-crown]")).toHaveCount(1);
+  await expect(host.locator('[data-testid=final-rest] li[data-rank="4"]')).toHaveCount(1);
   await host.screenshot({ path: info.outputPath("5-final.png") });
 
   // M3-7: 이미지 저장 (공유 시트가 없는 데스크톱이라 파일로 내려받는다)

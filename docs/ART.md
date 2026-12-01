@@ -61,6 +61,8 @@
 
 공용 포즈(`POSES`)는 idle·walk·poke·stun·cheer·jump다. 게임은 쓰는 포즈만 아틀라스에 넣는다 (예: 인내의 계단은 idle·walk·cheer·jump, 편 가르기는 idle·cheer·poke·stun).
 
+웹 화면(최종 결과 시상대·목록, SPEC M10-31)은 아틀라스 없이 같은 도형 함수(`figure`·`sticker`)로 SVG를 바로 그린다(`apps/web/lib/figure.ts`). 쓰는 포즈는 idle·cheer이고, 1등 왕관은 눈치 숫자 공개와 같은 금색 세 봉우리다.
+
 씬이 맞춰야 하는 기준점 (`@hocade/shared/art`에 있고 게임 `art.ts`가 그대로 다시 내보낸다):
 
 - `FIGURE_ORIGIN`: 스프라이트 origin = **발 위치**(프레임 아래쪽). 발 위치가 월드의 캐릭터 중심이다
