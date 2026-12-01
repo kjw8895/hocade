@@ -293,10 +293,10 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 
 | 단계 | 언제 | 누가 | 할 일 |
 |---|---|---|---|
-| 1. 소유권 확인 | 지금 해도 된다 (애드센스 심사와 무관) | 사용자 | Search Console에 **도메인 속성** `hocade.com`을 추가하고, 안내된 TXT 레코드를 Cloudflare DNS에 넣어 확인한다. 도메인 속성은 `www`·`http`까지 한 번에 본다 |
+| 1. 소유권 확인 | 지금 해도 된다 (애드센스 심사와 무관) | 사용자 | Search Console에 **도메인 속성** `hocade.com`을 추가하고, 안내된 TXT 레코드를 Cloudflare DNS에 넣어 확인한다. 도메인 속성은 `www`·`http`까지 한 번에 본다 **완료 (2026-12-01)**: Cloudflare 자동 확인(Domain Connect — 그 한 번만 허락하고 이후 변경 권한은 주지 않는다)으로 루트에 `google-site-verification=…` TXT 레코드가 들어갔다. 지우면 확인이 풀린다 |
 | 2. 색인 준비 | M6-6 | Claude 구현, 사용자 production 배포 | sitemap·robots·canonical·hreflang·OG·staging noindex. 배포 뒤 `https://hocade.com/sitemap.xml`·`/robots.txt` 응답 확인 |
 | 3. Google 등록 | M6-18 (2단계 배포 뒤) | 사용자 | Search Console에 sitemap 제출 → `/en`·`/en/games`·게임 상세를 URL 검사해 canonical·hreflang 인식 확인 → 색인 생성 요청 |
-| 4. Bing·네이버 등록 | M6-18 | 사용자 (네이버 메타 태그는 Claude가 넣고 사용자가 배포) | Bing Webmaster Tools에서 "Google Search Console에서 가져오기" → sitemap 상태 확인. 네이버 서치어드바이저에서 사이트 추가 → 받은 메타 태그 값을 전달 → 배포 뒤 소유확인 → sitemap 제출 → 수집 현황 확인 |
+| 4. Bing·네이버 등록 | M6-18 | 사용자 (네이버 메타 태그는 Claude가 넣고 사용자가 배포) | Bing Webmaster Tools에서 "Google Search Console에서 가져오기" → sitemap 상태 확인. 네이버 서치어드바이저에서 사이트 추가 → 받은 메타 태그 값을 전달 → 배포 뒤 소유확인 → sitemap 제출 → 수집 현황 확인 **Bing 완료 (2026-12-01)**: Search Console 가져오기는 "사이트를 찾지 못했다"고 나왔지만 `hocade.com`은 이미 등록돼 있었고 대시보드가 열린다("데이터 처리 중, 최대 48시간"). sitemap은 아직 내지 않았다. 네이버는 남았다 |
 | 5. 오픈 | M7-11 | 사용자 | 영어권 런칭 채널(Product Hunt, Reddit r/WebGames, Show HN)과 국내 커뮤니티에 올려 외부 링크를 만든다 (RESEARCH §7) |
 | 6. 점검 | M7-19 (출시 4주 뒤) | 사용자가 수치 전달, Claude 정리 | 아래 지표를 기록하고 고칠 거리를 새 작업으로 올린다 |
 
