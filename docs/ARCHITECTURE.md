@@ -79,7 +79,7 @@ flowchart LR
 hocade/
 ├ apps/
 │  ├ web/                    Next.js (output: 'export')
-│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, room/ 방
+│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, [lang]/privacy·terms 정책, room/ 방
 │  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
 │  │  └ lib/                 ws 클라이언트, netcode(나 예측·상대 과거 상태·입력 전송), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
@@ -726,7 +726,7 @@ apps/web/
 │  ├ [lang]/page.tsx              홈 (방 만들기, 코드 입력)
 │  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4)
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4)
-│  ├ [lang]/(policy)/...          개인정보처리방침, 약관 (M6-5)
+│  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
 │  ├ (shell)/layout.tsx           주소에 lang이 없는 화면들의 <html>. 언어는 브라우저에서 고른다
 │  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)
 │  ├ (shell)/room/page.tsx        방 (로비·게임·결과, 클라이언트 전용, noindex)
@@ -743,7 +743,8 @@ apps/web/
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
-│  ├ Footer.tsx                   공개 페이지(홈·게임 소개)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·언어 전환 (정책 링크는 M6-5)
+│  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·정책 링크·문의 이메일·언어 전환
+│  ├ PolicyArticle.tsx            정책 페이지 본문: 메시지 `<page>Page`의 절 목록을 그리고 본문 속 주소·`{email}`을 링크로 (이메일·시행일은 lib/policy.ts)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
 │  ├ AdSlot.tsx                   배너 (SPEC M6-8, Q63): 방 셸에 고정 1개 — 로비·결과가 같이 쓰고 페이즈가 바뀌어도 다시 마운트하지 않는다. PC 플레이 중 좌우 세로, 모바일 플레이 중 없음

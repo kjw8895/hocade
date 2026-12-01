@@ -1,0 +1,59 @@
+// 정책 페이지 본문 조각 나누기 (M6-5)
+import { describe, expect, it } from "vitest";
+import en from "../i18n/messages/en.json";
+import ko from "../i18n/messages/ko.json";
+import { CONTACT_EMAIL, POLICY_PAGES, policyPieces, type PolicySection } from "./policy";
+
+describe("policyPieces", () => {
+  it("주소와 {email}을 링크 조각으로 나누고 나머지는 글로 둔다", () => {
+    expect(
+      policyPieces("설정(https://adssettings.google.com)에서 끌 수 있어요. 문의: {email}"),
+    ).toEqual([
+      { kind: "text", text: "설정(" },
+      { kind: "url", text: "https://adssettings.google.com" },
+      { kind: "text", text: ")에서 끌 수 있어요. 문의: " },
+      { kind: "email", text: CONTACT_EMAIL },
+    ]);
+  });
+
+  it("주소 뒤의 쉼표는 주소에 넣지 않는다", () => {
+    expect(policyPieces("센터(https://privacy.kisa.or.kr, 118)")).toEqual([
+      { kind: "text", text: "센터(" },
+      { kind: "url", text: "https://privacy.kisa.or.kr" },
+      { kind: "text", text: ", 118)" },
+    ]);
+  });
+
+  it("링크할 것이 없으면 한 조각", () => {
+    expect(policyPieces("그대로")).toEqual([{ kind: "text", text: "그대로" }]);
+  });
+});
+
+describe("정책 본문", () => {
+  for (const [locale, catalog] of Object.entries({ ko, en })) {
+    for (const page of POLICY_PAGES) {
+      it(`${locale} ${page}: 절마다 제목과 본문이 있고, 남는 {자리}가 없다`, () => {
+        const sections = catalog[`${page}Page`].sections as PolicySection[];
+        expect(sections.length).toBeGreaterThan(0);
+        for (const { heading, body } of sections) {
+          expect(heading.length).toBeGreaterThan(0);
+          expect(body.length).toBeGreaterThan(0);
+          for (const line of body) {
+            const leftover = policyPieces(line)
+              .filter((p) => p.kind === "text")
+              .some((p) => /\{\w+\}/.test(p.text));
+            expect({ line, leftover }).toEqual({ line, leftover: false });
+          }
+        }
+      });
+    }
+  }
+
+  it("개인정보처리방침에 문의 이메일과 로그 보관 기간(7일)이 있다 (SPEC Q62)", () => {
+    const text = (sections: PolicySection[]) => sections.flatMap((s) => s.body).join("\n");
+    expect(text(ko.privacyPage.sections)).toContain("{email}");
+    expect(text(ko.privacyPage.sections)).toContain("7일");
+    expect(text(en.privacyPage.sections)).toContain("{email}");
+    expect(text(en.privacyPage.sections)).toContain("7 days");
+  });
+});
