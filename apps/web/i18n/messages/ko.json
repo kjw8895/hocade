@@ -124,7 +124,6 @@
     "leftPlayer": "나간 사람",
     "me": "(나)",
     "roundEnd": "{round}라운드 끝",
-    "roundEndPlain": "라운드 끝",
     "myRecord": "내 기록",
     "nextFinal": "잠시 후 최종 결과",
     "nextRound": "잠시 후 {round}라운드",

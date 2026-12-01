@@ -4,7 +4,7 @@ export const i18n = {
     name: "눈치 숫자",
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
     howTo:
-      "남과 겹치지 않는 가장 큰 숫자를 고르면 1등. 시간 안에는 바꿀 수 있어요\n키보드: ← → 로 고르기, Space 가리기\n터치: 숫자 누르기, 가리기 버튼",
+      "남과 겹치지 않는 가장 큰 숫자를 고르면 1등. 시간 안에는 바꿀 수 있어요\n숫자를 눌러 고르기, 가리기 버튼으로 숨기기\n키보드: ← → 고르기, Space 가리기",
     /** 씬: 고르기 안내 (두 줄) */
     guide1: "남과 겹치지 않는",
     guide2: "가장 큰 숫자",
@@ -35,7 +35,7 @@ export const i18n = {
   en: {
     name: "Unique Pick",
     howTo:
-      "Pick the biggest number nobody else picks. You can change it until time runs out\nKeyboard: ← → to pick, Space to hide\nTouch: tap a number, Hide button",
+      "Pick the biggest number nobody else picks. You can change it until time runs out\nTap or click a number to pick, Hide button to cover\nKeyboard: ← → to pick, Space to hide",
     guide1: "The biggest number",
     guide2: "nobody else picks",
     guideSub: "You can change it until time runs out",

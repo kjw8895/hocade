@@ -120,3 +120,52 @@ test("3명 눈치 숫자: 공개 동안 게임 화면이 남아 카드를 뒤집
 
   await waitPhase(all, "final");
 });
+
+/** 라운드 결과 화면 글이 바뀔 때마다 기록한다 (React가 다시 그린 순간까지 잡도록 MutationObserver) */
+async function watchRoundResult(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __roundResultTexts: string[] }).__roundResultTexts = seen;
+    new MutationObserver(() => {
+      const text = document.querySelector("[data-testid=round-result]")?.textContent;
+      if (text && seen.at(-1) !== text) seen.push(text);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+const roundResultTexts = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __roundResultTexts: string[] }).__roundResultTexts);
+
+// 서버는 다음 라운드의 round·최종 result를 페이즈 전환보다 먼저 보낸다. 라운드 결과 화면이 그 사이에
+// 다음 게임 단위로 다시 그려지면 눈치 숫자 "2"가 구구단 "2점"으로 잠깐 보였다 (M5-63 뒤 사용자 제보)
+for (const next of ["다음 라운드", "최종 결과"] as const) {
+  test(`혼자 눈치 숫자: 라운드 결과 글이 ${next}로 넘어가기 전까지 바뀌지 않는다`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser);
+    await createRoomInUI(page);
+    await enter(page, "앨리스");
+    const rounds = next === "다음 라운드" ? 2 : 1;
+    await page.getByLabel("라운드 수").selectOption(String(rounds));
+    await pickRoundGame(page, 1, "unique-pick");
+    if (rounds === 2) await pickRoundGame(page, 2, "gugudan");
+    await expect(page.getByTestId("start")).toBeEnabled();
+    await page.getByTestId("start").click();
+
+    await waitPhase([page], "playing");
+    await expect(canvas(page)).toHaveCount(1, { timeout: CANVAS_TIMEOUT });
+    await page.waitForTimeout(500);
+    await tapNumber(page, 2);
+    await watchRoundResult(page);
+
+    await waitPhase([page], "roundResult");
+    await expect(page.getByTestId("round-result")).toBeVisible({ timeout: 12_000 });
+    await waitPhase([page], rounds === 2 ? "countdown" : "final");
+
+    const texts = await roundResultTexts(page);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain("1라운드 끝");
+    expect(texts[0]).toContain("눈치 숫자");
+    expect(texts[0]).not.toContain("점");
+  });
+}
