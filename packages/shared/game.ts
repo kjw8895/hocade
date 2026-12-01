@@ -212,7 +212,8 @@ export interface BoardResult {
   /** 순위표에 함께 실을 기록 (RankEntry.record) */
   record?: number;
   /**
-   * 보여 줄 기록이 없다 (다른 색 한 칸: 시간 안에 다 못 풂, SPEC M5-59) → RankEntry.noRecord.
+   * 보여 줄 기록이 없다 (예: 시간 안에 못 끝냄) → RankEntry.noRecord. M5-59 다른 색 한 칸에서 만들었고,
+   * 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다. room 모듈 테스트가 전달을 지킨다.
    * 순위는 여전히 value로 정하므로 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
    */
   noRecord?: true;

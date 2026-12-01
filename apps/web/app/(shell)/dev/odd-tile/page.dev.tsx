@@ -13,7 +13,7 @@ import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 
 // 다른 색 한 칸 데모 (M5-59): 서버 없이 혼자 플레이. 판형(A형): 판 12장을 차례로 푼다.
-// 결과는 라운드 결과와 같은 글(formatEntry, 혼자): 다 풀면 기록, 못 풀면 noRecordLabel
+// 결과는 라운드 결과와 같은 글(formatEntry, 혼자): "12점 · 21.34초" (점수 · 그 점수에 닿은 시각)
 const { manifest, rules } = games["odd-tile"];
 const ME = "p0";
 /** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1) */

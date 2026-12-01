@@ -283,12 +283,12 @@
       ]
     },
     "odd-tile": {
-      "summary": "Find the one tile with a slightly different shade and clear 12 boards as fast as you can.",
+      "summary": "Find the one tile with a slightly different shade and clear as many boards as you can in 30 seconds.",
       "rules": [
-        "Two boards of each size from 2×2 up to 7×7, 12 boards in all",
+        "Two boards of each size from 2×2 up to 8×8, 14 boards in all",
         "The bigger the board, the smaller the shade difference",
-        "Each miss adds 2 seconds, and you keep looking on the same board",
-        "Fastest time plus penalties wins"
+        "+1 for each board you clear, -1 for a miss, and you keep looking on the same board",
+        "On equal scores, whoever reached it first ranks higher"
       ]
     },
     "color-trap": {

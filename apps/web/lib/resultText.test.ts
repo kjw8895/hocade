@@ -28,6 +28,12 @@ describe("describeValue", () => {
     expect(formatValue("no-such-game", 3, undefined, t)).toBe("3점");
   });
 
+  it("points에 기록이 있으면 점수가 main, 그 점수에 닿은 시각이 sub (다른 색 한 칸, SPEC M5-65)", () => {
+    expect(describeValue("odd-tile", 12, 21_340, t)).toEqual({ main: "12점", sub: "21.34초" });
+    expect(formatValue("odd-tile", -2, 2_700, t)).toBe("-2점 · 2.70초");
+    expect(formatValue("odd-tile", 0, undefined, t)).toBe("0점");
+  });
+
   it("10초세기: 기록이 main, 오차가 sub (1/100초)", () => {
     expect(describeValue("ten-seconds", 230, 9_770, t)).toEqual({
       main: "9.77초",

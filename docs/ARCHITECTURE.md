@@ -232,7 +232,7 @@ export interface BoardRules<Cfg, Board, Play> {
 - `result.atMs`가 `tieBreak: earliest`의 기준 시각이다 (만국기: 제출 시각, 미제출은 고르기 끝)
 - **`settle`(선택, SPEC M5-61, ADR-40)**: 남의 play에 따라 결과가 갈리는 게임(눈치 숫자: 남과 겹쳤는지)은 제한시간이 끝날 때 참가자 전원의 play를 한꺼번에 받아 사람마다 결과를 낸다. 있으면 `result` 대신 이것으로 순위를 정한다. 수를 두지 않은 참가자는 `start`의 play로 넘기고, 결과에서 빠진 사람이나 훅이 던진 경우는 value 0이다. 서버(`boardRound.end`)와 혼자 플레이 로컬 루프(`localBoardLoop`)는 같은 `boardEntries`(`packages/shared/scoring.ts`)로 채점해 어긋나지 않는다
 - `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
-- `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (다른 색 한 칸: 시간 안에 다 못 풂, SPEC M5-59). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
+- `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (M5-59 다른 색 한 칸에서 만들었고, 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — B형 (realtime)
 

@@ -16,7 +16,8 @@ export interface ValueText {
 /**
  * 순위표 한 줄을 게임에 맞는 글로 바꾼다. main은 큰 글씨, sub는 곁들이는 글.
  * - manifest.scoring.metric이 points면 점수, number면 숫자 그대로(눈치 숫자가 고른 숫자),
- *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기)
+ *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기).
+ *   points에 record가 있으면 그 점수에 닿은 시각을 1/100초로 sub에 붙인다 (다른 색 한 칸 "12점 · 21.34초")
  * - record(순위와 함께 보여 줄 기록)가 있으면 기록이 main, 순위를 정한 value가 sub다.
  *   value 이름은 게임 문구의 valueLabel(10초세기: "오차")을 붙인다
  */
@@ -28,9 +29,15 @@ export function describeValue(
   lang: Locale = DEFAULT_LOCALE,
 ): { main: string; sub?: string } {
   const metric = gameId ? games[gameId as keyof typeof games]?.manifest.scoring.metric : "points";
-  if (metric === "points" || metric === undefined) return { main: t.points(value) };
+  const sec = (ms: number, digits = metric === "time" ? 2 : 1) =>
+    t.seconds((ms / 1000).toFixed(digits));
+  if (metric === "points" || metric === undefined) {
+    // 점수에 기록(그 점수에 닿은 시각)이 붙으면 sub로 보인다 (다른 색 한 칸: "12점 · 21.34초", SPEC M5-65)
+    return record === undefined
+      ? { main: t.points(value) }
+      : { main: t.points(value), sub: sec(record, 2) };
+  }
   if (metric === "number") return { main: String(record ?? value) };
-  const sec = (ms: number) => t.seconds((ms / 1000).toFixed(metric === "time" ? 2 : 1));
   const label = gameText(gameId, lang)?.valueLabel;
   const labeled = label ? t.labeled(label, sec(value)) : sec(value);
   return record === undefined ? { main: labeled } : { main: sec(record), sub: labeled };
