@@ -52,7 +52,7 @@
   },
   "session": {
     "connecting": "Joining…",
-    "reconnecting": "Connection lost — reconnecting…",
+    "reconnecting": "Connection lost. Reconnecting…",
     "waitingTitle": "A match is in progress",
     "waitingBody": "You'll join automatically when it ends. Keep this screen open.",
     "closed": {
