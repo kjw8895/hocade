@@ -33,6 +33,16 @@ test("방 만들기는 처음부터 누를 수 있고, 봇 확인 전에 누르�
   await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/, { timeout: 15_000 });
 });
 
+// M10-11: 게임 소개 페이지에서도 홈과 똑같이 방을 만든다 (게임은 로비에서 고른다, Q87)
+test("게임 소개 페이지의 방 만들기로 방에 들어간다", async ({ page }) => {
+  for (const lang of ["ko", "en"] as const) {
+    const m = lang === "ko" ? ko : en;
+    await page.goto(`/${lang}/games/gugudan`);
+    await page.getByRole("button", { name: m.home.create }).click();
+    await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/, { timeout: 15_000 });
+  }
+});
+
 // M10-10: 처음 온 사람이 무엇을 하는 곳인지 알 수 있게 소개·하는 법·게임 카드를 둔다
 test("홈에 한 줄 소개, 하는 법 3단계, 게임 카드가 있고 카드는 소개 페이지로 간다", async ({
   page,
