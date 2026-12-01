@@ -87,12 +87,17 @@ test("10초세기: 누르고 있어도 한 번만 들어간다", async ({ page }
   await page.keyboard.up("Space");
 });
 
-test("10초세기: 화면 A 버튼으로도 멈춘다", async ({ page }) => {
-  await ready(page);
-  await elapsedAtLeast(page, 500);
-  await page.getByTestId("touch-action1").click();
-  await expect.poll(async () => (await state(page))?.q).toBe(1);
-  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(500);
+// 화면 A 버튼은 터치 기기에서만 보인다 (M10-28)
+test.describe("터치 입력", () => {
+  test.use({ hasTouch: true });
+
+  test("10초세기: 화면 A 버튼으로도 멈춘다", async ({ page }) => {
+    await ready(page);
+    await elapsedAtLeast(page, 500);
+    await page.getByTestId("touch-action1").click();
+    await expect.poll(async () => (await state(page))?.q).toBe(1);
+    expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(500);
+  });
 });
 
 test("10초세기: 보통은 5초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {

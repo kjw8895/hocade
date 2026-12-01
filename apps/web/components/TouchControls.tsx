@@ -134,8 +134,10 @@ export function TouchControls({ actions, stage, state }: TouchControlsProps) {
     setKnob(0, 0, false);
   };
 
+  // 주 입력이 터치인 기기에서만 보인다 (SPEC M10-28). 게임 안내의 키보드·터치 문구(GameStage hud.touch)와 같은
+  // 기준이다. CSS로 가려 정적 HTML이 처음 그려질 때부터 맞고, 숨겨도 요소는 남아 입력 상태는 그대로다
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 flex select-none items-end justify-between p-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 hidden select-none items-end justify-between p-6 [@media(pointer:coarse)]:flex">
       {layout.joystick ? (
         <div
           ref={ring}
