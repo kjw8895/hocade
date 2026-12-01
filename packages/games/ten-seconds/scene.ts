@@ -1,4 +1,5 @@
-// 10초세기 씬 (M5-11). 캔버스 안에는 스톱워치와 안내만 그린다.
+// 10초세기 씬 (M5-11). 캔버스 안에는 스톱워치와 안내만 그린다. 멈추면 "찰칵" 소리와 함께 꼭지가 눌리고
+// 테두리가 번쩍인다 (M10-20).
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10).
 //
 // 기록은 **브라우저가 잰 값**이다 (docs/GAMES.md "시간 재기"). 화면에 그려진 숫자가 아니라
@@ -24,6 +25,9 @@ const CROWN = { w: 92, h: 56 };
 
 /** 멈췄을 때 숫자가 톡 커졌다 돌아오는 시간 */
 const POP_MS = 160;
+/** 멈춤 연출 (M10-20): 꼭지가 눌리는 깊이·시간, 테두리가 금색으로 번쩍였다 사라지는 시간 */
+const PRESS = { dy: 18, ms: 70 };
+const FLASH_MS = 360;
 
 const durationMs = manifest.durationSec * 1000;
 
@@ -36,6 +40,8 @@ const COLORS = {
   /** 1초마다 한 칸씩 도는 눈금 */
   tick: 0xc9c1ad,
   tickOn: 0xc79a2a,
+  /** 멈춘 순간 몸체 테두리에 번쩍이는 금색 (SCENE_UI.accent) */
+  flash: SCENE_UI.accent,
   /** 가린 숫자 위 덮개 */
   cover: 0x535e7c,
 };
@@ -65,9 +71,15 @@ export const scene: GameScene = {
       private cover!: Phaser.GameObjects.Graphics;
       private coverText!: Phaser.GameObjects.Text;
       private ticks!: Phaser.GameObjects.Graphics;
+      /** 위쪽 꼭지. 멈추면 눌렸다 올라온다 */
+      private crown!: Phaser.GameObjects.Graphics;
+      /** 멈춘 순간 테두리에 번쩍이는 금색 고리 */
+      private flashRing!: Phaser.GameObjects.Graphics;
       private hint!: Phaser.GameObjects.Text;
       /** 마지막으로 그린 초 (바뀔 때만 다시 그린다) */
       private ticksDrawn = -1;
+      /** 깔아 둔 두근두근을 멈춘다 (M10-21). 한 번 부르면 null */
+      private stopBed: (() => void) | null = null;
 
       constructor() {
         super(manifest.id);
@@ -125,6 +137,18 @@ export const scene: GameScene = {
             color: TEXT.dim,
           })
           .setOrigin(0.5);
+
+        // 긴장 소리 (M10-21): 플레이가 끝날 때까지 남은 시간만큼 두근두근을 깐다. 간격이 불규칙해서 시간 단서가 되지 않는다.
+        // 멈추면 그치고, 멈추지 않으면 제한시간에 끝난다. 씬이 내려가도(라운드 끝·방 나가기) 그친다
+        const leftSec = (durationMs - Math.max(0, performance.now() - this.start)) / 1000;
+        this.stopBed = ctx.sound?.bed?.("heartbeat", leftSec) ?? null;
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.endBed());
+        this.events.once(Phaser.Scenes.Events.DESTROY, () => this.endBed());
+      }
+
+      private endBed() {
+        this.stopBed?.();
+        this.stopBed = null;
       }
 
       override update() {
@@ -156,6 +180,8 @@ export const scene: GameScene = {
         ctx.net.send({ q: 0, a: record });
         ctx.events.emit("stopped", { record });
 
+        this.playStopEffect();
+
         // 가려졌어도 멈추면 숫자를 보여 준다
         this.hide(false);
         this.digits.setText(format(record)).setColor(TEXT.stopped);
@@ -167,6 +193,31 @@ export const scene: GameScene = {
           ease: "Back.easeOut",
         });
         this.hint.setText(ctx.t("stopped"));
+      }
+
+      /**
+       * 멈춤 손맛 (M10-20): 두근두근을 그치고 "찰칵" 소리, 꼭지가 눌렸다 올라오고, 테두리가 금색으로 번쩍이며, 화면이 살짝 흔들린다.
+       * 기록·오차는 알려 주지 않는다 (멈춘 숫자만 보이고, 오차는 라운드 결과에서)
+       */
+      private playStopEffect() {
+        this.endBed();
+        ctx.sound?.play("stop");
+        this.tweens.add({
+          targets: this.crown,
+          y: PRESS.dy,
+          duration: PRESS.ms,
+          yoyo: true,
+          ease: "Quad.easeOut",
+        });
+        this.flashRing.setAlpha(1).setVisible(true);
+        this.tweens.add({
+          targets: this.flashRing,
+          alpha: 0,
+          duration: FLASH_MS,
+          ease: "Quad.easeIn",
+          onComplete: () => this.flashRing.setVisible(false),
+        });
+        this.cameras.main.shake(140, 0.006);
       }
 
       private hide(on: boolean) {
@@ -181,22 +232,27 @@ export const scene: GameScene = {
       // ── 그리기 ──────────────────────────────────────────
 
       private buildWatch() {
-        const g = this.add.graphics();
-        // 꼭지
-        g.fillStyle(COLORS.rim, 1);
-        g.fillRoundedRect(
+        // 꼭지: 따로 그려 멈출 때 눌린다. 몸체 뒤에 두어 내려가도 몸체에 묻힌다
+        this.crown = this.add.graphics();
+        this.crown.fillStyle(COLORS.rim, 1);
+        this.crown.fillRoundedRect(
           WATCH.x - CROWN.w / 2,
           WATCH.y - WATCH.r - CROWN.h,
           CROWN.w,
           CROWN.h + 20,
           14,
         );
+        const g = this.add.graphics();
         // 몸체
+        g.fillStyle(COLORS.rim, 1);
         g.fillCircle(WATCH.x, WATCH.y, WATCH.r + 22);
         g.fillStyle(COLORS.face, 1);
         g.fillCircle(WATCH.x, WATCH.y, WATCH.r);
         this.ticks = this.add.graphics().setDepth(1);
         this.drawTicks(0);
+        // 멈춤 번쩍임: 몸체 테두리 자리에 겹치는 금색 고리
+        this.flashRing = this.add.graphics().setDepth(1).setVisible(false);
+        this.flashRing.lineStyle(22, COLORS.flash, 1).strokeCircle(WATCH.x, WATCH.y, WATCH.r + 11);
       }
 
       /** 10칸 눈금: 지난 초만큼 칠한다 (10초를 넘으면 다시 처음부터). 숫자를 가리면 함께 가린다 */

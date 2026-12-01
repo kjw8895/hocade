@@ -15,6 +15,11 @@ interface Progress {
   stopped: number | null;
   /** 숫자가 가려졌는지 (보통 5초, 어려움 3초) */
   hidden: boolean;
+  /** 씬이 낸 소리 */
+  sounds: string[];
+  /** 깐 배경 소리와 멈춘 횟수 (M10-21) */
+  bed: { name: string; seconds: number } | null;
+  bedStopped: number;
 }
 
 const DURATION_MS = games["ten-seconds"].manifest.durationSec * 1000;
@@ -46,6 +51,12 @@ test("10초세기 혼자 플레이: 스페이스로 멈추면 누른 순간의 �
   page,
 }, info) => {
   await ready(page);
+  // M10-21: 플레이가 시작되면 남은 시간(제한시간 이하)만큼 두근두근을 깐다
+  const before = (await state(page))!;
+  expect(before.bed?.name).toBe("heartbeat");
+  expect(before.bed!.seconds).toBeGreaterThan(DURATION_MS / 1000 - 2);
+  expect(before.bed!.seconds).toBeLessThanOrEqual(DURATION_MS / 1000);
+  expect(before.bedStopped).toBe(0);
   await elapsedAtLeast(page, 1_000);
   await page.keyboard.press("Space");
 
@@ -56,11 +67,15 @@ test("10초세기 혼자 플레이: 스페이스로 멈추면 누른 순간의 �
   expect(first!.value).toBeGreaterThanOrEqual(1_000);
   expect(Math.abs(first!.value! - first!.atMs)).toBeLessThan(500);
   expect(s.stopped).toBe(first!.value);
+  // M10-20: 멈춘 순간 "찰칵" 소리 한 번. M10-21: 두근두근은 그친다
+  expect(s.sounds).toEqual(["stop"]);
+  expect(s.bedStopped).toBe(1);
   await page.screenshot({ path: info.outputPath("stopped.png") });
 
-  // 기회는 한 번: 다시 눌러도 더 보내지 않는다
+  // 기회는 한 번: 다시 눌러도 더 보내지 않고, 소리도 다시 나지 않는다
   await page.keyboard.press("Space");
   await expect.poll(async () => (await state(page))?.q, { timeout: 1_500 }).toBe(1);
+  expect((await state(page))!.sounds).toEqual(["stop"]);
 });
 
 test("10초세기: 누르고 있어도 한 번만 들어간다", async ({ page }) => {

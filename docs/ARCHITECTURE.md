@@ -277,7 +277,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?, t(key, vars?), hud? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -291,7 +291,7 @@ export interface GameScene {
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 B형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
-- `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. 켜고 끄기·소리 합성은 웹(`lib/sound.ts`)이 맡아 꺼져 있으면 아무 일도 하지 않는다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
+- `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 켜고 끄기·소리 합성은 웹(`lib/sound.ts`)이 맡아 꺼져 있으면 아무 일도 하지 않고, 깔린 뒤에 끄면 배경 소리도 바로 그친다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
 - 점수형 숫자 입력 게임(구구단·큐브세기)은 답마다 `events.emit("feedback", { q, correct })`를 낸다. 데모 페이지가 이것을 `window.__hocade.feedback`으로 E2E에 보여 준다 (SPEC M10-6)
 - `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
@@ -755,7 +755,7 @@ apps/web/
 │  ├ AdSlot.tsx                   배너 (SPEC M6-8, Q63): 방 셸에 고정 1개 — 로비·결과가 같이 쓰고 페이즈가 바뀌어도 다시 마운트하지 않는다. PC 플레이 중 좌우 세로, 모바일 플레이 중 없음
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
-   ├ sound.ts                     효과음 (M10-5, Q84): 소리 6개를 Web Audio 사인·삼각파로 합성(파일 없음), 켜고 끄기 저장(`hocade.sound`, 기본 켜짐), 사용자 동작 때 깨우기(모바일). 청취 페이지 `/dev/sound`
+   ├ sound.ts                     효과음 (M10-5, Q84): 소리 7개를 Web Audio 사인·삼각파로 합성(파일 없음), 배경 소리 `playBed`(10초세기 두근두근, M10-21), 켜고 끄기 저장(`hocade.sound`, 기본 켜짐), 사용자 동작 때 깨우기(모바일). 청취 페이지 `/dev/sound`
    ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초, 재접속마다 0~3초 무작위 대기), 티켓의 roomId로 /ws?room= 연결, 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
    ├ netcode/                     B형 전용: 나·입력 없는 사물 예측(가장 최근 스냅샷 + rules.step), 상대 과거 상태(받은 스냅샷을 2틱 늦게), 입력 전송({seq, i}).
    │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
