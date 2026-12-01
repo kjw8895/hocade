@@ -61,7 +61,7 @@
 
 공용 포즈(`POSES`)는 idle·walk·poke·stun·cheer·jump다. 게임은 쓰는 포즈만 아틀라스에 넣는다 (예: 인내의 계단은 idle·walk·cheer·jump, 편 가르기는 idle·cheer·poke·stun).
 
-웹 화면(최종 결과 시상대·목록, SPEC M10-31)은 아틀라스 없이 같은 도형 함수(`figure`·`sticker`)로 SVG를 바로 그린다(`apps/web/lib/figure.ts`). 쓰는 포즈는 idle·cheer이고, 1등 왕관은 눈치 숫자 공개와 같은 금색 세 봉우리다.
+웹 화면(로비 참가자 목록·라운드 결과 순위표 SPEC M10-33, 최종 결과 시상대·목록 M10-31)은 아틀라스 없이 같은 도형 함수(`figure`·`sticker`)로 SVG를 바로 그린다(`apps/web/lib/figure.ts`). 쓰는 포즈는 idle·cheer이고, 1등 왕관은 눈치 숫자 공개와 같은 금색 세 봉우리다. 웹에서 캐릭터는 모두 `Figure` 컴포넌트 하나로 그리므로 회원 스킨(SPEC M8-10, Q99)을 붙일 때 웹은 그 한 곳만 바꾼다.
 
 씬이 맞춰야 하는 기준점 (`@hocade/shared/art`에 있고 게임 `art.ts`가 그대로 다시 내보낸다):
 

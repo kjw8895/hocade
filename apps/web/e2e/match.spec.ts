@@ -118,6 +118,8 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
 
     await waitPhase(all, "roundResult");
     await expect(host.getByTestId("scoreboard")).toHaveAttribute("data-rows", "4");
+    // M10-33: 라운드 결과도 줄마다 캐릭터(서기)
+    await expect(host.locator('[data-testid=scoreboard] li svg[data-pose="idle"]')).toHaveCount(4);
     // 가장 많이 맞힌 방장이 1등
     await expect(host.locator('[data-testid=scoreboard] li[data-rank="1"]')).toHaveAttribute(
       "data-player",
