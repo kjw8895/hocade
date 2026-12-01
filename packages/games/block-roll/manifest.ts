@@ -1,0 +1,30 @@
+// 블록 굴리기 (docs/GAMES.md "블록 굴리기", SPEC M5-66·M5-68, Q104)
+import type { GameManifest } from "@hocade/shared";
+
+export const manifest = {
+  id: "block-roll",
+  // 규칙(수치 포함)이 바뀌면 올린다
+  version: 1,
+  kind: "board",
+  // 혼자면 순위 대신 도착 시간을 보여 준다 (SPEC Q17)
+  players: { min: 1, max: 12 },
+  // 보통 10×6, 어려움 12×7 (SPEC Q104)
+  difficulties: ["normal", "hard"],
+  defaultDifficulty: "normal",
+  durationSec: 60,
+  // 모두 도착하면 5초 뒤 끝 (제한시간을 넘으면 제한시간, SPEC M5-69). 도착은 rules.done
+  allDoneEndSec: 5,
+  // 도착 시간(ms, 1/100초 단위로 내림)이 빠른 순. 같으면 result.atMs(= 낙하 횟수)가 적은 쪽이 위.
+  // 못 넣은 사람은 eliminated(공동 꼴찌, 0점)
+  scoring: { metric: "time", order: "asc", tieBreak: "earliest" },
+  // 방향키는 누를 때 한 번(dirs 에지). 터치 방향키는 씬이 왼쪽 아래(조이스틱 자리)에 그린다 (ARCHITECTURE §11.3)
+  input: { actions: ["direction"] },
+  // 짙은 초록 펠트 무대 (나무 보드, 시안 결정)
+  stage: "dark",
+  platforms: { keyboard: true, touch: true },
+  tags: ["puzzle", "race"],
+  // 공개 전까지 hidden. 다 만들면 beta
+  status: "beta",
+} as const satisfies GameManifest;
+
+export type BlockRollDifficulty = (typeof manifest.difficulties)[number];

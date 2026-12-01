@@ -31,7 +31,7 @@ import {
   type RankEntry,
 } from "@hocade/shared";
 import type { RoomContext } from "./context";
-import { finishRoundNow, type RoundRunner } from "./match";
+import { finishRoundAfter, type RoundRunner } from "./match";
 
 interface Runner {
   body: unknown;
@@ -60,6 +60,8 @@ interface LiveRound {
   timer?: ReturnType<typeof setInterval>;
   /** 모두 끝나 제한시간 전에 끝났을 때 그 순간의 순위 */
   finished?: RankEntry[];
+  /** 모두 끝난 뒤 라운드를 끝낼 때까지 기다리는 ms (매니페스트 allDoneEndSec, 없으면 0 = 바로, SPEC M5-69) */
+  allDoneEndMs: number;
 }
 
 const rounds = new WeakMap<RoomContext, LiveRound>();
@@ -162,6 +164,7 @@ export const laneRound: RoundRunner = {
       timing,
       startedAt: Date.now(),
       tick: 0,
+      allDoneEndMs: (game.manifest.allDoneEndSec ?? 0) * 1000,
     };
     rounds.set(ctx, live);
     // 첫 화면이 비지 않도록 시작 상태를 바로 보낸다. 브라우저는 이것을 받고 걸음을 시작한다
@@ -200,14 +203,17 @@ export const laneRound: RoundRunner = {
   },
 };
 
-/** 모두 끝났다: 제한시간을 기다리지 않고 결과로 넘어간다. 마지막 걸음이 보이도록 스냅샷을 한 번 더 보낸다 */
+/**
+ * 모두 끝났다: 제한시간을 기다리지 않고 결과로 넘어간다 (allDoneEndSec가 있으면 그 초 뒤, 없으면 바로 — SPEC M5-69).
+ * 더 걸을 사람이 없으니 틱은 여기서 멈추고 순위도 지금 정한다. 마지막 걸음이 보이도록 스냅샷을 한 번 더 보낸다
+ */
 async function finishEarly(ctx: RoomContext, live: LiveRound): Promise<void> {
   if (live.finished) return;
   stopTick(live);
   live.finished = ranking(live);
   live.tick = nextTick(live);
   ctx.broadcast({ t: "snap", tick: live.tick, s: snapshot(live), ack: acks(live) });
-  await finishRoundNow(ctx, live.round);
+  await finishRoundAfter(ctx, live.round, live.allDoneEndMs);
 }
 
 /**

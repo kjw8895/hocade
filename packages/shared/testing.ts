@@ -65,6 +65,14 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   ) {
     bad(`revealSec(${manifest.revealSec})는 양의 정수`);
   }
+  // 모두 끝나면 N초 뒤 종료 (SPEC M5-69): 판형·lane만 "끝났다"를 안다
+  if (manifest.allDoneEndSec !== undefined) {
+    if (manifest.kind !== "board" && manifest.kind !== "lane") {
+      bad("allDoneEndSec는 board·lane 전용");
+    } else if (!(Number.isInteger(manifest.allDoneEndSec) && manifest.allDoneEndSec >= 0)) {
+      bad(`allDoneEndSec(${manifest.allDoneEndSec})는 0 이상 정수`);
+    }
+  }
   if (manifest.input.actions.length === 0) bad("input.actions가 비어 있음");
   if (manifest.tickRate !== undefined) {
     if (manifest.kind !== "realtime" && manifest.kind !== "lane") {
@@ -607,6 +615,10 @@ export function checkBoardContract<Cfg, Board, Play>(
   if (manifest.kind !== "board") {
     issues.push({ check: "manifest", message: `kind가 board가 아님 (${manifest.kind})` });
   }
+  // allDoneEndSec는 "끝났다"를 알려 주는 done 훅이 있어야 뜻이 있다 (SPEC M5-69)
+  if (manifest.allDoneEndSec !== undefined && !rules.done) {
+    issues.push({ check: "manifest", message: "allDoneEndSec가 있으면 done 훅이 필요함" });
+  }
   if (issues.length > 0) return issues;
   const endMs = manifest.durationSec * 1000;
 
@@ -654,6 +666,31 @@ export function checkBoardContract<Cfg, Board, Play>(
       return true;
     });
     if (ok === FAILED) continue;
+
+    // 선택 훅 done (SPEC M5-69): 불리언이고, 같은 play면 같은 답. 시작 play는 아직 끝나지 않았다
+    if (rules.done) {
+      const done = rules.done.bind(rules);
+      for (const [name, target] of [
+        ["start", play],
+        ["수를 둔 뒤", p],
+      ] as const) {
+        const d1 = guard(issues, "score", `${label}: done(${name})`, () =>
+          withForbiddenApis(() => done(a, target, cfg)),
+        );
+        const d2 =
+          d1 === FAILED
+            ? FAILED
+            : guard(issues, "score", `${label}: done(${name})`, () => done(a, target, cfg));
+        if (d1 === FAILED || d2 === FAILED) continue;
+        if (typeof d1 !== "boolean") {
+          issues.push({ check: "score", message: `${label}: done(${name})가 불리언이 아님` });
+        } else if (d1 !== d2) {
+          issues.push({ check: "determinism", message: `${label}: 같은 play인데 done이 다름` });
+        } else if (name === "start" && d1) {
+          issues.push({ check: "score", message: `${label}: 시작 play가 이미 done` });
+        }
+      }
+    }
 
     for (const [name, target] of [
       ["start", play],

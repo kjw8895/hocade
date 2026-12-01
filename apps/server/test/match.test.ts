@@ -388,9 +388,9 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     const back = await join(code, roomId, BOB);
     const welcome = await back.next();
     expect(welcome).toMatchObject({ t: "welcome", state: { phase: "roundResult" } });
-    const resultEnds = (welcome as { state: { endsAt: number } }).state.endsAt;
-    // endsAt은 결과에 들어간 시각(= 결과 마감 − 결과 길이). 구구단은 공개가 없어 6초
-    expect(await back.next()).toEqual({ ...announce, endsAt: resultEnds - ROUND_RESULT_MS });
+    // endsAt은 카운트다운 때 모두에게 보낸 원래 플레이 종료 시각(match.playEndsAt) 그대로다.
+    // 이 테스트는 알람을 앞당겨(elapse) 결과에 일찍 들어가므로, 결과에 들어간 시각이 아니라 처음 값이어야 한다 (SPEC M5-69)
+    expect(await back.next()).toEqual(announce);
     expect(await back.next()).toEqual(result);
     back.send({ t: "ping", c: 7 });
     expect(await back.next()).toMatchObject({ t: "pong", c: 7 });

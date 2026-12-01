@@ -11,7 +11,7 @@ import {
 } from "@hocade/shared";
 import { cancelSave, saveSoon } from "./answerSave";
 import type { RoomContext } from "./context";
-import type { RoundRunner } from "./match";
+import { finishRoundAfter, playStartAt, type RoundRunner } from "./match";
 
 /** 방마다 만든 판. 메모리가 지워졌으면 저장된 시드로 다시 만든다 */
 const boardCaches = new WeakMap<RoomContext, { key: string; board: unknown }>();
@@ -35,6 +35,23 @@ function boardOf(
   return board;
 }
 
+/** 참가자가 모두 끝났는가 (done 훅). 훅이 던지면 끝나지 않은 것으로 본다 */
+function allDone(
+  rules: BoardRules,
+  board: unknown,
+  participants: readonly string[],
+  plays: Readonly<Record<string, unknown>>,
+  cfg: unknown,
+): boolean {
+  return participants.every((id) => {
+    try {
+      return rules.done!(board, plays[id] ?? rules.start(board, cfg), cfg) === true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export const boardRound: RoundRunner = {
   /** 플레이 시작: 지금 자리에 있는 사람을 참가자로 정하고 시작 play를 만든다 */
   async start(ctx, game) {
@@ -56,9 +73,11 @@ export const boardRound: RoundRunner = {
   /**
    * 수 하나. 받는 것: 지금 라운드, 참가자, 제한시간(endsAt) 전, q = 그 사람이 지금까지 보낸 수 (순서대로 한 번씩, SPEC Q46).
    * 그 밖은 조용히 무시한다. 수를 받을지(시간 전, 제출 뒤, 잘못된 카드)는 게임 rules.move가 정하고,
-   * 던지면 그 수는 반영하지 않는다. atMs는 서버가 받은 시각 기준 (플레이 시작 = endsAt - 제한시간)
+   * 던지면 그 수는 반영하지 않는다. atMs는 서버가 받은 시각 기준 (플레이 시작 = 원래 종료 시각 - 제한시간, match.playStartAt).
+   * 게임에 done 훅과 매니페스트 allDoneEndSec가 있으면 수를 반영한 뒤 참가자가 모두 끝났는지 보고,
+   * 그렇다면 그 초 뒤로 마감을 당긴다 (SPEC M5-69)
    */
-  onMessage(ctx, game, player, msg) {
+  async onMessage(ctx, game, player, msg) {
     const state = ctx.state;
     const round = state.board;
     const rules = boardRules(game);
@@ -71,19 +90,28 @@ export const boardRound: RoundRunner = {
     if (msg.q !== count) return;
     round.moves[player.playerId] = count + 1;
     const board = boardOf(ctx, rules, game.manifest.id, state.match.seed, round.difficulty);
-    const playStart = state.endsAt - game.manifest.durationSec * 1000;
+    const playStart = playStartAt(ctx, game);
+    const cfg = rules.config(round.difficulty);
     try {
       round.plays[player.playerId] = rules.move(
         board,
         round.plays[player.playerId],
         msg.a,
         now - playStart,
-        rules.config(round.difficulty),
+        cfg,
       );
     } catch {
       // 모양을 믿을 수 없는 수: 반영하지 않는다 (순번은 넘어간다)
     }
     saveSoon(ctx, () => ctx.state.board?.round === round.round);
+    const after = game.manifest.allDoneEndSec;
+    if (
+      after !== undefined &&
+      rules.done &&
+      allDone(rules, board, round.participants, round.plays, cfg)
+    ) {
+      await finishRoundAfter(ctx, round.round, after * 1000);
+    }
   },
 
   // 경기 중 이탈은 따로 처리하지 않는다: 수가 없는 참가자와 같아 그 라운드는 그대로 집계된다 (SPEC Q19)

@@ -164,6 +164,12 @@ export interface GameManifest<D extends string = string> {
    * 씬이 라운드 순위를 받아 연출한다 (`GameSceneContext.reveal`, SPEC M5-62. 눈치 숫자 10초)
    */
   revealSec?: number;
+  /**
+   * 참가자가 **모두 끝나면** 이 초 뒤에 플레이를 끝낸다 (정수 ≥ 0, SPEC M5-69). 그 시각이 제한시간보다 늦으면 제한시간에 끝난다.
+   * 판형은 게임 `done` 훅이 있어야 쓴다 (블록 굴리기 5). lane은 없으면 0(바로 종료, 미로탈출·인내의 계단)이고,
+   * A형·B형은 쓰지 않는다. 마감은 `match.finishRoundAfter` 한 곳에서 당긴다
+   */
+  allDoneEndSec?: number;
   platforms: { keyboard: boolean; touch: boolean };
   /**
    * realtime·lane 전용, 기본 20. realtime은 서버 틱(진행·스냅샷), lane은 **게임 걸음** 주기다 —
@@ -253,6 +259,11 @@ export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
     cfg: Cfg,
     endMs: number,
   ): Readonly<Record<PlayerId, BoardResult>>;
+  /**
+   * 선택: 이 사람이 끝났는가 (더 둘 수가 없다. 블록 굴리기: 구멍에 들어감). 한 번 참이면 계속 참이어야 한다.
+   * 매니페스트 `allDoneEndSec`와 함께 쓴다: 참가자가 모두 끝나면 그 초 뒤에 라운드가 끝난다 (SPEC M5-69)
+   */
+  done?(board: Board, play: Play, cfg: Cfg): boolean;
 }
 
 // ── 5.3 규칙 — B형 ─────────────────────────────────────

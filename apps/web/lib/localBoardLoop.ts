@@ -1,6 +1,7 @@
 // 혼자 플레이용 A형 판형 로컬 루프. 브라우저 안에서 서버(room/boardRound.ts) 역할을 한다:
 // 같은 시드로 같은 판을 만들고, 받은 수를 같은 rules.move로 반영해 제한시간에 서버와 같은 boardEntries
-// (settle이 있으면 그것, 없으면 rules.result)로 채점한다.
+// (settle이 있으면 그것, 없으면 rules.result)로 채점한다. 게임에 done 훅과 allDoneEndSec가 있으면 서버처럼
+// 끝난 뒤 그 초 뒤에 채점한다 (혼자라 "모두 끝남" = 내가 끝남, SPEC M5-69).
 // 씬은 GameSceneContext.net으로만 만나므로 멀티에서 서버 연결로 바꿔도 씬 코드는 그대로다.
 import type {
   BoardRules,
@@ -17,7 +18,7 @@ export interface BoardProgress {
   q: number;
   /** 내 상태 (게임 rules.move가 만든 값) */
   play: unknown;
-  /** 플레이 종료 시각. start() 전에는 null */
+  /** 플레이 종료 시각. start() 전에는 null. 끝나서 당겨지면 당긴 시각 (SPEC M5-69) */
   endsAt: number | null;
   over: boolean;
 }
@@ -68,6 +69,24 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
     opts.onEnd(rankByValue(entries, manifest.scoring.order, manifest.scoring.tieBreak));
   };
 
+  /** 서버 match.finishRoundAfter와 같은 규칙: 새 마감 = min(지금 + allDoneEndSec, 지금 마감) */
+  const finishSoonIfDone = () => {
+    const after = manifest.allDoneEndSec;
+    if (after === undefined || !rules.done || endsAt === null || over) return;
+    let done: boolean;
+    try {
+      done = rules.done(board, play, cfg) === true;
+    } catch {
+      done = false;
+    }
+    if (!done) return;
+    const at = Math.min(endsAt, Date.now() + after * 1000);
+    if (at >= endsAt) return;
+    endsAt = at;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(finish, Math.max(0, at - Date.now()));
+  };
+
   return {
     net: {
       /**
@@ -88,6 +107,7 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
           // 모양을 믿을 수 없는 수: 반영하지 않는다
         }
         broadcast();
+        finishSoonIfDone();
       },
       onSnapshot(cb) {
         listeners.add(cb);

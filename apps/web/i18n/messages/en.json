@@ -310,6 +310,16 @@
         "When time is up, picks are revealed one by one from the smallest",
         "Needs 3 or more players. Solo practice picks from 1 to 3"
       ]
+    },
+    "block-roll": {
+      "summary": "Roll the long block and stand it up in the hole.\nFirst one in wins.",
+      "rules": [
+        "The block rolls 90 degrees at a time, in four directions",
+        "It goes in only when it stands upright on the hole. Lying across it just passes over",
+        "If even one cell goes off the board, you fall and restart from the start",
+        "Same time? Fewer falls wins",
+        "60 seconds. Once everyone is in, the round ends 5 seconds later"
+      ]
     }
   },
   "useCases": {
