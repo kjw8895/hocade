@@ -1,11 +1,11 @@
 // M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
-import { previewsStage, STAGE_READY_MS } from "@hocade/shared";
+import { previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
-import { COUNTDOWN_MS, FINAL_MS, ROUND_RESULT_MS, runners } from "../room/match";
+import { COUNTDOWN_MS, FINAL_MS, runners } from "../room/match";
 import { guest, join, newRoom, roomStub, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
@@ -347,7 +347,7 @@ describe("경기 중 입장", () => {
   });
 });
 
-// M3-12: 경기 중 재접속하면 welcome만으로는 지금 라운드를 알 수 없어 round를 다시 보낸다
+// M3-12: 경기 중 재접속하면 welcome만으로는 지금 라운드를 알 수 없어 round를 다시 보낸다 (결과 중이면 result도, M5-62)
 describe("재접속한 참가자에게 round 다시 보내기", () => {
   it("카운트다운 중 재접속하면 같은 round·seed·endsAt을 받는다", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
@@ -373,7 +373,30 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     expect(await back.next()).toEqual(announce);
   });
 
-  it("라운드 결과·최종 결과에서는 round를 보내지 않는다", async () => {
+  // M5-62: 결과(·공개) 중 재접속하면 빈 화면 대신 그 라운드를 이어 본다
+  it("라운드 결과 중 재접속하면 round에 이어 그 라운드 result를 받는다", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
+    alice.send({ t: "start" });
+    const announce = await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    const result = await everyone([alice, bob]);
+    await everyone([alice, bob]);
+
+    const back = await join(code, roomId, BOB);
+    const welcome = await back.next();
+    expect(welcome).toMatchObject({ t: "welcome", state: { phase: "roundResult" } });
+    const resultEnds = (welcome as { state: { endsAt: number } }).state.endsAt;
+    // endsAt은 결과에 들어간 시각(= 결과 마감 − 결과 길이). 구구단은 공개가 없어 6초
+    expect(await back.next()).toEqual({ ...announce, endsAt: resultEnds - ROUND_RESULT_MS });
+    expect(await back.next()).toEqual(result);
+    back.send({ t: "ping", c: 7 });
+    expect(await back.next()).toMatchObject({ t: "pong", c: 7 });
+  });
+
+  it("최종 결과에서는 round·result를 다시 보내지 않는다", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
@@ -383,9 +406,12 @@ describe("재접속한 참가자에게 round 다시 보내기", () => {
     await elapse(roomId); // roundResult
     await everyone([alice, bob]);
     await everyone([alice, bob]);
+    await elapse(roomId); // final
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
 
     const back = await join(code, roomId, BOB);
-    expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "roundResult" } });
+    expect(await back.next()).toMatchObject({ t: "welcome", state: { phase: "final" } });
     back.send({ t: "ping", c: 7 });
     expect(await back.next()).toMatchObject({ t: "pong", c: 7 });
   });

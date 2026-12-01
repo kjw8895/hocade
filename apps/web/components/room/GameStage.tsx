@@ -8,6 +8,7 @@ import type {
   GameScene,
   GameSceneContext,
   LaneRules,
+  RankEntry,
   RealtimeRules,
   RoomView,
 } from "@hocade/shared";
@@ -77,6 +78,8 @@ export function GameStage({
   snapSink,
   wide = false,
   live = true,
+  revealing = false,
+  ranking = null,
 }: {
   view: RoomView;
   round: RoundInfo;
@@ -91,6 +94,10 @@ export function GameStage({
    * playing이면 true. 실시간 게임은 카운트다운 동안 false로 먼저 띄워 시작 상태를 보여 주고 움직이지 않는다 (SPEC M5-35)
    */
   live?: boolean;
+  /** 라운드 결과 앞 공개 중 (manifest.revealSec, SPEC M5-62). 남은 시간 바와 터치 버튼을 숨긴다 */
+  revealing?: boolean;
+  /** 이번 라운드 순위 (라운드 결과 페이즈에서만). 씬의 ctx.reveal 구독자에게 넘긴다 */
+  ranking?: readonly RankEntry[] | null;
 }) {
   const t = useTranslations("match");
   const lang = useLocale() as Locale;
@@ -119,6 +126,15 @@ export function GameStage({
     };
   }, [round.gameId]);
 
+  // 공개 시간(SPEC M5-62): 씬은 처음 받은 ctx를 끝까지 쓰므로 순위는 구독으로 넘긴다.
+  // 순위는 React state가 아니라 ref로 들고, 구독하는 순간 이미 와 있으면 바로 넘긴다 (재접속하면 씬이 늦게 뜬다)
+  const revealRanking = useRef<readonly RankEntry[] | null>(null);
+  const revealSubs = useRef(new Set<(ranking: readonly RankEntry[]) => void>());
+  useEffect(() => {
+    revealRanking.current = ranking;
+    if (ranking) for (const cb of revealSubs.current) cb(ranking);
+  }, [ranking]);
+
   // 실시간 게임은 카운트다운부터 씬을 띄운다 (SPEC M5-35). 씬은 처음 받은 ctx를 끝까지 쓰므로 net을 바꿔 끼울 자리를 둔다
   const stageNet = useRef<StageNet | null>(null);
 
@@ -131,6 +147,8 @@ export function GameStage({
     const stage = previewsStage(game.manifest) ? createStageNet() : null;
     stageNet.current = stage;
     stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
+    const sceneEvents = new Map<string, unknown>();
+    window.__hocade = { ...window.__hocade, sceneEvent: (type) => sceneEvents.get(type) };
     setCtx({
       me,
       players: latest.current.players.map((p) => ({
@@ -168,17 +186,32 @@ export function GameStage({
             /** A형은 서버가 스냅샷을 보내지 않는다 */
             onSnapshot: () => () => {},
           },
-      events: { emit: () => {} },
+      // 씬 알림은 화면에 쓰지 않는다. 마지막 값만 E2E 디버그 훅(sceneEvent)에 남긴다 (눈치 숫자 공개 진행, M5-63)
+      events: { emit: (type, payload) => sceneEvents.set(type, payload) },
       // 정답·오답 소리 (SPEC M10-5)와 배경 소리 (M10-21). 꺼져 있으면 아무것도 하지 않는다
       sound: { play: playSound, bed: playBed },
       // 게임 문구 (씬이 그리는 이름표·안내 등). 키 그대로 내보내면 키 이름이 보인다
       t: gameT(round.gameId, lang),
+      // 공개 시간이 있는 게임만 (SPEC M5-62)
+      ...(game.manifest.revealSec !== undefined
+        ? {
+            reveal: {
+              onRanking: (cb: (ranking: readonly RankEntry[]) => void) => {
+                const subs = revealSubs.current;
+                subs.add(cb);
+                if (revealRanking.current) cb(revealRanking.current);
+                return () => subs.delete(cb);
+              },
+            },
+          }
+        : {}),
     });
     return () => {
       input.dispose();
       stage?.detach();
       stageNet.current = null;
       setCtx(null);
+      window.__hocade = { ...window.__hocade, sceneEvent: undefined };
     };
   }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, lang]);
 
@@ -258,12 +291,15 @@ export function GameStage({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TimerBar
-        endsAt={round.endsAt}
-        total={game.manifest.durationSec * 1000}
-        now={serverNow}
-        hideSeconds={game.manifest.hideTimerSeconds === true}
-      />
+      {/* 공개 중에는 플레이 시간이 이미 끝났으므로 남은 시간 바를 숨긴다 (SPEC M5-62) */}
+      {!revealing && (
+        <TimerBar
+          endsAt={round.endsAt}
+          total={game.manifest.durationSec * 1000}
+          now={serverNow}
+          hideSeconds={game.manifest.hideTimerSeconds === true}
+        />
+      )}
       {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
       <div className="flex min-h-0 flex-1 items-center justify-center">
         {/* 가로 캔버스는 남는 공간을 다 쓰고 Scale.FIT이 16:9로 맞춘다 */}
@@ -282,11 +318,14 @@ export function GameStage({
           )}
         </div>
       </div>
-      <TouchControls
-        actions={game.manifest.input.actions}
-        stage={game.manifest.stage}
-        state={touch}
-      />
+      {!revealing && (
+        <TouchControls
+          actions={game.manifest.input.actions}
+          buttons={game.manifest.input.touchButtons !== false}
+          stage={game.manifest.stage}
+          state={touch}
+        />
+      )}
       {diagOn && game.manifest.kind === "lane" && <DevLaneDiag diag={diag} />}
     </div>
   );

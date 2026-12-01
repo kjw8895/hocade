@@ -9,5 +9,6 @@
   "rock-paper-scissors": [630, 1120],
   "maze": [630, 1120],
   "odd-tile": [630, 1120],
-  "color-trap": [630, 1120]
+  "color-trap": [630, 1120],
+  "unique-pick": [630, 1120]
 }

@@ -21,9 +21,13 @@ export function selectableGames(games: GameRegistry, includeHidden: boolean): Ga
   );
 }
 
-/** 이 인원으로 할 수 있는 게임인지: players.min ≤ 인원 ≤ players.max (조 나누기 없음, SPEC Q20). 1명이면 min = 1인 게임만 (Q17) */
+/**
+ * 이 인원으로 할 수 있는 게임인지: players.min ≤ 인원 ≤ players.max (조 나누기 없음, SPEC Q20).
+ * 1명이면 min = 1인 게임과 players.solo인 게임 (Q17. 눈치 숫자는 1명·3~12명, 2명 불가)
+ */
 export function fitsPlayers(game: GameModule, playerCount: number): boolean {
-  const { min, max } = game.manifest.players;
+  const { min, max, solo } = game.manifest.players;
+  if (playerCount === 1 && solo) return true;
   return playerCount >= min && playerCount <= max;
 }
 

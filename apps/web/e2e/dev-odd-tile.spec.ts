@@ -3,11 +3,12 @@ import type { BoardRules } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import { expect, type Page, test } from "@playwright/test";
 
-// M5-59: 서버 없이 혼자 다른 색 한 칸. 다른 칸을 누르면 다음 판, 아닌 칸은 감점(판 그대로), 12판을 다 풀면 끝.
+// M5-59·M5-65: 서버 없이 혼자 다른 색 한 칸. 다른 칸을 누르면 다음 판(+1점), 아닌 칸은 -1점(판 그대로),
+// 14판을 다 풀면 입력 끝. 30초 뒤 결과는 "점수 · 그 점수에 닿은 시각".
 // 판은 테스트가 시드로 직접 계산한다 → 씬·로컬 루프가 서버와 같은 판을 쓰는지 바깥에서 확인하는 셈
 type Level = { size: number; odd: number };
 type Board = { levels: Level[] };
-type Play = { solved: number; wrong: number; doneAtMs: number | null };
+type Play = { solved: number; wrong: number; doneAtMs: number | null; atMs: number | null };
 const rules = games["odd-tile"].rules as unknown as BoardRules<object, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
 const SEED = 1000;
@@ -75,9 +76,10 @@ async function sceneRunning(page: Page) {
     .toBe(1);
 }
 
-test("다른 색 한 칸 혼자 플레이: 다른 칸이면 다음 판, 틀리면 감점이고 판 그대로, 12판을 다 풀면 끝", async ({
+test("다른 색 한 칸 혼자 플레이: 다른 칸이면 다음 판, 틀리면 감점이고 판 그대로, 14판을 다 풀면 끝, 결과는 점수 · 시각", async ({
   page,
 }, info) => {
+  test.setTimeout(60_000);
   await ready(page);
   await page.screenshot({ path: info.outputPath("1-start.png") });
   await sceneRunning(page);
@@ -86,19 +88,28 @@ test("다른 색 한 칸 혼자 플레이: 다른 칸이면 다음 판, 틀리�
   await tap(page, 1, wrongOf(1));
   await expect
     .poll(async () => (await state(page))?.play)
-    .toEqual({
+    .toMatchObject({
       solved: 1,
       wrong: 1,
       doneAtMs: null,
     });
 
   for (let k = 1; k < board.levels.length; k++) {
-    if (k === 10) await page.screenshot({ path: info.outputPath("2-seven.png") });
+    if (k === 12) await page.screenshot({ path: info.outputPath("2-eight.png") });
     await tap(page, k, board.levels[k]!.odd);
     await expect.poll(async () => (await state(page))?.play.solved).toBe(k + 1);
   }
   const done = (await state(page))!.play;
   expect(done.wrong).toBe(1);
   expect(done.doneAtMs).not.toBeNull();
+  // 마지막으로 점수가 바뀐 것은 14판째를 맞힌 때
+  expect(done.atMs).toBe(done.doneAtMs);
   await page.screenshot({ path: info.outputPath("3-done.png") });
+
+  // 30초가 끝나면 결과: 14판 − 틀림 1 = 13점, 다 푼 시각
+  await expect(page.getByTestId("result-value")).toHaveText(
+    `13점 · ${(done.atMs! / 1000).toFixed(2)}초`,
+    { timeout: 35_000 },
+  );
+  await page.screenshot({ path: info.outputPath("4-result.png") });
 });

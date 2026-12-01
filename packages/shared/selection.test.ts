@@ -13,8 +13,8 @@ import {
 } from "./selection";
 
 /** 인원 범위만 다른 가짜 게임 (선택에는 manifest.players만 쓰인다) */
-function fake(id: string, min: number, max: number): GameModule {
-  return { manifest: { id, players: { min, max } }, rules: {} } as unknown as GameModule;
+function fake(id: string, min: number, max: number, solo?: true): GameModule {
+  return { manifest: { id, players: { min, max, solo } }, rules: {} } as unknown as GameModule;
 }
 
 const GAMES: GameRegistry = {
@@ -84,6 +84,17 @@ describe("fitsPlayers", () => {
   ])("%s, %i명 → %s", (id, n, ok) => {
     expect(fitsPlayers(GAMES[id]!, n)).toBe(ok);
   });
+
+  // 눈치 숫자: 혼자 연습 + 3~12명, 2명 불가 (SPEC Q17, M5-63)
+  it.each([
+    [1, true],
+    [2, false],
+    [3, true],
+    [12, true],
+    [13, false],
+  ])("players.solo인 3~12명 게임, %i명 → %s", (n, ok) => {
+    expect(fitsPlayers(fake("pick", 3, 12, true), n)).toBe(ok);
+  });
 });
 
 describe("blockedRounds (시작 가능 여부, Q15·Q17)", () => {
@@ -105,6 +116,21 @@ describe("blockedRounds (시작 가능 여부, Q15·Q17)", () => {
   it("1인 후보 게임이 하나도 없으면 무작위 라운드도 시작 불가 (Q17)", () => {
     const noSolo: GameRegistry = { trio: GAMES.trio!, duel: GAMES.duel! };
     expect(blockedRounds([R, R], 1, noSolo)).toEqual([0, 1]);
+  });
+
+  it("players.solo 게임: 1명·3명은 지정해도 시작 가능, 2명은 막힌다 (Q17)", () => {
+    const pickOnly: GameRegistry = { pick: fake("pick", 3, 12, true), duel: GAMES.duel! };
+    expect(blockedRounds(["pick"], 1, pickOnly)).toEqual([]);
+    expect(blockedRounds(["pick"], 2, pickOnly)).toEqual([0]);
+    expect(blockedRounds(["pick"], 3, pickOnly)).toEqual([]);
+  });
+
+  it("players.solo 게임만 1인 후보면 혼자서도 무작위 라운드가 그 게임으로 나온다 (Q17)", () => {
+    const pickOnly: GameRegistry = { pick: fake("pick", 3, 12, true), duel: GAMES.duel! };
+    expect(blockedRounds([R], 1, pickOnly)).toEqual([]);
+    expect(pickRoundGame(R, 1, [], pickOnly, createRng(1))).toBe("pick");
+    // 2명이면 pick은 후보가 아니다
+    expect(pickRoundGame(R, 2, [], pickOnly, createRng(1))).toBe("duel");
   });
 
   it("등록되지 않은 게임 id(배포로 빠진 게임)는 시작 불가", () => {

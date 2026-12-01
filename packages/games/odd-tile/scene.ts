@@ -1,4 +1,4 @@
-// 다른 색 한 칸 씬 (M5-59, 화면 시안 C안). 캔버스 안에는 진행 점 12개와 지금 판의 칸만 그린다.
+// 다른 색 한 칸 씬 (M5-59, 화면 시안 C안). 캔버스 안에는 진행 점(판 수만큼, 14개)과 지금 판의 칸만 그린다.
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10).
 //
 // 판은 서버가 보내 주지 않는다. 같은 시드로 같은 판을 만드는 쪽이 클라이언트다 (ARCHITECTURE §5.2b):
@@ -15,7 +15,7 @@ import { type OddTileLevel, type OddTilePlay, rules } from "./rules";
 /** 세로 기준 디자인 해상도. GameCanvas가 Scale.FIT으로 기기 크기에 맞춘다 */
 const W = 720;
 
-/** 진행 점 12개 (위쪽) */
+/** 진행 점 (위쪽, 판 수만큼) */
 const DOTS = { y: 230, r: 14, gap: 18 };
 /** 칸 판: 패널 없이 정사각형 영역에 칸만 깐다 */
 const GRID = { size: 640, top: 360 };
@@ -180,17 +180,12 @@ export const scene: GameScene = {
         });
         const at = this.grid.getLocalTransformMatrix().transformPoint(t.x, t.box.y);
         const text = this.add
-          .text(
-            at.x,
-            at.y - this.tileSize / 2,
-            ctx.t("penalty", { sec: this.cfg.penaltyMs / 1000 }),
-            {
-              fontFamily: "sans-serif",
-              fontSize: "44px",
-              fontStyle: "bold",
-              color: TEXT.wrong,
-            },
-          )
+          .text(at.x, at.y - this.tileSize / 2, ctx.t("penalty", { n: this.cfg.penalty }), {
+            fontFamily: "sans-serif",
+            fontSize: "44px",
+            fontStyle: "bold",
+            color: TEXT.wrong,
+          })
           .setOrigin(0.5);
         this.tweens.add({
           targets: text,
@@ -202,7 +197,7 @@ export const scene: GameScene = {
         });
       }
 
-      /** 다 풀었다: 칸을 치우고 "다 풀었어요"와 감점 횟수 (기록은 라운드 결과에서) */
+      /** 다 풀었다: 칸을 치우고 "다 풀었어요"와 감점 횟수 (점수·시각은 라운드 결과에서) */
       private showDone() {
         this.grid.removeAll(true);
         this.tiles = [];

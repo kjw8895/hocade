@@ -28,6 +28,12 @@ describe("describeValue", () => {
     expect(formatValue("no-such-game", 3, undefined, t)).toBe("3점");
   });
 
+  it("points에 기록이 있으면 점수가 main, 그 점수에 닿은 시각이 sub (다른 색 한 칸, SPEC M5-65)", () => {
+    expect(describeValue("odd-tile", 12, 21_340, t)).toEqual({ main: "12점", sub: "21.34초" });
+    expect(formatValue("odd-tile", -2, 2_700, t)).toBe("-2점 · 2.70초");
+    expect(formatValue("odd-tile", 0, undefined, t)).toBe("0점");
+  });
+
   it("10초세기: 기록이 main, 오차가 sub (1/100초)", () => {
     expect(describeValue("ten-seconds", 230, 9_770, t)).toEqual({
       main: "9.77초",
@@ -71,5 +77,30 @@ describe("describeEntry (M10-26: 탈락)", () => {
     const out = { value: 10_000, eliminated: true as const };
     expect(formatEntry("ten-seconds", out, t)).toBe("탈락");
     expect(formatEntry("ten-seconds", out, t, "ko", true)).toBe("탈락");
+  });
+});
+
+describe("describeEntry (M5-63: 눈치 숫자, metric number + 게임 탈락 문구)", () => {
+  it("혼자 고른 숫자는 숫자 그대로 (점 없음)", () => {
+    expect(formatEntry("unique-pick", { value: 7 }, t)).toBe("7");
+    expect(formatEntry("unique-pick", { value: 3 }, t, "ko", true)).toBe("3");
+  });
+
+  it("겹치면 숫자 · 겹침 (게임 문구 eliminatedLabel)", () => {
+    const out = { value: 7, record: 7, eliminated: true as const };
+    expect(describeEntry("unique-pick", out, t)).toEqual({ main: "7", sub: "겹침" });
+    expect(formatEntry("unique-pick", out, t, "en")).toBe("7 · Taken");
+  });
+
+  it("고르지 않으면 고르지 않음 (게임 문구 noPlayLabel). 혼자여도 같다", () => {
+    const out = { value: 0, eliminated: true as const };
+    expect(formatEntry("unique-pick", out, t)).toBe("고르지 않음");
+    expect(formatEntry("unique-pick", out, t, "ko", true)).toBe("고르지 않음");
+  });
+
+  it("게임 문구가 없는 게임은 그대로 탈락", () => {
+    expect(formatEntry("ten-seconds", { value: 1, record: 10_100, eliminated: true }, t)).toBe(
+      "10.10초 · 탈락",
+    );
   });
 });

@@ -36,6 +36,6 @@ export function gameFacts(manifest: GameManifest): GameFacts {
     durationSec: manifest.durationSec,
     difficulties: manifest.difficulties,
     kind: manifest.kind,
-    solo: manifest.players.min === 1,
+    solo: manifest.players.min === 1 || manifest.players.solo === true,
   };
 }

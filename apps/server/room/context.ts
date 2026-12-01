@@ -46,6 +46,11 @@ export const RoomStateSchema = z.object({
       played: z.array(z.string()).default([]),
       /** 끝난 라운드들의 순위표 (순서대로). 최종 순위를 계산한다 (SPEC Q45) */
       results: z.array(z.array(RankEntrySchema)).default([]),
+      /**
+       * 이번 라운드 순위표. roundResult에 들어갈 때 정하고 다음 카운트다운에 비운다.
+       * 결과·공개 중 재접속한 사람에게 result를 다시 보낸다 (SPEC M5-62, match.resendRound)
+       */
+      ranking: z.array(RankEntrySchema).default([]),
     })
     .nullable()
     .default(null),

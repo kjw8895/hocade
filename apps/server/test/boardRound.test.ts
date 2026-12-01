@@ -66,7 +66,14 @@ function fakeRoom(players: string[], difficulty = "normal") {
     hostId: players[0]!,
     players: players.map((id, index) => ({ id, nickname: id, index, connected: true })),
     endsAt: Date.now() + manifest.durationSec * 1000,
-    match: { round: 1, gameId: manifest.id, seed: SEED, played: [manifest.id], results: [] },
+    match: {
+      round: 1,
+      gameId: manifest.id,
+      seed: SEED,
+      played: [manifest.id],
+      results: [],
+      ranking: [],
+    },
   };
   state.settings.difficulty = difficulty;
   const sent: ServerMsg[] = [];
@@ -228,6 +235,66 @@ describe("순위", () => {
     expect(boardRound.end(ctx, noRecordGame)).toEqual([
       { playerId: "g_alice", rank: 1, value: 2 },
       { playerId: "g_bob", rank: 2, value: 0, noRecord: true },
+    ]);
+  });
+
+  it("settle이 있으면 모두의 play를 한꺼번에 넘겨 순위를 낸다 (눈치 숫자, M5-61)", async () => {
+    // 고른 카드 수가 남과 겹치면 탈락(공동 꼴찌, 0점). 수를 두지 않은 사람도 start의 play로 넘어온다
+    const seen: Record<string, Play>[] = [];
+    const settleGame = {
+      manifest: { ...manifest, scoring: { ...manifest.scoring, tieBreak: "shared" } },
+      rules: {
+        ...rules,
+        result: () => {
+          throw new Error("settle이 있으면 result를 부르지 않는다");
+        },
+        settle(_b: Board, plays: Record<string, Play>) {
+          seen.push(plays);
+          const count = (p: Play) => p.picked.length;
+          const all = Object.values(plays).map(count);
+          return Object.fromEntries(
+            Object.entries(plays).map(([id, p]) => [
+              id,
+              all.filter((n) => n === count(p)).length > 1
+                ? { value: 0, eliminated: true as const }
+                : { value: count(p) },
+            ]),
+          );
+        },
+      },
+    } as unknown as GameModule;
+    const { ctx, state } = await started(["g_alice", "g_bob", "g_carol", "g_dave"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, settleGame, as("g_alice"), answer(0, { cards: [1] }));
+    boardRound.onMessage(ctx, settleGame, as("g_bob"), answer(0, { cards: [2] }));
+    boardRound.onMessage(ctx, settleGame, as("g_carol"), answer(0, { cards: [1, 2] }));
+    expect(boardRound.end(ctx, settleGame)).toEqual([
+      { playerId: "g_carol", rank: 1, value: 2 },
+      { playerId: "g_dave", rank: 2, value: 0 },
+      { playerId: "g_alice", rank: 4, value: 0, eliminated: true },
+      { playerId: "g_bob", rank: 4, value: 0, eliminated: true },
+    ]);
+    expect(seen).toHaveLength(1);
+    expect(Object.keys(seen[0]!)).toEqual(["g_alice", "g_bob", "g_carol", "g_dave"]);
+    expect(seen[0]!["g_dave"]).toEqual({ picked: [], submittedAt: null });
+  });
+
+  it("settle이 던지면 모두 value 0으로 공동 순위 (라운드는 끝난다)", async () => {
+    const broken = {
+      manifest,
+      rules: {
+        ...rules,
+        settle: () => {
+          throw new Error("x");
+        },
+      },
+    } as unknown as GameModule;
+    const { ctx, state } = await started(["g_alice", "g_bob"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, broken, as("g_alice"), answer(0, { cards: answersOf() }));
+    expect(boardRound.end(ctx, broken).map((e) => [e.playerId, e.rank, e.value])).toEqual([
+      ["g_alice", 1, 0],
+      ["g_bob", 1, 0],
     ]);
   });
 

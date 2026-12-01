@@ -8,6 +8,7 @@ import type {
   RealtimeRules,
   StandardInput,
 } from "./game";
+import { ROUND_RESULT_MS, roundResultMs } from "./game";
 import { createRng, type Rng } from "./rng";
 import {
   checkBoardContract,
@@ -324,6 +325,62 @@ describe("checkBoardContract", () => {
     const rules = { ...goodBoard, result: () => ({ value: Number.NaN }) };
     expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("score");
   });
+
+  // M5-61: 모두의 play를 한꺼번에 보는 선택 훅. 고른 카드 수가 남과 겹치면 탈락
+  const settled: BoardRules<object, DBoard, DPlay> = {
+    ...goodBoard,
+    settle(_b, plays) {
+      const count = (p: DPlay) => p.picked.length;
+      const all = Object.values(plays).map(count);
+      return Object.fromEntries(
+        Object.entries(plays).map(([id, p]) => [
+          id,
+          all.filter((n) => n === count(p)).length > 1
+            ? { value: 0, eliminated: true as const }
+            : { value: count(p) },
+        ]),
+      );
+    },
+  };
+
+  it("settle이 있는 판형도 통과", () => {
+    expect(checkBoardContract(boardManifest, settled, { randomMove })).toEqual([]);
+  });
+
+  it("settle이 참가자를 빠뜨리거나 수가 아닌 값을 내면 잡는다", () => {
+    const missing = { ...goodBoard, settle: () => ({ p0: { value: 1 } }) };
+    const issues = checkBoardContract(boardManifest, missing);
+    // 난이도마다 빠진 p1·p2를 하나씩 지적한다
+    expect(issues.every((i) => i.check === "score")).toBe(true);
+    expect(issues.map((i) => /settle 결과의 (p\d)/.exec(i.message)?.[1])).toEqual(
+      boardManifest.difficulties.flatMap(() => ["p1", "p2"]),
+    );
+    const nan = {
+      ...goodBoard,
+      settle: () => ({ p0: { value: Number.NaN }, p1: { value: 0 }, p2: { value: 0 } }),
+    };
+    expect(checkBoardContract(boardManifest, nan)[0]?.check).toBe("score");
+  });
+
+  it("settle이 같은 play에 다른 결과를 내면(결정적이지 않음) 잡는다", () => {
+    let calls = 0;
+    const flaky = {
+      ...goodBoard,
+      settle: () => {
+        calls += 1;
+        return { p0: { value: calls }, p1: { value: 0 }, p2: { value: 0 } };
+      },
+    };
+    expect(checkBoardContract(boardManifest, flaky)[0]?.check).toBe("determinism");
+  });
+
+  it("settle의 Date.now 사용을 잡는다", () => {
+    const rules = {
+      ...goodBoard,
+      settle: () => ({ p0: { value: Date.now() }, p1: { value: 0 }, p2: { value: 0 } }),
+    };
+    expect(checkBoardContract(boardManifest, rules)[0]?.check).toBe("forbidden-api");
+  });
 });
 
 describe("checkManifest", () => {
@@ -350,6 +407,37 @@ describe("checkManifest", () => {
     expect(checkManifest({ ...parallelManifest, tickRate: 20 })).toEqual([
       { check: "manifest", message: "tickRate는 realtime·lane 전용" },
     ]);
+  });
+
+  it("revealSec은 양의 정수만 (SPEC M5-62)", () => {
+    expect(checkManifest({ ...parallelManifest, revealSec: 10 })).toEqual([]);
+    for (const bad of [0, -1, 1.5, Number.NaN]) {
+      expect(checkManifest({ ...parallelManifest, revealSec: bad })).toEqual([
+        { check: "manifest", message: `revealSec(${bad})는 양의 정수` },
+      ]);
+    }
+  });
+
+  it("players.solo는 min ≥ 3일 때만 (SPEC Q17, M5-63)", () => {
+    const solo = (min: number) => ({
+      ...parallelManifest,
+      players: { min, max: 12, solo: true as const },
+    });
+    expect(checkManifest(solo(3))).toEqual([]);
+    for (const min of [1, 2]) {
+      expect(checkManifest(solo(min))).toEqual([
+        { check: "manifest", message: `players.solo는 players.min ≥ 3일 때만 (${min})` },
+      ]);
+    }
+  });
+});
+
+describe("roundResultMs (라운드 결과 페이즈 길이, SPEC M5-62)", () => {
+  it("공개 시간이 없으면 결과 6초, 있으면 공개 + 6초", () => {
+    expect(ROUND_RESULT_MS).toBe(6_000);
+    expect(roundResultMs(parallelManifest)).toBe(6_000);
+    expect(roundResultMs({ ...parallelManifest, revealSec: 10 })).toBe(16_000);
+    expect(roundResultMs(undefined)).toBe(6_000);
   });
 });
 

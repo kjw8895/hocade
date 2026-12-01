@@ -57,7 +57,14 @@ function fakeRoom(players: string[], difficulty = "normal") {
     hostId: players[0]!,
     players: players.map((id, index) => ({ id, nickname: id, index, connected: true })),
     endsAt: Date.now() + manifest.durationSec * 1000,
-    match: { round: 1, gameId: manifest.id, seed: SEED, played: [manifest.id], results: [] },
+    match: {
+      round: 1,
+      gameId: manifest.id,
+      seed: SEED,
+      played: [manifest.id],
+      results: [],
+      ranking: [],
+    },
   };
   state.settings.difficulty = difficulty;
   const sent: ServerMsg[] = [];

@@ -72,27 +72,36 @@ export function Scoreboard({
   );
 }
 
-/** 라운드 결과: 이번 라운드 순위만, 6초 뒤 서버가 다음으로 넘긴다 (Q18) */
+/**
+ * 라운드 결과: 이번 라운드 순위만, 6초 뒤 서버가 다음으로 넘긴다 (Q18).
+ * 보여 주는 값은 페이즈가 roundResult로 바뀐 순간 쌓인 **이 라운드 기록**(history 마지막)이다. 서버는 다음 라운드의
+ * round·최종 result를 페이즈 전환보다 먼저 보내므로(ARCHITECTURE §6.2), 지금 round·result를 읽으면 그 사이에
+ * 다음 게임 단위로 잠깐 다시 그려진다 (눈치 숫자 "2" → 구구단 "2점"). 결과 중 재접속하면 history가 비어 있어 지금 값을 쓴다
+ */
 export function RoundResult({ view, me }: { view: RoomView; me: string | null }) {
   const t = useTranslations("results");
   const tValue = useValueText();
   const lang = useLocale() as Locale;
   const result = useRoomStore((s) => s.result);
   const round = useRoomStore((s) => s.round);
+  const history = useRoomStore((s) => s.history);
   const solo = view.players.length === 1;
-  if (!result) return null;
+  const record =
+    history.at(-1) ??
+    (result && round
+      ? { round: round.round, gameId: round.gameId, ranking: result.ranking }
+      : null);
+  if (!record) return null;
 
-  const mine = result.ranking.find((e) => e.playerId === me);
-  const shown = describeEntry(round?.gameId ?? null, mine, tValue, lang, true);
-  const last = round !== null && round.round >= view.settings.rounds.length;
+  const mine = record.ranking.find((e) => e.playerId === me);
+  const shown = describeEntry(record.gameId, mine, tValue, lang, true);
+  const last = record.round >= view.settings.rounds.length;
 
   return (
     <section className="flex flex-1 flex-col gap-4" data-testid="round-result">
       <header className="text-center">
-        <h2 className="text-2xl font-bold">
-          {round ? t("roundEnd", { round: round.round }) : t("roundEndPlain")}
-        </h2>
-        <p className="text-chalk-dim text-sm">{round ? gameName(round.gameId, lang) : ""}</p>
+        <h2 className="text-2xl font-bold">{t("roundEnd", { round: record.round })}</h2>
+        <p className="text-chalk-dim text-sm">{gameName(record.gameId, lang)}</p>
       </header>
 
       {solo ? (
@@ -106,11 +115,11 @@ export function RoundResult({ view, me }: { view: RoomView; me: string | null })
           <span className="text-chalk-dim text-sm">{t("myRecord")}</span>
         </p>
       ) : (
-        <Scoreboard view={view} me={me} ranking={result.ranking} gameId={round?.gameId ?? null} />
+        <Scoreboard view={view} me={me} ranking={record.ranking} gameId={record.gameId} />
       )}
 
       <p className="text-chalk-dim mt-auto text-center text-sm">
-        {last ? t("nextFinal") : t("nextRound", { round: (round?.round ?? 0) + 1 })}
+        {last ? t("nextFinal") : t("nextRound", { round: record.round + 1 })}
       </p>
     </section>
   );

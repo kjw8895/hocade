@@ -171,7 +171,7 @@ export class GameRoom extends DurableObject<Env> {
     });
     if (!player) return reject(ws, "badTicket");
     await lobby.join(this.room, player);
-    // 경기 중 재접속이면 welcome만으로는 지금 라운드를 알 수 없다 (M3-12)
+    // 경기 중 재접속이면 welcome만으로는 지금 라운드(결과 중이면 그 순위도)를 알 수 없다 (M3-12, M5-62)
     match.resendRound(this.room, player);
   }
 

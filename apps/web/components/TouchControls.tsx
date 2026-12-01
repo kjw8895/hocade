@@ -46,6 +46,8 @@ export interface TouchControlsProps {
   stage: GameManifest["stage"];
   /** 갱신할 상태 객체. 프레임마다 바뀌므로 React state가 아니라 이 객체를 직접 바꾼다 */
   state: TouchState;
+  /** false면 action1·action2 버튼을 그리지 않는다 (manifest.input.touchButtons: false) */
+  buttons?: boolean;
 }
 
 /**
@@ -56,8 +58,8 @@ export interface TouchControlsProps {
  * 색은 무대 밝기(manifest.stage)에 맞춘 불투명 톤이다 (SCENE_UI.overlay, M5-25). 반투명을 쓰면
  * 밝은 무대(10초세기)에서 글자가 묻히고(M5-22), 어두운 조작부를 크림 무대에 올리면 구멍처럼 뚫려 보인다.
  */
-export function TouchControls({ actions, stage, state }: TouchControlsProps) {
-  const layout = touchLayout(actions);
+export function TouchControls({ actions, stage, state, buttons = true }: TouchControlsProps) {
+  const layout = touchLayout(actions, buttons);
   const skin = SKIN[stage];
   const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);

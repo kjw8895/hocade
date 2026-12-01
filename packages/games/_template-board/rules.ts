@@ -3,6 +3,7 @@
 //
 // 뼈대 규칙: 외우기 동안 정답 숫자를 보여 주고, 고르기에서 숫자 카드 중 정답을 골라 제출한다.
 // Board·Play·move·result를 이 게임에 맞게 바꾼다. Play는 DO Storage에 그대로 저장되므로 JSON 값만 담는다.
+// 남의 play에 따라 결과가 갈리면(눈치 숫자: 겹침) 선택 훅 settle로 모두를 한꺼번에 채점한다 (ARCHITECTURE §5.2b).
 import type { BoardResult, BoardRules, Rng } from "@hocade/shared";
 import { manifest, type TemplateBoardDifficulty } from "./manifest";
 

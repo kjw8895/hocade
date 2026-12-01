@@ -1,15 +1,15 @@
 // 혼자 플레이용 A형 판형 로컬 루프. 브라우저 안에서 서버(room/boardRound.ts) 역할을 한다:
-// 같은 시드로 같은 판을 만들고, 받은 수를 같은 rules.move로 반영해 제한시간에 rules.result로 채점한다.
+// 같은 시드로 같은 판을 만들고, 받은 수를 같은 rules.move로 반영해 제한시간에 서버와 같은 boardEntries
+// (settle이 있으면 그것, 없으면 rules.result)로 채점한다.
 // 씬은 GameSceneContext.net으로만 만나므로 멀티에서 서버 연결로 바꿔도 씬 코드는 그대로다.
 import type {
-  BoardResult,
   BoardRules,
   GameManifest,
   GameSceneContext,
   PlayerId,
   RankEntry,
 } from "@hocade/shared";
-import { createRng } from "@hocade/shared";
+import { boardEntries, createRng, rankByValue } from "@hocade/shared";
 
 /** peek()이 돌려주는 진행 상황 (디버그·E2E용) */
 export interface BoardProgress {
@@ -63,21 +63,9 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
     over = true;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    let r: BoardResult;
-    try {
-      r = rules.result(board, play, cfg, endMs);
-    } catch {
-      r = { value: 0 };
-    }
-    opts.onEnd([
-      {
-        playerId: me,
-        rank: 1,
-        value: Number.isFinite(r.value) ? r.value : 0,
-        ...(r.record === undefined ? {} : { record: r.record }),
-        ...(r.noRecord === true ? { noRecord: true as const } : {}),
-      },
-    ]);
+    // 서버 boardRound.end와 같은 함수로 채점한다. 혼자라 순위는 늘 1등이다
+    const entries = boardEntries(rules, board, [me], { [me]: play }, cfg, endMs);
+    opts.onEnd(rankByValue(entries, manifest.scoring.order, manifest.scoring.tieBreak));
   };
 
   return {
