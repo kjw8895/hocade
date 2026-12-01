@@ -49,6 +49,19 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* 언어 없는 화면(`/`, 방 셸, 404)은 빌드 때 ko로 그려진다. 고를 언어가 다르면 그 언어로 다시 그릴 때까지
+   가린다 (SPEC M10-15, LocaleGateScript·ClientIntlProvider). 스크립트가 멈춰도 3초 뒤에는 보인다 */
+html.locale-pending body {
+  visibility: hidden;
+  animation: locale-reveal 0s linear 3s forwards;
+}
+
+@keyframes locale-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 /* 모달(로비 게임 고르기 시트 등)이 열려 있으면 뒤 화면이 스크롤되지 않게 한다 */
 html:has(dialog[open]) {
   overflow: hidden;

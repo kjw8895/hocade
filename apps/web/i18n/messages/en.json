@@ -19,7 +19,14 @@
     "turnstileFailed": "Bot check failed. Please refresh.",
     "joinLabel": "Join with a room code",
     "join": "Join",
-    "badCode": "Codes are 4 characters. (0, O, 1, I and L are never used)"
+    "badCode": "Codes are 4 characters. (0, O, 1, I and L are never used)",
+    "tagline": "Quick mini games to play with friends from a single link",
+    "intro": "No install, no login. Play 1–5 rounds and see who wins. You can play solo too.",
+    "howTitle": "How it works",
+    "step1": "Create a room and share the link",
+    "step2": "Friends open the link and join right away",
+    "step3": "Play a different game each round and see the rankings",
+    "gamesTitle": "{count} games"
   },
   "notFound": {
     "title": "This page doesn't exist",

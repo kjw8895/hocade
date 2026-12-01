@@ -1,4 +1,8 @@
 // test는 helpers의 것: 테스트마다 다른 IP로 /api를 불러 방 생성 제한(429)에 걸리지 않는다
+import { texts } from "@hocade/games";
+import en from "../i18n/messages/en.json" with { type: "json" };
+import ko from "../i18n/messages/ko.json" with { type: "json" };
+import { publicGameIds } from "../lib/gameInfo";
 import { expect, test } from "./helpers";
 
 test("홈 페이지가 열린다", async ({ page }) => {
@@ -27,4 +31,36 @@ test("방 만들기는 처음부터 누를 수 있고, 봇 확인 전에 누르�
   await button.click();
   await expect(button).toHaveText("확인 중…");
   await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/, { timeout: 15_000 });
+});
+
+// M10-10: 처음 온 사람이 무엇을 하는 곳인지 알 수 있게 소개·하는 법·게임 카드를 둔다
+test("홈에 한 줄 소개, 하는 법 3단계, 게임 카드가 있고 카드는 소개 페이지로 간다", async ({
+  page,
+}) => {
+  const ids = publicGameIds();
+  for (const [lang, m] of [
+    ["ko", ko],
+    ["en", en],
+  ] as const) {
+    await page.goto(`/${lang}`);
+    await expect(page.getByText(m.home.tagline)).toBeVisible();
+    await expect(page.getByText(m.home.intro)).toBeVisible();
+    const steps = page.locator("[data-section=how] li");
+    await expect(steps).toHaveText(
+      [m.home.step1, m.home.step2, m.home.step3].map((s, i) => `${i + 1}${s}`),
+    );
+    await expect(
+      page.getByRole("heading", { name: m.home.gamesTitle.replace("{count}", String(ids.length)) }),
+    ).toBeVisible();
+    const cards = page.locator("[data-section=games] a[data-game]");
+    await expect(cards).toHaveCount(ids.length);
+    for (const id of ids) {
+      const card = page.locator(`[data-section=games] a[data-game="${id}"]`);
+      await expect(card).toHaveAttribute("href", `/${lang}/games/${id}`);
+      await expect(card).toContainText(texts[id as keyof typeof texts][lang].name);
+    }
+  }
+
+  await page.locator('[data-section=games] a[data-game="gugudan"]').click();
+  await expect(page).toHaveURL(/\/en\/games\/gugudan$/);
 });

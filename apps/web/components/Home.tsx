@@ -3,48 +3,23 @@
 import { Button } from "./ui/Button";
 import { normalizeRoomCode } from "@hocade/shared";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
-import { Footer } from "./Footer";
 import { useTurnstile } from "./Turnstile";
 import { Input } from "./ui/Input";
 
-/** public/logo.webp의 실제 픽셀 크기. 그림을 바꾸면 같이 고친다 (자리를 미리 잡아 화면이 밀리지 않게) */
-const LOGO_SIZE = { width: 726, height: 601 };
-
-// 홈: 방 만들기, 코드로 입장 (로그인 선택 단계 없음)
+// 홈의 브라우저 쪽 조각: 방 만들기, 코드로 입장 (로그인 선택 단계 없음).
+// 홈 화면 자체(소개·하는 법·게임 카드)는 서버에서 그린다 — app/[lang]/page.tsx (SPEC M10-10)
 
 /** 짧은 방 주소로 이동한다. 정적 페이지에 없는 주소라 Worker가 방 셸을 주도록 전체 이동한다 (INFRA §2) */
 function goToRoom(code: string) {
   window.location.assign(`/${code}`);
 }
 
-export function Home() {
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-10 p-6">
-      <h1 className="flex justify-center">
-        {/* 로고 그림 (docs/ART.md §5). 정적 내보내기라 next.config의 images.unoptimized로 원본 그대로 나간다 */}
-        <Image
-          src="/logo.webp"
-          alt="hocade"
-          width={LOGO_SIZE.width}
-          height={LOGO_SIZE.height}
-          priority
-          className="h-auto w-full max-w-80"
-        />
-      </h1>
-      <CreateRoom />
-      <JoinByCode />
-      <Footer />
-    </main>
-  );
-}
-
 /**
  * 방 만들기. 버튼은 처음부터 누를 수 있다: Turnstile 확인(토큰)은 백그라운드에서 1~2초 걸리는데,
  * 그 전에 누르면 "확인 중…"을 보여 주고 토큰이 오는 즉시 이어서 만든다. 토큰 검증은 서버가 하므로 봇 방지는 그대로다
  */
-function CreateRoom() {
+export function CreateRoom() {
   const t = useTranslations("home");
   const turnstile = useTurnstile();
   /** 눌렀지만 토큰을 기다리는 중 */
@@ -117,7 +92,7 @@ function CreateRoom() {
   );
 }
 
-function JoinByCode() {
+export function JoinByCode() {
   const t = useTranslations("home");
   const [input, setInput] = useState("");
   const [error, setError] = useState(false);

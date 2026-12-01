@@ -2,7 +2,7 @@
 
 import type { RoomView } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, type RefObject } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
 import { COUNT_FROM_MS, previewsStage, STAGE_READY_MS } from "@hocade/shared";
@@ -11,7 +11,7 @@ import type { SnapIn } from "../../lib/netcode";
 import { useRoomStore } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
-import { GameStage, wideStage } from "./GameStage";
+import { GameStage, prefetchStage, wideStage } from "./GameStage";
 import { ReactionBar } from "./Reactions";
 import { FinalResult, RoundResult } from "./Results";
 
@@ -42,6 +42,10 @@ export function MatchScreen({
   const gameId = round?.gameId;
   const roundNo = round?.round;
   const wide = useMemo(() => (gameId ? wideStage(gameId) : false), [gameId, roundNo]);
+  // 설명 화면 동안 게임 화면 코드를 미리 받는다 (SPEC M10-3). round는 카운트다운 시작에 온다
+  useEffect(() => {
+    if (gameId) prefetchStage(gameId);
+  }, [gameId, roundNo]);
   const preview = previewsStage(games[gameId as keyof typeof games]?.manifest);
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터

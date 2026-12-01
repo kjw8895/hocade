@@ -161,8 +161,39 @@ test("4명이 구구단 3라운드를 치르고 최종 순위를 본다", async 
   }
 });
 
+/**
+ * playing이 된 시각을 페이지 안에서 적는다 (performance.now 기준). Playwright 쪽에서 기다려 재면
+ * 왕복 지연만큼 늦게 적혀 그 사이 시작한 요청을 놓친다
+ */
+async function markPlaying(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __playingAt?: number };
+    new MutationObserver(() => {
+      if (w.__playingAt === undefined && document.querySelector("main[data-phase=playing]")) {
+        w.__playingAt = performance.now();
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+}
+
+/**
+ * playing 무렵 이후에 시작한 JS 청크 요청 (M10-3: 씬·Phaser는 카운트다운 동안 미리 받아 둔다).
+ * React가 화면을 바꾸는 같은 작업 안에서 import가 시작돼 요청이 위 기록보다 1ms쯤 앞서므로 100ms 여유를 둔다.
+ * 미리 받는 요청은 카운트다운 시작(10초 전)에 나가므로 이 여유에 걸리지 않는다
+ */
+function chunksAfterPlaying(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const at = (window as unknown as { __playingAt?: number }).__playingAt;
+    if (at === undefined) return ["playing을 적지 못했다"];
+    return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((e) => /\/_next\/static\/chunks\/.+\.js/.test(e.name) && e.startTime >= at - 100)
+      .map((e) => e.name);
+  });
+}
+
 test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", async ({ browser }, info) => {
   const page = await newPage(browser);
+  await markPlaying(page);
   await createRoomInUI(page);
   await enter(page, "혼자");
 
@@ -172,6 +203,8 @@ test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", asyn
 
   await waitPhase([page], "playing");
   await answerCorrectly(page, 4);
+  // M10-3: 게임 화면 코드는 카운트다운 동안 받아 두므로 플레이가 시작된 뒤에는 새로 받지 않는다
+  expect(await chunksAfterPlaying(page)).toEqual([]);
 
   await waitPhase([page], "roundResult");
   // 1인 경기는 순위표 대신 기록 하나 (SPEC Q17)

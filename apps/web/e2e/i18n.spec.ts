@@ -1,8 +1,51 @@
 // M6-1: 언어 두 벌(ko·en). 주소에 lang이 있는 화면은 그 언어로, 없는 화면(`/`, 방)은 브라우저·저장된 언어로
 import { texts } from "@hocade/games";
+import type { Page } from "@playwright/test";
 import en from "../i18n/messages/en.json" with { type: "json" };
+import ko from "../i18n/messages/ko.json" with { type: "json" };
 import { publicGameIds } from "../lib/gameInfo";
+import { LOCALE_PENDING_CLASS } from "../lib/i18n/locale";
 import { createRoom, expect, test } from "./helpers";
+
+/**
+ * 화면 번들(JS 청크)을 붙잡아 둔다. 돌려받은 함수를 부르면 보낸다. CSS는 붙잡지 않는다 — 붙잡으면 HTML 해석이 멈춘다.
+ * 느린 망에서 HTML만 먼저 와 있는 순간을 만든다 (M10-15)
+ */
+async function holdChunks(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  return release;
+}
+
+/**
+ * 화면에 **보이는** 한글을 그릴 때마다 적는다 (innerText는 visibility:hidden 글자를 빼고 준다).
+ * 받은 목록은 __hangulSeen
+ */
+async function recordVisibleHangul(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __hangulSeen: string[] };
+    w.__hangulSeen = [];
+    const check = () => {
+      const text = document.body?.innerText ?? "";
+      if (/[가-힣]/.test(text)) w.__hangulSeen.push(text.slice(0, 80));
+    };
+    new MutationObserver(check).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    const frame = () => {
+      check();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
 
 test("/ko와 /en 홈이 각 언어로 나온다", async ({ page }) => {
   await page.goto("/ko");
@@ -26,8 +69,57 @@ test("브라우저 언어가 한국어면 / 는 /ko 로 간다", async ({ page }
   await expect(page).toHaveURL(/\/ko$/);
 });
 
+// M10-15: 한국어 사용자는 가리지 않는다 — 번들이 오기 전에도 HTML 문구가 바로 보인다
+test("한국어 브라우저는 번들을 받기 전부터 방 셸 문구가 보인다", async ({ page, request }) => {
+  const code = await createRoom(request);
+  await recordVisibleHangul(page);
+  const release = await holdChunks(page);
+  await page.goto(`/${code}`, { waitUntil: "commit" });
+  await expect(page.getByText(ko.shell.checking)).toBeVisible();
+  await expect(page.locator("html")).not.toHaveClass(new RegExp(LOCALE_PENDING_CLASS));
+  release();
+  await expect(page.getByLabel("닉네임")).toBeVisible();
+  // 기록 장치가 한글을 실제로 잡는지 (영어 브라우저 테스트의 "빈 목록"이 의미를 갖게)
+  const seen = await page.evaluate(
+    () => (window as unknown as { __hangulSeen: string[] }).__hangulSeen,
+  );
+  expect(seen.length).toBeGreaterThan(0);
+});
+
 test.describe("영어 브라우저", () => {
   test.use({ locale: "en-US" });
+
+  // M10-15: 방 셸·404는 빌드 때 ko로 그려진다. 영어 사용자에게는 영어로 바꿀 때까지 가려 둔다
+  test("초대 링크를 열면 한국어가 한 번도 보이지 않고 영어로 나온다", async ({ page, request }) => {
+    const code = await createRoom(request);
+    await recordVisibleHangul(page);
+    const release = await holdChunks(page);
+    await page.goto(`/${code}`, { waitUntil: "commit" });
+    // 번들이 오기 전: HTML의 한국어 문구는 있지만 가려져 있다
+    await expect(page.locator("html")).toHaveClass(new RegExp(LOCALE_PENDING_CLASS));
+    await expect(page.getByText(ko.shell.checking)).toBeHidden();
+
+    release();
+    await expect(page.getByLabel("Nickname")).toBeVisible();
+    await expect(page.locator("html")).not.toHaveClass(new RegExp(LOCALE_PENDING_CLASS));
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(
+      await page.evaluate(() => (window as unknown as { __hangulSeen: string[] }).__hangulSeen),
+    ).toEqual([]);
+  });
+
+  test("없는 주소(404)도 한국어 없이 영어로 나온다", async ({ page }) => {
+    await recordVisibleHangul(page);
+    const release = await holdChunks(page);
+    await page.goto("/no/such/page", { waitUntil: "commit" });
+    await expect(page.getByText(ko.notFound.title)).toBeHidden();
+
+    release();
+    await expect(page.getByText(en.notFound.title)).toBeVisible();
+    expect(
+      await page.evaluate(() => (window as unknown as { __hangulSeen: string[] }).__hangulSeen),
+    ).toEqual([]);
+  });
 
   test("/ 는 /en 으로 간다", async ({ page }) => {
     await page.goto("/");

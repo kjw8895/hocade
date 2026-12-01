@@ -46,6 +46,17 @@ const PORTRAIT = { w: 720, h: 1280 };
 const LANDSCAPE = { w: 1280, h: 720 };
 
 /**
+ * 이 라운드 게임의 씬 코드와 Phaser를 미리 받는다 (SPEC M10-3). MatchScreen이 라운드 정보를 받는 카운트다운 시작에
+ * 부른다 — A형은 GameStage가 playing에서야 마운트되므로, 그때 받기 시작하면 제한시간이 흐르는 동안 화면이 비어 있었다
+ * (느린 4G에서 약 2.8초). 같은 동적 import는 한 번만 받으므로 GameStage·GameCanvas가 나중에 부르면 바로 끝난다.
+ * 실패해도 그대로 둔다: GameStage가 다시 부르며 그때 다시 받는다
+ */
+export function prefetchStage(gameId: string): void {
+  void scenes[gameId as keyof typeof scenes]?.().catch(() => undefined);
+  void import("phaser").catch(() => undefined);
+}
+
+/**
  * 이 게임을 가로로 그릴지. B형이고 창이 가로로 길 때. 라운드 중에 캔버스를 다시 만들지 않도록
  * 라운드 시작 때 한 번 정한다 (MatchScreen이 정해 넘긴다)
  */

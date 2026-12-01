@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AdSenseScript } from "../../components/AdSenseScript";
 import { ClientIntlProvider } from "../../components/ClientIntlProvider";
 import { GuestInit } from "../../components/GuestInit";
+import { LocaleGateScript } from "../../components/LocaleGateScript";
 import { DEFAULT_LOCALE } from "../../lib/i18n/locale";
 import { ICONS, SITE_NAME, SITE_URL } from "../../lib/seo";
 import "../globals.css";
@@ -18,8 +19,10 @@ export const metadata: Metadata = {
 
 export default function ShellLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang={DEFAULT_LOCALE}>
+    // 언어 가리기 스크립트(M10-15)가 첫 그림 전에 <html>에 클래스를 달 수 있어 그 차이는 경고하지 않는다
+    <html lang={DEFAULT_LOCALE} suppressHydrationWarning>
       <head>
+        <LocaleGateScript />
         <AdSenseScript />
       </head>
       <body className="bg-ground text-chalk min-h-dvh antialiased">
