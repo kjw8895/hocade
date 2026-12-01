@@ -32,7 +32,7 @@ function colorOf(view: RoomView, playerId: string): string | undefined {
   return index === undefined ? undefined : PLAYER_COLORS[index]?.fill;
 }
 
-/** 순위 목록. 1등만 금색으로 띄운다 */
+/** 라운드 순위 목록. 1등만 금색으로 띄운다. 색 점 대신 캐릭터 (SPEC M10-33) */
 export function Scoreboard({
   view,
   me,
@@ -56,18 +56,14 @@ export function Scoreboard({
           data-rank={e.rank}
           data-player={nicknameOf(view, e.playerId, t("leftPlayer"))}
           className={[
-            "flex items-center gap-3 rounded-2xl px-3 py-2.5",
+            "flex items-center gap-3 rounded-2xl px-3 py-1",
             e.rank === 1
               ? "bg-gold text-ink border-ink border-[3px] font-bold shadow-[0_3px_0_var(--color-gold-deep)]"
               : "bg-ground-up",
           ].join(" ")}
         >
           <span className="w-6 shrink-0 text-center text-lg font-bold tabular-nums">{e.rank}</span>
-          <span
-            className="border-ink size-3.5 shrink-0 rounded-full border-2"
-            style={{ background: colorOf(view, e.playerId) }}
-            aria-hidden
-          />
+          <Figure pose="idle" colorIndex={indexOf(view, e.playerId)} height={36} />
           <span className="truncate">{nicknameOf(view, e.playerId, t("leftPlayer"))}</span>
           {e.playerId === me && <span className="shrink-0 text-xs opacity-70">{t("me")}</span>}
           <span className="ml-auto shrink-0 font-bold tabular-nums">

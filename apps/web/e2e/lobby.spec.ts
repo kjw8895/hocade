@@ -39,6 +39,12 @@ test("브라우저 2개로 같은 방 입장, 목록·설정 실시간 반영, �
   // 앨리스 화면에 밥이 바로 보인다
   await expect(players(alice)).toHaveAttribute("data-players", "2");
   await expect(alice.locator('[data-player="밥"]')).toBeVisible();
+  // M10-33: 참가자 줄마다 닉네임 앞에 캐릭터(서기). 입장 순서대로 빨강(앨리스)·파랑(밥)
+  for (const name of ["앨리스", "밥"]) {
+    await expect(alice.locator(`[data-player="${name}"] svg[data-pose="idle"]`)).toHaveCount(1);
+  }
+  expect(await alice.locator('[data-player="앨리스"] svg').innerHTML()).toContain("#ff5a5f");
+  expect(await alice.locator('[data-player="밥"] svg').innerHTML()).toContain("#3d8bff");
 
   // 방장이 정원·라운드를 바꾸면 밥 화면에 반영된다
   await alice.getByLabel("정원").selectOption("2");

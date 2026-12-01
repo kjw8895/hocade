@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  blockedRounds,
-  PLAYER_COLORS,
-  type ErrorCode,
-  type RoomSettings,
-  type RoomView,
-} from "@hocade/shared";
+import { blockedRounds, type ErrorCode, type RoomSettings, type RoomView } from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -25,6 +19,7 @@ import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
 import { SettingsMenu } from "../SettingsMenu";
 import { Button } from "../ui/Button";
+import { Figure } from "./Figure";
 import { RoundGames } from "./GamePicker";
 import { ReactionBar } from "./Reactions";
 import { Input } from "../ui/Input";
@@ -194,15 +189,11 @@ function Players({
         {view.players.map((p) => (
           <li
             key={p.id}
-            className="bg-ground-up flex items-center gap-3 rounded-2xl px-3 py-2"
+            className="bg-ground-up flex items-center gap-3 rounded-2xl px-3 py-1"
             data-player={p.nickname}
             data-connected={p.connected}
           >
-            <span
-              className="border-ink size-4 shrink-0 rounded-full border-2"
-              style={{ background: PLAYER_COLORS[p.index]?.fill }}
-              aria-hidden
-            />
+            <Figure pose="idle" colorIndex={p.index} height={36} dim={!p.connected} />
             <span className={p.connected ? "" : "text-chalk-faint"}>{p.nickname}</span>
             {p.id === view.hostId && (
               <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">{t("host")}</span>
