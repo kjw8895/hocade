@@ -3,6 +3,7 @@ import { texts } from "@hocade/games";
 import en from "../i18n/messages/en.json" with { type: "json" };
 import ko from "../i18n/messages/ko.json" with { type: "json" };
 import { publicGameIds } from "../lib/gameInfo";
+import { USE_CASE_SLUGS, useCaseGames } from "../lib/useCases";
 import { expect, test } from "./helpers";
 
 test("홈 페이지가 열린다", async ({ page }) => {
@@ -71,4 +72,49 @@ test("홈에 한 줄 소개, 하는 법 3단계, 게임 카드가 있고 카드�
 
   await page.locator('[data-section=games] a[data-game="gugudan"]').click();
   await expect(page).toHaveURL(/\/en\/games\/gugudan$/);
+});
+
+// M10-18: 홈·게임 목록의 "이럴 때 좋아요"에서 용도 페이지로 가고, 그 페이지에서 추천 게임을 보고 방을 만든다
+test("용도 페이지: 홈·게임 목록에서 링크가 있고, 추천 게임 카드와 방 만들기가 있다", async ({
+  page,
+}) => {
+  for (const [lang, m] of [
+    ["ko", ko],
+    ["en", en],
+  ] as const) {
+    for (const path of [`/${lang}`, `/${lang}/games`]) {
+      await page.goto(path);
+      const links = page.locator("[data-section=use-cases] a");
+      await expect(links).toHaveText(USE_CASE_SLUGS.map((slug) => m.useCases[slug].label));
+      for (const slug of USE_CASE_SLUGS) {
+        await expect(page.getByRole("link", { name: m.useCases[slug].label })).toHaveAttribute(
+          "href",
+          `/${lang}/for/${slug}`,
+        );
+      }
+    }
+
+    for (const slug of USE_CASE_SLUGS) {
+      const text = m.useCases[slug];
+      await page.goto(`/${lang}/for/${slug}`);
+      await expect(page).toHaveTitle(`${text.title} · hocade`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(text.heading);
+      await expect(page.getByRole("button", { name: m.home.create })).toBeVisible();
+      const cards = page.locator("[data-section=games] a[data-game]");
+      const ids = useCaseGames(slug);
+      await expect(cards).toHaveCount(ids.length);
+      for (const [i, id] of ids.entries()) {
+        const card = cards.nth(i);
+        await expect(card).toHaveAttribute("data-game", id);
+        await expect(card).toHaveAttribute("href", `/${lang}/games/${id}`);
+        await expect(card).toContainText(texts[id as keyof typeof texts][lang].name);
+        await expect(card).toContainText(text.games[id as keyof typeof text.games]);
+      }
+    }
+  }
+
+  // 용도 페이지에서도 홈과 똑같이 방을 만든다
+  await page.goto("/ko/for/who-pays");
+  await page.getByRole("button", { name: ko.home.create }).click();
+  await expect(page).toHaveURL(/\/[A-Z2-9]{4}$/, { timeout: 15_000 });
 });

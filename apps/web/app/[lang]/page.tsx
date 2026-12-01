@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "../../components/Footer";
 import { CreateRoom, HomeSettings, JoinByCode } from "../../components/Home";
+import { UseCaseLinks } from "../../components/UseCaseLinks";
 import { publicGameIds } from "../../lib/gameInfo";
 import type { Locale } from "../../lib/i18n/locale";
 import { pageMetadata } from "../../lib/seo";
@@ -15,7 +16,7 @@ const LOGO_SIZE = { width: 726, height: 601 };
 
 const STEPS = ["step1", "step2", "step3"] as const;
 
-// 홈 (SPEC M10-10): 한 줄 소개 → 방 만들기·코드로 입장 → 하는 법 3단계 → 게임 카드.
+// 홈 (SPEC M10-10): 한 줄 소개 → 방 만들기·코드로 입장 → 하는 법 3단계 → 용도별 링크(M10-18) → 게임 카드.
 // 처음 온 사람이 무엇을 하는 곳인지 알 수 있게 하고, 검색·광고 심사가 읽을 글도 둔다.
 // 글은 서버(빌드)에서 그리고, 방 만들기·입장만 브라우저 조각(components/Home.tsx)이다
 
@@ -82,6 +83,8 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
           ))}
         </ol>
       </section>
+
+      <UseCaseLinks lang={lang} />
 
       <section className="flex flex-col gap-4" data-section="games">
         <h2 className="text-center text-lg font-bold">{t("gamesTitle")}</h2>

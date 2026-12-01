@@ -5,6 +5,7 @@ import type { Metadata, MetadataRoute } from "next";
 import { publicGameIds } from "./gameInfo";
 import { LOCALES, type Locale } from "./i18n/locale";
 import { POLICY_PAGES } from "./policy";
+import { USE_CASE_SLUGS } from "./useCases";
 
 /** 운영 주소. canonical·OG·sitemap이 모두 이 주소를 가리킨다 (workers.dev 주소와 중복 방지) */
 export const SITE_URL = "https://hocade.com";
@@ -30,13 +31,14 @@ export const ICONS: Metadata["icons"] = {
 
 /**
  * 색인할 페이지의 lang 뒤 경로. "" = 홈.
- * 홈·게임 목록·공개 게임 소개·정책 페이지 (방·데모·`/`는 넣지 않는다, INFRA §10)
+ * 홈·게임 목록·공개 게임 소개·용도별 소개(M10-18)·정책 페이지 (방·데모·`/`는 넣지 않는다, INFRA §10)
  */
 export function indexedPaths(): string[] {
   return [
     "",
     "/games",
     ...publicGameIds().map((id) => `/games/${id}`),
+    ...USE_CASE_SLUGS.map((slug) => `/for/${slug}`),
     ...POLICY_PAGES.map((page) => `/${page}`),
   ];
 }

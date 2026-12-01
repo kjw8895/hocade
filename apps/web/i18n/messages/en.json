@@ -284,6 +284,170 @@
       ]
     }
   },
+  "useCases": {
+    "sectionTitle": "Great for",
+    "pointsTitle": "Why it works",
+    "gamesTitle": "Recommended games",
+    "stepsTitle": "How to play",
+    "notesTitle": "Good to know",
+    "who-pays": {
+      "label": "Who pays?",
+      "title": "Who Pays? Settle Coffee Runs with a Quick Mini Game",
+      "description": "Decide who buys coffee or does the dishes with a quick game of skill instead of a random wheel spinner. Up to 12 players join from one link. Free, no install or login.",
+      "heading": "Who pays? Settle it with one quick game",
+      "intro": "Deciding who buys the coffee or does the dishes? Instead of spinning a wheel or drawing straws, settle it with skill, not a random draw. Play a short mini game together and let last place pick up the tab. Everyone accepts the result, and it's fun to watch.",
+      "points": [
+        {
+          "title": "Skill, not a random draw.",
+          "body": "Unlike a wheel spinner or drawing straws, quick reflexes and good timing win."
+        },
+        {
+          "title": "One link to start.",
+          "body": "No install, no login. Friends join from a room link or QR code."
+        },
+        {
+          "title": "About a minute per game.",
+          "body": "Set the match to one round and you get a result fast."
+        },
+        {
+          "title": "Up to 12 players.",
+          "body": "Enough for a team, a club, or the whole family."
+        }
+      ],
+      "games": {
+        "ten-seconds": "Stop the stopwatch at exactly 10 seconds. It takes 15 seconds, and hundredths of a second decide it.",
+        "rock-paper-scissors": "Throw the hand that beats each one in line, fast. Everyone already knows the rules.",
+        "number-order": "Tap the tiles from 1 in order. A reflex race anyone can play right away.",
+        "patience-stairs": "Race to the top while dodging obstacles. The lead can change until the very end."
+      },
+      "steps": [
+        "Tap Create room.",
+        "In the lobby, set rounds to 1 and pick a game, or leave it random.",
+        "Send the room link to your group chat, or let people scan the QR code.",
+        "Start when everyone is in. Whoever finishes last buys the coffee."
+      ],
+      "notes": [
+        "If there's a tie for last, play one more round.",
+        "More than 12 people? Split into rooms, then have each room's last place play off.",
+        "Keep it to friendly stakes like a cup of coffee. Not for betting money."
+      ]
+    },
+    "party": {
+      "label": "Party games",
+      "title": "Party Games for Groups · Play Together from One Link",
+      "description": "Quick mini games for parties, team outings, retreats, and club meetups. Up to 12 players join from a link or QR code and compete over 1 to 5 rounds. Nothing to install or prepare.",
+      "heading": "Group games you can start in seconds",
+      "intro": "Looking for something to get the group going? On hocade, everyone joins from their phone with one link and competes in short mini games. The rules are simple enough for people who just met, and the rankings shift every round, so it stays exciting to the end.",
+      "points": [
+        {
+          "title": "Nothing to prepare.",
+          "body": "Everyone taps the room link or scans the QR code on their phone. No install, no login."
+        },
+        {
+          "title": "1 to 5 rounds.",
+          "body": "Each round is a different game, and total points decide the final ranking."
+        },
+        {
+          "title": "Easy for everyone.",
+          "body": "A 10-second explanation before each game is all anyone needs."
+        }
+      ],
+      "games": {
+        "ten-seconds": "The best part is everyone silently counting to ten. The results always get a laugh.",
+        "patience-stairs": "Race to the top while dodging obstacles. Rush and you get caught, hesitate and you fall behind.",
+        "maze": "You can break one wall, so everyone hunts for a shortcut. A broken wall opens the way for all.",
+        "left-right": "Send each character to the right side, fast. Mistakes cost points, so the pressure is on.",
+        "rock-paper-scissors": "Rules everyone knows, now with speed. Start without any explanation."
+      },
+      "steps": [
+        "Tap Create room.",
+        "In the lobby, choose the number of rounds (1 to 5) and the games. Leave it random for a new mix every time.",
+        "Send the room link to your group chat, or let people scan the QR code.",
+        "Start when everyone is in. You see results after each round and the final ranking at the end."
+      ],
+      "notes": [
+        "A room holds up to 12 players. For bigger groups, split into rooms and have each room's winner play a final.",
+        "No shared Wi-Fi needed. Players can join on mobile data.",
+        "Sound effects and music can be turned off in the settings at the top of the screen."
+      ]
+    },
+    "classroom": {
+      "label": "Classroom games",
+      "title": "Classroom Games · Times Tables, Flags, and Brain Breaks",
+      "description": "Fun classroom games students join with a link or QR code. Practice times tables, memorize world flags, and count cubes while competing. No sign-up and no personal information needed.",
+      "heading": "Classroom games where students learn while they compete",
+      "intro": "Need a quick brain break or a fun way to wrap up a lesson? On hocade, students join the same room on their own devices and compete in short mini games. There are games that connect to class, like multiplication, world flags, and spatial reasoning, and each round takes about a minute, so you don't lose much class time.",
+      "points": [
+        {
+          "title": "No sign-up, no personal data.",
+          "body": "Students enter only a nickname. No names, emails, or phone numbers."
+        },
+        {
+          "title": "One QR code on the board.",
+          "body": "Put the lobby on your classroom screen and a QR code appears. Students scan it with a tablet or phone."
+        },
+        {
+          "title": "Short and fair.",
+          "body": "Each round takes about a minute, and everyone sees the ranking and scores together."
+        }
+      ],
+      "games": {
+        "gugudan": "Solve as many multiplication problems as you can in 20 seconds. Everyone gets the same problems in the same order. Hard goes up to 15×15.",
+        "flags": "Memorize five flags, then find them among the cards. A great fit for geography lessons.",
+        "cube-count": "Count the cubes in a rotating stack. Good practice for spatial reasoning.",
+        "number-order": "Tap the numbers from 1 in order. A focus game even young students can play right away."
+      },
+      "steps": [
+        "Tap Create room.",
+        "Show the lobby on your interactive board or TV. Students scan the QR code and enter a nickname.",
+        "Choose the number of rounds and the games. For example: Times Tables, then World Flags, then Cube Count.",
+        "Start. Results appear after each round, and you see the final ranking together at the end."
+      ],
+      "notes": [
+        "A room holds up to 12 players. For a full class, make one room per group.",
+        "Each student needs a device. Any tablet, Chromebook, or phone with a browser works.",
+        "Nicknames are filtered for inappropriate words, and the host (you) can remove players."
+      ]
+    },
+    "video-call": {
+      "label": "Zoom icebreakers",
+      "title": "Games to Play on Zoom · Quick Virtual Icebreakers",
+      "description": "Quick icebreaker games for Zoom, Microsoft Teams, and Google Meet. Paste one link in the meeting chat and up to 12 people play together. No install, no login, done in five minutes.",
+      "heading": "Virtual icebreakers from one link",
+      "intro": "Video calls often start with an awkward silence. Paste a hocade room link in the meeting chat, and everyone joins from their own screen to compete in short mini games. No screen sharing needed, and the mood lightens in minutes.",
+      "points": [
+        {
+          "title": "One link in the chat.",
+          "body": "Just paste it in the meeting chat. No install, no login."
+        },
+        {
+          "title": "No screen sharing.",
+          "body": "Everyone plays the same game on their own device. Keep the meeting open and join in a new tab or on a phone."
+        },
+        {
+          "title": "Done in five minutes.",
+          "body": "Even three rounds take under five minutes, so the meeting stays on track."
+        }
+      ],
+      "games": {
+        "ten-seconds": "Everyone holds their breath and counts to ten at the same moment. The results start the meeting with a laugh.",
+        "flags": "Memorize flags, then find them. Fun with teammates from different countries.",
+        "cube-count": "Count the cubes in a rotating stack. A light warm-up for the brain before the meeting.",
+        "rock-paper-scissors": "No explanation needed. Easy to start even with people you just met."
+      },
+      "steps": [
+        "Before the meeting, tap Create room.",
+        "Copy the link from the lobby and paste it in the meeting chat.",
+        "Participants join in a new tab or on their phone. The meeting stays open.",
+        "Start when everyone is in. Look at the final ranking together, then kick off the meeting."
+      ],
+      "notes": [
+        "A room holds up to 12 players. For bigger meetings, make one room per breakout room.",
+        "Korean and English are supported, and each participant can choose their own language.",
+        "If sounds clash with the meeting audio, turn off effects and music in the settings at the top of the screen."
+      ]
+    }
+  },
   "policy": {
     "privacy": "Privacy Policy",
     "terms": "Terms of Use",

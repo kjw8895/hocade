@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "../../../components/Footer";
+import { UseCaseLinks } from "../../../components/UseCaseLinks";
 import { gameFacts, manifestOf, publicGameIds } from "../../../lib/gameInfo";
 import type { Locale } from "../../../lib/i18n/locale";
 import { pageMetadata } from "../../../lib/seo";
@@ -82,6 +83,8 @@ export default async function GamesPage({ params }: { params: Promise<{ lang: st
           );
         })}
       </ul>
+
+      <UseCaseLinks lang={lang} />
 
       <Footer />
     </main>

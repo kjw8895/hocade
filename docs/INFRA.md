@@ -281,7 +281,7 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 
 | 주소 | 색인 | 방법 |
 |---|---|---|
-| `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>`, `/[lang]/privacy`, `/[lang]/terms` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수 + 정책 2), `app/sitemap.ts`). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`), OG·Twitter 카드 (`lib/seo.ts`의 `pageMetadata`) |
+| `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>`, `/[lang]/for/<용도>`, `/[lang]/privacy`, `/[lang]/terms` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수 + 용도 4 + 정책 2), `app/sitemap.ts`). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`), OG·Twitter 카드 (`lib/seo.ts`의 `pageMetadata`) |
 | `/` | sitemap에 넣지 않음 | Worker가 쿠키·`Accept-Language`로 `/ko`·`/en`에 302 (SPEC M10-16). 언어를 알 수 없는 요청에는 브라우저에서 보내는 빈 페이지(SPEC Q61). hreflang으로 `/en`을 x-default로 알린다. 공유 미리보기(OG)는 그 빈 페이지에 있고 두 언어를 함께 적는다 |
 | 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex. 초대 링크 미리보기(OG)는 있다 — 언어가 없어 두 언어를 함께 적는다 (SPEC M10-1) |
 | 데모 `/dev/*` | 안 함 | production 빌드에 없다 |
