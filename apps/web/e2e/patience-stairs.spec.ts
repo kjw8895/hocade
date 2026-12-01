@@ -58,15 +58,22 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   // 카운트다운 13초: 설명 10초(숫자는 마지막 5초부터) + 준비 3초(게임 화면 + 3·2·1) — SPEC M5-35·M5-37·M5-42
   await waitPhase(all, "countdown");
   for (const page of all) await expect(page.getByTestId("game-intro")).toBeVisible();
-  for (const page of all) {
-    await expect(page.locator("[data-stage-preview]")).toBeVisible({ timeout: 20_000 });
-  }
-  await host.screenshot({ path: info.outputPath("0-countdown.png") });
+  // 게임 화면 + 3·2·1은 마지막 3초(STAGE_READY_MS)뿐이다. 창마다 차례로 기다리면 CI에서 그 창을 놓치므로
+  // 두 창을 함께 기다리고, 스크린샷보다 먼저 키를 누른다
+  await Promise.all(
+    all.map((page) =>
+      expect(page.locator("[data-stage-preview]")).toBeVisible({ timeout: 20_000 }),
+    ),
+  );
   // 카운트다운 중에 누른 키는 버려진다: 시작하면 모두 규칙의 시작 자리에 그대로 있다
   for (const code of ["ArrowRight", "Space"]) {
     await host.keyboard.down(code);
     await host.keyboard.up(code);
   }
+  // 키를 다 누른 뒤에도 카운트다운이어야 위 확인이 성립한다. 이미 playing이면 입력이 실제로 쓰여
+  // 아래 시작 자리 단언이 엉뚱하게 깨진다 (CI에서 겪음: 점프로 첫 발판에 올라섬)
+  expect(await match(host).getAttribute("data-phase")).toBe("countdown");
+  await host.screenshot({ path: info.outputPath("0-countdown.png") });
   await waitPhase(all, "playing");
   await expect(host.locator("[data-stage-preview]")).toHaveCount(0);
   for (const page of all) {
