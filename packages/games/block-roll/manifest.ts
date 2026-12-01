@@ -17,7 +17,7 @@ export const manifest = {
   // 도착 시간(ms, 1/100초 단위로 내림)이 빠른 순. 같으면 result.atMs(= 낙하 횟수)가 적은 쪽이 위.
   // 못 넣은 사람은 eliminated(공동 꼴찌, 0점)
   scoring: { metric: "time", order: "asc", tieBreak: "earliest" },
-  // 방향키는 누를 때 한 번(dirs 에지). 터치 방향키는 씬이 왼쪽 아래(조이스틱 자리)에 그린다 (ARCHITECTURE §11.3)
+  // 방향키는 누를 때 한 번(dirs 에지). 터치 방향키는 씬이 화면 아래 가운데에 그린다 (ARCHITECTURE §11.3)
   input: { actions: ["direction"] },
   // 짙은 초록 펠트 무대 (나무 보드, 시안 결정)
   stage: "dark",
