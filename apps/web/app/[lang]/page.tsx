@@ -80,7 +80,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
       </section>
 
       <section className="flex flex-col gap-4" data-section="games">
-        <h2 className="text-center text-lg font-bold">{t("gamesTitle", { count: ids.length })}</h2>
+        <h2 className="text-center text-lg font-bold">{t("gamesTitle")}</h2>
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {ids.map((id) => {
             const name = texts[id as keyof typeof texts][lang as Locale].name;
