@@ -151,14 +151,11 @@ describe("배경 소리 (M10-21)", () => {
     expect(audio.counts.oscillators).toBe(0);
   });
 
-  it("간격은 0.55~1.45초라 15초 동안 11~28번 뛴다", () => {
+  it("2.8초마다 일정하게 뛴다: 15초 동안 0·2.8·5.6·8.4·11.2·14.0초에 6번 (Q92)", () => {
     const audio = fakeAudio();
     vi.stubGlobal("window", { AudioContext: audio.AudioContext });
     playBed("heartbeat", 15);
-    const beats = audio.counts.oscillators / PER_BEAT;
-    expect(Number.isInteger(beats)).toBe(true);
-    expect(beats).toBeGreaterThanOrEqual(Math.floor(15 / 1.45));
-    expect(beats).toBeLessThanOrEqual(Math.ceil(15 / 0.55));
+    expect(audio.counts.oscillators).toBe(6 * PER_BEAT);
   });
 
   it("멈춤 함수는 한 번만 잦아들게 한다", () => {
