@@ -41,8 +41,9 @@ const CE = Math.cos(ELEV);
 const STAGE = { top: 150, bottom: 930, side: 28 };
 
 /**
- * 화면 방향키: 키보드 배열(위 한 칸 / 그 아래 왼쪽·아래·오른쪽)을 조이스틱 자리(왼쪽 아래)에 둔다 (시안 결정).
- * 조이스틱(TouchControls)과 같은 여백 24 CSS px = 디자인 48px, 버튼 60 CSS px = 120px, 간격 12px
+ * 화면 방향키: 키보드 배열(위 한 칸 / 그 아래 왼쪽·아래·오른쪽)을 화면 아래 가운데에 둔다 (2026-12-02 사용자 결정,
+ * 처음엔 조이스틱 자리인 왼쪽 아래). 아래 여백은 조이스틱(TouchControls)과 같은 24 CSS px = 디자인 48px,
+ * 버튼 60 CSS px = 120px, 간격 12px
  */
 const PAD = { margin: 48, size: 120, gap: 12, radius: 28, depth: 10 };
 /** 키보드로 눌렀을 때 버튼이 눌린 것처럼 보이는 시간 */
@@ -534,10 +535,12 @@ export const scene: GameScene = {
 
       private buildPad() {
         const { margin, size, gap } = PAD;
+        // 세 칸 묶음(좌·아래·우)을 가로 가운데에
+        const left = (W - (size * 3 + gap * 2)) / 2;
         for (const dir of PAD_DIRS) {
           const col = dir === "left" ? 0 : dir === "right" ? 2 : 1;
           const row = dir === "up" ? 0 : 1;
-          const x = margin + col * (size + gap);
+          const x = left + col * (size + gap);
           const y = H - margin - size - (1 - row) * (size + gap);
           const g = this.add.graphics().setDepth(PAD.depth);
           const button: PadButton = { dir, x, y, g, down: false, flashUntil: 0, drawn: "" };

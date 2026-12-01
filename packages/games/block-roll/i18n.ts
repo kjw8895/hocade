@@ -4,7 +4,7 @@ export const i18n = {
     name: "블록 굴리기",
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
     howTo:
-      "블록을 굴려 구멍에 세워서 넣으면 도착. 먼저 들어온 사람이 1등\n무대 밖으로 나가면 떨어지고 처음 자리에서 다시 시작해요\n키보드: 방향키, 터치: 왼쪽 아래 방향키",
+      "블록을 굴려 구멍에 세워서 넣으면 도착. 먼저 들어온 사람이 1등\n무대 밖으로 나가면 떨어지고 처음 자리에서 다시 시작해요\n키보드: 방향키, 터치: 화면 아래 방향키",
     /** 라운드 결과: 시간 안에 못 넣음 (resultText noPlayLabel) */
     noPlayLabel: "못 넣었어요",
     /** 씬: 낙하 횟수 (n) */
@@ -19,7 +19,7 @@ export const i18n = {
   en: {
     name: "Block Roll",
     howTo:
-      "Roll the block and stand it up in the hole. First one in wins\nRoll off the edge and you fall back to the start\nKeyboard: arrow keys. Touch: arrow pad at bottom left",
+      "Roll the block and stand it up in the hole. First one in wins\nRoll off the edge and you fall back to the start\nKeyboard: arrow keys. Touch: arrow pad at the bottom",
     noPlayLabel: "Didn't make it",
     falls: "Falls {n}",
     arrived: "In!",

@@ -23,7 +23,7 @@ const padCenter = (dir: "up" | "down" | "left" | "right") => {
   const col = dir === "left" ? 0 : dir === "right" ? 2 : 1;
   const row = dir === "up" ? 0 : 1;
   return {
-    x: PAD.margin + col * (PAD.size + PAD.gap) + PAD.size / 2,
+    x: (W - (PAD.size * 3 + PAD.gap * 2)) / 2 + col * (PAD.size + PAD.gap) + PAD.size / 2,
     y: H - PAD.margin - PAD.size - (1 - row) * (PAD.size + PAD.gap) + PAD.size / 2,
   };
 };
@@ -97,7 +97,7 @@ test("블록 굴리기 혼자 플레이: 한 번 떨어진 뒤 해답대로 굴�
   await expect(page.getByTestId("result-value")).toHaveText(/^\d+\.\d{2}초$/);
 });
 
-test("화면 방향키(왼쪽 아래)로도 굴린다", async ({ page }) => {
+test("화면 방향키(아래 가운데)로도 굴린다", async ({ page }) => {
   await ready(page);
   const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
   const k = box.width / W;
