@@ -20,12 +20,13 @@ import {
   withRoundCount,
   withRoundGame,
 } from "../../lib/lobby";
+import { useBackgroundMusic } from "../../lib/music";
 import { useRoomStore } from "../../lib/room-store";
 import type { AppMsg } from "../../lib/ws";
+import { SettingsMenu } from "../SettingsMenu";
 import { Button } from "../ui/Button";
 import { RoundGames } from "./GamePicker";
 import { ReactionBar } from "./Reactions";
-import { SoundToggle } from "./SoundToggle";
 import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 친구 초대·링크·QR·코드 공유.
@@ -38,12 +39,14 @@ import { Input } from "../ui/Input";
 export function Lobby({ view, send }: { view: RoomView; send: (msg: AppMsg) => boolean }) {
   const me = useRoomStore((s) => s.me);
   const isHost = me === view.hostId;
+  // 로비에서는 배경음악을 튼다 (SPEC M10-24, Q93). 입장 버튼이 사용자 동작이라 바로 나온다
+  useBackgroundMusic(true);
   return (
     <main
       className="relative mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6 pb-0"
       data-room-status="lobby"
     >
-      <SoundToggle className="absolute top-4 right-4" />
+      <SettingsMenu className="absolute top-4 right-4" />
       <Share code={view.code} />
       <Players view={view} me={me} isHost={isHost} send={send} />
       <Settings view={view} isHost={isHost} send={send} />

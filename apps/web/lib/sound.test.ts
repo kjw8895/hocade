@@ -11,6 +11,7 @@ import {
   soundEnabled,
   SOUNDS,
 } from "./sound";
+import { setLevel, SOUND_CHANNEL } from "./volume";
 
 /** localStorage 대역. blocked면 읽기·쓰기가 모두 던진다 (저장소를 막아 둔 브라우저) */
 function fakeStorage(blocked = false) {
@@ -175,6 +176,16 @@ describe("배경 소리 (M10-21)", () => {
     expect(audio.counts.fades).toBe(1);
     // 씬이 나중에 멈춤 함수를 불러도 다시 하지 않는다
     stop();
+    expect(audio.counts.fades).toBe(1);
+  });
+
+  it("설정 창에서 효과음 막대를 0으로 내려도 바로 그친다 (M10-25)", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    vi.stubGlobal("localStorage", fakeStorage());
+    playBed("heartbeat", 15);
+    setLevel(SOUND_CHANNEL, 0);
+    expect(soundEnabled()).toBe(false);
     expect(audio.counts.fades).toBe(1);
   });
 

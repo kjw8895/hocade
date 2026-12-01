@@ -1,10 +1,18 @@
 // 효과음 (SPEC M10-5·M10-20, ARCHITECTURE §5.4). 소리 파일 없이 Web Audio 발진기로 그 자리에서 만든다 — 새 의존성·라이선스가 없다 (Q84).
 // 소리 하나 = 음표(Tone) 몇 개. 음표마다 발진기 하나를 짧게 울리고 소리 크기를 빠르게 줄여 끝낸다.
 // 씬은 GameSceneContext.sound로 정답·오답을, 방 화면은 페이즈에 맞춰 나머지를 낸다.
-// 켜고 끄기는 브라우저에 저장하고(기본 켜짐), 꺼져 있으면 AudioContext도 만들지 않는다.
+// 음소거·음량은 설정 창이 바꾸고 브라우저에 남는다 (lib/volume.ts, M10-25). 음소거면 AudioContext도 만들지 않는다.
 // 10초세기 플레이 중에는 배경 소리(두근두근, playBed)를 깐다 (M10-21).
 // 청취 페이지: app/(shell)/dev/sound
 import type { BedName, SoundName } from "@hocade/shared";
+import {
+  isMuted,
+  onChannelChange,
+  resetVolumeForTest,
+  setMuted,
+  SOUND_CHANNEL,
+  volumeOf,
+} from "./volume";
 
 export type { BedName, SoundName };
 
@@ -90,28 +98,26 @@ const MASTER_GAIN = 0.25;
 /** 음표 시작이 딸깍거리지 않게 크기를 올리는 시간 (초) */
 const ATTACK = 0.005;
 
-/** 켜고 끄기를 기억하는 자리. 값은 "off"일 때만 꺼짐 — 없거나 읽을 수 없으면 켜짐 (Q84) */
-export const SOUND_KEY = "hocade.sound";
+/** 음소거를 기억하는 자리. 값은 "off"일 때만 음소거 — 없거나 읽을 수 없으면 켜짐 (Q84) */
+export const SOUND_KEY = SOUND_CHANNEL.muteKey;
 
+/** 효과음이 켜져 있는가 (음소거가 아닌가) */
 export function soundEnabled(): boolean {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return true; // 저장소를 막아 둔 브라우저. 끌 수는 없어도 이번 화면은 그대로 쓴다
-  }
+  return !isMuted(SOUND_CHANNEL);
 }
 
 export function setSoundEnabled(on: boolean): void {
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    // 저장하지 못해도 화면은 그대로 쓴다
-  }
-  // 켠 순간도 사용자 동작(버튼) 안이라 여기서 깨워 둔다
-  if (on) audio();
-  // 끄면 깔려 있던 배경 소리도 바로 그친다
-  else for (const stop of [...activeBeds]) stop();
+  setMuted(SOUND_CHANNEL, !on);
 }
+
+// 설정 창에서 효과음을 바꾸면(음소거 버튼·막대) 여기서 받는다
+onChannelChange((channel) => {
+  if (channel !== SOUND_CHANNEL) return;
+  // 켠 순간도 사용자 동작(버튼·막대) 안이라 여기서 깨워 둔다
+  if (soundEnabled()) audio();
+  // 음소거하면 깔려 있던 배경 소리도 바로 그친다
+  else for (const stop of [...activeBeds]) stop();
+});
 
 let context: AudioContext | null = null;
 
@@ -119,7 +125,7 @@ let context: AudioContext | null = null;
  * 브라우저 하나에 AudioContext 하나. 모바일은 사용자 동작(터치·키) 안에서 만들거나 resume해야 소리가 난다 —
  * unlockSoundOnGesture가 입장·시작 버튼 같은 동작 때 깨워 둔다
  */
-function audio(): AudioContext | null {
+export function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!context) {
     const Ctor =
@@ -148,14 +154,14 @@ export function unlockSoundOnGesture(): () => void {
   };
 }
 
-/** 소리 하나를 지금 울린다. 꺼져 있으면 아무것도 만들지 않는다 */
+/** 소리 하나를 설정 음량으로 지금 울린다. 음소거면 아무것도 만들지 않는다 */
 export function playSound(name: SoundName): void {
   if (!soundEnabled()) return;
-  playRecipe(SOUNDS[name]);
+  playRecipe(SOUNDS[name], volumeOf(SOUND_CHANNEL));
 }
 
-/** 음표를 지금 울린다 (켜고 끄기와 상관없이 — 청취 페이지) */
-export function playRecipe(recipe: Recipe): void {
+/** 음표를 지금 울린다 (음소거와 상관없이 — 청취 페이지). volume은 0 초과 1 이하 */
+export function playRecipe(recipe: Recipe, volume = 1): void {
   const ctx = audio();
   if (!ctx) return;
   const t0 = ctx.currentTime + 0.01;
@@ -167,7 +173,7 @@ export function playRecipe(recipe: Recipe): void {
     osc.type = tone.wave;
     osc.frequency.setValueAtTime(tone.freq, start);
     if (tone.to !== undefined) osc.frequency.exponentialRampToValueAtTime(tone.to, end);
-    const peak = MASTER_GAIN * (tone.gain ?? 1);
+    const peak = MASTER_GAIN * volume * (tone.gain ?? 1);
     amp.gain.setValueAtTime(0.0001, start);
     amp.gain.exponentialRampToValueAtTime(peak, start + ATTACK);
     amp.gain.exponentialRampToValueAtTime(0.0001, end);
@@ -231,14 +237,15 @@ function scheduleHeartbeat(ctx: AudioContext, bus: AudioNode, t0: number, end: n
 
 /**
  * 배경 소리를 seconds초 동안 깐다. 돌려받은 함수를 부르면 그 자리에서 잦아들며 멈춘다
- * (10초세기: 멈춤을 누르거나 씬이 내려갈 때). 꺼져 있으면 아무것도 만들지 않고, 깔린 뒤에 끄면 바로 그친다
+ * (10초세기: 멈춤을 누르거나 씬이 내려갈 때). 음소거면 아무것도 만들지 않고, 깔린 뒤에 음소거하면 바로 그친다.
+ * 크기는 깔 때의 효과음 음량을 따른다
  */
 export function playBed(name: BedName, seconds: number): () => void {
   if (!soundEnabled() || seconds <= 0) return () => {};
   const ctx = audio();
   if (!ctx) return () => {};
   const bus = ctx.createGain();
-  bus.gain.value = BED_GAIN;
+  bus.gain.value = BED_GAIN * volumeOf(SOUND_CHANNEL);
   bus.connect(ctx.destination);
   const t0 = ctx.currentTime + 0.05;
   if (name === "heartbeat") scheduleHeartbeat(ctx, bus, t0, t0 + seconds);
@@ -263,8 +270,9 @@ export function recipeDuration(recipe: Recipe): number {
   return Math.max(0, ...recipe.map((tone) => tone.at + tone.dur));
 }
 
-/** 테스트용: 만들어 둔 AudioContext와 깔린 배경 소리를 잊는다 */
+/** 테스트용: 만들어 둔 AudioContext와 깔린 배경 소리, 이번 화면에서 바꾼 설정을 잊는다 */
 export function resetSoundForTest(): void {
   context = null;
   activeBeds.clear();
+  resetVolumeForTest();
 }

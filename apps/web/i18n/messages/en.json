@@ -28,9 +28,15 @@
     "step3": "Pick games or go random, then see the rankings",
     "gamesTitle": "Games"
   },
-  "sound": {
-    "on": "Turn sound on",
-    "off": "Turn sound off"
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "close": "Close",
+    "sound": "Sound effects",
+    "music": "Music",
+    "mute": "Mute {name}",
+    "unmute": "Unmute {name}",
+    "volume": "{name} volume"
   },
   "notFound": {
     "title": "This page doesn't exist",

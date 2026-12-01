@@ -8,13 +8,14 @@ import { games } from "@hocade/games";
 import { COUNT_FROM_MS, previewsStage, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
+import { useBackgroundMusic } from "../../lib/music";
 import { useRoomStore } from "../../lib/room-store";
 import { playSound } from "../../lib/sound";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
+import { SettingsMenu } from "../SettingsMenu";
 import { GameStage, prefetchStage, wideStage } from "./GameStage";
 import { ReactionBar } from "./Reactions";
-import { SoundToggle } from "./SoundToggle";
 import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
@@ -49,6 +50,8 @@ export function MatchScreen({
     if (gameId) prefetchStage(gameId);
   }, [gameId, roundNo]);
   usePhaseSounds(view, me);
+  // 경기 중에는 배경음악을 끄고 최종 결과에서만 튼다 (SPEC M10-24, Q93)
+  useBackgroundMusic(view.phase === "final");
   const preview = previewsStage(games[gameId as keyof typeof games]?.manifest);
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
@@ -72,7 +75,7 @@ export function MatchScreen({
         {round && (
           <span>· {t("progress", { round: round.round, total: view.settings.rounds.length })}</span>
         )}
-        <SoundToggle className="ml-auto" />
+        <SettingsMenu className="ml-auto" language={false} />
       </header>
 
       {/*
