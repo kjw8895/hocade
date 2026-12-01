@@ -92,7 +92,7 @@ export const DEFAULT_CONFIG = {
   obstacles: {
     from: 4,
     to: 17,
-    every: 3,
+    every: 6,
     hitHeight: 0.7,
     knock: { speed: 6, decay: 10, up: 7 },
     invulnMs: 500,
