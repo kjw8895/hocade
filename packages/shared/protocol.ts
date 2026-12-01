@@ -158,6 +158,8 @@ export const RankEntrySchema = z.object({
   record: z.number().optional(),
   /** 보여 줄 기록이 없다 (못 끝냄). 선택 필드라 이전 클라이언트는 버리고 value를 보여 준다 */
   noRecord: z.literal(true).optional(),
+  /** 탈락 (SPEC Q94). rank는 이미 꼴찌라 선택 필드다. 이전 클라이언트는 버리고 기록·오차를 보여 준다 */
+  eliminated: z.literal(true).optional(),
 });
 
 export const ServerMsgSchema = z.discriminatedUnion("t", [

@@ -561,6 +561,17 @@ export function checkParallelContract<Cfg, Puzzle, Answer>(
         });
       }
     }
+    if (rules.eliminated) {
+      const e = guard(issues, "score", `난이도 ${difficulty}: eliminated([])`, () =>
+        rules.eliminated!([], cfg),
+      );
+      if (e !== FAILED && typeof e !== "boolean") {
+        issues.push({
+          check: "score",
+          message: `난이도 ${difficulty}: eliminated([])가 boolean이 아님`,
+        });
+      }
+    }
   }
   return issues;
 }

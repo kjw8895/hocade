@@ -225,4 +225,26 @@ describe("createLocalParallelLoop", () => {
     vi.advanceTimersByTime(manifest.durationSec * 1000);
     expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 9770, record: 9770 }]]);
   });
+
+  it("eliminated 훅: 서버처럼 탈락이면 순위에 eliminated를 싣는다 (M10-26)", () => {
+    const out = {
+      config: () => ({}),
+      generate: () => ({}),
+      check: () => true,
+      score: () => 0,
+      eliminated: () => true,
+    } satisfies ParallelRules<object, object, unknown>;
+    const ended: RankEntry[][] = [];
+    const loop = createLocalParallelLoop({
+      manifest: { ...manifest, id: "out" },
+      rules: out,
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 0, eliminated: true }]]);
+  });
 });

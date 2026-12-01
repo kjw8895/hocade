@@ -250,6 +250,40 @@ describe("rankByValue", () => {
     expect("record" in rankByValue([{ playerId: "c", value: 1 }], "asc")[0]!).toBe(false);
   });
 
+  it("탈락(eliminated)은 value와 상관없이 rank = 인원 수라 0점, 나머지끼리 순위 (M10-26)", () => {
+    const ranking = rankByValue(
+      [
+        { playerId: "a", value: 100 },
+        { playerId: "b", value: 50, eliminated: true },
+        { playerId: "c", value: 300 },
+        { playerId: "d", value: 10, eliminated: true },
+      ],
+      "asc",
+    );
+    expect(ranking).toEqual([
+      { playerId: "a", rank: 1, value: 100 },
+      { playerId: "c", rank: 2, value: 300 },
+      { playerId: "b", rank: 4, value: 50, eliminated: true },
+      { playerId: "d", rank: 4, value: 10, eliminated: true },
+    ]);
+    expect(roundScores(ranking)).toEqual({ a: 3, c: 2, b: 0, d: 0 });
+  });
+
+  it("탈락: 모두 탈락하면 모두 0점, 혼자 탈락하면 rank 1(= 인원 수)", () => {
+    const all = rankByValue(
+      [
+        { playerId: "a", value: 1, eliminated: true },
+        { playerId: "b", value: 2, eliminated: true },
+      ],
+      "asc",
+    );
+    expect(all.map((e) => e.rank)).toEqual([2, 2]);
+    expect(roundScores(all)).toEqual({ a: 0, b: 0 });
+    expect(rankByValue([{ playerId: "s", value: 5, eliminated: true }], "asc")).toEqual([
+      { playerId: "s", rank: 1, value: 5, eliminated: true },
+    ]);
+  });
+
   it("1명이면 1위, 빈 목록은 빈 순위", () => {
     expect(rankByValue(values(["solo", 0]), "desc")).toEqual([
       { playerId: "solo", rank: 1, value: 0 },

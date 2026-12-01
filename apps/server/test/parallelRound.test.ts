@@ -385,6 +385,49 @@ describe("10초세기 (M5-11): 브라우저 기록을 쓰고, 받은 시각과 2
       { playerId: "g_carol", rank: 3, value: 10_000 },
     ]);
   });
+
+  it("어려움 (M10-26): 10초를 넘긴 사람과 멈추지 않은 사람은 탈락, 공동 꼴찌", async () => {
+    const { ctx, state } = fakeRoom(["g_alice", "g_bob", "g_carol"], "hard");
+    state.endsAt = Date.now() + TEN.manifest.durationSec * 1000;
+    await parallelRound.start(ctx, TEN, SEED);
+    const playStart = state.endsAt - TEN.manifest.durationSec * 1000;
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(playStart + 9_100);
+    parallelRound.onMessage(ctx, TEN, as("g_alice"), answer(0, 9_000));
+    nowSpy.mockReturnValue(playStart + 10_100);
+    parallelRound.onMessage(ctx, TEN, as("g_bob"), answer(0, 10_050));
+    nowSpy.mockRestore();
+
+    expect(parallelRound.end(ctx, TEN)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 1_000, record: 9_000 },
+      { playerId: "g_bob", rank: 3, value: 50, record: 10_050, eliminated: true },
+      { playerId: "g_carol", rank: 3, value: 10_000, eliminated: true },
+    ]);
+  });
+});
+
+describe("eliminated 훅 (M10-26)", () => {
+  const base = { manifest, rules } as const;
+  const withHook = (eliminated: () => unknown) =>
+    ({ ...base, rules: { ...rules, eliminated } }) as unknown as GameModule;
+
+  it("true인 사람만 eliminated가 실리고, 훅이 던지거나 true가 아니면 탈락이 아니다", async () => {
+    for (const [hook, out] of [
+      [() => true, true],
+      [() => "yes", false],
+      [
+        () => {
+          throw new Error("x");
+        },
+        false,
+      ],
+    ] as const) {
+      const game = withHook(hook);
+      const { ctx } = fakeRoom(["g_alice"]);
+      await parallelRound.start(ctx, game, SEED);
+      expect("eliminated" in parallelRound.end(ctx, game)[0]!).toBe(out);
+    }
+  });
 });
 
 describe("묶음 저장 (Q48)", () => {

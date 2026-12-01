@@ -10,6 +10,7 @@ import {
   badSettingsReason,
   capacityOptions,
   gameIconSrc,
+  gameIntro,
   gameName,
   gameT,
   isDifficultyFixed,
@@ -156,5 +157,20 @@ describe("gameT (씬 문구)", () => {
     expect(gameT("flags", "en")("submit", { picked: 2, total: 5 })).toBe("Submit (2/5)");
     // 넘기지 않은 자리는 그대로 둔다 (빈칸이 되면 무슨 글인지 알 수 없다)
     expect(gameT("flags", "ko")("submit", { picked: 2 })).toBe("제출 (2/{total})");
+  });
+});
+
+describe("gameIntro (라운드 설명, M10-26)", () => {
+  it("10초세기 어려움에만 난이도 안내(note)가 붙는다", () => {
+    expect(gameIntro("ten-seconds", "ko", "hard")).toEqual({
+      howTo: texts["ten-seconds"].ko.howTo,
+      note: texts["ten-seconds"].ko["note.hard"],
+    });
+    expect(gameIntro("ten-seconds", "en", "hard")?.note).toBe(texts["ten-seconds"].en["note.hard"]);
+    expect(gameIntro("ten-seconds", "ko", "normal")).toEqual({
+      howTo: texts["ten-seconds"].ko.howTo,
+    });
+    expect(gameIntro("gugudan", "ko", "hard")).toEqual({ howTo: texts.gugudan.ko.howTo });
+    expect(gameIntro("random", "ko", "hard")).toBeNull();
   });
 });
