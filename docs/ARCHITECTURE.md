@@ -723,7 +723,7 @@ erDiagram
 apps/web/
 ├ app/                             루트 레이아웃이 둘이다 (§11.4)
 │  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
-│  ├ [lang]/page.tsx              홈 (방 만들기, 코드 입력)
+│  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 하는 법 3단계 → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
 │  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4)
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4)
 │  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
@@ -738,13 +738,15 @@ apps/web/
 │  ├ request.ts                   서버 컴포넌트용 문구 설정
 │  └ messages/{ko,en}.json        화면 문구 (게임 문구는 각 게임 i18n.ts)
 ├ components/
-│  ├ Home.tsx                     홈: 방 만들기(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), 코드 입력
+│  ├ Home.tsx                     홈의 브라우저 조각: CreateRoom(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), JoinByCode(코드 입력)
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
-│  │                              Lobby(+시작 버튼), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침), GameStage(남은 시간 바 + 캔버스 + answer 전송),
+│  │                              Lobby(+시작 버튼), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침. 카운트다운 시작에 `prefetchStage`로 씬 청크·Phaser를 미리 받는다 — A형은 GameStage가 playing에서야 마운트되므로, M10-3), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·정책 링크·문의 이메일·언어 전환
+│  ├ ClientIntlProvider.tsx       언어 없는 화면의 문구 (§11.4)
+│  ├ LocaleGateScript.tsx         언어 없는 화면에서 첫 그림 전에 도는 인라인 스크립트. 고를 언어가 ko가 아니면 그 언어로 그릴 때까지 화면을 가린다 (§11.4, M10-15)
 │  ├ PolicyArticle.tsx            정책 페이지 본문: 메시지 `<page>Page`의 절 목록을 그리고 본문 속 주소·`{email}`을 링크로 (이메일·시행일은 lib/policy.ts)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴
 │  ├ TouchControls.tsx            가상 조이스틱·버튼 (매니페스트 input.actions대로 배치)
@@ -825,10 +827,11 @@ apps/web/
 |---|---|
 | `/ko/*`, `/en/*` | 주소의 `[lang]`. 빌드 때 언어마다 HTML 한 벌씩 만든다 (`generateStaticParams`) |
 | `/` | 빈 페이지가 브라우저에서 `/ko` 또는 `/en`으로 보낸다 (`RootRedirect`) |
-| 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다 |
+| 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다. 고를 언어가 ko가 아니면 그 사이 한국어가 보이지 않게 가린다 (아래) |
 
 루트 레이아웃이 **둘**인 것도 이 때문이다. `app/[lang]/layout.tsx`가 `<html lang={lang}>`을 렌더해 `/en` 정적 HTML에 `lang="en"`이 박히고, 주소에 lang이 없는 화면은 `app/(shell)/layout.tsx`가 맡는다 (`<html lang="ko">`로 그려 두고 붙은 뒤 `document.documentElement.lang`을 바꾼다).
 
+- **언어 없는 화면의 가리기 (M10-15).** `LocaleGateScript`(셸 레이아웃 `<head>`, 404는 본문 맨 앞)가 첫 그림 전에 `currentLocale()`과 같은 순서로 언어를 고르고, ko가 아니면 `<html>`에 `locale-pending`을 단다. `globals.css`가 그동안 `body`를 `visibility: hidden`으로 두고, `ClientIntlProvider`가 그 언어로 그린 뒤 클래스를 뗀다. 스크립트가 멈춰도 CSS 애니메이션으로 3초 뒤에는 보인다. 스크립트는 번들 전에 돌아야 해서 문자열(`LOCALE_GATE_SCRIPT`)이고, `currentLocale()`과 같은 답을 내는지는 `lib/i18n/locale.test.ts`가 본다. 한국어 사용자는 가리지 않는다
 - 홈 푸터의 `LanguageSwitch`가 고른 언어를 저장하므로, 방 화면도 같은 언어로 열린다. 방 안에는 언어 전환을 두지 않는다
 - 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
 - 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
