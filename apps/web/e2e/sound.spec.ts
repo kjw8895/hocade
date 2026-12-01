@@ -13,9 +13,13 @@ const rules = games.gugudan.rules as ParallelRules<unknown, { a: number; b: numb
 // 설명 10초 + 플레이 20초 + 결과까지
 test.setTimeout(90_000);
 
-/** AudioContext를 감싸 만든 수와 발진기 수를 센다. 방 주소로 넘어가도 다시 걸린다 */
+/**
+ * AudioContext를 감싸 만든 수와 발진기 수를 센다. 방 주소로 넘어가도 다시 걸린다.
+ * 배경음악(M10-24)도 발진기를 쓰므로 효과음만 세도록 배경음악은 음소거해 둔다
+ */
 async function countAudio(page: Page) {
   await page.addInitScript(() => {
+    localStorage.setItem("hocade.music", "off");
     const w = window as unknown as { __audio: { contexts: number; oscillators: number } };
     w.__audio = { contexts: 0, oscillators: 0 };
     const Original = window.AudioContext;
@@ -86,21 +90,29 @@ test("켜져 있으면(기본) 카운트다운·시작·정답·오답·라운�
   expect((await audio(page)).oscillators).toBe(answered + n("roundEnd"));
 });
 
-test("로비에서 끄면 경기 내내 소리를 하나도 만들지 않고, 끈 것이 남는다", async ({ page }) => {
+test("로비 설정 창에서 효과음을 음소거하면 경기 내내 소리를 하나도 만들지 않고, 음소거가 남는다", async ({
+  page,
+}) => {
   await countAudio(page);
   await startSoloGugudan(page, async () => {
-    const toggle = page.getByTestId("sound-toggle");
-    await expect(toggle).toHaveAccessibleName(ko.sound.off);
-    await toggle.click();
-    await expect(toggle).toHaveAccessibleName(ko.sound.on);
+    await page.getByTestId("settings").click();
+    const mute = page.getByTestId("mute-sound");
+    await expect(mute).toHaveAccessibleName(`${ko.settings.sound} 음소거`);
+    await mute.click();
+    await expect(mute).toHaveAccessibleName(`${ko.settings.sound} 음소거 해제`);
+    await expect(page.getByTestId("volume-sound")).toHaveValue("0");
     expect(await page.evaluate(() => localStorage.getItem("hocade.sound"))).toBe("off");
+    await page.getByTestId("settings-close").click();
   });
-  // 경기 화면의 버튼도 꺼진 상태로 이어진다
-  await expect(page.getByTestId("sound-toggle")).toHaveAttribute("data-sound", "off");
+  // 경기 화면의 설정 창도 음소거 상태로 이어진다
+  await page.getByTestId("settings").click();
+  await expect(page.getByTestId("mute-sound")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("settings-close").click();
 
   await answer(page, 0, true);
   await answer(page, 1, false);
   await expect(phase(page)).toHaveAttribute("data-phase", "roundResult", { timeout: 30_000 });
-  // AudioContext는 끄기 전 입장 버튼 때 이미 깨워 둔 하나가 있을 수 있다. 소리(발진기)는 하나도 없다
+  // AudioContext는 입장 버튼 때 깨워 둔 하나가 있다. 효과음(발진기)은 하나도 없다 —
+  // 배경음악도 발진기를 쓰므로 이 테스트는 배경음악을 꺼 둔다(addInitScript)
   expect((await audio(page)).oscillators).toBe(0);
 });

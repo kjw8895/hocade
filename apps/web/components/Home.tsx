@@ -4,11 +4,22 @@ import { Button } from "./ui/Button";
 import { normalizeRoomCode } from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
+import { useBackgroundMusic } from "../lib/music";
+import { SettingsMenu } from "./SettingsMenu";
 import { useTurnstile } from "./Turnstile";
 import { Input } from "./ui/Input";
 
 // 홈의 브라우저 쪽 조각: 방 만들기, 코드로 입장 (로그인 선택 단계 없음). 방 만들기는 게임 소개 페이지도 쓴다 (M10-11).
 // 홈 화면 자체(소개·하는 법·게임 카드)는 서버에서 그린다 — app/[lang]/page.tsx (SPEC M10-10)
+
+/**
+ * 홈 위쪽 설정 버튼과 배경음악 (SPEC M10-24·M10-25). 브라우저가 첫 사용자 동작 전에는 소리를 막으므로
+ * 음악은 홈에서 처음 누르는 순간 시작된다 (Q93)
+ */
+export function HomeSettings({ className = "" }: { className?: string }) {
+  useBackgroundMusic(true);
+  return <SettingsMenu className={className} />;
+}
 
 /** 짧은 방 주소로 이동한다. 정적 페이지에 없는 주소라 Worker가 방 셸을 주도록 전체 이동한다 (INFRA §2) */
 function goToRoom(code: string) {

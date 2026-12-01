@@ -291,7 +291,9 @@ export interface GameScene {
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 B형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
-- `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 켜고 끄기·소리 합성은 웹(`lib/sound.ts`)이 맡아 꺼져 있으면 아무 일도 하지 않고, 깔린 뒤에 끄면 배경 소리도 바로 그친다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
+- `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 음소거·음량·소리 합성은 웹(`lib/sound.ts`, 설정은 `lib/volume.ts`)이 맡아 음소거면 아무 일도 하지 않고, 깔린 뒤에 음소거하면 배경 소리도 바로 그친다. 크기는 설정 창의 효과음 음량을 따른다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
+- **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
+- **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
 - 점수형 숫자 입력 게임(구구단·큐브세기)은 답마다 `events.emit("feedback", { q, correct })`를 낸다. 데모 페이지가 이것을 `window.__hocade.feedback`으로 E2E에 보여 준다 (SPEC M10-6)
 - `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
@@ -745,9 +747,10 @@ apps/web/
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼. 공유 영역: 공유 창을 열 수 있으면 "친구 초대"(`navigator.share`), 링크 복사, QR은 모바일 폭에서 접어 둔다, M10-13), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침. 카운트다운 시작에 `prefetchStage`로 씬 청크·Phaser를 미리 받는다 — A형은 GameStage가 playing에서야 마운트되므로, M10-3). 카운트다운 숫자·시작·라운드 끝·최종 1위 소리도 여기서 낸다(M10-5), GameStage(남은 시간 바 + 캔버스 + answer 전송),
-│  │                              Results(Scoreboard·RoundResult·FinalResult), SoundToggle(로비·경기 화면 위쪽 🔊/🔇, M10-5), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
+│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·정책 링크·문의 이메일·언어 전환
-│  ├ ClientIntlProvider.tsx       언어 없는 화면의 문구 (§11.4)
+│  ├ ClientIntlProvider.tsx       언어 없는 화면의 문구 (§11.4). 설정 창이 그 자리에서 언어를 바꾸는 `LocaleSetterContext`
+│  ├ SettingsMenu.tsx             설정 창 ⚙️ (M10-25): 언어, 효과음·배경음악 음소거 + 음량. 홈·로비·경기 화면 위쪽 (§5 소리)
 │  ├ LocaleGateScript.tsx         언어 없는 화면에서 첫 그림 전에 도는 인라인 스크립트. 고를 언어가 ko가 아니면 그 언어로 그릴 때까지 화면을 가린다 (§11.4, M10-15)
 │  ├ PolicyArticle.tsx            정책 페이지 본문: 메시지 `<page>Page`의 절 목록을 그리고 본문 속 주소·`{email}`을 링크로 (이메일·시행일은 lib/policy.ts)
 │  ├ GameCanvas.tsx               Phaser 인스턴스 생성·파괴 (Phaser 자체 오디오는 끈다 — 효과음은 lib/sound.ts)
@@ -755,7 +758,9 @@ apps/web/
 │  ├ AdSlot.tsx                   배너 (SPEC M6-8, Q63): 방 셸에 고정 1개 — 로비·결과가 같이 쓰고 페이즈가 바뀌어도 다시 마운트하지 않는다. PC 플레이 중 좌우 세로, 모바일 플레이 중 없음
 │  └ ui/                          Button(부푼 3D 공용 버튼, SPEC Q50) 등 공용
 └ lib/
-   ├ sound.ts                     효과음 (M10-5, Q84): 소리 7개를 Web Audio 사인·삼각파로 합성(파일 없음), 배경 소리 `playBed`(10초세기 두근두근, M10-21), 켜고 끄기 저장(`hocade.sound`, 기본 켜짐), 사용자 동작 때 깨우기(모바일). 청취 페이지 `/dev/sound`
+   ├ sound.ts                     효과음 (M10-5, Q84): 소리 7개를 Web Audio 사인·삼각파로 합성(파일 없음), 배경 소리 `playBed`(10초세기 두근두근, M10-21), 설정 음량 적용, 사용자 동작 때 깨우기(모바일). 청취 페이지 `/dev/sound`
+   ├ music.ts                     배경음악 (M10-24, Q93): 곡 "통통 대기실"(음표 문자열)과 되풀이 시퀀서, 트는 곳 판단 `useBackgroundMusic`. Web Audio 합성(파일 없음, AudioContext는 sound.ts와 공유). 청취 페이지 `/dev/music`
+   ├ volume.ts                    효과음·배경음악의 음소거·음량 저장과 변경 알림 (M10-25). 설정 창이 바꾸고 sound.ts·music.ts가 읽는다
    ├ ws.ts                        PartySocket 래퍼: 붙을 때마다 새 티켓 → hello, 자동 재접속(1초부터 1.5배, 최대 10초, 재접속마다 0~3초 무작위 대기), 티켓의 roomId로 /ws?room= 연결, 시간 동기화, kicked·replaced·roomFull·방 없음이면 멈춤
    ├ netcode/                     B형 전용: 나·입력 없는 사물 예측(가장 최근 스냅샷 + rules.step), 상대 과거 상태(받은 스냅샷을 2틱 늦게), 입력 전송({seq, i}).
    │                              snap은 React state(room-store)를 거치지 않고 RoomSession → GameStage → 여기로 바로 온다
@@ -835,7 +840,7 @@ apps/web/
 루트 레이아웃이 **둘**인 것도 이 때문이다. `app/[lang]/layout.tsx`가 `<html lang={lang}>`을 렌더해 `/en` 정적 HTML에 `lang="en"`이 박히고, 주소에 lang이 없는 화면은 `app/(shell)/layout.tsx`가 맡는다 (`<html lang="ko">`로 그려 두고 붙은 뒤 `document.documentElement.lang`을 바꾼다).
 
 - **언어 없는 화면의 가리기 (M10-15).** `LocaleGateScript`(셸 레이아웃 `<head>`, 404는 본문 맨 앞)가 첫 그림 전에 `currentLocale()`과 같은 순서로 언어를 고르고, ko가 아니면 `<html>`에 `locale-pending`을 단다. `globals.css`가 그동안 `body`를 `visibility: hidden`으로 두고, `ClientIntlProvider`가 그 언어로 그린 뒤 클래스를 뗀다. 스크립트가 멈춰도 CSS 애니메이션으로 3초 뒤에는 보인다. 스크립트는 번들 전에 돌아야 해서 문자열(`LOCALE_GATE_SCRIPT`)이고, `currentLocale()`과 같은 답을 내는지는 `lib/i18n/locale.test.ts`가 본다. 한국어 사용자는 가리지 않는다
-- 홈 푸터의 `LanguageSwitch`가 고른 언어를 저장하므로, 방 화면도 같은 언어로 열린다. 방 안에는 언어 전환을 두지 않는다
+- 홈 푸터의 `LanguageSwitch`와 설정 창(⚙️)이 고른 언어를 저장하므로, 방 화면도 같은 언어로 열린다. 설정 창은 `/ko`·`/en` 페이지에서는 다른 언어 주소로 옮기고, 방 화면에서는 `LocaleSetterContext`로 새로고침 없이 바꾼다(방 연결 유지, SPEC M10-25 — 처음에는 방 안에 언어 전환을 두지 않았다). 경기 화면 설정 창에는 언어가 없다: 게임 캔버스 글은 씬을 만들 때 그려 바로 바뀌지 않는다
 - 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
 - 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
 - **씬이 그리는 글도 하드코딩하지 않는다.** 게임 `i18n.ts`에 키를 두고 `ctx.t(key, vars?)`로 읽는다 (§5). 언어마다 키가 같은지는 `packages/games/i18n.test.ts`가 지킨다

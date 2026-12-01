@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "../../components/Footer";
-import { CreateRoom, JoinByCode } from "../../components/Home";
+import { CreateRoom, HomeSettings, JoinByCode } from "../../components/Home";
 import { publicGameIds } from "../../lib/gameInfo";
 import type { Locale } from "../../lib/i18n/locale";
 import { pageMetadata } from "../../lib/seo";
@@ -38,7 +38,11 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
   const ids = publicGameIds();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-12 px-6 py-10" data-page="home">
+    <main
+      className="relative mx-auto flex min-h-dvh max-w-3xl flex-col gap-12 px-6 py-10"
+      data-page="home"
+    >
+      <HomeSettings className="absolute top-4 right-4" />
       <section className="mx-auto flex w-full max-w-sm flex-col gap-8">
         <div className="flex flex-col items-center gap-3 text-center">
           <h1 className="flex w-full justify-center">
