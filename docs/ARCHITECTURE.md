@@ -79,7 +79,7 @@ flowchart LR
 hocade/
 ├ apps/
 │  ├ web/                    Next.js (output: 'export')
-│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, [lang]/privacy·terms 정책, room/ 방
+│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, [lang]/for/[slug] 용도별 소개, [lang]/privacy·terms 정책, room/ 방
 │  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
 │  │  └ lib/                 ws 클라이언트, netcode(나 예측·상대 과거 상태·입력 전송), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
@@ -729,9 +729,11 @@ erDiagram
 apps/web/
 ├ app/                             루트 레이아웃이 둘이다 (§11.4)
 │  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
-│  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 하는 법 3단계 → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
-│  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4)
+│  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 하는 법 3단계 → 이럴 때 좋아요(용도 페이지 링크, M10-18) → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
+│  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4). 목록 아래에 이럴 때 좋아요(용도 페이지 링크)
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11)
+│  ├ [lang]/for/[slug]/page.tsx   용도별 소개 (M10-18·Q89): who-pays·party·classroom·video-call. 머리말 → 방 만들기 → 좋은 점 → 추천 게임(소개 페이지 링크) → 진행 방법 → 알아 둘 점.
+│  │                              문구는 메시지 `useCases.<slug>`, 주소·추천 게임 순서는 lib/useCases.ts. 링크는 components/UseCaseLinks.tsx(홈·게임 목록)
 │  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
 │  ├ (shell)/layout.tsx           주소에 lang이 없는 화면들의 <html>. 언어는 브라우저에서 고른다
 │  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)

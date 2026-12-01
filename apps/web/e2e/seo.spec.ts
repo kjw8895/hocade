@@ -17,10 +17,13 @@ test("sitemap.xml의 주소는 모두 hocade.com이고, 그 경로가 실제로 
   expect(res.status()).toBe(200);
   const xml = await res.text();
   const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
-  // 언어 2 × (홈 + 게임 목록 + 공개 게임 + 정책 2)
+  // 언어 2 × (홈 + 게임 목록 + 공개 게임 + 정책 2 + 용도 페이지)
   expect(locs).toEqual(expect.arrayContaining([`${SITE_URL}/ko`, `${SITE_URL}/en/games`]));
   expect(locs).toEqual(
     expect.arrayContaining([`${SITE_URL}/ko/games/gugudan`, `${SITE_URL}/en/privacy`]),
+  );
+  expect(locs).toEqual(
+    expect.arrayContaining([`${SITE_URL}/ko/for/who-pays`, `${SITE_URL}/en/for/video-call`]),
   );
   expect(locs.length % 2).toBe(0);
   // 방·`/`·데모는 넣지 않는다
@@ -54,6 +57,21 @@ test("색인 페이지에 canonical·hreflang·OG가 있고 그림이 열린다"
   await expect(head.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
     `${SITE_URL}/games/gugudan.png`,
+  );
+
+  // M10-18: 용도 페이지도 언어 짝(hreflang)과 OG 제목을 갖는다
+  await page.goto("/ko/for/who-pays");
+  await expect(head.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    `${SITE_URL}/ko/for/who-pays`,
+  );
+  await expect(head.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
+    "href",
+    `${SITE_URL}/en/for/who-pays`,
+  );
+  await expect(head.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    ko.useCases["who-pays"].heading,
   );
 
   await page.goto("/en");
