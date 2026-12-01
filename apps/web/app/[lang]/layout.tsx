@@ -7,13 +7,15 @@ import { AdSenseScript } from "../../components/AdSenseScript";
 import { GuestInit } from "../../components/GuestInit";
 import { routing } from "../../i18n/routing";
 import { LOCALES } from "../../lib/i18n/locale";
+import { ICONS, SITE_NAME, SITE_URL } from "../../lib/seo";
 import "../globals.css";
 
 export const metadata: Metadata = {
   // hreflang·OG 주소를 절대 주소로 만든다 (Lighthouse hreflang 감사는 상대 주소를 받지 않는다).
   // 운영 도메인은 SPEC Q1, 연결은 M0-10
-  metadataBase: new URL("https://hocade.com"),
-  title: "hocade",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
+  icons: ICONS,
 };
 
 /** 정적 내보내기라 ko·en 두 벌을 빌드 때 만든다. 그 밖의 lang은 주소로 만들 수 없다 */
