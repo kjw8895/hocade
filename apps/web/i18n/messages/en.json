@@ -282,6 +282,15 @@
         "Rank follows the order you escape. Anyone who runs out of time ties for last",
         "Players pass through each other without bumping"
       ]
+    },
+    "odd-tile": {
+      "summary": "Find the one tile with a slightly different shade and clear 12 boards as fast as you can.",
+      "rules": [
+        "Two boards of each size from 2×2 up to 7×7, 12 boards in all",
+        "The bigger the board, the smaller the shade difference",
+        "Each miss adds 2 seconds, and you keep looking on the same board",
+        "Fastest time plus penalties wins"
+      ]
     }
   },
   "useCases": {

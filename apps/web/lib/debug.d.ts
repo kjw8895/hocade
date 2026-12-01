@@ -19,6 +19,7 @@ declare global {
       patienceStairs?: () => unknown;
       rockPaperScissors?: () => unknown;
       maze?: () => unknown;
+      oddTile?: () => unknown;
     };
   }
 }

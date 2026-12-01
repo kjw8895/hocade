@@ -67,6 +67,21 @@ describe("createLocalBoardLoop", () => {
     expect(loop.peek().over).toBe(true);
   });
 
+  it("result.noRecord는 서버와 같이 결과에 싣는다 (다른 색 한 칸: 다 못 풂, M5-59)", () => {
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest,
+      rules: { ...rules, result: () => ({ value: 7, noRecord: true }) },
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 7, noRecord: true }]]);
+  });
+
   it("q는 순서대로 한 번씩, 받을지는 게임이 정한다 (시간 전 수는 그대로지만 순번은 넘어감)", () => {
     const { loop } = setup();
     loop.start();
