@@ -238,7 +238,7 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 | 빌드 | `apps/web/out`을 Capacitor `webDir`로 사용 → iOS/Android 프로젝트 생성 |
 | API 주소 | 앱은 로컬 파일에서 실행되므로 API·WS는 절대 주소(`https://hocade.com`) 사용, CORS 허용 |
 | 업데이트 | 스토어 심사 대기 → 서버의 `minBuild`로 강제 업데이트 안내 |
-| 광고 | AdMob (Capacitor 플러그인), 라운드 사이 전면 광고 |
+| 광고 | AdMob (Capacitor 플러그인), 웹과 같은 지점(로비 입장·경기 끝)의 전면 광고 (SPEC Q63) |
 | 로그인 | Apple 로그인 필수, 딥링크로 OAuth 복귀 |
 | 초대 링크 | Universal Links / App Links → 앱 설치 시 앱으로, 아니면 웹으로 |
 | CI | Fastlane 또는 EAS 대신 GitHub Actions macOS 러너 (검토) |
@@ -252,9 +252,69 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 | Cloudflare | 전 인프라, 도메인 DNS | M0 |
 | GitHub + Actions | 코드, CI/CD | M0 |
 | Sentry | 오류 추적 | M7 |
-| Google AdSense + H5 Games Ads | 웹 광고, 라운드 사이 `adBreak()` | M6 |
-| Kakao AdFit | 국내 보조 광고 | M6 |
+| Google AdSense + H5 Games Ads | 웹 광고. 전면(`adBreak()`)은 로비 입장·경기 끝 (SPEC Q63). H5 Games Ads는 따로 신청 | M6 |
+| Kakao AdFit | 국내 보조 광고 (SPEC Q81) | M6 |
 | CMP (Google 인증 CMP) | EEA·영국 동의 | M6 |
 | Google / Apple / Kakao OAuth | 회원 로그인 | M8 (웹 출시 이후) |
-| Google Search Console, 네이버 서치어드바이저 | SEO | M6 |
+| Google Search Console, Bing Webmaster Tools, 네이버 서치어드바이저 | 검색 등록 (§10, SPEC Q81) | M6 |
 | AdMob, App Store Connect, Google Play Console | 앱 | M9 |
+
+---
+
+## 10. 검색 엔진 등록 (영어권·한국 타겟)
+
+1차 타겟은 영어권과 한국이다 (SPEC Q81). 작업은 SPEC M6-6(색인 준비)·M6-18(등록)·M7-19(출시 4주 뒤 점검). 계정·DNS 작업은 사용자가 한다.
+
+### 등록할 검색 엔진
+
+| 검색 엔진 | 등록 | 이유 |
+|---|---|---|
+| Google | **Search Console** | 영어권 검색 대부분 |
+| Bing | **Bing Webmaster Tools** (Search Console에서 가져오기) | Bing 색인을 Yahoo·DuckDuckGo·Ecosia가 쓰고 AI 검색(Copilot 등)도 기댄다. 가져오기로 몇 분이면 끝난다 |
+| 네이버 | **네이버 서치어드바이저** | 국내 검색 점유율 1위. DNS 확인을 받지 않아 소유확인 메타 태그를 레이아웃에 넣는다 (M6-18) |
+| 다음 | 선택 | 점유율이 작다. 등록이 몇 분이면 끝나 여유가 있을 때 한다 |
+| IndexNow | 하지 않음 | 색인 페이지가 수십 장이고 자주 바뀌지 않아 sitemap으로 충분하다. 쓰려면 배포 워크플로에 외부 호출을 넣어야 한다 |
+
+Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신호는 **각 언어 페이지 자체와 hreflang**으로만 준다.
+
+### 색인할 주소와 막을 주소
+
+| 주소 | 색인 | 방법 |
+|---|---|---|
+| `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수)). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`) |
+| `/` | sitemap에 넣지 않음 | 브라우저에서 `/ko`·`/en`으로 보내는 빈 페이지 (SPEC Q61). hreflang으로 `/en`을 x-default로 알린다 |
+| 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex |
+| 데모 `/dev/*` | 안 함 | production 빌드에 없다 |
+| staging·preview `*.workers.dev` | 안 함 | noindex (M6-6) |
+| `hocade-prod.hocade.workers.dev` | 안 함 | 같은 내용이라 canonical이 `hocade.com`을 가리키게 한다 (M6-6) |
+| `www.hocade.com` | — | 대시보드 Redirect Rule로 루트에 보낸다 (§3) |
+
+### 순서
+
+| 단계 | 언제 | 누가 | 할 일 |
+|---|---|---|---|
+| 1. 소유권 확인 | 지금 해도 된다 (애드센스 심사와 무관) | 사용자 | Search Console에 **도메인 속성** `hocade.com`을 추가하고, 안내된 TXT 레코드를 Cloudflare DNS에 넣어 확인한다. 도메인 속성은 `www`·`http`까지 한 번에 본다 |
+| 2. 색인 준비 | M6-6 | Claude 구현, 사용자 production 배포 | sitemap·robots·canonical·hreflang·OG·staging noindex. 배포 뒤 `https://hocade.com/sitemap.xml`·`/robots.txt` 응답 확인 |
+| 3. Google 등록 | M6-18 (2단계 배포 뒤) | 사용자 | Search Console에 sitemap 제출 → `/en`·`/en/games`·게임 상세를 URL 검사해 canonical·hreflang 인식 확인 → 색인 생성 요청 |
+| 4. Bing·네이버 등록 | M6-18 | 사용자 (네이버 메타 태그는 Claude가 넣고 사용자가 배포) | Bing Webmaster Tools에서 "Google Search Console에서 가져오기" → sitemap 상태 확인. 네이버 서치어드바이저에서 사이트 추가 → 받은 메타 태그 값을 전달 → 배포 뒤 소유확인 → sitemap 제출 → 수집 현황 확인 |
+| 5. 오픈 | M7-11 | 사용자 | 영어권 런칭 채널(Product Hunt, Reddit r/WebGames, Show HN)과 국내 커뮤니티에 올려 외부 링크를 만든다 (RESEARCH §7) |
+| 6. 점검 | M7-19 (출시 4주 뒤) | 사용자가 수치 전달, Claude 정리 | 아래 지표를 기록하고 고칠 거리를 새 작업으로 올린다 |
+
+### 언어별 페이지 점검 (M6-6·M6-13과 함께)
+
+- `/en` 페이지의 `<html lang="en">`, title·description이 원어민이 읽기에 자연스러운가 (M6-13 영어 검수)
+- `/en` title·description에 영어 키워드를 넣는다 (RESEARCH §7: "online party games with friends", "multiplayer browser game no download", "games to play with coworkers")
+- `/ko` title·description에 한국어 키워드를 넣는다 (RESEARCH §7: "친구랑 하는 웹게임", "단체 게임 사이트")
+- 광고 자리 크기를 미리 잡아 Core Web Vitals(CLS)를 지킨다 (M6-8)
+- OG 이미지가 있어 공유 링크에 미리보기가 뜬다 (M6-6)
+
+### 점검 지표 (M7-19)
+
+| 지표 | 어디서 | 볼 것 |
+|---|---|---|
+| 색인된 페이지 / 제출한 페이지 | Search Console 페이지 색인, Bing 사이트 탐색기 | 빠진 페이지와 이유 |
+| 국가별 노출·클릭 | Search Console 실적(국가) | 미국·영국·캐나다·호주·인도 등 영어권과 한국 비중 |
+| 상위 검색어·클릭률 | Search Console 실적(검색어) | 노출은 많은데 클릭률이 낮은 페이지의 title·description |
+| Core Web Vitals | Search Console 경험 | 광고를 붙인 뒤 CLS가 나빠졌는가 |
+| 네이버 수집·노출 | 네이버 서치어드바이저 수집 현황·검색 노출 | 수집된 `/ko` 페이지 수, 노출·클릭 |
+| 광고 수익 | 애드센스 보고서(광고 단위별, 국가별), 애드핏 보고서 | 자리별 수익, `adBreak` 노출 수, 영어권·한국 단가 |
