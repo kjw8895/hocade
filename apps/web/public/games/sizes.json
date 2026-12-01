@@ -8,5 +8,6 @@
   "patience-stairs": [630, 1120],
   "rock-paper-scissors": [630, 1120],
   "maze": [630, 1120],
-  "odd-tile": [630, 1120]
+  "odd-tile": [630, 1120],
+  "color-trap": [630, 1120]
 }

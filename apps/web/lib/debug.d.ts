@@ -20,6 +20,7 @@ declare global {
       rockPaperScissors?: () => unknown;
       maze?: () => unknown;
       oddTile?: () => unknown;
+      colorTrap?: () => unknown;
     };
   }
 }

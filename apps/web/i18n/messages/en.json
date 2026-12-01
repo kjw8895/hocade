@@ -291,6 +291,15 @@
         "Each miss adds 2 seconds, and you keep looking on the same board",
         "Fastest time plus penalties wins"
       ]
+    },
+    "color-trap": {
+      "summary": "Don't read the word. Pick the colour it's painted in.",
+      "rules": [
+        "A colour name like \"RED\" appears painted in another colour",
+        "Normal uses red and blue, Hard adds yellow for three colours",
+        "Sometimes the word and its colour match. Just pick the painted colour",
+        "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ]
     }
   },
   "useCases": {

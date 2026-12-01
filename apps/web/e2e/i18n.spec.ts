@@ -225,20 +225,40 @@ test.describe("게임 소개 페이지", () => {
     await expect(page.getByRole("button", { name: ko.home.create })).toBeEnabled();
   });
 
-  // M10-12: 모바일은 2열 격자라 게임 전부가 두 화면 안에 든다
+  // M10-30: 모바일은 한 줄에 게임 하나인 아이콘 목록이다. 게임이 계속 늘어나므로 개수와 상관없는 기준으로 본다
+  // (첫 화면에 몇 개가 보이는가, 한 줄이 얼마나 낮은가). 기준값은 SPEC Q98
   test.describe("모바일 폭", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("게임 목록의 마지막 카드가 두 화면 안에 끝난다", async ({ page }, info) => {
+    test("게임 목록은 한 줄에 하나, 첫 화면에 8개 이상 보이고 한 줄은 96px 이하", async ({
+      page,
+    }, info) => {
       await page.goto("/ko/games");
       const cards = page.locator("[data-game]");
       await expect(cards).toHaveCount(publicGameIds().length);
-      // 썸네일이 늦게 와도 칸 크기는 aspect로 정해져 있다
-      const bottom = await cards
-        .last()
-        .evaluate((el) => el.getBoundingClientRect().bottom + scrollY);
-      expect(bottom).toBeLessThanOrEqual(844 * 2);
+      // 그림 크기는 width·height로 정해져 있어 그림이 늦게 와도 줄 높이는 그대로다
+      const boxes = await cards.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            left: r.left,
+            top: r.top + scrollY,
+            bottom: r.bottom + scrollY,
+            height: r.height,
+          };
+        }),
+      );
+      console.log(
+        `카드 높이 ${Math.max(...boxes.map((b) => b.height))}px, 첫 카드 위 ${boxes[0]!.top}px, ` +
+          `첫 화면 안 ${boxes.filter((b) => b.bottom <= 844).length}개`,
+      );
       await page.screenshot({ path: info.outputPath("games-mobile.png"), fullPage: true });
+      // 한 줄에 하나: 모든 카드의 왼쪽이 같다
+      expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(1);
+      for (const b of boxes) expect(b.height).toBeLessThanOrEqual(96);
+      expect(boxes.filter((b) => b.bottom <= 844).length).toBeGreaterThanOrEqual(8);
+      // 모바일은 썸네일 대신 로비 아이콘
+      await expect(cards.first().locator('img[src*="/games/icons/"]')).toBeVisible();
     });
   });
 
