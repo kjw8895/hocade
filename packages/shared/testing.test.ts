@@ -417,6 +417,19 @@ describe("checkManifest", () => {
       ]);
     }
   });
+
+  it("players.solo는 min ≥ 3일 때만 (SPEC Q17, M5-63)", () => {
+    const solo = (min: number) => ({
+      ...parallelManifest,
+      players: { min, max: 12, solo: true as const },
+    });
+    expect(checkManifest(solo(3))).toEqual([]);
+    for (const min of [1, 2]) {
+      expect(checkManifest(solo(min))).toEqual([
+        { check: "manifest", message: `players.solo는 players.min ≥ 3일 때만 (${min})` },
+      ]);
+    }
+  });
 });
 
 describe("roundResultMs (라운드 결과 페이즈 길이, SPEC M5-62)", () => {

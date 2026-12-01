@@ -15,7 +15,8 @@ export interface ValueText {
 
 /**
  * 순위표 한 줄을 게임에 맞는 글로 바꾼다. main은 큰 글씨, sub는 곁들이는 글.
- * - manifest.scoring.metric이 points면 점수, survival이면 ms라 0.1초, time이면 1/100초 (10초세기)
+ * - manifest.scoring.metric이 points면 점수, number면 숫자 그대로(눈치 숫자가 고른 숫자),
+ *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기)
  * - record(순위와 함께 보여 줄 기록)가 있으면 기록이 main, 순위를 정한 value가 sub다.
  *   value 이름은 게임 문구의 valueLabel(10초세기: "오차")을 붙인다
  */
@@ -28,6 +29,7 @@ export function describeValue(
 ): { main: string; sub?: string } {
   const metric = gameId ? games[gameId as keyof typeof games]?.manifest.scoring.metric : "points";
   if (metric === "points" || metric === undefined) return { main: t.points(value) };
+  if (metric === "number") return { main: String(record ?? value) };
   const sec = (ms: number) => t.seconds((ms / 1000).toFixed(metric === "time" ? 2 : 1));
   const label = gameText(gameId, lang)?.valueLabel;
   const labeled = label ? t.labeled(label, sec(value)) : sec(value);
@@ -40,7 +42,9 @@ type EntryValue = { value: number; record?: number; noRecord?: true; eliminated?
 /**
  * 순위표 한 줄의 값 글. `noRecord`(못 끝냄)면 여럿일 때는 빈 글(순위만), 혼자일 때는 게임 문구
  * noRecordLabel(인내의 계단: "시간 안에 못 올랐어요") 또는 "기록 없음" (SPEC M5-31).
- * `eliminated`(탈락)면 기록이 main, "탈락"이 sub이고 기록이 없으면(안 멈춤) "탈락"만. 혼자여도 같다 (SPEC Q94)
+ * `eliminated`(탈락)면 기록이 main, "탈락"이 sub이고 기록이 없으면(안 멈춤) "탈락"만. 혼자여도 같다 (SPEC Q94).
+ * 게임 문구가 있으면 "탈락" 대신 쓴다: 기록이 있으면 eliminatedLabel(눈치 숫자: "7 · 겹침"),
+ * 기록이 없으면 noPlayLabel(눈치 숫자: "고르지 않음")
  */
 export function describeEntry(
   gameId: string | null,
@@ -55,11 +59,12 @@ export function describeEntry(
     return { main: label ?? t.noRecord() };
   }
   if (entry?.eliminated) {
-    if (entry.record === undefined) return { main: t.eliminated() };
+    const text = gameText(gameId, lang);
+    if (entry.record === undefined) return { main: text?.noPlayLabel ?? t.eliminated() };
     // record가 있으면 describeValue의 main이 기록 글이다 ("10.23초")
     return {
       main: describeValue(gameId, entry.value, entry.record, t, lang).main,
-      sub: t.eliminated(),
+      sub: text?.eliminatedLabel ?? t.eliminated(),
     };
   }
   return describeValue(gameId, entry?.value ?? 0, entry?.record, t, lang);

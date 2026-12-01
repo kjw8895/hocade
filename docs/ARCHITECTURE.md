@@ -159,17 +159,18 @@ export interface GameManifest<D extends string = string> {
   id: string;                     // "gugudan"
   version: number;                // 규칙이 바뀌면 증가 (클라이언트 호환 판단)
   kind: GameKind;
-  players: { min: number; max: number };
-  // 방 인원 > players.max 이면 후보에서 제외 (조 나누기 없음, SPEC Q20)
+  players: { min: number; max: number; solo?: true };
+  // 방 인원 > players.max 이면 후보에서 제외 (조 나누기 없음, SPEC Q20).
+  // solo: true면 min(≥ 3)이 커도 혼자는 할 수 있다. 그 사이 인원은 안 된다 (눈치 숫자: 1명·3~12명, §6.3, SPEC Q17)
   difficulties: readonly D[];     // ["easy", "normal", "hard"]
   defaultDifficulty: D;
   durationSec: number;            // 제한시간
   scoring: {
-    metric: "points" | "time" | "survival";
+    metric: "points" | "time" | "survival" | "number";  // number: 숫자 그대로 "7" (눈치 숫자가 고른 숫자)
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
-  input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
+  input: { actions: readonly InputAction[]; touchButtons?: false }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3)
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
   revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
@@ -298,6 +299,7 @@ export interface GameScene {
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 B형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
 - `GameSceneContext.reveal?.onRanking(cb)`는 공개 시간(`manifest.revealSec`)이 있는 게임에만 있다 (SPEC M5-62). 라운드가 끝나 순위가 오면 cb를 부르고, 이미 와 있으면 구독하자마자 한 번 부른다(재접속하면 씬이 늦게 뜬다). 공개 동안 씬은 그대로 살아 있으므로 연출을 이어 그리면 된다. 길이는 서버가 정하고 화면은 결과 마감 − `ROUND_RESULT_MS`에 결과 화면으로 넘어간다
+- `GameSceneContext.events.emit(type, payload)`은 씬 → 화면 알림이다. 방 화면은 화면에 쓰지 않고 type별 마지막 값만 E2E 디버그 훅 `window.__hocade.sceneEvent(type)`에 남긴다 (눈치 숫자의 공개 진행 `reveal`, SPEC M5-63). 데모 페이지는 게임마다 필요한 것을 자기 훅에 싣는다
 - `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 음소거·음량·소리 합성은 웹(`lib/sound.ts`, 설정은 `lib/volume.ts`)이 맡아 음소거면 아무 일도 하지 않고, 깔린 뒤에 음소거하면 배경 소리도 바로 그친다. 크기는 설정 창의 효과음 음량을 따른다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
 - **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
 - **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
@@ -474,7 +476,7 @@ stateDiagram-v2
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 **그 게임의 기본 난이도로 대체**(`difficultyFor`). 난이도가 하나뿐인 게임은 설정을 무시하고, 로비의 그 라운드 줄에 "난이도 고정"으로 표시 |
 | 라운드 수 | 1~5, 기본 3. 새 방은 3라운드 모두 무작위, 난이도 normal (SPEC Q37) |
 | 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 게임은 라운드 시작(카운트다운 진입) 때 그때 인원으로 정한다. 무작위는 인원에 맞는 후보 중 이번 경기에서 가장 덜 나온 게임에서 뽑는다 (지정 라운드로 나온 게임도 센다). 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (`pickRoundGame`) |
-| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 인원에 맞는 게임이 없으면 시작 불가 (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임만 |
+| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 인원에 맞는 게임이 없으면 시작 불가 (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임과 `players.solo`인 게임만 (`fitsPlayers`, SPEC Q17. 눈치 숫자는 1명·3~12명이라 2명이면 지정·무작위 모두 후보가 아니다) |
 | 경기 중 인원 감소 | 다음 라운드의 지정 게임을 지금 인원으로 못 하면 그 라운드만 인원에 맞는 게임으로 무작위 대체, 맞는 게임이 없으면 그 라운드를 건너뛴다. 남은 라운드가 없으면 최종 결과 (SPEC Q19). 인원은 자리 수(재접속 유예 중 포함)다 |
 
 ### 6.4 점수 규칙
@@ -779,7 +781,7 @@ apps/web/
    ├ localLoop.ts                 혼자 플레이(B형): 브라우저 안에서 서버 역할 (net 모양이 서버 연결과 같음)
    ├ localParallelLoop.ts         혼자 플레이(A형): 같은 시드로 문제를 만들고 서버와 같은 규칙으로 채점 (dev 데모용)
    ├ localBoardLoop.ts            혼자 플레이(A형 판형): 같은 판·같은 move·result (dev 데모용)
-   ├ resultText.ts                결과 값 글: metric별 단위, 기록(record)이 있으면 "9.77초 · 오차 0.23초"
+   ├ resultText.ts                결과 값 글: metric별 단위, 기록(record)이 있으면 "9.77초 · 오차 0.23초". 탈락은 게임 문구 eliminatedLabel·noPlayLabel이 있으면 "탈락" 대신 ("7 · 겹침", "고르지 않음")
    ├ shareCard.ts                 결과 공유 (M3-7): 순위 → Canvas 2D 카드 PNG와 붙여넣기용 글. 계산은 순수 함수
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
@@ -824,6 +826,7 @@ apps/web/
 - `direction` 액션은 `dirs`(**에지**: 지난 읽기 이후 누른 방향을 누른 순서 그대로)만 낸다. `move`와 달리 누르고 있어도 한 번만 들어오므로, A형 공통 규칙("키는 누르는 순간 한 번만")을 쓰는 게임이 이쪽을 선언한다 (편 가르기·가위바위보·정사각형 채우기)
 - 터치 조작부(`TouchControls`)는 **주 입력이 터치인 기기(`(pointer: coarse)`)에서만 보인다** (SPEC M10-28). 게임 안내의 키보드·터치 문구(`hud.touch`)와 같은 기준이고, CSS로 가려 정적 HTML 첫 화면부터 맞는다. 숨겨도 요소는 남는다. 데스크톱(마우스·트랙패드)은 키보드로 한다
 - `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
+- 매니페스트 `input.touchButtons: false`면 `action1`·`action2`를 선언해도 터치 A·B 버튼을 그리지 않는다 (`touchLayout(actions, buttons)`). 키보드로는 Space를 쓰고 터치는 씬이 캔버스 안에 자기 버튼을 그리는 게임용이다 (눈치 숫자의 가리기: Space·J 또는 씬의 가리기 버튼, SPEC M5-63)
 - 씬이 그린 버튼은 Phaser 포인터로 터치를 받는다. Phaser 기본 터치 포인터는 1개라 한 손가락이 닿아 있는 동안 다른 터치를 버리므로, `GameCanvas`가 `input.activePointers: 3`으로 늘린다 (양손 번갈아 누르기, M5-19)
 - Phaser 4는 캔버스에 `touch-action`을 걸지 않는다 (`TouchAction` 모듈이 있지만 호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있으므로, `GameCanvas`가 캔버스를 감싼 요소에 `touch-none`을 건다. `touch-action`은 터치 지점의 조상까지 함께 보기 때문에 캔버스에 적용된다 — 캔버스가 언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)
 - `run`(달리기)은 **버튼이 아니다.** 터치 버튼이 생기지 않고, 켜는 방법이 플랫폼마다 다르되 결과(`run: true/false`)만 서버로 보낸다. 서버는 틱마다 최신 입력만 보므로 브라우저에서 판단한다
@@ -920,6 +923,7 @@ apps/web/
 | ADR-38 | 정해진 조건이면 기록과 상관없이 꼴찌로 보내는 규칙(10초세기 어려움의 탈락)은 `ParallelRules`의 선택 훅 `eliminated`와 `RankEntry.eliminated`로 두고, `rankByValue`가 rank = 인원 수(0점)로 매긴다. 표시용 선택 필드라 `PROTOCOL_VERSION`은 그대로 (SPEC M10-26, Q94) | 오차를 아주 큰 값으로 바꾸기만 하기(동점자가 높은 쪽 점수를 받아 공동 꼴찌도 점수를 받는다), `PROTOCOL_VERSION` 올리기 | 탈락은 0점이어야 한다 (사용자 결정). 못 끝낸 사람(`rankByFinish`)과 같은 예외라 점수 계산은 `roundScores` 그대로다. 이전 클라이언트는 `eliminated`를 버려도 서버가 정한 순위·점수는 맞고 글자만 "오차"로 보여 주므로, 열린 화면을 모두 끊는 버전 올리기는 치를 값이 아니다 (ADR-18과 같은 판단, 사용자 결정) |
 | ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)에는 정적 `/`를 그대로 줘서 두 언어 미리보기를 지킨다 |
 | ADR-40 | 남의 선택에 따라 순위가 갈리는 판형 게임(눈치 숫자)은 `BoardRules`의 선택 훅 **`settle`**(모두의 play를 한꺼번에 받아 사람마다 결과)로 둔다. 훅이 없는 게임은 사람마다 `result` 그대로이고, 서버와 로컬 루프는 같은 `boardEntries`로 채점한다 (SPEC M5-61) | `result`에 다른 참가자의 play를 함께 넘기기(기존 판형 4종 시그니처가 모두 바뀜), 눈치 숫자를 B형으로(숫자 하나 고르는 게임에 틱 타이머·비용) |
+| ADR-41 | 눈치 숫자(SPEC M5-63)의 가리기는 `action1`(Space·J)로 받고 매니페스트 `input.touchButtons: false`로 터치 A 버튼을 끈 채 씬이 가리기 버튼을 그린다. 결과 글은 metric `number`(숫자 그대로)와 게임 문구 `eliminatedLabel`·`noPlayLabel`(없으면 "탈락")로 낸다 (2026-12-01 사용자 결정) | 씬이 Phaser 키보드를 직접 읽기(모든 게임이 `ctx.input`으로 받는 구조에서 벗어남), 터치 A 버튼을 가리기로 쓰기(씬 버튼과 둘), 게임 i18n에 표시 함수 두기(게임 문구가 문자열만 담는 구조가 바뀜) |
 
 ---
 

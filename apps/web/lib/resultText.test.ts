@@ -73,3 +73,28 @@ describe("describeEntry (M10-26: 탈락)", () => {
     expect(formatEntry("ten-seconds", out, t, "ko", true)).toBe("탈락");
   });
 });
+
+describe("describeEntry (M5-63: 눈치 숫자, metric number + 게임 탈락 문구)", () => {
+  it("혼자 고른 숫자는 숫자 그대로 (점 없음)", () => {
+    expect(formatEntry("unique-pick", { value: 7 }, t)).toBe("7");
+    expect(formatEntry("unique-pick", { value: 3 }, t, "ko", true)).toBe("3");
+  });
+
+  it("겹치면 숫자 · 겹침 (게임 문구 eliminatedLabel)", () => {
+    const out = { value: 7, record: 7, eliminated: true as const };
+    expect(describeEntry("unique-pick", out, t)).toEqual({ main: "7", sub: "겹침" });
+    expect(formatEntry("unique-pick", out, t, "en")).toBe("7 · Taken");
+  });
+
+  it("고르지 않으면 고르지 않음 (게임 문구 noPlayLabel). 혼자여도 같다", () => {
+    const out = { value: 0, eliminated: true as const };
+    expect(formatEntry("unique-pick", out, t)).toBe("고르지 않음");
+    expect(formatEntry("unique-pick", out, t, "ko", true)).toBe("고르지 않음");
+  });
+
+  it("게임 문구가 없는 게임은 그대로 탈락", () => {
+    expect(formatEntry("ten-seconds", { value: 1, record: 10_100, eliminated: true }, t)).toBe(
+      "10.10초 · 탈락",
+    );
+  });
+});

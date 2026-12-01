@@ -51,6 +51,9 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   if (min < 1) bad(`players.min(${min}) < 1`);
   if (max > MAX_ROOM) bad(`players.max(${max}) > 방 최대 인원 ${MAX_ROOM}`);
   if (min > max) bad(`players.min(${min}) > players.max(${max})`);
+  // solo 예외는 혼자가 원래 안 되는 게임(min ≥ 2)에만 뜻이 있고, 2명이 빠지는 눈치 숫자처럼 min ≥ 3을 전제한다
+  if (manifest.players.solo !== undefined && min < 3)
+    bad(`players.solo는 players.min ≥ 3일 때만 (${min})`);
   if (manifest.difficulties.length === 0) bad("difficulties가 비어 있음");
   if (!manifest.difficulties.includes(manifest.defaultDifficulty)) {
     bad(`defaultDifficulty(${manifest.defaultDifficulty})가 difficulties에 없음`);

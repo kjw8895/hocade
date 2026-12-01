@@ -1,0 +1,492 @@
+{
+  "frames": {
+    "p0-idle": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p0-cheer": {
+      "frame": {
+        "x": 116,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p1-idle": {
+      "frame": {
+        "x": 232,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p1-cheer": {
+      "frame": {
+        "x": 348,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p2-idle": {
+      "frame": {
+        "x": 464,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p2-cheer": {
+      "frame": {
+        "x": 580,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p3-idle": {
+      "frame": {
+        "x": 0,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p3-cheer": {
+      "frame": {
+        "x": 116,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p4-idle": {
+      "frame": {
+        "x": 232,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p4-cheer": {
+      "frame": {
+        "x": 348,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p5-idle": {
+      "frame": {
+        "x": 464,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p5-cheer": {
+      "frame": {
+        "x": 580,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p6-idle": {
+      "frame": {
+        "x": 0,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p6-cheer": {
+      "frame": {
+        "x": 116,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p7-idle": {
+      "frame": {
+        "x": 232,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p7-cheer": {
+      "frame": {
+        "x": 348,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p8-idle": {
+      "frame": {
+        "x": 464,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p8-cheer": {
+      "frame": {
+        "x": 580,
+        "y": 304,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p9-idle": {
+      "frame": {
+        "x": 0,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p9-cheer": {
+      "frame": {
+        "x": 116,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p10-idle": {
+      "frame": {
+        "x": 232,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p10-cheer": {
+      "frame": {
+        "x": 348,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p11-idle": {
+      "frame": {
+        "x": 464,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p11-cheer": {
+      "frame": {
+        "x": 580,
+        "y": 456,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    }
+  },
+  "meta": {
+    "image": "atlas.svg",
+    "size": {
+      "w": 696,
+      "h": 608
+    },
+    "scale": "1"
+  }
+}

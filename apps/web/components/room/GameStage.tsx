@@ -147,6 +147,8 @@ export function GameStage({
     const stage = previewsStage(game.manifest) ? createStageNet() : null;
     stageNet.current = stage;
     stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
+    const sceneEvents = new Map<string, unknown>();
+    window.__hocade = { ...window.__hocade, sceneEvent: (type) => sceneEvents.get(type) };
     setCtx({
       me,
       players: latest.current.players.map((p) => ({
@@ -184,7 +186,8 @@ export function GameStage({
             /** A형은 서버가 스냅샷을 보내지 않는다 */
             onSnapshot: () => () => {},
           },
-      events: { emit: () => {} },
+      // 씬 알림은 화면에 쓰지 않는다. 마지막 값만 E2E 디버그 훅(sceneEvent)에 남긴다 (눈치 숫자 공개 진행, M5-63)
+      events: { emit: (type, payload) => sceneEvents.set(type, payload) },
       // 정답·오답 소리 (SPEC M10-5)와 배경 소리 (M10-21). 꺼져 있으면 아무것도 하지 않는다
       sound: { play: playSound, bed: playBed },
       // 게임 문구 (씬이 그리는 이름표·안내 등). 키 그대로 내보내면 키 이름이 보인다
@@ -208,6 +211,7 @@ export function GameStage({
       stage?.detach();
       stageNet.current = null;
       setCtx(null);
+      window.__hocade = { ...window.__hocade, sceneEvent: undefined };
     };
   }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, lang]);
 
@@ -317,6 +321,7 @@ export function GameStage({
       {!revealing && (
         <TouchControls
           actions={game.manifest.input.actions}
+          buttons={game.manifest.input.touchButtons !== false}
           stage={game.manifest.stage}
           state={touch}
         />

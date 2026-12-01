@@ -128,19 +128,27 @@ export interface GameManifest<D extends string = string> {
   /** 규칙이 바뀌면 증가 (클라이언트 호환 판단) */
   version: number;
   kind: GameKind;
-  /** 방 인원이 이 범위를 벗어나면 후보에서 제외 (조 나누기 없음, SPEC Q20). max ≤ 12 */
-  players: { min: number; max: number };
+  /**
+   * 방 인원이 이 범위를 벗어나면 후보에서 제외 (조 나누기 없음, SPEC Q20). max ≤ 12.
+   * solo: true면 min이 더 커도 혼자(1명)는 할 수 있다. 그 사이 인원은 안 된다 (눈치 숫자: 1명·3~12명, SPEC Q17)
+   */
+  players: { min: number; max: number; solo?: true };
   /** 난이도가 하나뿐이면 방 설정을 무시한다 (SPEC Q3) */
   difficulties: readonly D[];
   defaultDifficulty: D;
   /** 제한시간 */
   durationSec: number;
   scoring: {
-    metric: "points" | "time" | "survival";
+    /** points: 점수 "7점", time·survival: ms를 초로, number: 숫자 그대로 "7" (눈치 숫자가 고른 숫자) */
+    metric: "points" | "time" | "survival" | "number";
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";
   };
-  input: { actions: readonly InputAction[] };
+  /**
+   * actions: 쓰는 입력. touchButtons: false면 action1·action2를 선언해도 터치 기기에 버튼을 자동으로 그리지 않는다
+   * (키보드로만 쓰고 터치는 씬이 캔버스 안에 직접 버튼을 그리는 게임. 눈치 숫자의 가리기: Space와 씬 버튼)
+   */
+  input: { actions: readonly InputAction[]; touchButtons?: false };
   /**
    * 무대 밝기. 씬 배경과 화면에 겹치는 조작부(TouchControls)가 같은 값을 본다 (M5-25).
    * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay

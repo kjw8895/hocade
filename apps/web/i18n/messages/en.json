@@ -300,6 +300,17 @@
         "Sometimes the word and its colour match. Just pick the painted colour",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
+    },
+    "unique-pick": {
+      "summary": "Pick the biggest number nobody else picks.\nOutguess everyone to win.",
+      "rules": [
+        "Pick one number from 1 up to the number of players",
+        "Change it as often as you like within 10 seconds, and use Hide to cover your screen",
+        "The biggest number picked by only one player wins",
+        "Matching someone else or not picking puts you joint last with 0 points",
+        "When time is up, picks are revealed one by one from the smallest",
+        "Needs 3 or more players. Solo practice picks from 1 to 3"
+      ]
     }
   },
   "useCases": {

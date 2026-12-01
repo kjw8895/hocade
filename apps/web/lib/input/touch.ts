@@ -56,11 +56,13 @@ export interface TouchLayout {
  * 매니페스트 input.actions → 터치 UI 배치. move면 왼쪽 조이스틱, action1·action2는 오른쪽 버튼.
  * number·direction에는 아무것도 배치하지 않는다 — 숫자패드·방향 버튼은 게임 씬이 캔버스 안에
  * 직접 그린다 (구구단의 숫자패드, 편 가르기의 방향 버튼).
+ * buttons가 false(manifest.input.touchButtons: false)면 action1·action2 버튼도 그리지 않는다 —
+ * 키보드로만 쓰고 터치는 씬이 직접 버튼을 그리는 게임 (눈치 숫자의 가리기)
  */
-export function touchLayout(actions: readonly InputAction[]): TouchLayout {
+export function touchLayout(actions: readonly InputAction[], buttons = true): TouchLayout {
   return {
     joystick: actions.includes("move"),
-    buttons: (["action1", "action2"] as const).filter((a) => actions.includes(a)),
+    buttons: buttons ? (["action1", "action2"] as const).filter((a) => actions.includes(a)) : [],
     run: actions.includes("run"),
   };
 }

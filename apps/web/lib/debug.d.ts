@@ -21,6 +21,10 @@ declare global {
       maze?: () => unknown;
       oddTile?: () => unknown;
       colorTrap?: () => unknown;
+      /** 눈치 숫자 데모: 로컬 루프 진행 + 씬이 알린 공개 진행 (M5-63) */
+      uniquePick?: () => unknown;
+      /** 방 화면: 이번 라운드 씬이 마지막으로 알린 값 (type별, 눈치 숫자 "reveal"). 라운드가 바뀌면 지워진다 */
+      sceneEvent?: (type: string) => unknown;
     };
   }
 }
