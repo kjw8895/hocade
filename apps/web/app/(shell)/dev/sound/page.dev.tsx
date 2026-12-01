@@ -130,11 +130,10 @@ export default function SoundDemoPage() {
       </section>
 
       <section className="flex flex-col gap-3" data-section="tension">
-        <h2 className="font-bold">10초세기 두근두근 (M10-21, Q91)</h2>
+        <h2 className="font-bold">10초세기 두근두근 (M10-21·M10-23, Q91·Q92)</h2>
         <p className="text-chalk-dim text-sm">
-          플레이 15초 동안 깔리고 멈추면 그친다. 시간을 셀 단서가 되지 않게 간격이 0.55~1.45초
-          사이에서 매번 무작위다. 깔아 두고 아래 멈춤을 눌러 &quot;찰칵&quot;과 함께 들어 본다.
-          효과음을 꺼 두면 나지 않는다.
+          플레이 15초 동안 2.8초마다 일정하게 뛰고 멈추면 그친다. 깔아 두고 아래 멈춤을 눌러
+          &quot;찰칵&quot;과 함께 들어 본다. 효과음을 꺼 두면 나지 않는다.
         </p>
         <Button block onClick={playHeartbeat}>
           ▶ 두근두근 15초 깔기

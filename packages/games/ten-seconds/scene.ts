@@ -138,7 +138,7 @@ export const scene: GameScene = {
           })
           .setOrigin(0.5);
 
-        // 긴장 소리 (M10-21): 플레이가 끝날 때까지 남은 시간만큼 두근두근을 깐다. 간격이 불규칙해서 시간 단서가 되지 않는다.
+        // 긴장 소리 (M10-21): 플레이가 끝날 때까지 남은 시간만큼 두근두근을 깐다. 2.8초마다 일정하게 뛰어 10초에 3.6박뿐이라 정확한 시간 단서가 되지 않는다 (Q92).
         // 멈추면 그치고, 멈추지 않으면 제한시간에 끝난다. 씬이 내려가도(라운드 끝·방 나가기) 그친다
         const leftSec = (durationMs - Math.max(0, performance.now() - this.start)) / 1000;
         this.stopBed = ctx.sound?.bed?.("heartbeat", leftSec) ?? null;

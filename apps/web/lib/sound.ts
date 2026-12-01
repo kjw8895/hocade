@@ -185,8 +185,6 @@ const BED_GAIN = 0.5;
 /** 깔려 있는 배경 소리를 멈추는 함수들. 소리를 끄면 모두 부른다 */
 const activeBeds = new Set<() => void>();
 
-const between = (min: number, max: number) => min + Math.random() * (max - min);
-
 /** 짧은 음 하나를 bus로 (배경 소리용: 크기는 절대값) */
 function blip(
   ctx: AudioContext,
@@ -211,13 +209,16 @@ function blip(
   osc.stop(at + dur + 0.02);
 }
 
+/** 두근두근 간격 (초). /dev/sound에서 0.6~2.8초 후보를 들어 보고 고른 값 (M10-23, Q92) */
+const HEARTBEAT_INTERVAL = 2.8;
+
 /**
- * 두근두근 (10초세기 긴장 소리, M10-21·Q91). 낮은 "두-근"이 0.55~1.45초 사이 **무작위 간격**으로 난다 —
- * 1초마다 울리면 그 소리를 세어 10초를 맞힐 수 있어 숫자 가림이 무력해진다. 휴대폰 스피커는 아주 낮은 소리를
- * 못 내서 배음(2배)을 함께 깐다. t0부터 end 전까지 미리 예약한다
+ * 두근두근 (10초세기 긴장 소리, M10-21·Q91). 낮은 "두-근"이 HEARTBEAT_INTERVAL마다 **일정하게** 난다.
+ * 간격이 길어 10초 동안 3.6박뿐이라 박을 세어 10초를 정확히 맞히기는 어렵다 (4번째 박 8.4초, 5번째 11.2초).
+ * 휴대폰 스피커는 아주 낮은 소리를 못 내서 배음(2배)을 함께 깐다. t0부터 end 전까지 미리 예약한다
  */
 function scheduleHeartbeat(ctx: AudioContext, bus: AudioNode, t0: number, end: number) {
-  for (let t = t0; t < end; t += between(0.55, 1.45)) {
+  for (let t = t0; t < end; t += HEARTBEAT_INTERVAL) {
     for (const [dt, peak] of [
       [0, 0.9],
       [0.14, 0.6],
