@@ -195,6 +195,23 @@ test.describe("게임 소개 페이지", () => {
     await expect(page.getByRole("button", { name: ko.home.create })).toBeEnabled();
   });
 
+  // M10-12: 모바일은 2열 격자라 게임 전부가 두 화면 안에 든다
+  test.describe("모바일 폭", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("게임 목록의 마지막 카드가 두 화면 안에 끝난다", async ({ page }, info) => {
+      await page.goto("/ko/games");
+      const cards = page.locator("[data-game]");
+      await expect(cards).toHaveCount(publicGameIds().length);
+      // 썸네일이 늦게 와도 칸 크기는 aspect로 정해져 있다
+      const bottom = await cards
+        .last()
+        .evaluate((el) => el.getBoundingClientRect().bottom + scrollY);
+      expect(bottom).toBeLessThanOrEqual(844 * 2);
+      await page.screenshot({ path: info.outputPath("games-mobile.png"), fullPage: true });
+    });
+  });
+
   test("어느 페이지에서든 홈과 게임 목록으로 갈 수 있다 (지금 보는 페이지 링크는 없다)", async ({
     page,
   }) => {
