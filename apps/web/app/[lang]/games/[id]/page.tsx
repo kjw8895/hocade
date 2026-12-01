@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { Footer } from "../../../../components/Footer";
 import { gameFacts, manifestOf, publicGameIds } from "../../../../lib/gameInfo";
 import type { Locale } from "../../../../lib/i18n/locale";
+import { pageMetadata } from "../../../../lib/seo";
 import sizes from "../../../../public/games/sizes.json";
 
 // 게임 한 종의 소개 (M6-4). 글은 i18n/messages의 gameAbout, 값(인원·시간·난이도)은 매니페스트에서 온다.
@@ -28,18 +29,16 @@ export async function generateMetadata({
   if (!manifest) return {};
   const about = await getTranslations({ locale: lang, namespace: "gameAbout" });
   const name = texts[id as keyof typeof texts][lang as Locale].name;
-  return {
+  const [width, height] = sizes[id as keyof typeof sizes];
+  return pageMetadata({
+    lang,
+    path: `/games/${id}`,
     title: `${name} · hocade`,
+    ogTitle: name,
     description: about(`${id}.summary`),
-    alternates: {
-      languages: {
-        ko: `/ko/games/${id}`,
-        en: `/en/games/${id}`,
-        "x-default": `/en/games/${id}`,
-      },
-    },
-    openGraph: { title: name, description: about(`${id}.summary`), images: [`/games/${id}.png`] },
-  };
+    // 공유 미리보기는 그 게임의 화면
+    image: { url: `/games/${id}.png`, width, height },
+  });
 }
 
 export default async function GamePage({

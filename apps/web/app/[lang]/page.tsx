@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Home } from "../../components/Home";
+import { pageMetadata } from "../../lib/seo";
 
 export async function generateMetadata({
   params,
@@ -9,11 +10,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { lang } = await params;
   const t = await getTranslations({ locale: lang, namespace: "home" });
-  return {
-    title: "hocade",
-    description: t("description"),
-    alternates: { languages: { ko: "/ko", en: "/en", "x-default": "/en" } },
-  };
+  return pageMetadata({ lang, path: "", title: t("title"), description: t("description") });
 }
 
 export default async function HomePage({ params }: { params: Promise<{ lang: string }> }) {

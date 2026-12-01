@@ -731,6 +731,7 @@ apps/web/
 │  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)
 │  ├ (shell)/room/page.tsx        방 (로비·게임·결과, 클라이언트 전용, noindex)
 │  ├ (shell)/dev/*/page.dev.tsx   개발용 데모 (noindex). HOCADE_DEV_PAGES=false 빌드(production)에서 빠짐
+│  ├ sitemap.ts, robots.ts        out/sitemap.xml·robots.txt (정적 생성, M6-6). 목록은 lib/seo.ts의 indexedPaths
 │  └ not-found.tsx                없는 주소 (out/404.html). 루트 레이아웃 밖이라 바탕을 직접 건다
 ├ i18n/
 │  ├ routing.ts                   locales ko·en, localePrefix always (미들웨어 없음)
@@ -764,6 +765,8 @@ apps/web/
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
    ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(숨김 제외)과 매니페스트 요약 (M6-4)
+   ├ seo.ts                       색인 페이지 메타데이터(pageMetadata: canonical·hreflang·OG·Twitter), sitemap 항목, 아이콘, 방 초대·`/` 미리보기 문구 (M6-6·M10-1·M10-2)
+   ├ policy.ts                    정책 페이지 이메일·시행일, 본문 링크 조각 (M6-5)
    ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수 (현재 꺼 둠 → FEATURES.reactions)
    └ i18n/
 ```

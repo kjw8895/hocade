@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Footer } from "../../../components/Footer";
 import { gameFacts, manifestOf, publicGameIds } from "../../../lib/gameInfo";
 import type { Locale } from "../../../lib/i18n/locale";
+import { pageMetadata } from "../../../lib/seo";
 import sizes from "../../../public/games/sizes.json";
 
 // 게임 목록 (M6-4). 검색으로 들어온 사람이 처음 보는 페이지이자, 게임 소개 페이지로 가는 내부 링크다
@@ -17,11 +18,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { lang } = await params;
   const t = await getTranslations({ locale: lang, namespace: "games" });
-  return {
+  return pageMetadata({
+    lang,
+    path: "/games",
     title: `${t("title")} · hocade`,
     description: t("subtitle"),
-    alternates: { languages: { ko: "/ko/games", en: "/en/games", "x-default": "/en/games" } },
-  };
+  });
 }
 
 export default async function GamesPage({ params }: { params: Promise<{ lang: string }> }) {

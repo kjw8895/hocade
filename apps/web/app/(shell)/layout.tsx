@@ -4,12 +4,16 @@ import { AdSenseScript } from "../../components/AdSenseScript";
 import { ClientIntlProvider } from "../../components/ClientIntlProvider";
 import { GuestInit } from "../../components/GuestInit";
 import { DEFAULT_LOCALE } from "../../lib/i18n/locale";
+import { ICONS, SITE_NAME, SITE_URL } from "../../lib/seo";
 import "../globals.css";
 
 // 주소에 lang이 없는 화면들(`/`, 방 `/K7QM`, 데모 페이지)의 루트 레이아웃.
 // 언어 페이지(app/[lang])는 자기 레이아웃을 따로 갖는다 — Next의 루트 레이아웃이 둘이다
 export const metadata: Metadata = {
-  title: "hocade",
+  // 방 초대 미리보기(room/page.tsx)·`/` 미리보기의 OG 그림 주소를 절대 주소로 만든다
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
+  icons: ICONS,
 };
 
 export default function ShellLayout({ children }: { children: ReactNode }) {

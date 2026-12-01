@@ -1,0 +1,5 @@
+# Cloudflare 정적 자산 응답 헤더 (SPEC M6-6, INFRA §10). 빌드 때 out/_headers로 복사되고 파일 자체는 서빙되지 않는다.
+# workers.dev 주소(staging·preview·prod의 workers.dev)는 검색에 잡히지 않게 한다. 운영 주소 hocade.com은 해당하지 않는다.
+# Worker가 직접 만드는 응답(방 셸, 404, /api)에는 적용되지 않는다 — 방 셸은 Worker가 따로 noindex를 단다
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex

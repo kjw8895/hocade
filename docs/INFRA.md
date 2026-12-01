@@ -70,7 +70,7 @@ flowchart TB
 | `/api/auth/*` | Better Auth (요청마다 인스턴스 생성) | — |
 | `GET /api/config` | KV 원격 설정 | 60초 |
 | `GET /ws/:code` | IP당 분당 60회 제한(SPEC Q75) → `?room=`(티켓 응답의 방 ID)이 있으면 RoomHub 없이, 없으면 RoomHub로 ID 조회 → GameRoom으로 WebSocket 업그레이드 전달 (ARCHITECTURE §9.3). 없는 코드도 업그레이드를 받고 첫 메시지에 거부한다 (404를 주면 조회 제한 없이 코드 존재를 알 수 있어서) | — |
-| `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets | |
+| `/ads.txt`, `/sitemap.xml`, `/robots.txt` | Static Assets (sitemap·robots는 빌드 때 `app/sitemap.ts`·`app/robots.ts`로 만든다). 2026-12-01 운영 `/robots.txt`는 Cloudflare 관리형 content signals 주석만 돌려줬다 — 우리 파일을 배포한 뒤 둘이 어떻게 합쳐지는지 확인한다 | |
 
 ---
 
@@ -281,13 +281,11 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 
 | 주소 | 색인 | 방법 |
 |---|---|---|
-| `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수)). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`) |
-| `/[lang]/privacy`, `/[lang]/terms` | 막지 않음 | 정책 페이지 (SPEC M6-5). 푸터 링크로 찾아간다. sitemap에 넣을지는 M6-6에서 정한다 |
-| `/` | sitemap에 넣지 않음 | 브라우저에서 `/ko`·`/en`으로 보내는 빈 페이지 (SPEC Q61). hreflang으로 `/en`을 x-default로 알린다 |
-| 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex |
+| `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>`, `/[lang]/privacy`, `/[lang]/terms` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수 + 정책 2), `app/sitemap.ts`). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`), OG·Twitter 카드 (`lib/seo.ts`의 `pageMetadata`) |
+| `/` | sitemap에 넣지 않음 | 브라우저에서 `/ko`·`/en`으로 보내는 빈 페이지 (SPEC Q61). hreflang으로 `/en`을 x-default로 알린다. 공유 미리보기(OG)는 두 언어를 함께 적는다 |
+| 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex. 초대 링크 미리보기(OG)는 있다 — 언어가 없어 두 언어를 함께 적는다 (SPEC M10-1) |
 | 데모 `/dev/*` | 안 함 | production 빌드에 없다 |
-| staging·preview `*.workers.dev` | 안 함 | noindex (M6-6) |
-| `hocade-prod.hocade.workers.dev` | 안 함 | 같은 내용이라 canonical이 `hocade.com`을 가리키게 한다 (M6-6) |
+| staging·preview·prod의 `*.workers.dev` | 안 함 | `apps/web/public/_headers`의 `https://:version.:subdomain.workers.dev/*` 규칙이 정적 응답에 `X-Robots-Tag: noindex`를 단다 (Worker가 만드는 응답에는 붙지 않는다). prod workers.dev는 canonical도 `hocade.com`을 가리킨다 (M6-6) |
 | `www.hocade.com` | — | 대시보드 Redirect Rule로 루트에 보낸다 (§3) |
 
 ### 순서
