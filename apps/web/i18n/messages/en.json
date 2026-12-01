@@ -9,8 +9,8 @@
     "en": "English"
   },
   "home": {
-    "title": "hocade — Mini games with friends from one link",
-    "description": "Mini games you play with friends from a single link. No install, no sign-up — play 1 to 5 rounds and see who comes out on top",
+    "title": "Multiplayer mini games with friends · hocade",
+    "description": "Mini games you play with friends from a single link. No install, no sign-up. Play 1 to 5 rounds and see who comes out on top",
     "create": "Create room",
     "creating": "Creating…",
     "verifying": "Checking…",
@@ -26,7 +26,7 @@
     "step1": "Create a room and share the link",
     "step2": "Friends open the link and join right away",
     "step3": "Pick games or go random, then see the rankings",
-    "gamesTitle": "{count} games"
+    "gamesTitle": "Games"
   },
   "sound": {
     "on": "Turn sound on",

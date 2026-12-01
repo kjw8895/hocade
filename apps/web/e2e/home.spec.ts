@@ -49,9 +49,7 @@ test("홈에 한 줄 소개, 하는 법 3단계, 게임 카드가 있고 카드�
     await expect(steps).toHaveText(
       [m.home.step1, m.home.step2, m.home.step3].map((s, i) => `${i + 1}${s}`),
     );
-    await expect(
-      page.getByRole("heading", { name: m.home.gamesTitle.replace("{count}", String(ids.length)) }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: m.home.gamesTitle })).toBeVisible();
     const cards = page.locator("[data-section=games] a[data-game]");
     await expect(cards).toHaveCount(ids.length);
     for (const id of ids) {
