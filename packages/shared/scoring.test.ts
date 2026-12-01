@@ -231,6 +231,23 @@ describe("rankByValue", () => {
     ).toEqual([1, 1]);
   });
 
+  it("noRecord는 순서에 쓰지 않고 순위표에 그대로 싣는다 (다른 색 한 칸: 다 못 푼 사람, M5-59)", () => {
+    expect(
+      rankByValue(
+        [
+          { playerId: "a", value: 1_000_003, noRecord: true },
+          { playerId: "b", value: 14_230, record: 14_230 },
+          { playerId: "c", value: 1_000_001, noRecord: true },
+        ],
+        "asc",
+      ),
+    ).toEqual([
+      { playerId: "b", rank: 1, value: 14_230, record: 14_230 },
+      { playerId: "c", rank: 2, value: 1_000_001, noRecord: true },
+      { playerId: "a", rank: 3, value: 1_000_003, noRecord: true },
+    ]);
+  });
+
   it("record는 순서에 쓰지 않고 순위표에 그대로 싣는다 (10초세기: value 오차, record 기록)", () => {
     expect(
       rankByValue(

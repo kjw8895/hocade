@@ -227,6 +227,7 @@ export interface BoardRules<Cfg, Board, Play> {
 - 받을지(시간 전, 제출 뒤, 잘못된 카드)는 게임 `move`가 정한다. 던지면 반영하지 않는다
 - `Play`는 DO Storage에 그대로 저장된다. Date·Map·undefined 필드·NaN 없이 JSON 값만 담는다 (`checkBoardContract`가 확인)
 - `result.atMs`가 `tieBreak: earliest`의 기준 시각이다 (만국기: 제출 시각, 미제출은 고르기 끝)
+- `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (다른 색 한 칸: 시간 안에 다 못 풂, SPEC M5-59). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — B형 (realtime)
 

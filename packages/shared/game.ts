@@ -188,6 +188,11 @@ export interface BoardResult {
   atMs?: number;
   /** 순위표에 함께 실을 기록 (RankEntry.record) */
   record?: number;
+  /**
+   * 보여 줄 기록이 없다 (다른 색 한 칸: 시간 안에 다 못 풂, SPEC M5-59) → RankEntry.noRecord.
+   * 순위는 여전히 value로 정하므로 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
+   */
+  noRecord?: true;
 }
 
 /**

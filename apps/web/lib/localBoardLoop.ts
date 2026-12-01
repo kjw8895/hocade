@@ -2,6 +2,7 @@
 // 같은 시드로 같은 판을 만들고, 받은 수를 같은 rules.move로 반영해 제한시간에 rules.result로 채점한다.
 // 씬은 GameSceneContext.net으로만 만나므로 멀티에서 서버 연결로 바꿔도 씬 코드는 그대로다.
 import type {
+  BoardResult,
   BoardRules,
   GameManifest,
   GameSceneContext,
@@ -62,7 +63,7 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
     over = true;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    let r: { value: number; atMs?: number; record?: number };
+    let r: BoardResult;
     try {
       r = rules.result(board, play, cfg, endMs);
     } catch {
@@ -74,6 +75,7 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
         rank: 1,
         value: Number.isFinite(r.value) ? r.value : 0,
         ...(r.record === undefined ? {} : { record: r.record }),
+        ...(r.noRecord === true ? { noRecord: true as const } : {}),
       },
     ]);
   };

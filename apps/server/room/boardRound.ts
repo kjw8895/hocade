@@ -5,6 +5,7 @@ import {
   createRng,
   difficultyFor,
   rankByValue,
+  type BoardResult,
   type BoardRules,
   type GameModule,
 } from "@hocade/shared";
@@ -89,7 +90,7 @@ export const boardRound: RoundRunner = {
   onDisconnect() {},
 
   /**
-   * 제한시간 끝: 참가자마다 rules.result로 값·기준 시각·기록을 받아 manifest.scoring으로 순위를 정한다.
+   * 제한시간 끝: 참가자마다 rules.result로 값·기준 시각·기록(·기록 없음)을 받아 manifest.scoring으로 순위를 정한다.
    * earliest 동점은 result.atMs로 가른다 (만국기: 제출 시각, 미제출은 고르기 끝). 방 상태 저장은 match가 한다
    */
   end(ctx, game) {
@@ -105,7 +106,7 @@ export const boardRound: RoundRunner = {
     const endMs = game.manifest.durationSec * 1000;
     const entries = round.participants.map((playerId) => {
       const play = round.plays[playerId] ?? rules.start(board, cfg);
-      let r: { value: number; atMs?: number; record?: number };
+      let r: BoardResult;
       try {
         r = rules.result(board, play, cfg, endMs);
       } catch {
@@ -116,6 +117,7 @@ export const boardRound: RoundRunner = {
         value: Number.isFinite(r.value) ? r.value : 0,
         ...(r.atMs !== undefined && Number.isFinite(r.atMs) ? { atMs: r.atMs } : {}),
         ...(r.record !== undefined && Number.isFinite(r.record) ? { record: r.record } : {}),
+        ...(r.noRecord === true ? { noRecord: true as const } : {}),
       };
     });
     return rankByValue(entries, game.manifest.scoring.order, game.manifest.scoring.tieBreak);

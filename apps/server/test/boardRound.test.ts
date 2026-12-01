@@ -210,6 +210,27 @@ describe("순위", () => {
     expect(boardRound.end(ctx, GAME)[0]!.value).toBe(1);
   });
 
+  it("result.noRecord는 순위표 그 줄에 싣는다 (다른 색 한 칸: 다 못 푼 사람, M5-59)", async () => {
+    // 고른 카드가 없으면 "기록 없음"인 더미. 순위는 value(맞힌 수)대로
+    const noRecordGame = {
+      manifest,
+      rules: {
+        ...rules,
+        result: (b: Board, play: Play, cfg: { size: number }, endMs: number) => ({
+          ...rules.result(b, play, cfg, endMs),
+          ...(play.picked.length === 0 ? { noRecord: true as const } : {}),
+        }),
+      },
+    } as unknown as GameModule;
+    const { ctx, state } = await started(["g_alice", "g_bob"]);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, noRecordGame, as("g_alice"), answer(0, { cards: answersOf() }));
+    expect(boardRound.end(ctx, noRecordGame)).toEqual([
+      { playerId: "g_alice", rank: 1, value: 2 },
+      { playerId: "g_bob", rank: 2, value: 0, noRecord: true },
+    ]);
+  });
+
   it("어려움은 판이 다르다 (난이도에 맞는 판으로 채점)", async () => {
     const { ctx, state } = await started(["g_alice"], "hard");
     at(state, 5_000);

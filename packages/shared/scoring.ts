@@ -19,7 +19,8 @@ export function roundScores(ranking: readonly RankEntry[]): Record<PlayerId, num
  *   atMs까지 같으면 그때는 공동 순위다
  *
  * value·record는 순위표에 그대로 실린다 (atMs는 순서를 가르는 데만 쓰고 내보내지 않는다).
- * record는 보여 주기만 하는 기록이라 순서에 쓰지 않는다. 같은 순위 안에서는 entries 순서를 지킨다.
+ * record는 보여 주기만 하는 기록이라 순서에 쓰지 않는다. `noRecord`(보여 줄 기록 없음, 판형 result)도
+ * 그대로 싣기만 한다. 같은 순위 안에서는 entries 순서를 지킨다.
  *
  * `eliminated`(탈락, SPEC Q94)는 value와 상관없이 **rank = 인원 수(공동 꼴찌)** 라 0점이다 —
  * 동점자가 높은 쪽 점수를 받는 규칙(Q45)의 예외로, rankByFinish의 못 끝낸 사람과 같다.
@@ -31,6 +32,7 @@ export function rankByValue(
     value: number;
     atMs?: number;
     record?: number;
+    noRecord?: true;
     eliminated?: true;
   }[],
   order: "desc" | "asc",
@@ -48,6 +50,7 @@ export function rankByValue(
       rank: e.eliminated ? entries.length : 1 + alive.filter((o) => ahead(o, e)).length,
       value: e.value,
       ...(e.record === undefined ? {} : { record: e.record }),
+      ...(e.noRecord ? { noRecord: true as const } : {}),
       ...(e.eliminated ? { eliminated: true as const } : {}),
     }))
     .sort((a, b) => a.rank - b.rank);
