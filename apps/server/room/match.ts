@@ -9,6 +9,7 @@ import {
   pickRoundGame,
   previewsStage,
   STAGE_READY_MS,
+  roundResultMs,
   roundScores,
   type ClientMsg,
   type GameKind,
@@ -36,8 +37,6 @@ export const COUNTDOWN_MS = 10_000;
  */
 const countdownMs = (game: GameModule) =>
   COUNTDOWN_MS + (previewsStage(game.manifest) ? STAGE_READY_MS : 0);
-/** 라운드 결과 화면 뒤 자동 진행 (SPEC Q18) */
-export const ROUND_RESULT_MS = 6_000;
 /** 최종 결과에서 방장이 다시하기를 누르지 않으면 이 시간 뒤 로비로 돌아간다 (SPEC Q43) */
 export const FINAL_MS = 30_000;
 
@@ -117,18 +116,26 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
  * 경기 중 재접속한 참가자에게 지금 라운드의 round 메시지를 다시 보낸다 (M3-12).
  * welcome의 RoomView에는 페이즈와 endsAt만 있어(room/lobby.ts toView) 게임·시드를 알 수 없다.
  * 보내는 값은 카운트다운 때 모두에게 보낸 것과 같아야 한다:
- * - endsAt은 플레이 종료 시각이다. countdown이면 state.endsAt(카운트다운 마감) + 제한시간, playing이면 state.endsAt 그대로
- * - difficulty는 playing이면 라운드가 쓰는 값(state.parallel·state.board), countdown이면 아직 없으므로 설정에서 다시 구한다
- * 자리가 없는 대기자(SPEC Q7)와 결과 화면(roundResult·final)에는 보내지 않는다
+ * - endsAt은 플레이 종료 시각이다. countdown이면 state.endsAt(카운트다운 마감) + 제한시간, playing이면 state.endsAt 그대로,
+ *   roundResult면 결과 마감 − 결과 길이(roundResultMs) = 결과에 들어간 시각
+ * - difficulty는 playing이면 라운드가 쓰는 값(state.parallel·state.board), 그 밖에는 설정에서 다시 구한다
+ *   (경기 중 설정은 바뀌지 않으므로 카운트다운 때 보낸 값과 같다)
+ * roundResult면 뒤이어 이번 라운드 result도 보낸다. 공개(revealSec) 중이면 게임 화면에서 공개를 이어 보고,
+ * 아니면 결과 화면을 바로 본다 (SPEC M5-62). 자리가 없는 대기자(SPEC Q7)와 최종 결과(final)에는 보내지 않는다
  */
 export function resendRound(ctx: RoomContext, player: Player): void {
   const state = ctx.state;
-  if (state.phase !== "countdown" && state.phase !== "playing") return;
+  const { phase } = state;
+  if (phase !== "countdown" && phase !== "playing" && phase !== "roundResult") return;
   if (!isSeated(ctx, player) || !state.match || state.endsAt === null) return;
   const game = currentGame(ctx);
   if (!game) return;
   const playEndsAt =
-    state.phase === "countdown" ? state.endsAt + game.manifest.durationSec * 1000 : state.endsAt;
+    phase === "countdown"
+      ? state.endsAt + game.manifest.durationSec * 1000
+      : phase === "playing"
+        ? state.endsAt
+        : state.endsAt - roundResultMs(game.manifest);
   ctx.send(player.playerId, {
     t: "round",
     round: state.match.round,
@@ -141,6 +148,10 @@ export function resendRound(ctx: RoomContext, player: Player): void {
       difficultyFor(game, state.settings.difficulty),
     endsAt: playEndsAt,
   });
+  if (phase === "roundResult") {
+    const ranking = state.match.ranking;
+    ctx.send(player.playerId, { t: "result", ranking, scores: roundScores(ranking) });
+  }
 }
 
 /**
@@ -196,6 +207,7 @@ async function enterCountdown(ctx: RoomContext, round: number, game: GameModule)
     seed,
     played: [...(state.match?.played ?? []), game.manifest.id],
     results: state.match?.results ?? [],
+    ranking: [],
   };
   await enterPhase(ctx, {
     t: "round",
@@ -224,6 +236,7 @@ async function enterPlaying(ctx: RoomContext): Promise<void> {
 
 /**
  * 플레이 끝: runner가 낸 순위와 이번 라운드 점수(N-1…0점)를 보내고 결과 화면으로. 누적 점수는 최종 결과에서만 (SPEC Q18).
+ * 게임에 공개 시간(revealSec)이 있으면 결과 화면 앞에 그만큼 공개가 붙는다 (SPEC M5-62).
  * 순위가 빈 라운드(배포로 게임이 빠짐)는 최종 순위 계산에 넣지 않는다
  */
 async function enterRoundResult(ctx: RoomContext): Promise<void> {
@@ -231,8 +244,10 @@ async function enterRoundResult(ctx: RoomContext): Promise<void> {
   const game = currentGame(ctx);
   const ranking = game ? runners[game.manifest.kind].end(ctx, game) : [];
   if (ranking.length > 0) state.match!.results.push(ranking);
+  state.match!.ranking = ranking;
   state.phase = "roundResult";
-  state.endsAt = Date.now() + ROUND_RESULT_MS;
+  // 공개 시간이 있는 게임은 그만큼 길다 (공개 + 결과 6초, SPEC M5-62). 마감 예약은 여전히 하나다
+  state.endsAt = Date.now() + roundResultMs(game?.manifest);
   await enterPhase(ctx, { t: "result", ranking, scores: roundScores(ranking) });
 }
 

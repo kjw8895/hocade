@@ -82,6 +82,32 @@ describe("createLocalBoardLoop", () => {
     expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 7, noRecord: true }]]);
   });
 
+  it("settle이 있으면 서버와 같이 그것으로 채점한다 (혼자면 나만 넘어감, M5-61)", () => {
+    const ended: RankEntry[][] = [];
+    const seen: string[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest,
+      rules: {
+        ...rules,
+        result: () => {
+          throw new Error("settle이 있으면 result를 부르지 않는다");
+        },
+        settle: (_b, plays) => {
+          seen.push(Object.keys(plays));
+          return { [ME]: { value: 4, record: 4, eliminated: true } };
+        },
+      },
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    expect(seen).toEqual([[ME]]);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 4, record: 4, eliminated: true }]]);
+  });
+
   it("q는 순서대로 한 번씩, 받을지는 게임이 정한다 (시간 전 수는 그대로지만 순번은 넘어감)", () => {
     const { loop } = setup();
     loop.start();

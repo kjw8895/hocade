@@ -56,6 +56,12 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
     bad(`defaultDifficulty(${manifest.defaultDifficulty})가 difficulties에 없음`);
   }
   if (!(manifest.durationSec > 0)) bad(`durationSec(${manifest.durationSec}) ≤ 0`);
+  if (
+    manifest.revealSec !== undefined &&
+    !(Number.isInteger(manifest.revealSec) && manifest.revealSec > 0)
+  ) {
+    bad(`revealSec(${manifest.revealSec})는 양의 정수`);
+  }
   if (manifest.input.actions.length === 0) bad("input.actions가 비어 있음");
   if (manifest.tickRate !== undefined) {
     if (manifest.kind !== "realtime" && manifest.kind !== "lane") {
@@ -587,7 +593,7 @@ export interface BoardContractOptions<Board> {
 
 /**
  * A형 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API, 이상한 수에 던지지 않음,
- * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수
+ * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수, settle(있으면)이 결정적이고 참가자마다 유한한 결과 (SPEC M5-61)
  */
 export function checkBoardContract<Cfg, Board, Play>(
   manifest: GameManifest,
@@ -659,6 +665,32 @@ export function checkBoardContract<Cfg, Board, Play>(
           check: "score",
           message: `${label}: result(${name})가 유한한 수가 아님 (${JSON.stringify(r)})`,
         });
+      }
+    }
+
+    // 선택 훅 settle (SPEC M5-61): 참가자 셋(수 없음·수 둔 사람 둘)을 한꺼번에 넘긴다.
+    // 같은 입력이면 같은 결과, 참가자마다 유한한 결과가 있어야 한다
+    if (rules.settle) {
+      const settle = rules.settle.bind(rules);
+      const plays: Record<string, Play> = { p0: play, p1: p, p2: p };
+      const once = () => settle(a, plays, cfg, endMs);
+      const r1 = guard(issues, "score", `${label}: settle`, once);
+      const r2 = r1 === FAILED ? FAILED : guard(issues, "score", `${label}: settle`, once);
+      if (r1 === FAILED || r2 === FAILED) continue;
+      if (JSON.stringify(r1) !== JSON.stringify(r2)) {
+        issues.push({
+          check: "determinism",
+          message: `${label}: 같은 play인데 settle 결과가 다름`,
+        });
+      }
+      for (const id of Object.keys(plays)) {
+        const r = r1[id];
+        if (!r || !Number.isFinite(r.value) || (r.atMs !== undefined && !Number.isFinite(r.atMs))) {
+          issues.push({
+            check: "score",
+            message: `${label}: settle 결과의 ${id}가 없거나 유한한 수가 아님 (${JSON.stringify(r)})`,
+          });
+        }
       }
     }
   }

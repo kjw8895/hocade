@@ -172,6 +172,7 @@ export interface GameManifest<D extends string = string> {
   input: { actions: readonly InputAction[] }; // ["move", "action1"] 등 필요한 조작
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
+  revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime: 서버 틱, lane: 걸음 (기본 20. 인내의 계단 60)
   snapshotRate?: number;          // lane 전용: 스냅샷·입력 메시지 주기 (기본 20, tickRate 이하. ADR-35)
@@ -219,7 +220,8 @@ export interface BoardRules<Cfg, Board, Play> {
   board(rng: Rng, cfg: Cfg): Board;                        // 같은 시드 → 같은 판
   start(board: Board, cfg: Cfg): Play;                     // 참가자별 시작 상태 (JSON 값만)
   move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play; // 받을 수 없는 수는 play 그대로
-  result(board: Board, play: Play, cfg: Cfg, endMs: number): { value: number; atMs?: number; record?: number };
+  result(board: Board, play: Play, cfg: Cfg, endMs: number): BoardResult;   // { value, atMs?, record?, noRecord?, eliminated? }
+  settle?(board: Board, plays: Record<PlayerId, Play>, cfg: Cfg, endMs: number): Record<PlayerId, BoardResult>; // 선택
 }
 ```
 
@@ -227,6 +229,8 @@ export interface BoardRules<Cfg, Board, Play> {
 - 받을지(시간 전, 제출 뒤, 잘못된 카드)는 게임 `move`가 정한다. 던지면 반영하지 않는다
 - `Play`는 DO Storage에 그대로 저장된다. Date·Map·undefined 필드·NaN 없이 JSON 값만 담는다 (`checkBoardContract`가 확인)
 - `result.atMs`가 `tieBreak: earliest`의 기준 시각이다 (만국기: 제출 시각, 미제출은 고르기 끝)
+- **`settle`(선택, SPEC M5-61, ADR-40)**: 남의 play에 따라 결과가 갈리는 게임(눈치 숫자: 남과 겹쳤는지)은 제한시간이 끝날 때 참가자 전원의 play를 한꺼번에 받아 사람마다 결과를 낸다. 있으면 `result` 대신 이것으로 순위를 정한다. 수를 두지 않은 참가자는 `start`의 play로 넘기고, 결과에서 빠진 사람이나 훅이 던진 경우는 value 0이다. 서버(`boardRound.end`)와 혼자 플레이 로컬 루프(`localBoardLoop`)는 같은 `boardEntries`(`packages/shared/scoring.ts`)로 채점해 어긋나지 않는다
+- `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
 - `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (다른 색 한 칸: 시간 안에 다 못 풂, SPEC M5-59). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — B형 (realtime)
@@ -279,20 +283,21 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud?, reveal? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
 
 보조 타입은 `packages/shared/game.ts`에 있다. 모르고 쓰면 틀리기 쉬운 약속만 적는다.
 
-- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록). 선택 필드 `noRecord: true`는 보여 줄 기록이 없다는 뜻이다 (인내의 계단에서 못 오른 사람, `rankByFinish`) — 결과 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`(없으면 "기록 없음")을 보여 준다 (SPEC M5-31). 선택 필드 `eliminated: true`는 탈락이다: `rankByValue`가 value와 상관없이 rank = 인원 수(공동 꼴찌, 0점)로 두고 나머지끼리 순위를 매긴다 (SPEC Q94)
+- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록). 선택 필드 `noRecord: true`는 보여 줄 기록이 없다는 뜻이다 (인내의 계단에서 못 오른 사람, `rankByFinish`) — 결과 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`(없으면 "기록 없음")을 보여 준다 (SPEC M5-31). 선택 필드 `eliminated: true`는 탈락이다: `rankByValue`가 value와 상관없이 rank = 인원 수(공동 꼴찌, 0점)로 두고 나머지끼리 순위를 매긴다 (SPEC Q94. A형 `eliminated` 훅, 판형 `BoardResult.eliminated`: 눈치 숫자의 겹침·미선택)
 - `AnswerResult.value`는 게임의 `value` 훅이 답에서 뽑은 숫자다. 서버·로컬 루프가 채점할 때 함께 저장한다 (Storage 스키마에도 있다)
 - `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 B형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
+- `GameSceneContext.reveal?.onRanking(cb)`는 공개 시간(`manifest.revealSec`)이 있는 게임에만 있다 (SPEC M5-62). 라운드가 끝나 순위가 오면 cb를 부르고, 이미 와 있으면 구독하자마자 한 번 부른다(재접속하면 씬이 늦게 뜬다). 공개 동안 씬은 그대로 살아 있으므로 연출을 이어 그리면 된다. 길이는 서버가 정하고 화면은 결과 마감 − `ROUND_RESULT_MS`에 결과 화면으로 넘어간다
 - `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 음소거·음량·소리 합성은 웹(`lib/sound.ts`, 설정은 `lib/volume.ts`)이 맡아 음소거면 아무 일도 하지 않고, 깔린 뒤에 음소거하면 배경 소리도 바로 그친다. 크기는 설정 창의 효과음 음량을 따른다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
 - **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
 - **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
@@ -448,7 +453,7 @@ stateDiagram-v2
 |---|---|---|
 | countdown | **게임 설명 10초**, 실시간 게임(B형·사람마다 진행)은 뒤에 **준비 3초**가 붙어 13초 (SPEC Q43·M5-37·M5-42, `room/match.ts countdownMs`) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 설명 화면의 큰 숫자는 **마지막 `COUNT_FROM_MS`(5초)부터** 센다 (앞은 읽는 시간이라 숫자가 없다). 문제 풀이형(A형·판형)은 10초 내내 설명 화면. **실시간 게임은 그 뒤 `STAGE_READY_MS`(3초) 동안 게임 화면을 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 3·2·1을 겹친다 — 무대와 모두의 시작 위치를 보며 다같이 준비한다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
 | playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
-| roundResult | 6초 (SPEC Q18) | runner `end`의 순위로 `result` → 페이즈 patch |
+| roundResult | 6초 (SPEC Q18). 매니페스트 `revealSec`이 있으면 그 앞에 **공개**가 붙어 `revealSec` + 6초 (`roundResultMs`, SPEC M5-62) | runner `end`의 순위로 `result` → 페이즈 patch. 이번 라운드 순위는 `match.ranking`에 저장해 두고, 이 페이즈에 재접속한 사람에게는 `resendRound`가 `round`(endsAt = 결과에 들어간 시각)와 `result`를 다시 보낸다. 화면: 공개 중(마감 − `ROUND_RESULT_MS` 전)에는 플레이하던 게임 화면을 그대로 두고(씬을 다시 만들지 않음, 입력 없음, 남은 시간 바·터치 버튼 숨김) 씬이 `ctx.reveal.onRanking`으로 순위를 받아 연출한다. 남은 6초는 결과 화면 |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |
 | lobby | 없음 (`endsAt` null) | 페이즈 patch. 설정은 그대로 |
 
@@ -914,6 +919,7 @@ apps/web/
 | ADR-37 | 전면 광고(`adBreak`)는 **시간 압박이 없는 지점(로비에 처음 들어설 때·최종 결과 → 로비)에만** 띄우고, 배너는 **방 셸에 고정 1개**를 두어 페이즈가 바뀌어도 다시 불러오지 않는다 (SPEC Q63) | 라운드 사이마다 전면 광고, 광고 동안 서버가 그 사람을 기다리기(라운드 진행 멈춤), 페이즈 화면마다 배너를 새로 마운트 | 서버는 `endsAt`으로 모두를 같은 시계에 맞춰 진행해 라운드 결과 6초 + 설명 10초 뒤 플레이가 시작된다. 전면 광고는 그 사람 화면만 5~30초 막아 다음 라운드 앞부분을 놓치게 하고(A형은 시간 손해, B형은 늦은 합류), 진 사람은 다음 경기를 하지 않는다. 서버가 기다리면 광고 하나가 방 전체를 멈춘다. 페이즈 전환은 서버 타이머가 일으키므로 그때마다 배너를 다시 부르면 사용자 동작 없는 광고 새로고침(정책 위반)이 된다. 대가: 경기당 전면 광고 기회가 1~2번으로 줄어든다
 | ADR-38 | 정해진 조건이면 기록과 상관없이 꼴찌로 보내는 규칙(10초세기 어려움의 탈락)은 `ParallelRules`의 선택 훅 `eliminated`와 `RankEntry.eliminated`로 두고, `rankByValue`가 rank = 인원 수(0점)로 매긴다. 표시용 선택 필드라 `PROTOCOL_VERSION`은 그대로 (SPEC M10-26, Q94) | 오차를 아주 큰 값으로 바꾸기만 하기(동점자가 높은 쪽 점수를 받아 공동 꼴찌도 점수를 받는다), `PROTOCOL_VERSION` 올리기 | 탈락은 0점이어야 한다 (사용자 결정). 못 끝낸 사람(`rankByFinish`)과 같은 예외라 점수 계산은 `roundScores` 그대로다. 이전 클라이언트는 `eliminated`를 버려도 서버가 정한 순위·점수는 맞고 글자만 "오차"로 보여 주므로, 열린 화면을 모두 끊는 버전 올리기는 치를 값이 아니다 (ADR-18과 같은 판단, 사용자 결정) |
 | ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)에는 정적 `/`를 그대로 줘서 두 언어 미리보기를 지킨다 |
+| ADR-40 | 남의 선택에 따라 순위가 갈리는 판형 게임(눈치 숫자)은 `BoardRules`의 선택 훅 **`settle`**(모두의 play를 한꺼번에 받아 사람마다 결과)로 둔다. 훅이 없는 게임은 사람마다 `result` 그대로이고, 서버와 로컬 루프는 같은 `boardEntries`로 채점한다 (SPEC M5-61) | `result`에 다른 참가자의 play를 함께 넘기기(기존 판형 4종 시그니처가 모두 바뀜), 눈치 숫자를 B형으로(숫자 하나 고르는 게임에 틱 타이머·비용) |
 
 ---
 

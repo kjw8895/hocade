@@ -26,6 +26,16 @@ export const previewsStage = (manifest: GameManifest | undefined) =>
  */
 export const STAGE_READY_MS = 3_000;
 
+/** 라운드 결과 화면 길이 (SPEC Q18). 공개 시간(`revealSec`)이 있는 게임은 그 앞에 공개가 붙는다 */
+export const ROUND_RESULT_MS = 6_000;
+
+/**
+ * roundResult 페이즈 길이 = 공개(`manifest.revealSec`) + 결과 6초 (SPEC M5-62). 서버(room/match.ts)가 이 길이로
+ * 마감을 잡고, 웹(MatchScreen)은 마감 − ROUND_RESULT_MS까지를 공개로 본다
+ */
+export const roundResultMs = (manifest: GameManifest | undefined) =>
+  (manifest?.revealSec ?? 0) * 1000 + ROUND_RESULT_MS;
+
 /** 카운트다운 중 **마지막 이만큼**부터 큰 숫자를 센다 (앞쪽은 숫자 없이 설명만, 사용자 결정 M5-42) */
 export const COUNT_FROM_MS = 5_000;
 
@@ -141,6 +151,11 @@ export interface GameManifest<D extends string = string> {
    * 10초세기는 제한시간 15초라 남은 5초가 경과 10.00초다 (어려움의 숫자 가림도 무력해진다)
    */
   hideTimerSeconds?: boolean;
+  /**
+   * 라운드 결과 앞 공개 시간(초, 정수). 있으면 roundResult가 이만큼 길어지고(`roundResultMs`) 그동안 게임 화면이 남아
+   * 씬이 라운드 순위를 받아 연출한다 (`GameSceneContext.reveal`, SPEC M5-62. 눈치 숫자 10초)
+   */
+  revealSec?: number;
   platforms: { keyboard: boolean; touch: boolean };
   /**
    * realtime·lane 전용, 기본 20. realtime은 서버 틱(진행·스냅샷), lane은 **게임 걸음** 주기다 —
@@ -193,6 +208,11 @@ export interface BoardResult {
    * 순위는 여전히 value로 정하므로 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
    */
   noRecord?: true;
+  /**
+   * 탈락: value와 상관없이 rank = 인원 수(공동 꼴찌, 0점) → RankEntry.eliminated (rankByValue, SPEC Q94).
+   * 눈치 숫자: 남과 겹치거나 고르지 않음 (SPEC M5-61·M5-63)
+   */
+  eliminated?: true;
 }
 
 /**
@@ -211,8 +231,19 @@ export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
    * 받을 수 없는 수(시간 전, 제출 뒤, 잘못된 카드)는 play를 그대로 돌려준다. atMs는 라운드 시작 기준 받은 시각
    */
   move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play;
-  /** 라운드 끝 채점. endMs = 제한시간(ms) */
+  /** 라운드 끝 채점. endMs = 제한시간(ms). `settle`이 있으면 순위에는 쓰지 않는다 */
   result(board: Board, play: Play, cfg: Cfg, endMs: number): BoardResult;
+  /**
+   * 선택: 남의 play에 따라 결과가 갈리는 게임(눈치 숫자: 겹쳤는지, SPEC M5-61)은 제한시간이 끝날 때
+   * **모든 참가자의 play를 한꺼번에** 받아 사람마다 결과를 낸다. 있으면 `result` 대신 이것으로 순위를 정한다.
+   * plays에는 참가자 전원이 들어 있다 (수를 두지 않은 사람은 `start`의 play). 빠진 사람은 value 0이다
+   */
+  settle?(
+    board: Board,
+    plays: Readonly<Record<PlayerId, Play>>,
+    cfg: Cfg,
+    endMs: number,
+  ): Readonly<Record<PlayerId, BoardResult>>;
 }
 
 // ── 5.3 규칙 — B형 ─────────────────────────────────────
@@ -411,6 +442,12 @@ export interface GameSceneContext {
    * (예: `t("target", { seconds: "10.00" })`). 없는 키는 키 그대로 돌아온다
    */
   t(key: string, vars?: Record<string, string | number>): string;
+  /**
+   * 라운드 결과 앞 공개 시간 (`manifest.revealSec`, SPEC M5-62). 공개 동안 게임 화면이 그대로 남고
+   * 라운드 순위가 오면 cb를 부른다. 이미 와 있으면 구독하자마자 한 번 부른다. 해제 함수를 돌려준다.
+   * 없을 수 있으므로(데모·테스트) 씬은 `ctx.reveal?.`로 부른다
+   */
+  reveal?: { onRanking(cb: (ranking: readonly RankEntry[]) => void): () => void };
 }
 
 export interface GameScene {

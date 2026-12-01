@@ -1,5 +1,5 @@
 // 라운드 점수와 최종 순위 (ARCHITECTURE §6.4). 점수 계산은 이 파일에만 있다 (게임은 순위만 낸다)
-import type { LaneEntry, PlayerId, RankEntry } from "./game";
+import type { BoardResult, BoardRules, LaneEntry, PlayerId, RankEntry } from "./game";
 
 /**
  * 라운드 점수: 순위표 인원 N명 기준 점수 = N - rank. 1등 N-1점 … 꼴등 0점.
@@ -121,4 +121,64 @@ export function finalRanking(rounds: readonly (readonly RankEntry[])[]): {
 /** Infinity끼리도 0이 되게 비교한다 (Infinity - Infinity는 NaN) */
 function cmp(a: number, b: number): number {
   return a === b ? 0 : a < b ? -1 : 1;
+}
+
+/** boardEntries가 내는 한 줄 = rankByValue의 입력 */
+export interface BoardEntry {
+  playerId: PlayerId;
+  value: number;
+  atMs?: number;
+  record?: number;
+  noRecord?: true;
+  eliminated?: true;
+}
+
+/**
+ * 판형 라운드 끝: 참가자마다 결과를 받아 rankByValue에 넣을 줄로 만든다. 서버(boardRound)와 혼자 플레이 로컬 루프가
+ * 같은 함수를 써서 채점이 어긋나지 않는다 (ARCHITECTURE §5.2b).
+ * - 게임에 `settle`이 있으면 모두의 play를 한꺼번에 넘기고, 없으면 사람마다 `result`를 부른다 (SPEC M5-61)
+ * - play가 없는 참가자(수를 두지 않음)는 `start`의 play로 채운다
+ * - 훅이 던지면 그 결과는 value 0이다 (`settle`은 한 번 부르므로 모두 0). 결과에서 빠진 사람도 value 0
+ * - 유한하지 않은 수는 버린다 (value는 0, atMs·record는 뺀다)
+ */
+export function boardEntries<Cfg, Board, Play>(
+  rules: BoardRules<Cfg, Board, Play>,
+  board: Board,
+  participants: readonly PlayerId[],
+  plays: Readonly<Record<PlayerId, Play | undefined>>,
+  cfg: Cfg,
+  endMs: number,
+): BoardEntry[] {
+  const full: Record<PlayerId, Play> = {};
+  for (const id of participants) full[id] = plays[id] ?? rules.start(board, cfg);
+  let results: Readonly<Record<PlayerId, BoardResult | undefined>>;
+  if (rules.settle) {
+    try {
+      results = rules.settle(board, full, cfg, endMs);
+    } catch {
+      results = {};
+    }
+  } else {
+    const each: Record<PlayerId, BoardResult | undefined> = {};
+    for (const id of participants) {
+      try {
+        each[id] = rules.result(board, full[id]!, cfg, endMs);
+      } catch {
+        each[id] = undefined;
+      }
+    }
+    results = each;
+  }
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  return participants.map((playerId) => {
+    const r = results[playerId];
+    return {
+      playerId,
+      value: finite(r?.value) ? r.value : 0,
+      ...(finite(r?.atMs) ? { atMs: r.atMs } : {}),
+      ...(finite(r?.record) ? { record: r.record } : {}),
+      ...(r?.noRecord === true ? { noRecord: true as const } : {}),
+      ...(r?.eliminated === true ? { eliminated: true as const } : {}),
+    };
+  });
 }

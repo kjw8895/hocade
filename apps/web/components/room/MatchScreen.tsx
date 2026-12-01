@@ -1,11 +1,11 @@
 "use client";
 
-import type { RoomView } from "@hocade/shared";
+import type { GameManifest, RoomView } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
-import { COUNT_FROM_MS, previewsStage, STAGE_READY_MS } from "@hocade/shared";
+import { COUNT_FROM_MS, previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
 import { useBackgroundMusic } from "../../lib/music";
@@ -25,6 +25,9 @@ import { FinalResult, RoundResult } from "./Results";
 //   설명 화면 — 큰 숫자는 마지막 COUNT_FROM_MS(5초)부터. 그 전에는 설명을 읽는 시간이라 숫자가 없다
 //   준비 화면(실시간만) — 마지막 STAGE_READY_MS(3초). 게임 화면을 띄우고 3·2·1을 겹쳐 다같이 준비한다.
 //   움직임은 playing부터다
+// 게임에 공개 시간(manifest.revealSec, 눈치 숫자)이 있으면 라운드 결과 페이즈 앞부분이 공개다 (SPEC M5-62):
+//   결과 마감 − ROUND_RESULT_MS(6초)까지는 플레이하던 게임 화면을 그대로 두고 씬이 라운드 순위를 받아 연출하고,
+//   남은 6초에 결과 화면을 보여 준다. 길이는 서버가 정한다(room/match.ts, shared roundResultMs)
 
 export function MatchScreen({
   view,
@@ -52,14 +55,22 @@ export function MatchScreen({
   usePhaseSounds(view, me);
   // 경기 중에는 배경음악을 끄고 최종 결과에서만 튼다 (SPEC M10-24, Q93)
   useBackgroundMusic(view.phase === "final");
-  const preview = previewsStage(games[gameId as keyof typeof games]?.manifest);
+  const gameManifest = games[gameId as keyof typeof games]?.manifest as GameManifest | undefined;
+  const preview = previewsStage(gameManifest);
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
   const ready = preview && view.phase === "countdown" && countdownMs <= STAGE_READY_MS;
   // 설명 화면의 숫자는 **설명이 끝나는 시각**까지 센다. 플레이 시작까지 재면 실시간 게임은 설명 중에 5·4만
   // 보이고 3부터 게임 화면으로 넘어간다 (M5-42 사용자 지적)
   const introEndsAt = view.endsAt === null ? null : view.endsAt - (preview ? STAGE_READY_MS : 0);
-  const staged = view.phase === "playing" || ready;
+  // 공개 중: 라운드 결과 페이즈인데 결과 화면 6초보다 많이 남았다 (SPEC M5-62)
+  const resultMs = useRemainingMs(view.phase === "roundResult" ? view.endsAt : null, serverNow);
+  const revealing =
+    gameManifest?.revealSec !== undefined &&
+    view.phase === "roundResult" &&
+    resultMs > ROUND_RESULT_MS;
+  const result = useRoomStore((s) => s.result);
+  const staged = view.phase === "playing" || ready || revealing;
   const wideNow = wide && staged;
 
   return (
@@ -90,7 +101,7 @@ export function MatchScreen({
       )}
       {staged &&
         (round && me ? (
-          // 카운트다운 → playing에서 같은 자리·같은 GameStage를 쓴다: 씬을 다시 만들지 않는다
+          // 카운트다운 → playing → 공개에서 같은 자리·같은 GameStage를 쓴다: 씬을 다시 만들지 않는다
           <div className="relative flex min-h-0 flex-1 flex-col">
             <GameStage
               view={view}
@@ -101,6 +112,8 @@ export function MatchScreen({
               snapSink={snapSink}
               wide={wide}
               live={view.phase === "playing"}
+              revealing={revealing}
+              ranking={view.phase === "roundResult" ? (result?.ranking ?? null) : null}
             />
             {view.phase === "countdown" && <CountdownOverlay view={view} serverNow={serverNow} />}
           </div>
@@ -109,7 +122,7 @@ export function MatchScreen({
           // 배포로 이 빌드에 없는 게임이 뽑힌 라운드처럼 round를 못 받는 경우에 이 화면이 남는다
           <Waiting>{t("waitingRound")}</Waiting>
         ))}
-      {view.phase === "roundResult" && <RoundResult view={view} me={me} />}
+      {view.phase === "roundResult" && !revealing && <RoundResult view={view} me={me} />}
       {view.phase === "final" && <FinalResult view={view} me={me} send={send} />}
     </main>
   );

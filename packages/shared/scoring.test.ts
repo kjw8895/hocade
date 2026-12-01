@@ -1,7 +1,7 @@
 // M3-3: 라운드 점수(N-1…0, 동점은 높은 쪽 점수)와 최종 순위(총점 → 1위 횟수 → 마지막 라운드 순위 → 공동), SPEC Q45
 import { describe, expect, it } from "vitest";
-import type { RankEntry } from "./game";
-import { finalRanking, rankByFinish, rankByValue, roundScores } from "./scoring";
+import type { BoardRules, RankEntry } from "./game";
+import { boardEntries, finalRanking, rankByFinish, rankByValue, roundScores } from "./scoring";
 
 /** [id, rank] 목록으로 순위표를 만든다 (value는 점수 계산에 쓰이지 않는다) */
 const ranks = (...rows: [string, number][]): RankEntry[] =>
@@ -355,5 +355,127 @@ describe("rankByFinish (M5-30, SPEC Q70·Q71)", () => {
       50,
     );
     expect(roundScores(r)).toEqual({ a: 0, b: 0 });
+  });
+});
+
+describe("boardEntries (판형 라운드 끝 채점, M5-61)", () => {
+  // play = 고른 숫자(없으면 null). result는 혼자 보는 값, settle은 남과 겹치면 탈락
+  type Play = { pick: number | null };
+  const base: BoardRules<object, null, Play> = {
+    config: () => ({}),
+    board: () => null,
+    start: () => ({ pick: null }),
+    move: (_b, play) => play,
+    result: (_b, play) => ({ value: play.pick ?? 0 }),
+  };
+  const unique: BoardRules<object, null, Play> = {
+    ...base,
+    result: () => {
+      throw new Error("settle이 있으면 result를 부르지 않는다");
+    },
+    settle(_b, plays) {
+      const picks = Object.values(plays).map((p) => p.pick);
+      return Object.fromEntries(
+        Object.entries(plays).map(([id, p]) => {
+          const alone = p.pick !== null && picks.filter((n) => n === p.pick).length === 1;
+          return [
+            id,
+            alone ? { value: p.pick!, record: p.pick! } : { value: 0, eliminated: true as const },
+          ];
+        }),
+      );
+    },
+  };
+  const ids = ["a", "b", "c", "d"];
+
+  it("settle이 없으면 사람마다 result, play가 없는 사람은 start로 채운다", () => {
+    expect(boardEntries(base, null, ids, { a: { pick: 3 }, b: { pick: 3 } }, {}, 10_000)).toEqual([
+      { playerId: "a", value: 3 },
+      { playerId: "b", value: 3 },
+      { playerId: "c", value: 0 },
+      { playerId: "d", value: 0 },
+    ]);
+  });
+
+  it("settle이 있으면 모두의 play를 한꺼번에 보고, 안 둔 사람도 start의 play로 넘긴다", () => {
+    const seen: string[][] = [];
+    const rules = {
+      ...unique,
+      settle: (b: null, plays: Readonly<Record<string, Play>>, cfg: object, endMs: number) => {
+        seen.push(Object.keys(plays));
+        return unique.settle!(b, plays, cfg, endMs);
+      },
+    };
+    const entries = boardEntries(
+      rules,
+      null,
+      ids,
+      { a: { pick: 2 }, b: { pick: 2 }, c: { pick: 1 } },
+      {},
+      10_000,
+    );
+    expect(seen).toEqual([ids]);
+    expect(entries).toEqual([
+      { playerId: "a", value: 0, eliminated: true },
+      { playerId: "b", value: 0, eliminated: true },
+      { playerId: "c", value: 1, record: 1 },
+      { playerId: "d", value: 0, eliminated: true },
+    ]);
+    // 탈락은 공동 꼴찌(rank = 인원 수), 혼자 고른 c가 1등
+    expect(rankByValue(entries, "desc").map((e) => [e.playerId, e.rank])).toEqual([
+      ["c", 1],
+      ["a", 4],
+      ["b", 4],
+      ["d", 4],
+    ]);
+  });
+
+  it("모두 겹치면 모두 탈락이라 모두 0점 (SPEC Q97)", () => {
+    const entries = boardEntries(
+      unique,
+      null,
+      ["a", "b", "c"],
+      { a: { pick: 1 }, b: { pick: 1 }, c: { pick: 1 } },
+      {},
+      1,
+    );
+    expect(roundScores(rankByValue(entries, "desc"))).toEqual({ a: 0, b: 0, c: 0 });
+  });
+
+  it("settle이 던지면 모두 value 0, 결과에서 빠진 사람도 value 0", () => {
+    const thrower = {
+      ...base,
+      settle: () => {
+        throw new Error("x");
+      },
+    };
+    expect(boardEntries(thrower, null, ["a", "b"], {}, {}, 1)).toEqual([
+      { playerId: "a", value: 0 },
+      { playerId: "b", value: 0 },
+    ]);
+    const partial = { ...base, settle: () => ({ a: { value: 5 } }) };
+    expect(boardEntries(partial, null, ["a", "b"], {}, {}, 1)).toEqual([
+      { playerId: "a", value: 5 },
+      { playerId: "b", value: 0 },
+    ]);
+  });
+
+  it("result가 던지면 그 사람만 value 0, 유한하지 않은 값은 버린다", () => {
+    const rules = {
+      ...base,
+      result: (_b: null, play: Play) => {
+        if (play.pick === 9) throw new Error("x");
+        return {
+          value: Number.NaN,
+          atMs: Number.POSITIVE_INFINITY,
+          record: 1,
+          noRecord: true as const,
+        };
+      },
+    };
+    expect(boardEntries(rules, null, ["a", "b"], { a: { pick: 9 } }, {}, 1)).toEqual([
+      { playerId: "a", value: 0 },
+      { playerId: "b", value: 0, record: 1, noRecord: true },
+    ]);
   });
 });

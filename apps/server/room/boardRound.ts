@@ -1,11 +1,11 @@
 // A형 판형 라운드 (ARCHITECTURE §5.2b·§7, ADR-21): 라운드에 판 하나를 모두가 같은 시드로 받고,
 // 각자 수(move)를 answer 메시지로 순서대로 보낸다. 서버는 참가자별 play를 들고 같은 rules.move로 반영하고,
-// 제한시간(endsAt)에 rules.result로 순위를 낸다. 시드는 match가 카운트다운 시작 때 round로 보낸다 (SPEC Q44)
+// 제한시간(endsAt)에 rules.result(또는 모두를 한꺼번에 보는 settle)로 순위를 낸다. 시드는 match가 카운트다운 시작 때 round로 보낸다 (SPEC Q44)
 import {
+  boardEntries,
   createRng,
   difficultyFor,
   rankByValue,
-  type BoardResult,
   type BoardRules,
   type GameModule,
 } from "@hocade/shared";
@@ -90,7 +90,8 @@ export const boardRound: RoundRunner = {
   onDisconnect() {},
 
   /**
-   * 제한시간 끝: 참가자마다 rules.result로 값·기준 시각·기록(·기록 없음)을 받아 manifest.scoring으로 순위를 정한다.
+   * 제한시간 끝: 참가자마다 결과(값·기준 시각·기록·기록 없음·탈락)를 받아 manifest.scoring으로 순위를 정한다.
+   * 결과는 boardEntries가 낸다: 게임에 settle이 있으면 모두의 play를 한꺼번에(눈치 숫자, SPEC M5-61), 없으면 사람마다 result.
    * earliest 동점은 result.atMs로 가른다 (만국기: 제출 시각, 미제출은 고르기 끝). 방 상태 저장은 match가 한다
    */
   end(ctx, game) {
@@ -102,24 +103,14 @@ export const boardRound: RoundRunner = {
     if (!round || !rules || !state.match) return [];
     const board = boardOf(ctx, rules, game.manifest.id, state.match.seed, round.difficulty);
     boardCaches.delete(ctx);
-    const cfg = rules.config(round.difficulty);
-    const endMs = game.manifest.durationSec * 1000;
-    const entries = round.participants.map((playerId) => {
-      const play = round.plays[playerId] ?? rules.start(board, cfg);
-      let r: BoardResult;
-      try {
-        r = rules.result(board, play, cfg, endMs);
-      } catch {
-        r = { value: 0 };
-      }
-      return {
-        playerId,
-        value: Number.isFinite(r.value) ? r.value : 0,
-        ...(r.atMs !== undefined && Number.isFinite(r.atMs) ? { atMs: r.atMs } : {}),
-        ...(r.record !== undefined && Number.isFinite(r.record) ? { record: r.record } : {}),
-        ...(r.noRecord === true ? { noRecord: true as const } : {}),
-      };
-    });
+    const entries = boardEntries(
+      rules,
+      board,
+      round.participants,
+      round.plays,
+      rules.config(round.difficulty),
+      game.manifest.durationSec * 1000,
+    );
     return rankByValue(entries, game.manifest.scoring.order, game.manifest.scoring.tieBreak);
   },
 };
