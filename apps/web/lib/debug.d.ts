@@ -7,6 +7,8 @@ declare global {
       activeGameCount?: () => number;
       gugudan?: () => unknown;
       cubeCount?: () => unknown;
+      /** 구구단·큐브세기 데모: 씬이 답마다 보여 준 정답 여부 (M10-6) */
+      feedback?: () => boolean[];
       leftRight?: () => unknown;
       /** 10초세기 데모: 로컬 루프 진행 + 씬이 알린 일(멈춤·숫자 가림) */
       tenSeconds?: () => unknown;

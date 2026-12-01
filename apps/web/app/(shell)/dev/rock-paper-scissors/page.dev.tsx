@@ -8,6 +8,7 @@ import { GameCanvas } from "../../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../../lib/input/keyboard";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { gameT } from "../../../../lib/lobby";
+import { playSound } from "../../../../lib/sound";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 
 // M5-10 데모: 서버 없이 혼자 가위바위보. 경기 중에는 점수를 보여 주지 않는다 (정답 여부만 모션으로).
@@ -54,6 +55,7 @@ export default function RockPaperScissorsDemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
+      sound: { play: playSound },
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, rockPaperScissors: loop.peek };

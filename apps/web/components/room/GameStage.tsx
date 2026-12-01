@@ -28,6 +28,7 @@ import {
 import { createLaneDiag, type LaneDiag } from "../../lib/netcode/laneDiag";
 import type { Locale } from "../../lib/i18n/locale";
 import { gameT } from "../../lib/lobby";
+import { playSound } from "../../lib/sound";
 import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
@@ -168,6 +169,8 @@ export function GameStage({
             onSnapshot: () => () => {},
           },
       events: { emit: () => {} },
+      // 정답·오답 소리 (SPEC M10-5). 꺼져 있으면 playSound가 아무것도 하지 않는다
+      sound: { play: playSound },
       // 게임 문구 (씬이 그리는 이름표·안내 등). 키 그대로 내보내면 키 이름이 보인다
       t: gameT(round.gameId, lang),
     });

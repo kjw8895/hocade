@@ -184,6 +184,7 @@ export const scene: GameScene = {
         ctx.net.send({ q: this.q, a: side });
         this.q += 1;
         this.advance(puzzle, correct);
+        ctx.sound?.play(correct ? "correct" : "wrong");
       }
 
       override update() {

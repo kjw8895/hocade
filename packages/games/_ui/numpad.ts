@@ -15,11 +15,17 @@ const H = 1280;
 /** 키보드로 눌렀을 때 버튼이 눌린 것처럼 보이는 시간 */
 const FLASH_MS = 90;
 
+/** 제출 뒤 정답·오답을 보여 주는 시간 (SPEC M10-6). 빠르게 풀어도 다음 입력을 가리지 않을 만큼 짧게 */
+const RESULT_MS = 400;
+
 const COLORS = {
   panel: SCENE_UI.button.panel,
   panelDim: SCENE_UI.button.panelDim,
   outlineSoft: SCENE_UI.outlineSoft,
   accent: SCENE_UI.accent,
+  /** 정답·오답 (캐릭터 팔레트 green·red, packages/shared/palette.ts) */
+  correct: 0x3ccf6e,
+  wrong: 0xff5a5f,
 };
 
 const TEXT = {
@@ -93,14 +99,22 @@ export interface Numpad {
   handleKeys(keys: readonly NumberKey[]): void;
   /** 프레임마다 부른다. 바뀐 것만 다시 그린다 */
   update(): void;
+  /**
+   * 방금 낸 답의 정답 여부를 잠깐 보여 준다: 입력칸 테두리가 초록·빨강이 되고 오른쪽에 ✓·✕가 떴다 사라진다
+   * (SPEC M10-6). 입력은 막지 않는다
+   */
+  showResult(correct: boolean): void;
 }
 
 export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
   const { box: BOX } = opts;
   const keys: PadKey[] = [];
   let buffer = "";
-  /** 마지막으로 그린 입력값. null이면 아직 한 번도 안 그렸다 (빈 칸도 그려야 한다) */
+  /** 마지막으로 그린 입력칸 상태(입력값 + 정답 표시). null이면 아직 한 번도 안 그렸다 (빈 칸도 그려야 한다) */
   let answerDrawn: string | null = null;
+  /** 이 시각까지 정답 여부를 보여 준다 */
+  let resultUntil = 0;
+  let resultCorrect = true;
 
   const answerBox = scene.add.graphics();
   const answerText = scene.add
@@ -111,6 +125,15 @@ export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
       color: TEXT.normal,
     })
     .setOrigin(0.5);
+  /** 정답 ✓ · 오답 ✕. 입력칸 오른쪽 끝에 뜬다 */
+  const resultMark = scene.add
+    .text(BOX.x + BOX.w / 2 - 70, BOX.y, "", {
+      fontFamily: "sans-serif",
+      fontSize: "84px",
+      fontStyle: "bold",
+    })
+    .setOrigin(0.5)
+    .setVisible(false);
 
   const pushDigit = (d: number) => {
     if (buffer.length >= opts.maxDigits) return;
@@ -143,14 +166,23 @@ export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
   };
 
   const drawAnswerBox = () => {
-    if (answerDrawn === buffer) return;
-    answerDrawn = buffer;
+    const showing = scene.time.now < resultUntil;
+    const state = `${buffer}|${showing ? (resultCorrect ? "o" : "x") : "-"}`;
+    if (answerDrawn === state) return;
+    answerDrawn = state;
     answerText.setText(buffer);
+    const outline = showing
+      ? resultCorrect
+        ? COLORS.correct
+        : COLORS.wrong
+      : buffer === ""
+        ? COLORS.outlineSoft
+        : COLORS.accent;
     answerBox
       .clear()
       .fillStyle(COLORS.panelDim)
       .fillRoundedRect(BOX.x - BOX.w / 2, BOX.y - BOX.h / 2, BOX.w, BOX.h, 24)
-      .lineStyle(4, buffer === "" ? COLORS.outlineSoft : COLORS.accent)
+      .lineStyle(showing ? 8 : 4, outline)
       .strokeRoundedRect(BOX.x - BOX.w / 2, BOX.y - BOX.h / 2, BOX.w, BOX.h, 24);
   };
 
@@ -238,6 +270,27 @@ export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
     update() {
       drawAnswerBox();
       drawPad();
+    },
+
+    showResult(correct) {
+      resultCorrect = correct;
+      resultUntil = scene.time.now + RESULT_MS;
+      const color = `#${(correct ? COLORS.correct : COLORS.wrong).toString(16).padStart(6, "0")}`;
+      scene.tweens.killTweensOf(resultMark);
+      resultMark
+        .setText(correct ? "✓" : "✕")
+        .setColor(color)
+        .setAlpha(1)
+        .setScale(0.7)
+        .setVisible(true);
+      scene.tweens.add({ targets: resultMark, scale: 1, duration: 120, ease: "Back.easeOut" });
+      scene.tweens.add({
+        targets: resultMark,
+        alpha: 0,
+        delay: RESULT_MS * 0.5,
+        duration: RESULT_MS * 0.5,
+      });
+      drawAnswerBox();
     },
   };
 }

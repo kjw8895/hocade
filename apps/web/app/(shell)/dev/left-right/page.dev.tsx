@@ -8,6 +8,7 @@ import { GameCanvas } from "../../../../components/GameCanvas";
 import { createKeyboardInput } from "../../../../lib/input/keyboard";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { gameT } from "../../../../lib/lobby";
+import { playSound } from "../../../../lib/sound";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 
 // M5-3 데모: 서버 없이 혼자 편 가르기. 경기 중에는 점수·정오를 보여 주지 않는다.
@@ -52,6 +53,7 @@ export default function LeftRightDemoPage() {
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },
+      sound: { play: playSound },
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, leftRight: loop.peek };
