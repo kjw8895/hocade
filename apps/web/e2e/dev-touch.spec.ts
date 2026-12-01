@@ -78,3 +78,16 @@ test("터치 데모: 조이스틱을 바깥까지 밀면 달리기, 당기면 �
   await expect(state).toHaveText('{"move":{"x":0,"y":0},"run":false,"action1":false}');
   await expect(ring).toHaveAttribute("data-run", "false");
 });
+
+// M10-28: 주 입력이 마우스인 데스크톱에서는 터치 조작부를 숨긴다 (키보드로 한다). 요소는 남아 있다
+test.describe("데스크톱", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });
+
+  test("마우스 환경에서는 조이스틱·버튼이 보이지 않는다", async ({ page }) => {
+    await page.goto("/dev/touch");
+    await expect(page.getByTestId("touch-joystick")).toBeAttached();
+    await expect(page.getByTestId("touch-joystick")).toBeHidden();
+    await expect(page.getByTestId("touch-action1")).toBeHidden();
+    await expect(page.getByTestId("touch-action2")).toBeHidden();
+  });
+});
