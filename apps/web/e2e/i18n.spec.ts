@@ -69,6 +69,36 @@ test("브라우저 언어가 한국어면 / 는 /ko 로 간다", async ({ page }
   await expect(page).toHaveURL(/\/ko$/);
 });
 
+// M10-16: `/`는 Worker가 고른 언어(쿠키) → Accept-Language 순으로 바로 302. 판단할 수 없으면 정적 `/`
+test("/ 는 Worker가 302로 바로 보낸다, 언어를 알 수 없으면 정적 페이지", async ({ request }) => {
+  for (const [headers, location] of [
+    [{ "Accept-Language": "ko-KR,ko;q=0.9" }, "/ko"],
+    [{ "Accept-Language": "en-US,en;q=0.9,ko;q=0.8" }, "/en"],
+    [{ "Accept-Language": "ko", Cookie: "hocade_lang=en" }, "/en"],
+  ] as const) {
+    const res = await request.get("/", { headers, maxRedirects: 0 });
+    expect(res.status(), JSON.stringify(headers)).toBe(302);
+    expect(res.headers()["location"]).toBe(location);
+  }
+  const plain = await request.get("/", { headers: { "Accept-Language": "" }, maxRedirects: 0 });
+  expect(plain.status()).toBe(200);
+  expect(await plain.text()).toContain('property="og:title"');
+});
+
+test("홈에서 English를 고르면 한국어 브라우저여도 / 가 /en 으로 간다", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/ko");
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL(/\/en$/);
+  expect((await context.cookies()).find((c) => c.name === "hocade_lang")?.value).toBe("en");
+  const res = await page.goto("/");
+  await expect(page).toHaveURL(/\/en$/);
+  // 정적 페이지를 거치지 않고 Worker가 바로 보냈다
+  expect(res?.request().redirectedFrom()?.url()).toMatch(/\/$/);
+});
+
 // M10-15: 한국어 사용자는 가리지 않는다 — 번들이 오기 전에도 HTML 문구가 바로 보인다
 test("한국어 브라우저는 번들을 받기 전부터 방 셸 문구가 보인다", async ({ page, request }) => {
   const code = await createRoom(request);
