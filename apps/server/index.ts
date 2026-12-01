@@ -1,5 +1,5 @@
 // Worker 진입 파일: 핸들러(default)와 DO 클래스만 export한다. 다른 값을 export하면 workerd가 시작하지 못한다
-import { checkNickname, normalizeRoomCode } from "@hocade/shared";
+import { checkNickname, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
 import { ROOM_HUB_NAME } from "./RoomHub";
 import { roomRegion } from "./region";
@@ -16,6 +16,9 @@ export default {
 
     if (url.pathname === "/api/health") {
       return Response.json({ ok: true });
+    }
+    if (url.pathname === "/") {
+      return redirectRoot(request, env, url);
     }
     if (url.pathname === "/api/guest") {
       return handleGuest(request, env);
@@ -78,6 +81,30 @@ async function handleSocket(request: Request, env: Env, input: string): Promise<
 async function serveNotFound(request: Request, env: Env): Promise<Response> {
   const page = await env.ASSETS.fetch(new Request(new URL("/404", request.url)));
   return new Response(page.body, { status: 404, headers: page.headers });
+}
+
+/**
+ * `/` → 고른 언어(쿠키) → 브라우저 언어(Accept-Language) 순으로 `/ko`·`/en`에 302 (SPEC M10-16·Q88).
+ * 둘 다 없으면(공유 미리보기 스크래퍼 등) 정적 `/`를 그대로 준다: 두 언어 미리보기(OG)와 브라우저 이동이 있다.
+ * 요청마다 답이 다르므로 캐시하지 않는다
+ */
+async function redirectRoot(request: Request, env: Env, url: URL): Promise<Response> {
+  const locale =
+    request.method === "GET" || request.method === "HEAD"
+      ? negotiateLocale({
+          cookie: request.headers.get("Cookie"),
+          acceptLanguage: request.headers.get("Accept-Language"),
+        })
+      : null;
+  if (!locale) return env.ASSETS.fetch(request);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: `/${locale}${url.search}`,
+      "Cache-Control": "no-store",
+      Vary: "Cookie, Accept-Language",
+    },
+  });
 }
 
 /** 방 셸(out/room.html)을 짧은 주소 그대로 돌려준다. 방 링크는 캐시·검색 노출하지 않는다 */

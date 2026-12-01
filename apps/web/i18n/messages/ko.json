@@ -324,7 +324,7 @@
       {
         "heading": "4. 쿠키와 광고",
         "body": [
-          "서비스는 자체 쿠키를 쓰지 않아요. 브라우저 저장소(localStorage)에 게스트 토큰·닉네임·언어 설정만 저장해요.",
+          "서비스는 언어 설정을 기억하는 쿠키(hocade_lang) 하나만 써요. 게스트 토큰·닉네임·언어 설정은 브라우저 저장소(localStorage)에 저장해요.",
           "Google을 비롯한 제3자 광고 업체는 쿠키를 써서 이 사이트나 다른 사이트에 방문한 기록을 바탕으로 광고를 보여 줄 수 있어요. Google이 광고 쿠키를 쓰는 방법은 https://policies.google.com/technologies/ads 에서 볼 수 있어요.",
           "맞춤 광고는 Google 광고 설정(https://adssettings.google.com)에서 끌 수 있고, 브라우저 설정에서 쿠키를 거부할 수도 있어요. 다른 광고 업체의 맞춤 광고는 https://www.aboutads.info/choices 에서 끌 수 있어요."
         ]

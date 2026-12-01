@@ -832,18 +832,20 @@ apps/web/
 
 문구는 `i18n/messages/{ko,en}.json`에 있고 화면은 next-intl의 `useTranslations`로 읽는다. 게임 이름·설명·씬 문구는 각 게임 `i18n.ts`가 갖고 `lib/lobby.ts`의 `gameName`·`gameT`·`gameIntro`가 언어를 받아 고른다.
 
-정적 내보내기(`output: "export"`)라 **미들웨어가 돌지 않는다.** 그래서 next-intl 제약을 그대로 받는다: lang 접두사 필수(`localePrefix: "always"`), 서버 언어 협상 없음, `pathnames` 사용 불가, 정적 렌더링 필수.
+정적 내보내기(`output: "export"`)라 **미들웨어가 돌지 않는다.** 그래서 next-intl 제약을 그대로 받는다: lang 접두사 필수(`localePrefix: "always"`), Next 쪽 서버 언어 협상 없음(`/`만 Worker가 고른다, 아래), `pathnames` 사용 불가, 정적 렌더링 필수.
+
+언어를 고르는 규칙은 `@hocade/shared`의 `locale.ts` 하나다: **고른 언어 → 브라우저 언어(선호 순서에서 처음 나오는 지원 언어, 없으면 en)**. Worker(`/` 이동)와 브라우저(`lib/i18n/locale.ts`, 첫 그림 전 스크립트)가 같이 쓰고, 언어를 늘리면 `LOCALES`만 고친다. 고른 언어의 원본은 localStorage `hocade.lang`이고, Worker가 볼 수 있게 쿠키 `hocade_lang`(1년, `SameSite=Lax`)에도 적는다 (SPEC M10-16·Q88).
 
 | 화면 | 언어를 정하는 방법 |
 |---|---|
 | `/ko/*`, `/en/*` | 주소의 `[lang]`. 빌드 때 언어마다 HTML 한 벌씩 만든다 (`generateStaticParams`) |
-| `/` | 빈 페이지가 브라우저에서 `/ko` 또는 `/en`으로 보낸다 (`RootRedirect`) |
-| 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다. 고를 언어가 ko가 아니면 그 사이 한국어가 보이지 않게 가린다 (아래) |
+| `/` | Worker가 **쿠키 `hocade_lang` → `Accept-Language`** 순으로 골라 `/ko`·`/en`에 302 (`apps/server/index.ts` `redirectRoot`, 쿼리 유지, `no-store`·`Vary: Cookie, Accept-Language`). 둘 다 없으면(공유 미리보기 스크래퍼 등) 정적 `/`를 주고, 그 빈 페이지가 브라우저에서 보낸다 (`RootRedirect`). 정적 `/`에는 두 언어를 함께 적은 미리보기(OG)가 있다 |
+| 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (위 공용 규칙) (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다. 고를 언어가 ko가 아니면 그 사이 한국어가 보이지 않게 가린다 (아래) |
 
 루트 레이아웃이 **둘**인 것도 이 때문이다. `app/[lang]/layout.tsx`가 `<html lang={lang}>`을 렌더해 `/en` 정적 HTML에 `lang="en"`이 박히고, 주소에 lang이 없는 화면은 `app/(shell)/layout.tsx`가 맡는다 (`<html lang="ko">`로 그려 두고 붙은 뒤 `document.documentElement.lang`을 바꾼다).
 
 - **언어 없는 화면의 가리기 (M10-15).** `LocaleGateScript`(셸 레이아웃 `<head>`, 404는 본문 맨 앞)가 첫 그림 전에 `currentLocale()`과 같은 순서로 언어를 고르고, ko가 아니면 `<html>`에 `locale-pending`을 단다. `globals.css`가 그동안 `body`를 `visibility: hidden`으로 두고, `ClientIntlProvider`가 그 언어로 그린 뒤 클래스를 뗀다. 스크립트가 멈춰도 CSS 애니메이션으로 3초 뒤에는 보인다. 스크립트는 번들 전에 돌아야 해서 문자열(`LOCALE_GATE_SCRIPT`)이고, `currentLocale()`과 같은 답을 내는지는 `lib/i18n/locale.test.ts`가 본다. 한국어 사용자는 가리지 않는다
-- 홈 푸터의 `LanguageSwitch`와 설정 창(⚙️)이 고른 언어를 저장하므로, 방 화면도 같은 언어로 열린다. 설정 창은 `/ko`·`/en` 페이지에서는 다른 언어 주소로 옮기고, 방 화면에서는 `LocaleSetterContext`로 새로고침 없이 바꾼다(방 연결 유지, SPEC M10-25 — 처음에는 방 안에 언어 전환을 두지 않았다). 경기 화면 설정 창에는 언어가 없다: 게임 캔버스 글은 씬을 만들 때 그려 바로 바뀌지 않는다
+- 홈 푸터의 `LanguageSwitch`와 설정 창(⚙️)이 고른 언어를 저장하므로(`rememberLocale`: localStorage와 쿠키), 방 화면과 `/`도 같은 언어로 열린다. 쿠키를 쓰기 전에 고른 사람은 `GuestInit`이 방문 때 쿠키를 맞춘다(`syncLocaleCookie`). 설정 창은 `/ko`·`/en` 페이지에서는 다른 언어 주소로 옮기고, 방 화면에서는 `LocaleSetterContext`로 새로고침 없이 바꾼다(방 연결 유지, SPEC M10-25 — 처음에는 방 안에 언어 전환을 두지 않았다). 경기 화면 설정 창에는 언어가 없다: 게임 캔버스 글은 씬을 만들 때 그려 바로 바뀌지 않는다
 - 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
 - 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
 - **씬이 그리는 글도 하드코딩하지 않는다.** 게임 `i18n.ts`에 키를 두고 `ctx.t(key, vars?)`로 읽는다 (§5). 언어마다 키가 같은지는 `packages/games/i18n.test.ts`가 지킨다
@@ -908,6 +910,7 @@ apps/web/
 | ADR-36 | 한 사람의 걸음이 모두의 무대를 바꾸는 lane 게임(미로탈출 벽 부수기)은 `LaneRules`의 선택 훅 **`emit`·`apply`(공유 사건)**로 둔다. 서버는 사건을 받는 즉시 방의 world 하나에 반영하고 사람마다 적용 걸음(`at`, 걸음 번호 기준)을 적어, 스냅샷 `events`에 **누적 전부** 싣는다. 브라우저 예측은 서버 사건 + 내 예측 사건으로 무대를 만든다. `PROTOCOL_VERSION` 7 (SPEC M5-50) | B형(`realtime`)으로 바꾸기, 부순 사람에게만 적용, 사건을 스냅샷 tick 기준으로 맞추기, 새 사건만 싣기 | B형은 서버 틱에 입력을 맞춰 한 틱만 밀려도 내 몸이 고쳐진다 — lane의 "고쳐짐 0번"을 사건 하나 때문에 버리게 된다 (ADR-31). 부순 사람에게만 적용하면 "모두에게 적용"이라는 규칙(사용자 결정)과 다르다. tick은 시간이라(ADR-35) 사람마다 걸음 진행이 다른 lane에서는 어느 걸음부터 유효한지 정할 수 없다 — 걸음 번호(seq)여야 서버와 브라우저가 같은 걸음에 적용한다. 새 사건만 실으면 스냅샷을 놓치거나 재접속했을 때 맞출 장치가 따로 필요하다 (사건은 사람당 1개라 전부 실어도 작다). 대가: 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼면 한 번 고쳐지고, 상대 화면에서 벽이 부수는 동작보다 최대 0.1초 먼저 사라질 수 있다 (사용자 결정) |
 | ADR-37 | 전면 광고(`adBreak`)는 **시간 압박이 없는 지점(로비에 처음 들어설 때·최종 결과 → 로비)에만** 띄우고, 배너는 **방 셸에 고정 1개**를 두어 페이즈가 바뀌어도 다시 불러오지 않는다 (SPEC Q63) | 라운드 사이마다 전면 광고, 광고 동안 서버가 그 사람을 기다리기(라운드 진행 멈춤), 페이즈 화면마다 배너를 새로 마운트 | 서버는 `endsAt`으로 모두를 같은 시계에 맞춰 진행해 라운드 결과 6초 + 설명 10초 뒤 플레이가 시작된다. 전면 광고는 그 사람 화면만 5~30초 막아 다음 라운드 앞부분을 놓치게 하고(A형은 시간 손해, B형은 늦은 합류), 진 사람은 다음 경기를 하지 않는다. 서버가 기다리면 광고 하나가 방 전체를 멈춘다. 페이즈 전환은 서버 타이머가 일으키므로 그때마다 배너를 다시 부르면 사용자 동작 없는 광고 새로고침(정책 위반)이 된다. 대가: 경기당 전면 광고 기회가 1~2번으로 줄어든다
 | ADR-38 | 정해진 조건이면 기록과 상관없이 꼴찌로 보내는 규칙(10초세기 어려움의 탈락)은 `ParallelRules`의 선택 훅 `eliminated`와 `RankEntry.eliminated`로 두고, `rankByValue`가 rank = 인원 수(0점)로 매긴다. 표시용 선택 필드라 `PROTOCOL_VERSION`은 그대로 (SPEC M10-26, Q94) | 오차를 아주 큰 값으로 바꾸기만 하기(동점자가 높은 쪽 점수를 받아 공동 꼴찌도 점수를 받는다), `PROTOCOL_VERSION` 올리기 | 탈락은 0점이어야 한다 (사용자 결정). 못 끝낸 사람(`rankByFinish`)과 같은 예외라 점수 계산은 `roundScores` 그대로다. 이전 클라이언트는 `eliminated`를 버려도 서버가 정한 순위·점수는 맞고 글자만 "오차"로 보여 주므로, 열린 화면을 모두 끊는 버전 올리기는 치를 값이 아니다 (ADR-18과 같은 판단, 사용자 결정) |
+| ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)에는 정적 `/`를 그대로 줘서 두 언어 미리보기를 지킨다 |
 
 ---
 

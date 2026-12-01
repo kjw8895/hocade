@@ -1,7 +1,8 @@
-// 서버·웹 공용 코드 (protocol, rng, game, netcode, scoring, selection, features, testing)
+// 서버·웹 공용 코드 (protocol, rng, game, netcode, scoring, selection, features, locale, testing)
 export * from "./protocol";
 export * from "./features";
 export * from "./nickname";
+export * from "./locale";
 export { createRng } from "./rng";
 export type { Rng } from "./rng";
 export type * from "./game";

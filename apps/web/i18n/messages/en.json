@@ -324,7 +324,7 @@
       {
         "heading": "4. Cookies and advertising",
         "body": [
-          "The Service itself does not set cookies. It stores only your guest token, nickname, and language setting in browser storage (localStorage).",
+          "The Service uses one cookie (hocade_lang) to remember your language. Your guest token, nickname, and language setting are kept in browser storage (localStorage).",
           "Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites. You can read how Google uses advertising cookies at https://policies.google.com/technologies/ads",
           "You can turn off personalized ads in Google Ads Settings (https://adssettings.google.com) or block cookies in your browser settings. You can opt out of other vendors' personalized ads at https://www.aboutads.info/choices"
         ]
