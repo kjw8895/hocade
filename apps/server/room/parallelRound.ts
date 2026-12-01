@@ -11,7 +11,7 @@ import {
 } from "@hocade/shared";
 import { cancelSave, saveSoon } from "./answerSave";
 import type { RoomContext } from "./context";
-import type { RoundRunner } from "./match";
+import { playStartAt, type RoundRunner } from "./match";
 
 /** 방마다 만든 문제 목록. rng를 이어 쓰며 필요한 번호까지 늘린다 (generate는 index 순서대로 같은 rng를 쓴다) */
 interface PuzzleCache {
@@ -117,7 +117,7 @@ export const parallelRound: RoundRunner = {
   /**
    * answer 채점. 받는 것: 지금 라운드, 참가자, 제한시간(endsAt) 전, q = 그 사람이 지금까지 낸 답 수 (문제당 한 번, 순서대로, SPEC Q46).
    * 그 밖은 조용히 무시한다. 정답 여부는 클라이언트도 같은 check로 알 수 있어 따로 알리지 않는다.
-   * atMs는 서버가 받은 시각 기준 (플레이 시작 = endsAt - 제한시간)
+   * atMs는 서버가 받은 시각 기준 (플레이 시작 = 원래 종료 시각 - 제한시간, match.playStartAt)
    */
   onMessage(ctx, game, player, msg) {
     const state = ctx.state;
@@ -138,7 +138,7 @@ export const parallelRound: RoundRunner = {
       round.difficulty,
       msg.q,
     );
-    const playStart = state.endsAt - game.manifest.durationSec * 1000;
+    const playStart = playStartAt(ctx, game);
     const result: AnswerResult = {
       q: msg.q,
       correct: safeCheck(rules, puzzle, msg.a),

@@ -174,6 +174,7 @@ export interface GameManifest<D extends string = string> {
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
   revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
+  allDoneEndSec?: number;         // board·lane: 참가자가 모두 끝나면 이 초 뒤 플레이 끝 (제한시간을 넘으면 제한시간). 판형은 done 훅 필요, lane은 없으면 0 = 바로 (§6.2, SPEC M5-69)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime: 서버 틱, lane: 걸음 (기본 20. 인내의 계단 60)
   snapshotRate?: number;          // lane 전용: 스냅샷·입력 메시지 주기 (기본 20, tickRate 이하. ADR-35)
@@ -223,6 +224,7 @@ export interface BoardRules<Cfg, Board, Play> {
   move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play; // 받을 수 없는 수는 play 그대로
   result(board: Board, play: Play, cfg: Cfg, endMs: number): BoardResult;   // { value, atMs?, record?, noRecord?, eliminated? }
   settle?(board: Board, plays: Record<PlayerId, Play>, cfg: Cfg, endMs: number): Record<PlayerId, BoardResult>; // 선택
+  done?(board: Board, play: Play, cfg: Cfg): boolean;    // 선택: 이 사람이 끝났는가 (allDoneEndSec와 함께, SPEC M5-69)
 }
 ```
 
@@ -232,6 +234,8 @@ export interface BoardRules<Cfg, Board, Play> {
 - `result.atMs`가 `tieBreak: earliest`의 기준 시각이다 (만국기: 제출 시각, 미제출은 고르기 끝)
 - **`settle`(선택, SPEC M5-61, ADR-40)**: 남의 play에 따라 결과가 갈리는 게임(눈치 숫자: 남과 겹쳤는지)은 제한시간이 끝날 때 참가자 전원의 play를 한꺼번에 받아 사람마다 결과를 낸다. 있으면 `result` 대신 이것으로 순위를 정한다. 수를 두지 않은 참가자는 `start`의 play로 넘기고, 결과에서 빠진 사람이나 훅이 던진 경우는 value 0이다. 서버(`boardRound.end`)와 혼자 플레이 로컬 루프(`localBoardLoop`)는 같은 `boardEntries`(`packages/shared/scoring.ts`)로 채점해 어긋나지 않는다
 - `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
+- **`done`(선택, SPEC M5-69)**: 그 사람이 더 둘 수가 없으면 참 (블록 굴리기: 구멍에 들어감). 매니페스트 `allDoneEndSec`와 함께 쓰고 `checkBoardContract`가 둘이 짝인지, 불리언·결정적인지, 시작 play가 끝나 있지 않은지 본다. 서버 `boardRound`는 수를 반영할 때마다 참가자 전원이 `done`인지 보고 그렇다면 `match.finishRoundAfter`로 마감을 당긴다 (§6.2). 혼자 플레이 로컬 루프(`localBoardLoop`)도 같은 규칙이다
+- `result.atMs`는 시각이 아닌 **둘째 순위 기준**으로도 쓸 수 있다: `rankByValue`는 value가 같을 때 작은 쪽을 앞에 둘 뿐이다 (블록 굴리기: value = 도착 시간, atMs = 낙하 횟수, SPEC M5-68)
 - `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (M5-59 다른 색 한 칸에서 만들었고, 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — B형 (realtime)
@@ -346,7 +350,7 @@ export const scenes = {
 | `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다. **이모지 반응은 현재 `FEATURES.reactions`로 꺼 두었다 (M2-18)** — GameRoom이 `react`를 받는 자리에서 바로 버리므로 `lobby.react`까지 오지 않는다 |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | A형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
-| `room/boardRound.ts` | A형 판형 라운드: 시드로 판을 만들고, 참가자별 `play`에 수를 반영(`rules.move`), 2초 묶음 저장, 시간 종료 시 `rules.result`로 순위 (§5.2b) |
+| `room/boardRound.ts` | A형 판형 라운드: 시드로 판을 만들고, 참가자별 `play`에 수를 반영(`rules.move`), 2초 묶음 저장, 시간 종료(`allDoneEndSec`가 있으면 모두 `done` 뒤 그만큼 당김, §6.2) 시 `rules.result`로 순위 (§5.2b) |
 | `room/answerSave.ts` | A형·판형 답안 2초 묶음 저장 (SPEC Q48) |
 | `room/realtimeRound.ts` | B형 라운드: 틱 루프(`playing` 동안만), 입력 저장, 틱마다 스냅샷 전송. 라운드 상태는 메모리에만 둔다 (§7) |
 | `room/laneRound.ts` | 사람마다 진행 라운드: 입력을 받는 즉시 그 사람 몸에 한 걸음씩 `step`, 틱 타이머(`playing` 동안만)는 스냅샷·뒤처진 사람 채우기·모두 끝났는지만. 라운드 상태는 메모리에만 둔다 (§7.1) |
@@ -444,7 +448,7 @@ stateDiagram-v2
   [*] --> Lobby
   Lobby --> Countdown: 방장 시작 (라운드별 게임이 현재 인원으로 진행 가능)
   Countdown --> Playing: endsAt 도달
-  Playing --> RoundResult: 제한시간 or isOver
+  Playing --> RoundResult: 제한시간 or isOver or 모두 끝남(+allDoneEndSec)
   RoundResult --> Countdown: 남은 라운드 있음
   RoundResult --> Final: 마지막 라운드
   Final --> Lobby: 다시하기
@@ -454,14 +458,15 @@ stateDiagram-v2
 | 페이즈 | 길이 (`endsAt`) | 들어갈 때 보내는 것 |
 |---|---|---|
 | countdown | **게임 설명 10초**, 실시간 게임(B형·사람마다 진행)은 뒤에 **준비 3초**가 붙어 13초 (SPEC Q43·M5-37·M5-42, `room/match.ts countdownMs`) | `round`(게임·시드·난이도, `endsAt` = 플레이 종료 시각) → 페이즈 patch. 경기 중 재접속한 사람에게는 `match.resendRound`가 welcome 뒤에 같은 `round`를 다시 보낸다 (`RoomView`에는 게임·시드가 없다). 화면: 설명 화면의 큰 숫자는 **마지막 `COUNT_FROM_MS`(5초)부터** 센다 (앞은 읽는 시간이라 숫자가 없다). 문제 풀이형(A형·판형)은 10초 내내 설명 화면. **실시간 게임은 그 뒤 `STAGE_READY_MS`(3초) 동안 게임 화면을 띄워** 브라우저가 시드로 만든 시작 상태(서버 runner `start`와 같은 `init`·`start`)를 그리고 그 위에 3·2·1을 겹친다 — 무대와 모두의 시작 위치를 보며 다같이 준비한다. 씬은 처음 받은 ctx를 끝까지 쓰므로 바꿔 끼우는 net(`lib/netcode/stageNet.ts`)을 주고, 진짜 연결(`realtimeNet`·`laneNet`)은 playing에서 만들어 잇는다 — 그 전 입력은 버린다 (서버가 쓰지 않아 예측만 어긋난다). 문제 풀이형은 첫 문제가 미리 보이므로 하지 않는다 (SPEC M5-35) |
-| playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다 | 페이즈 patch, runner `start` |
-| roundResult | 6초 (SPEC Q18). 매니페스트 `revealSec`이 있으면 그 앞에 **공개**가 붙어 `revealSec` + 6초 (`roundResultMs`, SPEC M5-62) | runner `end`의 순위로 `result` → 페이즈 patch. 이번 라운드 순위는 `match.ranking`에 저장해 두고, 이 페이즈에 재접속한 사람에게는 `resendRound`가 `round`(endsAt = 결과에 들어간 시각)와 `result`를 다시 보낸다. 화면: 공개 중(마감 − `ROUND_RESULT_MS` 전)에는 플레이하던 게임 화면을 그대로 두고(씬을 다시 만들지 않음, 입력 없음, 남은 시간 바·터치 버튼 숨김) 씬이 `ctx.reveal.onRanking`으로 순위를 받아 연출한다. 남은 6초는 결과 화면 |
+| playing | 게임 `durationSec`. 종료 시각은 카운트다운 마감 + 제한시간으로 `round`에서 이미 알린 값이라 알람이 늦어도 바뀌지 않는다. 이 값은 `match.playEndsAt`에도 저장한다. **모두 끝나면 일찍 끝난다**: lane은 기본 바로, 매니페스트 `allDoneEndSec`가 있으면 그 초 뒤(판형은 `done` 훅으로 판단). `match.finishRoundAfter`가 새 마감 = min(지금 + N초, 지금 마감)으로 `endsAt`만 당겨 저장·재예약하고 페이즈 patch로 알린다 (SPEC M5-69) | 페이즈 patch, runner `start`. 마감을 당기면 페이즈 patch(`endsAt`)를 한 번 더 |
+| roundResult | 6초 (SPEC Q18). 매니페스트 `revealSec`이 있으면 그 앞에 **공개**가 붙어 `revealSec` + 6초 (`roundResultMs`, SPEC M5-62) | runner `end`의 순위로 `result` → 페이즈 patch. 이번 라운드 순위는 `match.ranking`에 저장해 두고, 이 페이즈에 재접속한 사람에게는 `resendRound`가 `round`(endsAt = 처음 알린 플레이 종료 시각 `match.playEndsAt`, 그 필드가 없던 저장분은 결과에 들어간 시각)와 `result`를 다시 보낸다. 화면: 공개 중(마감 − `ROUND_RESULT_MS` 전)에는 플레이하던 게임 화면을 그대로 두고(씬을 다시 만들지 않음, 입력 없음, 남은 시간 바·터치 버튼 숨김) 씬이 `ctx.reveal.onRanking`으로 순위를 받아 연출한다. 남은 6초는 결과 화면 |
 | final | 30초, 그 안에 방장이 `rematch`를 보내면 바로 로비 (SPEC Q43) | 최종 `result` → 페이즈 patch |
 | lobby | 없음 (`endsAt` null) | 페이즈 patch. 설정은 그대로 |
 
 - 전환은 **서버 절대 시각**(`endsAt`)으로 예약 (`ctx.schedule` → DO alarm, 6.1). 경기의 예약은 `phaseEnd` 하나뿐이고 `data`의 페이즈·라운드가 지금과 같을 때만 넘어간다. 클라이언트는 표시만
 - 페이즈가 바뀔 때마다 방 상태(`phase`, `endsAt`, `match`: 라운드 번호·게임·시드)를 저장하므로 DO가 다시 시작해도 남은 예약으로 이어진다
 - 메시지는 데이터(`round`·`result`)를 먼저, 페이즈 patch를 나중에 보낸다 (화면이 바뀔 때 그릴 값이 이미 있게)
+- **원래 플레이 종료 시각과 페이즈 마감을 나눈다** (SPEC M5-69): `round.endsAt`·`match.playEndsAt`은 라운드 내내 그대로이고 수의 기준 시각(`match.playStartAt`)과 씬의 시작 시각이 이것으로 정해진다. 마감을 당기면 `state.endsAt`(페이즈 마감)만 바뀌고, 화면의 남은 시간 막대는 둘 중 이른 쪽을 따른다 (`GameStage`). 씬은 다시 만들지 않는다
 - `start`는 로비에서, `rematch`는 최종 결과에서만 받는다. 방장이 아니면 `error{notHost}`
 - 라운드 시작(카운트다운 진입) 시 게임 선택 함수가 실행됨 (아래 6.3)
 
@@ -925,6 +930,7 @@ apps/web/
 | ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)에는 정적 `/`를 그대로 줘서 두 언어 미리보기를 지킨다 |
 | ADR-40 | 남의 선택에 따라 순위가 갈리는 판형 게임(눈치 숫자)은 `BoardRules`의 선택 훅 **`settle`**(모두의 play를 한꺼번에 받아 사람마다 결과)로 둔다. 훅이 없는 게임은 사람마다 `result` 그대로이고, 서버와 로컬 루프는 같은 `boardEntries`로 채점한다 (SPEC M5-61) | `result`에 다른 참가자의 play를 함께 넘기기(기존 판형 4종 시그니처가 모두 바뀜), 눈치 숫자를 B형으로(숫자 하나 고르는 게임에 틱 타이머·비용) |
 | ADR-41 | 눈치 숫자(SPEC M5-63)의 가리기는 `action1`(Space·J)로 받고 매니페스트 `input.touchButtons: false`로 터치 A 버튼을 끈 채 씬이 가리기 버튼을 그린다. 결과 글은 metric `number`(숫자 그대로)와 게임 문구 `eliminatedLabel`·`noPlayLabel`(없으면 "탈락")로 낸다 (2026-12-01 사용자 결정) | 씬이 Phaser 키보드를 직접 읽기(모든 게임이 `ctx.input`으로 받는 구조에서 벗어남), 터치 A 버튼을 가리기로 쓰기(씬 버튼과 둘), 게임 i18n에 표시 함수 두기(게임 문구가 문자열만 담는 구조가 바뀜) |
+| ADR-42 | "모두 끝나면 N초 뒤 종료"는 매니페스트 `allDoneEndSec` + 판형 선택 훅 `done` + `match.finishRoundAfter` 한 곳으로 두고, 당길 때는 `state.endsAt`만 바꾼다. 원래 종료 시각은 `match.playEndsAt`에 따로 둔다. 메시지 모양은 그대로라 `PROTOCOL_VERSION`도 그대로 (SPEC M5-69) | 게임마다 runner에 지연 타이머, `round.endsAt`을 다시 보내기, lane `finishEarly`처럼 바로 끝내기만 | 블록 굴리기 말고도 "먼저 도착" 게임이 쓸 수 있게 값 하나로 켠다. `round.endsAt`을 바꾸면 씬이 다시 만들어지고(GameStage가 그 값에 묶임) 수의 기준 시각이 흔들린다. 이전 클라이언트는 막대가 원래 마감을 보여 줄 뿐 진행은 서버가 하므로 깨지지 않는다 |
 
 ---
 

@@ -335,3 +335,150 @@ describe("저장·복구", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 });
+
+// ── M5-69: 모두 끝나면 allDoneEndSec 뒤 종료 ─────────────────────────────
+
+/** 제출하면 끝(done)인 더미. 모두 제출하면 5초 뒤 라운드가 끝난다 */
+const doneRules: BoardRules<{ size: number }, Board, Play> = {
+  ...rules,
+  done: (_b, play) => play.submittedAt !== null,
+};
+const DONE_GAME = {
+  manifest: { ...manifest, id: "dummy-board-done", allDoneEndSec: 5 },
+  rules: doneRules,
+} as unknown as GameModule;
+
+/** 마감을 당긴 뒤에도 원래 종료 시각을 기준으로 시각을 고정한다 (at()은 state.endsAt을 따라 움직인다) */
+async function doneRoom(players: string[]) {
+  const room = fakeRoom(players);
+  room.state.match!.playEndsAt = room.state.endsAt!;
+  const scheduled: { at: number; event: unknown }[] = [];
+  room.ctx.schedule = async (when, event) => {
+    scheduled.push({ at: when, event });
+  };
+  await boardRound.start(room.ctx, DONE_GAME, SEED);
+  const playStart = room.state.endsAt! - manifest.durationSec * 1000;
+  const sentAt = async (id: string, q: number, ms: number, move: unknown) => {
+    vi.spyOn(Date, "now").mockReturnValue(playStart + ms);
+    await boardRound.onMessage(room.ctx, DONE_GAME, as(id), answer(q, move));
+  };
+  const sent: ServerMsg[] = [];
+  room.ctx.broadcast = (msg) => sent.push(msg);
+  return { ...room, scheduled, playStart, sentAt, sent };
+}
+
+describe("모두 끝나면 allDoneEndSec 뒤 종료 (M5-69)", () => {
+  it("마지막 사람이 끝난 순간부터 5초 뒤로 마감을 당기고 알린다. 원래 종료 시각과 수의 기준 시각은 그대로", async () => {
+    const { state, scheduled, playStart, sentAt, sent } = await doneRoom(["g_alice", "g_bob"]);
+    const original = state.endsAt!;
+    await sentAt("g_alice", 0, 5_000, { cards: [1], submit: true });
+    expect(state.endsAt).toBe(original); // 한 명만 끝남
+    expect(scheduled).toEqual([]);
+    await sentAt("g_bob", 0, 8_000, { cards: [2], submit: true });
+    expect(state.endsAt).toBe(playStart + 13_000);
+    expect(scheduled).toEqual([
+      { at: playStart + 13_000, event: { kind: "phaseEnd", data: { phase: "playing", round: 1 } } },
+    ]);
+    expect(sent).toContainEqual({
+      t: "state",
+      patch: { phase: "playing", endsAt: playStart + 13_000 },
+    });
+    expect(state.match!.playEndsAt).toBe(original);
+    // 수의 시각은 원래 플레이 시작 기준이다 (당긴 마감에서 거꾸로 재지 않는다)
+    expect(state.board!.plays["g_bob"]).toEqual({ picked: [2], submittedAt: 8_000 });
+  });
+
+  it("5초 뒤가 제한시간보다 늦으면 제한시간에 끝난다 (마감을 늦추지 않는다)", async () => {
+    const { state, scheduled, sentAt } = await doneRoom(["g_alice"]);
+    const original = state.endsAt!;
+    await sentAt("g_alice", 0, 17_000, { cards: [1], submit: true });
+    expect(state.endsAt).toBe(original);
+    expect(scheduled).toEqual([]);
+  });
+
+  it("혼자면 내가 끝난 순간이 모두 끝난 순간이다", async () => {
+    const { state, playStart, sentAt } = await doneRoom(["g_alice"]);
+    await sentAt("g_alice", 0, 4_000, { cards: [1], submit: true });
+    expect(state.endsAt).toBe(playStart + 9_000);
+  });
+
+  it("수를 두지 않은 참가자(나간 사람 포함)가 있으면 당기지 않는다", async () => {
+    const { state, scheduled, sentAt } = await doneRoom(["g_alice", "g_bob", "g_carol"]);
+    const original = state.endsAt!;
+    await sentAt("g_alice", 0, 5_000, { cards: [1], submit: true });
+    await sentAt("g_bob", 0, 6_000, { cards: [1], submit: true });
+    expect(state.endsAt).toBe(original);
+    expect(scheduled).toEqual([]);
+  });
+
+  it("이미 당긴 뒤 다시 모두 끝남이 와도 마감을 늦추지 않는다", async () => {
+    const { state, playStart, sentAt } = await doneRoom(["g_alice"]);
+    await sentAt("g_alice", 0, 4_000, { cards: [1], submit: true });
+    // 제출 뒤의 수는 게임이 받지 않지만 done은 여전히 참이다
+    await sentAt("g_alice", 1, 6_000, { cards: [2] });
+    expect(state.endsAt).toBe(playStart + 9_000);
+  });
+
+  it("allDoneEndSec가 없는 게임(done이 있어도)은 지금처럼 제한시간까지 간다", async () => {
+    const room = fakeRoom(["g_alice"]);
+    const scheduled: unknown[] = [];
+    room.ctx.schedule = async (when, event) => {
+      scheduled.push({ when, event });
+    };
+    const noAfter = { manifest, rules: doneRules } as unknown as GameModule;
+    await boardRound.start(room.ctx, noAfter, SEED);
+    const original = room.state.endsAt!;
+    at(room.state, 4_000);
+    await boardRound.onMessage(
+      room.ctx,
+      noAfter,
+      as("g_alice"),
+      answer(0, { cards: [1], submit: true }),
+    );
+    expect(room.state.endsAt).toBe(original);
+    expect(scheduled).toEqual([]);
+  });
+
+  it("done이 던지면 끝나지 않은 것으로 본다", async () => {
+    const room = fakeRoom(["g_alice"]);
+    const throwing = {
+      manifest: DONE_GAME.manifest,
+      rules: {
+        ...doneRules,
+        done: () => {
+          throw new Error("boom");
+        },
+      },
+    } as unknown as GameModule;
+    await boardRound.start(room.ctx, throwing, SEED);
+    const original = room.state.endsAt!;
+    at(room.state, 4_000);
+    await boardRound.onMessage(
+      room.ctx,
+      throwing,
+      as("g_alice"),
+      answer(0, { cards: [1], submit: true }),
+    );
+    expect(room.state.endsAt).toBe(original);
+  });
+
+  it("당긴 마감과 원래 종료 시각은 Storage 왕복(RoomStateSchema)에도 남는다 (배포로 DO가 다시 시작)", async () => {
+    const { state, playStart, sentAt } = await doneRoom(["g_alice"]);
+    const original = state.endsAt!;
+    await sentAt("g_alice", 0, 4_000, { cards: [1], submit: true });
+    const back = RoomStateSchema.parse(JSON.parse(JSON.stringify(state)));
+    expect(back.endsAt).toBe(playStart + 9_000);
+    expect(back.match!.playEndsAt).toBe(original);
+  });
+
+  it("당긴 마감이 지난 뒤의 수는 받지 않고, 순위는 평소처럼 낸다", async () => {
+    const { ctx, state, playStart, sentAt } = await doneRoom(["g_alice"]);
+    await sentAt("g_alice", 0, 4_000, { cards: [1], submit: true });
+    expect(state.endsAt).toBe(playStart + 9_000);
+    await sentAt("g_alice", 1, 9_500, { cards: [2] });
+    expect(state.board!.moves["g_alice"]).toBe(1);
+    expect(boardRound.end(ctx, DONE_GAME)).toEqual([
+      { playerId: "g_alice", rank: 1, value: answersOf().includes(1) ? 1 : 0 },
+    ]);
+  });
+});

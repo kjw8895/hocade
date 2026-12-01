@@ -294,7 +294,13 @@ export function GameStage({
       {/* 공개 중에는 플레이 시간이 이미 끝났으므로 남은 시간 바를 숨긴다 (SPEC M5-62) */}
       {!revealing && (
         <TimerBar
-          endsAt={round.endsAt}
+          // 모두 끝나 서버가 마감을 당기면(allDoneEndSec, SPEC M5-69) 페이즈 마감(view.endsAt)이 더 이르다.
+          // round.endsAt(원래 종료 시각)은 씬의 시작 시각 기준이라 그대로 두고 막대만 이른 쪽을 따른다
+          endsAt={
+            view.phase === "playing" && view.endsAt !== null
+              ? Math.min(round.endsAt, view.endsAt)
+              : round.endsAt
+          }
           total={game.manifest.durationSec * 1000}
           now={serverNow}
           hideSeconds={game.manifest.hideTimerSeconds === true}

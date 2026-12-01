@@ -130,12 +130,14 @@ export function resendRound(ctx: RoomContext, player: Player): void {
   if (!isSeated(ctx, player) || !state.match || state.endsAt === null) return;
   const game = currentGame(ctx);
   if (!game) return;
+  // 원래 플레이 종료 시각. 마감을 당겼어도(SPEC M5-69) 처음 보낸 값과 같아야 씬의 시작 시각이 맞는다
   const playEndsAt =
-    phase === "countdown"
+    state.match.playEndsAt ??
+    (phase === "countdown"
       ? state.endsAt + game.manifest.durationSec * 1000
       : phase === "playing"
         ? state.endsAt
-        : state.endsAt - roundResultMs(game.manifest);
+        : state.endsAt - roundResultMs(game.manifest));
   ctx.send(player.playerId, {
     t: "round",
     round: state.match.round,
@@ -164,6 +166,36 @@ export function resendRound(ctx: RoomContext, player: Player): void {
 export async function finishRoundNow(ctx: RoomContext, round: number): Promise<void> {
   if (ctx.state.phase !== "playing" || ctx.state.match?.round !== round) return;
   await ctx.schedule(Date.now(), { kind: PHASE_EVENT, data: { phase: "playing", round } });
+}
+
+/**
+ * 참가자가 모두 끝났다: delayMs 뒤에 플레이를 끝낸다 (매니페스트 allDoneEndSec, SPEC M5-69).
+ * 새 마감 = min(지금 + delayMs, 지금 마감)이라 제한시간을 넘기지 않고, 마감을 늦추는 일도 없다.
+ * 당길 때는 state.endsAt을 바꿔 저장·재예약하고 state patch로 알린다 (화면의 남은 시간 막대가 따라온다).
+ * 원래 플레이 종료 시각(match.playEndsAt)은 그대로라 플레이 시작 시각과 재접속 round 메시지는 흔들리지 않는다.
+ * delayMs ≤ 0이면 finishRoundNow와 같다 (lane 기본, 미로탈출·인내의 계단)
+ */
+export async function finishRoundAfter(
+  ctx: RoomContext,
+  round: number,
+  delayMs: number,
+): Promise<void> {
+  const state = ctx.state;
+  if (state.phase !== "playing" || state.match?.round !== round || state.endsAt === null) return;
+  if (delayMs <= 0) return finishRoundNow(ctx, round);
+  const at = Math.min(state.endsAt, Date.now() + delayMs);
+  if (at >= state.endsAt) return;
+  state.endsAt = at;
+  await enterPhase(ctx);
+}
+
+/**
+ * 이번 라운드 플레이 시작 시각 (서버 절대 시각). 수의 atMs는 이것을 기준으로 잰다.
+ * 마감을 당겨도(SPEC M5-69) 바뀌지 않게 원래 종료 시각(match.playEndsAt)에서 구한다
+ */
+export function playStartAt(ctx: RoomContext, game: GameModule): number {
+  const state = ctx.state;
+  return (state.match?.playEndsAt ?? state.endsAt!) - game.manifest.durationSec * 1000;
 }
 
 /** answer·input을 playing 중인 라운드의 runner로 넘긴다. 그 밖의 페이즈에서는 무시한다 */
@@ -208,6 +240,7 @@ async function enterCountdown(ctx: RoomContext, round: number, game: GameModule)
     played: [...(state.match?.played ?? []), game.manifest.id],
     results: state.match?.results ?? [],
     ranking: [],
+    playEndsAt: endsAt + game.manifest.durationSec * 1000,
   };
   await enterPhase(ctx, {
     t: "round",

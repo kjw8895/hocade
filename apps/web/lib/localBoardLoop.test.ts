@@ -133,6 +133,48 @@ describe("createLocalBoardLoop", () => {
     expect(loop.peek().q).toBe(1);
   });
 
+  it("done 훅과 allDoneEndSec가 있으면 서버처럼 끝난 뒤 그 초 뒤에 채점한다 (혼자 = 내가 끝남, M5-69)", () => {
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest: { ...manifest, allDoneEndSec: 5 },
+      rules: { ...rules, done: (_b: Board, p: Play) => p.submittedAt !== null },
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    const original = loop.peek().endsAt!;
+    vi.advanceTimersByTime(2_000);
+    loop.net.send({ q: 0, a: { cards: answers, submit: true } });
+    expect(loop.peek().endsAt).toBe(original - manifest.durationSec * 1000 + 7_000);
+    vi.advanceTimersByTime(4_999);
+    expect(ended).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 2 }]]);
+  });
+
+  it("5초 뒤가 제한시간보다 늦으면 제한시간에 채점한다", () => {
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest: { ...manifest, allDoneEndSec: 5 },
+      rules: { ...rules, done: (_b: Board, p: Play) => p.submittedAt !== null },
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    const original = loop.peek().endsAt!;
+    vi.advanceTimersByTime(8_000);
+    loop.net.send({ q: 0, a: { cards: answers, submit: true } });
+    expect(loop.peek().endsAt).toBe(original);
+    vi.advanceTimersByTime(1_999);
+    expect(ended).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 2 }]]);
+  });
+
   it("stop하면 제한시간 타이머가 돌지 않는다", () => {
     const { loop, ended } = setup();
     loop.start();

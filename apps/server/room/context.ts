@@ -51,6 +51,12 @@ export const RoomStateSchema = z.object({
        * 결과·공개 중 재접속한 사람에게 result를 다시 보낸다 (SPEC M5-62, match.resendRound)
        */
       ranking: z.array(RankEntrySchema).default([]),
+      /**
+       * 이번 라운드의 **원래** 플레이 종료 시각 (카운트다운 마감 + 제한시간, round 메시지의 endsAt).
+       * 모두 끝나 마감을 당기면(SPEC M5-69) state.endsAt만 바뀌고 이것은 그대로다 — 플레이 시작 시각과
+       * 재접속 때 다시 보내는 round.endsAt이 이것을 기준으로 한다. 이 필드가 없던 저장분은 state.endsAt으로 대신한다
+       */
+      playEndsAt: z.number().optional(),
     })
     .nullable()
     .default(null),

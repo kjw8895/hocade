@@ -317,6 +317,24 @@ describe("끝과 순위", () => {
     ]);
   });
 
+  it("allDoneEndSec가 있으면 모두 끝난 순간부터 그 초 뒤로 마감을 당기고 알린다 (M5-69)", async () => {
+    const after = { manifest: { ...manifest, allDoneEndSec: 3 }, rules } as unknown as GameModule;
+    const { ctx, state, sent, scheduled } = started(["g_alice"], "short", after);
+    const original = state.endsAt!;
+    await ticks(4);
+    const before = Date.now();
+    const up = { up: true };
+    await laneRound.onMessage(ctx, after, as("g_alice"), input(1, up, up, up));
+    expect(scheduled).toHaveLength(1);
+    const at = scheduled[0]!.at;
+    expect(at).toBeGreaterThanOrEqual(before + 3_000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 3_000);
+    expect(at).toBeLessThan(original);
+    expect(state.endsAt).toBe(at);
+    expect(sent).toContainEqual({ t: "state", patch: { phase: "playing", endsAt: at } });
+    expect(laneRound.end(ctx, after)).toEqual([{ playerId: "g_alice", value: 3, rank: 1 }]);
+  });
+
   it("제한시간에 끝나면 못 끝낸 사람은 게임이 준 순위(꼴찌)를 받는다", async () => {
     const { ctx } = started(["g_alice", "g_bob", "g_carol"], "short");
     await ticks(4);

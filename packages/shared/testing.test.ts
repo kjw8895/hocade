@@ -374,6 +374,34 @@ describe("checkBoardContract", () => {
     expect(checkBoardContract(boardManifest, flaky)[0]?.check).toBe("determinism");
   });
 
+  // M5-69: 이 사람이 끝났는가. 제출하면 끝
+  const withDone: BoardRules<object, DBoard, DPlay> = {
+    ...goodBoard,
+    done: (_b, play) => play.submittedAt !== null,
+  };
+  const afterManifest = { ...boardManifest, allDoneEndSec: 5 };
+
+  it("done 훅과 allDoneEndSec가 함께 있으면 통과", () => {
+    expect(checkBoardContract(afterManifest, withDone, { randomMove })).toEqual([]);
+  });
+
+  it("allDoneEndSec만 있고 done 훅이 없으면 거부 (M5-69)", () => {
+    expect(checkBoardContract(afterManifest, goodBoard)).toEqual([
+      { check: "manifest", message: "allDoneEndSec가 있으면 done 훅이 필요함" },
+    ]);
+  });
+
+  it("done이 불리언이 아니거나, 시작부터 참이거나, Math.random을 쓰면 잡는다", () => {
+    const notBool = { ...withDone, done: () => 1 as unknown as boolean };
+    expect(checkBoardContract(boardManifest, notBool)[0]?.message).toMatch(
+      /done\(start\)가 불리언이 아님/,
+    );
+    const already = { ...withDone, done: () => true };
+    expect(checkBoardContract(boardManifest, already)[0]?.message).toMatch(/시작 play가 이미 done/);
+    const random = { ...withDone, done: () => Math.random() > 2 };
+    expect(checkBoardContract(boardManifest, random)[0]?.check).toBe("forbidden-api");
+  });
+
   it("settle의 Date.now 사용을 잡는다", () => {
     const rules = {
       ...goodBoard,
@@ -414,6 +442,19 @@ describe("checkManifest", () => {
     for (const bad of [0, -1, 1.5, Number.NaN]) {
       expect(checkManifest({ ...parallelManifest, revealSec: bad })).toEqual([
         { check: "manifest", message: `revealSec(${bad})는 양의 정수` },
+      ]);
+    }
+  });
+
+  it("allDoneEndSec는 board·lane에서 0 이상 정수만 (SPEC M5-69)", () => {
+    expect(checkManifest({ ...parallelManifest, kind: "board", allDoneEndSec: 5 })).toEqual([]);
+    expect(checkManifest({ ...realtimeManifest, kind: "lane", allDoneEndSec: 0 })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, allDoneEndSec: 5 })).toEqual([
+      { check: "manifest", message: "allDoneEndSec는 board·lane 전용" },
+    ]);
+    for (const bad of [-1, 1.5, Number.NaN]) {
+      expect(checkManifest({ ...parallelManifest, kind: "board", allDoneEndSec: bad })).toEqual([
+        { check: "manifest", message: `allDoneEndSec(${bad})는 0 이상 정수` },
       ]);
     }
   });
