@@ -1,11 +1,12 @@
-// 효과음 (SPEC M10-5, ARCHITECTURE §5.4). 소리 파일 없이 Web Audio 발진기로 그 자리에서 만든다 — 새 의존성·라이선스가 없다 (Q84).
+// 효과음 (SPEC M10-5·M10-20, ARCHITECTURE §5.4). 소리 파일 없이 Web Audio 발진기로 그 자리에서 만든다 — 새 의존성·라이선스가 없다 (Q84).
 // 소리 하나 = 음표(Tone) 몇 개. 음표마다 발진기 하나를 짧게 울리고 소리 크기를 빠르게 줄여 끝낸다.
 // 씬은 GameSceneContext.sound로 정답·오답을, 방 화면은 페이즈에 맞춰 나머지를 낸다.
 // 켜고 끄기는 브라우저에 저장하고(기본 켜짐), 꺼져 있으면 AudioContext도 만들지 않는다.
+// 10초세기 플레이 중에는 배경 소리(두근두근, playBed)를 깐다 (M10-21).
 // 청취 페이지: app/(shell)/dev/sound
-import type { SoundName } from "@hocade/shared";
+import type { BedName, SoundName } from "@hocade/shared";
 
-export type { SoundName };
+export type { BedName, SoundName };
 
 /** 음표 하나 */
 export interface Tone {
@@ -51,7 +52,7 @@ function melody(
 }
 
 /**
- * 소리 6개 (Q84: 청취 후보 A "부드러운 톤"으로 확정, 2026-12-01). 사인·삼각파라 소리 끝이 둥글다 —
+ * 소리 7개 (Q84: 청취 후보 A "부드러운 톤"으로 확정, 2026-12-01). 사인·삼각파라 소리 끝이 둥글다 —
  * 둥근 캐릭터·스티커 테두리·부푼 버튼(docs/ART.md)과 결이 같고, 20초에 수십 번 울려도 덜 거슬린다
  */
 export const SOUNDS: Record<SoundName, Recipe> = {
@@ -66,6 +67,11 @@ export const SOUNDS: Record<SoundName, Recipe> = {
   ],
   // 틀림: 내려가는 낮은 소리
   wrong: [{ at: 0, dur: 0.28, freq: 330, to: 196, wave: "triangle" }],
+  // 멈춤 (10초세기, M10-20): 높은 "찰"에 짧게 떨어지는 "칵"
+  stop: [
+    { at: 0, dur: 0.035, freq: 2093, wave: "sine", gain: 0.6 },
+    { at: 0.03, dur: 0.14, freq: NOTE.C6, to: NOTE.G5, wave: "triangle" },
+  ],
   // 라운드 끝: 종소리 같은 화음
   roundEnd: [
     { at: 0, dur: 0.6, freq: NOTE.C6, wave: "sine", gain: 0.7 },
@@ -103,6 +109,8 @@ export function setSoundEnabled(on: boolean): void {
   }
   // 켠 순간도 사용자 동작(버튼) 안이라 여기서 깨워 둔다
   if (on) audio();
+  // 끄면 깔려 있던 배경 소리도 바로 그친다
+  else for (const stop of [...activeBeds]) stop();
 }
 
 let context: AudioContext | null = null;
@@ -169,12 +177,93 @@ export function playRecipe(recipe: Recipe): void {
   }
 }
 
+// ── 배경 소리 ─────────────────────────────────────────
+
+/** 배경 소리 크기 (청취 페이지에서 고른 크기 그대로, Q91) */
+const BED_GAIN = 0.5;
+
+/** 깔려 있는 배경 소리를 멈추는 함수들. 소리를 끄면 모두 부른다 */
+const activeBeds = new Set<() => void>();
+
+const between = (min: number, max: number) => min + Math.random() * (max - min);
+
+/** 짧은 음 하나를 bus로 (배경 소리용: 크기는 절대값) */
+function blip(
+  ctx: AudioContext,
+  bus: AudioNode,
+  at: number,
+  dur: number,
+  freq: number,
+  to: number,
+  wave: OscillatorType,
+  peak: number,
+) {
+  const osc = ctx.createOscillator();
+  const amp = ctx.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(freq, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+  amp.gain.setValueAtTime(0.0001, at);
+  amp.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(amp).connect(bus);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+/**
+ * 두근두근 (10초세기 긴장 소리, M10-21·Q91). 낮은 "두-근"이 0.55~1.45초 사이 **무작위 간격**으로 난다 —
+ * 1초마다 울리면 그 소리를 세어 10초를 맞힐 수 있어 숫자 가림이 무력해진다. 휴대폰 스피커는 아주 낮은 소리를
+ * 못 내서 배음(2배)을 함께 깐다. t0부터 end 전까지 미리 예약한다
+ */
+function scheduleHeartbeat(ctx: AudioContext, bus: AudioNode, t0: number, end: number) {
+  for (let t = t0; t < end; t += between(0.55, 1.45)) {
+    for (const [dt, peak] of [
+      [0, 0.9],
+      [0.14, 0.6],
+    ] as const) {
+      blip(ctx, bus, t + dt, 0.16, 120, 60, "sine", peak);
+      blip(ctx, bus, t + dt, 0.12, 240, 120, "triangle", peak * 0.35);
+    }
+  }
+}
+
+/**
+ * 배경 소리를 seconds초 동안 깐다. 돌려받은 함수를 부르면 그 자리에서 잦아들며 멈춘다
+ * (10초세기: 멈춤을 누르거나 씬이 내려갈 때). 꺼져 있으면 아무것도 만들지 않고, 깔린 뒤에 끄면 바로 그친다
+ */
+export function playBed(name: BedName, seconds: number): () => void {
+  if (!soundEnabled() || seconds <= 0) return () => {};
+  const ctx = audio();
+  if (!ctx) return () => {};
+  const bus = ctx.createGain();
+  bus.gain.value = BED_GAIN;
+  bus.connect(ctx.destination);
+  const t0 = ctx.currentTime + 0.05;
+  if (name === "heartbeat") scheduleHeartbeat(ctx, bus, t0, t0 + seconds);
+
+  const timer = setTimeout(() => activeBeds.delete(stop), seconds * 1000 + 200);
+  function stop() {
+    if (!activeBeds.delete(stop)) return;
+    clearTimeout(timer);
+    const now = ctx!.currentTime;
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(bus.gain.value, now);
+    bus.gain.linearRampToValueAtTime(0, now + 0.08);
+    // 예약해 둔 음은 소리 없이 끝까지 돈다 (짧고 몇 개 안 된다). 잦아든 뒤 떼어 낸다
+    setTimeout(() => bus.disconnect(), 150);
+  }
+  activeBeds.add(stop);
+  return stop;
+}
+
 /** 소리 하나의 길이 (초) */
 export function recipeDuration(recipe: Recipe): number {
   return Math.max(0, ...recipe.map((tone) => tone.at + tone.dur));
 }
 
-/** 테스트용: 만들어 둔 AudioContext를 잊는다 */
+/** 테스트용: 만들어 둔 AudioContext와 깔린 배경 소리를 잊는다 */
 export function resetSoundForTest(): void {
   context = null;
+  activeBeds.clear();
 }

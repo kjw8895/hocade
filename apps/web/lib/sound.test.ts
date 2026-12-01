@@ -1,7 +1,8 @@
-// M10-5: 효과음 값과 켜고 끄기 저장
+// M10-5: 효과음 값과 켜고 끄기 저장. M10-21: 배경 소리(두근두근)
 import { SOUND_NAMES } from "@hocade/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  playBed,
   playSound,
   recipeDuration,
   resetSoundForTest,
@@ -27,10 +28,18 @@ function fakeStorage(blocked = false) {
   };
 }
 
-/** AudioContext 대역: 만든 수와 발진기 수를 센다 */
+/** AudioContext 대역: 만든 수와 발진기 수, 배경 소리를 잦아들게 한 수(fades)를 센다 */
 function fakeAudio() {
-  const counts = { contexts: 0, oscillators: 0 };
-  const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const counts = { contexts: 0, oscillators: 0, fades: 0 };
+  const param = () => ({
+    value: 1,
+    setValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    linearRampToValueAtTime() {},
+    cancelScheduledValues() {
+      counts.fades++;
+    },
+  });
   class FakeContext {
     state = "running";
     currentTime = 0;
@@ -46,7 +55,7 @@ function fakeAudio() {
       return { type: "", frequency: param(), connect: (n: unknown) => n, start() {}, stop() {} };
     }
     createGain() {
-      return { gain: param(), connect: (n: unknown) => n };
+      return { gain: param(), connect: (n: unknown) => n, disconnect() {} };
     }
   }
   return { counts, AudioContext: FakeContext };
@@ -107,10 +116,77 @@ describe("켜고 끄기", () => {
 
     setSoundEnabled(false);
     for (const name of SOUND_NAMES) playSound(name);
-    expect(audio.counts).toEqual({ contexts: 0, oscillators: 0 });
+    expect(audio.counts).toEqual({ contexts: 0, oscillators: 0, fades: 0 });
 
     setSoundEnabled(true);
     playSound("correct");
-    expect(audio.counts).toEqual({ contexts: 1, oscillators: SOUNDS.correct.length });
+    expect(audio.counts).toEqual({ contexts: 1, oscillators: SOUNDS.correct.length, fades: 0 });
+  });
+});
+
+describe("배경 소리 (M10-21)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("localStorage", fakeStorage());
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** 두근두근 한 번 = "두"·"근" 두 박 × (낮은 음 + 배음) = 발진기 4개 */
+  const PER_BEAT = 4;
+
+  it("꺼져 있으면 아무것도 만들지 않고, 멈춤 함수는 불러도 된다", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    setSoundEnabled(false);
+    const stop = playBed("heartbeat", 15);
+    expect(() => stop()).not.toThrow();
+    expect(audio.counts).toEqual({ contexts: 0, oscillators: 0, fades: 0 });
+  });
+
+  it("남은 시간이 0 이하면 깔지 않는다 (제한시간이 지난 뒤 씬이 만들어진 경우)", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    playBed("heartbeat", 0);
+    playBed("heartbeat", -1);
+    expect(audio.counts.oscillators).toBe(0);
+  });
+
+  it("간격은 0.55~1.45초라 15초 동안 11~28번 뛴다", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    playBed("heartbeat", 15);
+    const beats = audio.counts.oscillators / PER_BEAT;
+    expect(Number.isInteger(beats)).toBe(true);
+    expect(beats).toBeGreaterThanOrEqual(Math.floor(15 / 1.45));
+    expect(beats).toBeLessThanOrEqual(Math.ceil(15 / 0.55));
+  });
+
+  it("멈춤 함수는 한 번만 잦아들게 한다", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    const stop = playBed("heartbeat", 15);
+    stop();
+    stop();
+    expect(audio.counts.fades).toBe(1);
+  });
+
+  it("깔린 뒤에 소리를 끄면 바로 그친다", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    const stop = playBed("heartbeat", 15);
+    setSoundEnabled(false);
+    expect(audio.counts.fades).toBe(1);
+    // 씬이 나중에 멈춤 함수를 불러도 다시 하지 않는다
+    stop();
+    expect(audio.counts.fades).toBe(1);
+  });
+
+  it("제한시간이 지나 저절로 끝난 소리는 끌 때 건드리지 않는다", () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", { AudioContext: audio.AudioContext });
+    playBed("heartbeat", 15);
+    vi.advanceTimersByTime(15_300);
+    setSoundEnabled(false);
+    expect(audio.counts.fades).toBe(0);
   });
 });

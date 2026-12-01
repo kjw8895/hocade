@@ -3,7 +3,7 @@
 import { SOUND_NAMES, type SoundName } from "@hocade/shared";
 import { useEffect, useRef } from "react";
 import { Button } from "../../../../components/ui/Button";
-import { playRecipe, SOUNDS } from "../../../../lib/sound";
+import { playBed, playRecipe, SOUNDS } from "../../../../lib/sound";
 
 // M10-5 청취 페이지: 효과음을 하나씩, 그리고 실제 쓰이는 흐름대로 이어서 들어 본다 (SPEC Q84).
 // 방 화면의 켜고 끄기와 상관없이 울린다
@@ -16,6 +16,7 @@ const LABEL: Record<SoundName, { name: string; when: string }> = {
     when: "답을 낸 즉시 (구구단·큐브세기·편 가르기·가위바위보·순서대로 콕)",
   },
   wrong: { name: "오답", when: "답을 낸 즉시" },
+  stop: { name: "멈춤", when: "10초세기에서 멈춤을 누른 순간 (M10-20)" },
   roundEnd: { name: "라운드 끝", when: "라운드 결과로 넘어갈 때" },
   win: { name: "최종 1위", when: "최종 결과에서 내가 1위일 때 (여럿일 때만)" },
 };
@@ -54,10 +55,26 @@ const SCENES: { title: string; steps: [SoundName, number][] }[] = [
 
 export default function SoundDemoPage() {
   const timers = useRef<number[]>([]);
+  /** 깔고 있는 두근두근을 멈추는 함수 */
+  const bed = useRef<(() => void) | null>(null);
 
   function stop() {
     for (const id of timers.current) window.clearTimeout(id);
     timers.current = [];
+    bed.current?.();
+    bed.current = null;
+  }
+
+  /** 10초세기 한 판처럼: 두근두근을 15초(제한시간) 깔다가, 멈추면 그친다. 켜고 끄기를 따른다 */
+  function playHeartbeat() {
+    stop();
+    bed.current = playBed("heartbeat", 15);
+    timers.current.push(window.setTimeout(() => (bed.current = null), 15_000));
+  }
+
+  function pressStop() {
+    stop();
+    playRecipe(SOUNDS.stop);
   }
 
   function playScene(steps: [SoundName, number][]) {
@@ -110,6 +127,21 @@ export default function SoundDemoPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="flex flex-col gap-3" data-section="tension">
+        <h2 className="font-bold">10초세기 두근두근 (M10-21, Q91)</h2>
+        <p className="text-chalk-dim text-sm">
+          플레이 15초 동안 깔리고 멈추면 그친다. 시간을 셀 단서가 되지 않게 간격이 0.55~1.45초
+          사이에서 매번 무작위다. 깔아 두고 아래 멈춤을 눌러 &quot;찰칵&quot;과 함께 들어 본다.
+          효과음을 꺼 두면 나지 않는다.
+        </p>
+        <Button block onClick={playHeartbeat}>
+          ▶ 두근두근 15초 깔기
+        </Button>
+        <Button block tone="primary" onClick={pressStop}>
+          ■ 멈춤 (찰칵)
+        </Button>
       </section>
     </div>
   );

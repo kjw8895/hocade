@@ -320,12 +320,15 @@ export interface AssetManifest {
 }
 
 /**
- * 효과음 이름 (SPEC M10-5, Q84). 씬은 correct·wrong을 내고, 나머지(카운트다운 틱·시작·라운드 끝·최종 1위)는
- * 방 화면(React)이 페이즈에 맞춰 낸다. 소리 자체는 apps/web/lib/sound.ts가 Web Audio로 만든다
+ * 효과음 이름 (SPEC M10-5, Q84). 씬은 correct·wrong·stop(10초세기 멈춤, M10-20)을 내고, 나머지(카운트다운 틱·
+ * 시작·라운드 끝·최종 1위)는 방 화면(React)이 페이즈에 맞춰 낸다. 소리 자체는 apps/web/lib/sound.ts가 Web Audio로 만든다
  */
-export const SOUND_NAMES = ["tick", "go", "correct", "wrong", "roundEnd", "win"] as const;
+export const SOUND_NAMES = ["tick", "go", "correct", "wrong", "stop", "roundEnd", "win"] as const;
 
 export type SoundName = (typeof SOUND_NAMES)[number];
+
+/** 배경 소리 이름 (SPEC M10-21, Q91). 10초세기 플레이 동안 까는 두근두근 */
+export type BedName = "heartbeat";
 
 export interface GameSceneContext {
   me: PlayerId;
@@ -373,7 +376,14 @@ export interface GameSceneContext {
    * 효과음 (SPEC M10-5). 씬은 답을 낸 즉시 정답·오답 소리를 낸다. 켜고 끄기·소리 만들기는 웹이 맡고
    * 꺼져 있으면 아무 일도 하지 않는다. 없으면(데모 일부·테스트) 소리 없이 진행한다
    */
-  sound?: { play(name: SoundName): void };
+  sound?: {
+    play(name: SoundName): void;
+    /**
+     * 배경 소리를 seconds초 동안 깔고 멈추는 함수를 돌려준다 (SPEC M10-21). 씬은 멈출 때와 씬이 내려갈 때
+     * 이 함수를 부른다. 꺼져 있으면 아무것도 깔지 않는다
+     */
+    bed?(name: BedName, seconds: number): () => void;
+  };
   /** 화면 조작 UI 연결 (없으면 씬이 알아서 표시). 프레임마다 불러도 된다 (React state를 거치지 않는다) */
   hud?: {
     /** 터치 조작 기기인지. 아니면(키보드) 화면에 버튼이 없으므로 씬이 쿨타임 등을 직접 그린다 */

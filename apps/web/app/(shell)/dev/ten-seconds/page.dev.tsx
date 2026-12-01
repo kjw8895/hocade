@@ -13,6 +13,7 @@ import { createGameInput } from "../../../../lib/input/game";
 import { gameT } from "../../../../lib/lobby";
 import { createTouchState } from "../../../../lib/input/touch";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
+import { playBed, playSound } from "../../../../lib/sound";
 
 // M5-11 데모: 서버 없이 혼자 10초세기. 스페이스(또는 A 버튼)로 한 번 멈춘다.
 // 남은 시간은 M3-6에서 React가 맡을 몫이라, 여기서는 확인용으로만 띄운다.
@@ -26,6 +27,11 @@ const SEED = 5000;
 interface SceneEvents {
   stopped: number | null;
   hidden: boolean;
+  /** 씬이 낸 소리 (M10-20: 멈춤 "stop") */
+  sounds: string[];
+  /** 배경 소리 (M10-21: 두근두근). 깐 이름과 길이(초), 멈춘 횟수 */
+  bed: { name: string; seconds: number } | null;
+  bedStopped: number;
 }
 
 export default function TenSecondsDemoPage() {
@@ -57,7 +63,13 @@ export default function TenSecondsDemoPage() {
       me: ME,
       onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
     });
-    const events: SceneEvents = { stopped: null, hidden: false };
+    const events: SceneEvents = {
+      stopped: null,
+      hidden: false,
+      sounds: [],
+      bed: null,
+      bedStopped: 0,
+    };
     // 로컬 루프는 start()한 순간이 플레이 시작이다. 씬은 같은 순간부터 잰다
     loop.start();
     const ctx: GameSceneContext = {
@@ -76,6 +88,20 @@ export default function TenSecondsDemoPage() {
         emit: (type, payload) => {
           if (type === "stopped") events.stopped = (payload as { record: number }).record;
           if (type === "hidden") events.hidden = true;
+        },
+      },
+      sound: {
+        play: (name) => {
+          events.sounds.push(name);
+          playSound(name);
+        },
+        bed: (name, seconds) => {
+          events.bed = { name, seconds };
+          const stop = playBed(name, seconds);
+          return () => {
+            events.bedStopped += 1;
+            stop();
+          };
         },
       },
       t: gameT(manifest.id, lang),
