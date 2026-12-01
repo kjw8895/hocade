@@ -5,13 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "../../../../components/Footer";
+import { CreateRoom } from "../../../../components/Home";
 import { gameFacts, manifestOf, publicGameIds } from "../../../../lib/gameInfo";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { pageMetadata } from "../../../../lib/seo";
 import sizes from "../../../../public/games/sizes.json";
 
 // 게임 한 종의 소개 (M6-4). 글은 i18n/messages의 gameAbout, 값(인원·시간·난이도)은 매니페스트에서 온다.
-// 정적 내보내기라 언어 × 게임 수만큼 HTML이 빌드 때 만들어진다
+// 정적 내보내기라 언어 × 게임 수만큼 HTML이 빌드 때 만들어진다.
+// 정보 표 아래에 홈과 같은 "방 만들기" 버튼을 둔다 (M10-11, Q87). 게임은 로비에서 고른다
 
 export function generateStaticParams() {
   return publicGameIds().map((id) => ({ id }));
@@ -92,6 +94,10 @@ export default async function GamePage({
         <Fact label={t("difficultyLabel")}>{difficulties ?? t("difficultyNone")}</Fact>
         <Fact label={t("kindLabel")}>{t(`kind.${facts.kind}`)}</Fact>
       </dl>
+
+      <div className="mx-auto w-full max-w-sm">
+        <CreateRoom />
+      </div>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-bold">{t("howTo")}</h2>

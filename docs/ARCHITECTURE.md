@@ -727,7 +727,7 @@ apps/web/
 │  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
 │  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 하는 법 3단계 → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
 │  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4)
-│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4)
+│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11)
 │  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
 │  ├ (shell)/layout.tsx           주소에 lang이 없는 화면들의 <html>. 언어는 브라우저에서 고른다
 │  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)
@@ -740,7 +740,7 @@ apps/web/
 │  ├ request.ts                   서버 컴포넌트용 문구 설정
 │  └ messages/{ko,en}.json        화면 문구 (게임 문구는 각 게임 i18n.ts)
 ├ components/
-│  ├ Home.tsx                     홈의 브라우저 조각: CreateRoom(Turnstile 토큰 → POST /api/rooms → /CODE로 이동), JoinByCode(코드 입력)
+│  ├ Home.tsx                     홈의 브라우저 조각: CreateRoom(Turnstile 토큰 → POST /api/rooms → /CODE로 이동, 게임 소개 페이지도 쓴다), JoinByCode(코드 입력)
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
