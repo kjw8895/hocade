@@ -132,7 +132,11 @@ test("홈에서 형식이 틀린 코드는 이동하지 않고 안내", async ({
 
 // M10-13: 친구 초대. 공유 창(navigator.share)은 브라우저마다 있고 없고가 달라 테스트에서 직접 정한다
 test.describe("친구 초대", () => {
-  test("공유 창을 열 수 있으면 방 링크와 방 코드가 든 문구를 넘긴다", async ({ page, request }) => {
+  // 주소는 url로 따로 넘기지 않고 글 끝에 둔다 (M10-29: 따로 넘기면 macOS 공유 → 카톡에서 메시지가 갈린다)
+  test("공유 창을 열 수 있으면 방 코드 문구와 방 링크를 한 글로 넘긴다", async ({
+    page,
+    request,
+  }) => {
     await page.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, "share", {
         configurable: true,
@@ -150,8 +154,11 @@ test.describe("친구 초대", () => {
       page.evaluate(() => (window as unknown as { __shared?: ShareData[] }).__shared ?? []);
     await expect.poll(shared).toHaveLength(1);
     const [data] = await shared();
-    expect(data!.url).toMatch(new RegExp(`^https?://[^/]+/${code}$`));
-    expect(data!.text).toBe(ko.lobby.inviteText.replace("{code}", code));
+    expect(data!.url).toBeUndefined();
+    const [line, url, ...rest] = data!.text!.split("\n");
+    expect(line).toBe(ko.lobby.inviteText.replace("{code}", code));
+    expect(url).toMatch(new RegExp(`^https?://[^/]+/${code}$`));
+    expect(rest).toEqual([]);
   });
 
   test("공유 창을 닫으면 아무 일도 없고, 공유에 실패하면 링크를 복사한다", async ({ browser }) => {

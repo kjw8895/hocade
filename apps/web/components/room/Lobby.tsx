@@ -83,7 +83,7 @@ function LeaveButton({ send }: { send: (msg: AppMsg) => boolean }) {
 
 /**
  * 초대 (SPEC M10-13). 공유 창(navigator.share)을 열 수 있는 브라우저에는 "친구 초대" 버튼을 맨 위에 두고,
- * 없는 브라우저는 버튼을 숨긴다 (눌러도 링크 복사와 같아 버튼이 겹친다). QR은 모바일 폭(640px 미만)에서 접어 두고
+ * 없는 브라우저는 버튼을 숨긴다 (눌러도 링크 복사와 같아 버튼이 겹친다). 공유 글은 문구 다음 줄에 방 주소 (M10-29). QR은 모바일 폭(640px 미만)에서 접어 두고
  * 눌러 펼친다 — 첫 화면에 참가자·설정이 보이게. PC는 바로 보인다 (화면을 띄워 두고 휴대폰으로 찍는다)
  */
 function Share({ code }: { code: string }) {
@@ -106,7 +106,9 @@ function Share({ code }: { code: string }) {
 
   async function invite() {
     try {
-      await navigator.share({ text: t("inviteText", { code }), url: link });
+      // 문구와 주소를 한 글로 넘긴다. url을 따로 넘기면 macOS 공유 창 → 카톡에서 메시지가 둘로 갈리고
+      // 문구 끝에 빈 줄이 남는다 (SPEC M10-29). 글 안의 주소로도 미리보기 카드가 붙는다
+      await navigator.share({ text: `${t("inviteText", { code })}\n${link}` });
     } catch (error) {
       // 공유 창을 닫았으면 아무것도 하지 않는다. 그 밖의 실패는 링크 복사로 대신한다
       if (error instanceof DOMException && error.name === "AbortError") return;
