@@ -145,6 +145,25 @@ test("10초세기: 제한시간이 끝나면 결과에 기록과 오차를 함�
   await page.screenshot({ path: info.outputPath("result.png") });
 });
 
+// M10-26: 어려움은 10초를 넘겨 멈추면 탈락. 결과는 기록 옆에 "탈락" (오차 대신)
+test("10초세기: 어려움에서 10초를 넘겨 멈추면 결과에 탈락을 보여 준다", async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await page.getByTestId("difficulty-hard").click();
+  await expect.poll(async () => (await state(page))?.q).toBe(0);
+  await elapsedAtLeast(page, 10_500);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
+  const record = (await state(page))!.stopped!;
+  expect(record).toBeGreaterThan(10_000);
+
+  const shown = page.getByTestId("result-value");
+  await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
+  const rounded = Math.round(record / 10) * 10;
+  await expect(shown).toHaveText(`${(rounded / 1000).toFixed(2)}초 · 탈락`);
+  await page.screenshot({ path: info.outputPath("hard-out.png") });
+});
+
 // M5-22: 10초세기 무대는 밝은 모래색(SCENE_UI.bg.light)이라, 어두운 바탕을 전제로 한
 // 반투명 흰 버튼이 바탕에 묻혔다 (흰 글자 대비 1.2:1). 버튼은 불투명이어야 한다
 test.describe("터치 기기", () => {

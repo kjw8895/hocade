@@ -157,7 +157,8 @@
     "points": "{value} pts",
     "seconds": "{value}s",
     "labeled": "{label} {value}",
-    "noRecord": "No record"
+    "noRecord": "No record",
+    "eliminated": "Out"
   },
   "difficulty": {
     "easy": "Easy",
@@ -226,7 +227,6 @@
         "You get one try. Once you stop, that's it",
         "The closer to 10 seconds, the higher you rank. Early or late, only the gap counts",
         "The digits hide partway through, earlier on Hard",
-        "Never stopping counts as 10 seconds off",
         "Equal gaps share a rank"
       ]
     },

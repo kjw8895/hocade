@@ -18,6 +18,7 @@ const t: ValueText = {
   seconds: (value) => message("seconds", { value }),
   labeled: (label, value) => message("labeled", { label, value }),
   noRecord: () => message("noRecord"),
+  eliminated: () => message("eliminated"),
 };
 
 describe("describeValue", () => {
@@ -56,5 +57,19 @@ describe("describeEntry (M5-31: 기록 없음)", () => {
     expect(formatEntry("patience-stairs", none, t, "ko", true)).toBe(
       texts["patience-stairs"].ko.noRecordLabel,
     );
+  });
+});
+
+describe("describeEntry (M10-26: 탈락)", () => {
+  it("기록이 있으면 기록이 main, 탈락이 sub. 혼자여도 같다", () => {
+    const out = { value: 230, record: 10_230, eliminated: true as const };
+    expect(describeEntry("ten-seconds", out, t)).toEqual({ main: "10.23초", sub: "탈락" });
+    expect(formatEntry("ten-seconds", out, t, "ko", true)).toBe("10.23초 · 탈락");
+  });
+
+  it("멈추지 않아 기록이 없으면 탈락만", () => {
+    const out = { value: 10_000, eliminated: true as const };
+    expect(formatEntry("ten-seconds", out, t)).toBe("탈락");
+    expect(formatEntry("ten-seconds", out, t, "ko", true)).toBe("탈락");
   });
 });

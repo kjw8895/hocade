@@ -9,6 +9,8 @@ export interface ValueText {
   labeled(label: string, value: string): string;
   /** 기록이 없을 때 (게임 문구 noRecordLabel이 없으면) */
   noRecord(): string;
+  /** 탈락 (SPEC Q94) */
+  eliminated(): string;
 }
 
 /**
@@ -32,13 +34,17 @@ export function describeValue(
   return record === undefined ? { main: labeled } : { main: sec(record), sub: labeled };
 }
 
+/** 순위표 한 줄 중 값 글에 쓰는 부분 */
+type EntryValue = { value: number; record?: number; noRecord?: true; eliminated?: true };
+
 /**
  * 순위표 한 줄의 값 글. `noRecord`(못 끝냄)면 여럿일 때는 빈 글(순위만), 혼자일 때는 게임 문구
- * noRecordLabel(인내의 계단: "시간 안에 못 올랐어요") 또는 "기록 없음" (SPEC M5-31)
+ * noRecordLabel(인내의 계단: "시간 안에 못 올랐어요") 또는 "기록 없음" (SPEC M5-31).
+ * `eliminated`(탈락)면 기록이 main, "탈락"이 sub이고 기록이 없으면(안 멈춤) "탈락"만. 혼자여도 같다 (SPEC Q94)
  */
 export function describeEntry(
   gameId: string | null,
-  entry: { value: number; record?: number; noRecord?: true } | undefined,
+  entry: EntryValue | undefined,
   t: ValueText,
   lang: Locale = DEFAULT_LOCALE,
   solo = false,
@@ -48,13 +54,21 @@ export function describeEntry(
     const label = gameText(gameId, lang)?.noRecordLabel;
     return { main: label ?? t.noRecord() };
   }
+  if (entry?.eliminated) {
+    if (entry.record === undefined) return { main: t.eliminated() };
+    // record가 있으면 describeValue의 main이 기록 글이다 ("10.23초")
+    return {
+      main: describeValue(gameId, entry.value, entry.record, t, lang).main,
+      sub: t.eliminated(),
+    };
+  }
   return describeValue(gameId, entry?.value ?? 0, entry?.record, t, lang);
 }
 
 /** describeEntry를 한 줄로 */
 export function formatEntry(
   gameId: string | null,
-  entry: { value: number; record?: number; noRecord?: true } | undefined,
+  entry: EntryValue | undefined,
   t: ValueText,
   lang?: Locale,
   solo = false,

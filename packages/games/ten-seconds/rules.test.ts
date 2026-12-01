@@ -27,16 +27,18 @@ describe("ten-seconds 계약", () => {
 });
 
 describe("ten-seconds config", () => {
-  it("보통은 5초, 어려움은 3초부터 가린다. 목표 10초·허용 2초는 같다", () => {
+  it("보통은 5초, 어려움은 3초부터 가리고 어려움만 10초 초과가 탈락. 목표 10초·허용 2초는 같다", () => {
     expect(rules.config("normal")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
       hideAfterMs: 5_000,
+      eliminateOver: false,
     });
     expect(rules.config("hard")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
       hideAfterMs: 3_000,
+      eliminateOver: true,
     });
   });
 
@@ -137,6 +139,51 @@ describe("ten-seconds 순위 (rankByValue, asc·shared)", () => {
       { playerId: "a", rank: 2, value: 230, record: 9_770 },
       { playerId: "b", rank: 2, value: 230, record: 10_230 },
       { playerId: "d", rank: 4, value: 10_000 },
+    ]);
+  });
+});
+
+describe("ten-seconds 어려움 탈락 (M10-26, SPEC Q94)", () => {
+  const hard = rules.config("hard");
+
+  it("반올림한 기록이 10.00초까지는 통과, 10.01초부터 탈락", () => {
+    expect(rules.eliminated(stop(10_000), hard)).toBe(false);
+    expect(rules.eliminated(stop(10_004), hard)).toBe(false); // 반올림 10.00
+    expect(rules.eliminated(stop(10_005), hard)).toBe(true); // 반올림 10.01
+    expect(rules.eliminated(stop(10_010), hard)).toBe(true);
+    expect(rules.eliminated(stop(0), hard)).toBe(false); // 빨라도 탈락은 아니다 (오차 10초)
+  });
+
+  it("멈추지 않으면 탈락", () => {
+    expect(rules.eliminated([], hard)).toBe(true);
+  });
+
+  it("받은 시각으로 대신한 기록도 같은 기준이다", () => {
+    expect(rules.eliminated(stop(9_000, 12_001), hard)).toBe(true); // 기록 무시 → 12.00초
+  });
+
+  it("보통은 탈락이 없다", () => {
+    expect(rules.eliminated(stop(10_230), cfg)).toBe(false);
+    expect(rules.eliminated([], cfg)).toBe(false);
+  });
+
+  it("탈락자는 공동 꼴찌(rank = 인원 수), 오차·기록은 그대로 싣는다", () => {
+    const entry = (playerId: string, results: AnswerResult[]) => ({
+      playerId,
+      value: rules.score(results, hard),
+      record: rules.record(results, hard),
+      ...(rules.eliminated(results, hard) ? { eliminated: true as const } : {}),
+    });
+    const ranking = rankByValue(
+      [entry("a", stop(9_770)), entry("b", stop(10_050)), entry("c", stop(500)), entry("d", [])],
+      manifest.scoring.order,
+      manifest.scoring.tieBreak,
+    );
+    expect(ranking).toEqual([
+      { playerId: "a", rank: 1, value: 230, record: 9_770 },
+      { playerId: "c", rank: 2, value: 9_500, record: 500 },
+      { playerId: "b", rank: 4, value: 50, record: 10_050, eliminated: true },
+      { playerId: "d", rank: 4, value: 10_000, eliminated: true },
     ]);
   });
 });

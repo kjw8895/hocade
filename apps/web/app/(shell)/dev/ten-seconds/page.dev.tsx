@@ -8,7 +8,7 @@ import { GameCanvas } from "../../../../components/GameCanvas";
 import { TouchControls } from "../../../../components/TouchControls";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
-import { formatValue } from "../../../../lib/resultText";
+import { formatEntry } from "../../../../lib/resultText";
 import { createGameInput } from "../../../../lib/input/game";
 import { gameT } from "../../../../lib/lobby";
 import { createTouchState } from "../../../../lib/input/touch";
@@ -169,9 +169,7 @@ export default function TenSecondsDemoPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded bg-slate-900/70 text-white"
           >
             <p className="text-2xl font-bold">결과</p>
-            <p data-testid="result-value">
-              {formatValue(manifest.id, result.value, result.record, tValue, lang)}
-            </p>
+            <p data-testid="result-value">{formatEntry(manifest.id, result, tValue, lang, true)}</p>
             <button
               type="button"
               className="rounded bg-white px-4 py-2 font-bold text-slate-900"

@@ -115,10 +115,17 @@ export function gameT(
 }
 
 /**
- * 라운드 시작 전 설명의 조작법 (M3-10). 무작위·미등록 id면 null.
+ * 라운드 시작 전 설명의 조작법 (M3-10)과 그 난이도에만 붙는 안내(게임 i18n의 선택 키 `note.<난이도>`,
+ * 10초세기 어려움의 탈락 안내, M10-26). 무작위·미등록 id면 null.
  * 한 줄 소개는 소개 페이지와 같은 `gameAbout.<id>.summary`를 화면이 붙인다 (M6-16)
  */
-export function gameIntro(id: string, lang: Locale): { howTo: string } | null {
+export function gameIntro(
+  id: string,
+  lang: Locale,
+  difficulty: string,
+): { howTo: string; note?: string } | null {
   const text = textOf(id, lang);
-  return text ? { howTo: text.howTo } : null;
+  if (!text) return null;
+  const note = text[`note.${difficulty}`];
+  return note ? { howTo: text.howTo, note } : { howTo: text.howTo };
 }

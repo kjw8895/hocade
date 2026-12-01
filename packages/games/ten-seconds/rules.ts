@@ -13,13 +13,15 @@ export interface TenSecondsConfig {
   toleranceMs: number;
   /** 숫자를 가리기 시작하는 시각 (보통 5초·어려움 3초, 2026-11-30 사용자 결정). 화면에만 쓰고 채점에는 쓰지 않는다 */
   hideAfterMs: number | null;
+  /** 목표 시각을 넘기거나 멈추지 않으면 탈락 (어려움, 2026-12-01 사용자 결정 SPEC Q94) */
+  eliminateOver: boolean;
 }
 
 const BASE = { targetMs: 10_000, toleranceMs: 2_000 } as const;
 
 export const CONFIGS = {
-  normal: { ...BASE, hideAfterMs: 5_000 },
-  hard: { ...BASE, hideAfterMs: 3_000 },
+  normal: { ...BASE, hideAfterMs: 5_000, eliminateOver: false },
+  hard: { ...BASE, hideAfterMs: 3_000, eliminateOver: true },
 } as const satisfies Record<TenSecondsDifficulty, TenSecondsConfig>;
 
 /** 기록은 1/100초 단위 */
@@ -70,6 +72,16 @@ export const rules = {
   score(results: readonly AnswerResult[], cfg: TenSecondsConfig): number {
     const record = stopRecord(results, cfg);
     return record === undefined ? cfg.targetMs : Math.abs(record - cfg.targetMs);
+  },
+
+  /**
+   * 탈락: 어려움에서 기록(1/100초 반올림 뒤)이 목표 시각을 넘거나 멈추지 않았다. 10.00초는 통과, 10.01초부터 탈락.
+   * 탈락자는 공동 꼴찌, 0점이다 (SPEC Q94)
+   */
+  eliminated(results: readonly AnswerResult[], cfg: TenSecondsConfig): boolean {
+    if (!cfg.eliminateOver) return false;
+    const record = stopRecord(results, cfg);
+    return record === undefined || record > cfg.targetMs;
   },
 
   /** 순위표에 함께 보여 줄 멈춘 기록 */

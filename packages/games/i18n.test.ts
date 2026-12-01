@@ -18,6 +18,15 @@ describe("게임 i18n", () => {
     const entry = texts[id as keyof typeof texts] as Record<string, Record<string, string>>;
     const base = Object.keys(entry.ko!).sort();
     expect(base).toEqual(expect.arrayContaining(["name", "howTo"]));
+    // 난이도 안내(note.<난이도>, M10-26)는 그 게임에 있는 난이도에만 둔다
+    const difficulties: readonly string[] = games[id as keyof typeof games].manifest.difficulties;
+    for (const key of base.filter((k) => k.startsWith("note."))) {
+      expect({ id, key, ok: difficulties.includes(key.slice("note.".length)) }).toEqual({
+        id,
+        key,
+        ok: true,
+      });
+    }
     for (const locale of LOCALES) {
       expect({ id, locale, keys: Object.keys(entry[locale]!).sort() }).toEqual({
         id,

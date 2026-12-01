@@ -79,12 +79,15 @@ export function createLocalParallelLoop<Cfg, Puzzle>(
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     const record = safeRecord(rules, results, cfg);
+    const eliminated = safeEliminated(rules, results, cfg);
+    // 혼자라 탈락해도 rank 1(= 인원 수)이다. 화면은 eliminated로 "탈락"을 보여 준다
     opts.onEnd([
       {
         playerId: me,
         rank: 1,
         value: rules.score(results, cfg),
         ...(record === undefined ? {} : { record }),
+        ...(eliminated ? { eliminated: true as const } : {}),
       },
     ]);
   };
@@ -177,5 +180,19 @@ function safeRecord<Cfg, Puzzle>(
     return typeof r === "number" && Number.isFinite(r) ? r : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** 탈락인지 (서버 safeEliminated와 같다). 훅이 없거나 던지거나 true가 아니면 false */
+function safeEliminated<Cfg, Puzzle>(
+  rules: ParallelRules<Cfg, Puzzle, unknown>,
+  results: readonly AnswerResult[],
+  cfg: Cfg,
+): boolean {
+  if (!rules.eliminated) return false;
+  try {
+    return rules.eliminated(results, cfg) === true;
+  } catch {
+    return false;
   }
 }

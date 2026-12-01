@@ -13,6 +13,7 @@ export function useValueText(): ValueText {
       seconds: (value) => t("seconds", { value }),
       labeled: (label, value) => t("labeled", { label, value }),
       noRecord: () => t("noRecord"),
+      eliminated: () => t("eliminated"),
     }),
     [t],
   );

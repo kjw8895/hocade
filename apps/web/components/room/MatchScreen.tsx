@@ -202,6 +202,7 @@ function BigNumber({ seconds }: { seconds: number }) {
 
 /**
  * 게임 이름·소개·조작법과 인원. 소개는 소개 페이지의 summary를 같이 쓴다 (M6-16).
+ * 그 난이도에만 붙는 안내(10초세기 어려움의 탈락)는 소개 아래 빨간 글씨로 (M10-26).
  * 두 문장 소개·키보드/터치 조작법은 문구 안의 \n에서 줄을 바꾼다 (M5-58)
  */
 function Intro({ view }: { view: RoomView }) {
@@ -209,7 +210,7 @@ function Intro({ view }: { view: RoomView }) {
   const about = useTranslations("gameAbout");
   const lang = useLocale() as Locale;
   const round = useRoomStore((s) => s.round);
-  const intro = round ? gameIntro(round.gameId, lang) : null;
+  const intro = round ? gameIntro(round.gameId, lang, round.difficulty) : null;
   return (
     <>
       <h2 className="text-2xl font-bold">{round ? gameName(round.gameId, lang) : ""}</h2>
@@ -219,6 +220,11 @@ function Intro({ view }: { view: RoomView }) {
           data-testid="game-intro"
         >
           <p className="font-bold whitespace-pre-line">{about(`${round.gameId}.summary`)}</p>
+          {intro.note && (
+            <p className="text-coral font-bold whitespace-pre-line" data-testid="game-intro-note">
+              {intro.note}
+            </p>
+          )}
           <p className="text-chalk-dim text-sm whitespace-pre-line">{intro.howTo}</p>
         </div>
       )}

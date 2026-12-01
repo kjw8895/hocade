@@ -203,10 +203,11 @@ export interface ParallelRules<Cfg, Puzzle, Answer> {
   score(results: AnswerResult[], cfg: Cfg): number;      // 정답 수·오답 감점·시간
   value?(puzzle: Puzzle, answer: unknown): number | undefined;          // 선택: 답에서 채점에 쓸 숫자 → AnswerResult.value
   record?(results: AnswerResult[], cfg: Cfg): number | undefined;       // 선택: 순위표에 함께 실을 기록 → RankEntry.record
+  eliminated?(results: AnswerResult[], cfg: Cfg): boolean;              // 선택: 탈락(공동 꼴찌, 0점) → RankEntry.eliminated
 }
 ```
 
-`value`·`record`는 답의 정오만으로 순위를 낼 수 없는 게임용이다 (10초세기: 브라우저가 잰 기록, ADR-18). 없는 게임은 지금처럼 `check`·`score`만 쓴다.
+`value`·`record`는 답의 정오만으로 순위를 낼 수 없는 게임용이다 (10초세기: 브라우저가 잰 기록, ADR-18). `eliminated`는 value와 상관없이 꼴찌로 보낼 사람을 고른다 (10초세기 어려움: 10초 초과·안 멈춤, SPEC Q94, ADR-38). 없는 게임은 `check`·`score`만 쓴다.
 
 ### 5.2b 규칙 — A형 판형 (board)
 
@@ -284,7 +285,7 @@ export interface GameScene {
 
 보조 타입은 `packages/shared/game.ts`에 있다. 모르고 쓰면 틀리기 쉬운 약속만 적는다.
 
-- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록). 선택 필드 `noRecord: true`는 보여 줄 기록이 없다는 뜻이다 (인내의 계단에서 못 오른 사람, `rankByFinish`) — 결과 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`(없으면 "기록 없음")을 보여 준다 (SPEC M5-31)
+- `RankEntry.rank`는 1부터, 동점이면 같은 rank. `value`는 `manifest.scoring.metric` 값. 선택 필드 `record`는 순위와 함께 보여 줄 기록(ms)으로, 순위·점수 계산에는 쓰지 않는다 (10초세기: `value` 오차, `record` 멈춘 기록). 선택 필드 `noRecord: true`는 보여 줄 기록이 없다는 뜻이다 (인내의 계단에서 못 오른 사람, `rankByFinish`) — 결과 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`(없으면 "기록 없음")을 보여 준다 (SPEC M5-31). 선택 필드 `eliminated: true`는 탈락이다: `rankByValue`가 value와 상관없이 rank = 인원 수(공동 꼴찌, 0점)로 두고 나머지끼리 순위를 매긴다 (SPEC Q94)
 - `AnswerResult.value`는 게임의 `value` 훅이 답에서 뽑은 숫자다. 서버·로컬 루프가 채점할 때 함께 저장한다 (Storage 스키마에도 있다)
 - `InputFrame<I>`: 그 틱에 입력이 없는 사람은 키가 없다
 - `PlayerSlot.index`(0~11)는 색상·시작 위치에 쓴다
@@ -295,6 +296,7 @@ export interface GameScene {
 - **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
 - **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
 - 점수형 숫자 입력 게임(구구단·큐브세기)은 답마다 `events.emit("feedback", { q, correct })`를 낸다. 데모 페이지가 이것을 `window.__hocade.feedback`으로 E2E에 보여 준다 (SPEC M10-6)
+- 게임 `i18n.ts`의 선택 키 **`note.<난이도>`**는 그 난이도로 하는 라운드의 시작 전 설명에만 빨간 글씨로 더해진다 (`gameIntro(id, lang, difficulty)`, 10초세기 `note.hard`의 탈락 안내, SPEC M10-26). 그 게임에 있는 난이도만 키로 쓸 수 있다 (`packages/games/i18n.test.ts`)
 - `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. A형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 A형(`parallel`)·A형 판형(`board`)·B형(`realtime`) 중 무엇인지 정해진다
@@ -478,7 +480,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·10초세기·인내의 계단), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. A형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. B형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). 최종 순위에는 `record`·`noRecord`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다
 
 ### 6.5 연결·이탈
@@ -904,6 +906,7 @@ apps/web/
 | ADR-35 | lane은 **걸음(`tickRate`, 인내의 계단 60Hz)과 스냅샷·입력 메시지(`snapshotRate`, 20Hz)를 나누고**, 브라우저는 걸음을 **화면 프레임에서 걸음 시계를 따라** 진행하며 시계 기준으로 보간한다 (내 몸은 한 걸음 늦게). 입력은 3걸음씩 묶어 보내고 `INPUT_MAX_PER_MESSAGE` 4 → 12, `PROTOCOL_VERSION` 6. 앞섬·뒤처짐 한도와 규칙의 시간 값은 ms로 (SPEC M5-52, Q71) | 걸음 20Hz 그대로 두고 그리기만 시계 기준으로(입력 반영이 최대 50ms 늦다), 스냅샷도 60Hz(보내는 쪽 비용·모바일 수신 부담만 늘고 상대 그림은 보간이라 차이가 작다 — 틱 번호를 고친 뒤 20Hz로 충분했다) | 모바일에서 "프레임을 낮춘 것처럼" 끊긴 원인은 서버(DO)가 아니라 브라우저의 시계 두 개(50ms 타이머와 화면 프레임)와 받은 시각 기준 보간이었다 (측정: 이동 프레임의 30~47%가 멈춤·건너뜀, 수정안 재현에서 거의 0). 서버 권위 + 예측 구조는 그대로고 DO 수신 메시지 수(과금)도 그대로다 |
 | ADR-36 | 한 사람의 걸음이 모두의 무대를 바꾸는 lane 게임(미로탈출 벽 부수기)은 `LaneRules`의 선택 훅 **`emit`·`apply`(공유 사건)**로 둔다. 서버는 사건을 받는 즉시 방의 world 하나에 반영하고 사람마다 적용 걸음(`at`, 걸음 번호 기준)을 적어, 스냅샷 `events`에 **누적 전부** 싣는다. 브라우저 예측은 서버 사건 + 내 예측 사건으로 무대를 만든다. `PROTOCOL_VERSION` 7 (SPEC M5-50) | B형(`realtime`)으로 바꾸기, 부순 사람에게만 적용, 사건을 스냅샷 tick 기준으로 맞추기, 새 사건만 싣기 | B형은 서버 틱에 입력을 맞춰 한 틱만 밀려도 내 몸이 고쳐진다 — lane의 "고쳐짐 0번"을 사건 하나 때문에 버리게 된다 (ADR-31). 부순 사람에게만 적용하면 "모두에게 적용"이라는 규칙(사용자 결정)과 다르다. tick은 시간이라(ADR-35) 사람마다 걸음 진행이 다른 lane에서는 어느 걸음부터 유효한지 정할 수 없다 — 걸음 번호(seq)여야 서버와 브라우저가 같은 걸음에 적용한다. 새 사건만 실으면 스냅샷을 놓치거나 재접속했을 때 맞출 장치가 따로 필요하다 (사건은 사람당 1개라 전부 실어도 작다). 대가: 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼면 한 번 고쳐지고, 상대 화면에서 벽이 부수는 동작보다 최대 0.1초 먼저 사라질 수 있다 (사용자 결정) |
 | ADR-37 | 전면 광고(`adBreak`)는 **시간 압박이 없는 지점(로비에 처음 들어설 때·최종 결과 → 로비)에만** 띄우고, 배너는 **방 셸에 고정 1개**를 두어 페이즈가 바뀌어도 다시 불러오지 않는다 (SPEC Q63) | 라운드 사이마다 전면 광고, 광고 동안 서버가 그 사람을 기다리기(라운드 진행 멈춤), 페이즈 화면마다 배너를 새로 마운트 | 서버는 `endsAt`으로 모두를 같은 시계에 맞춰 진행해 라운드 결과 6초 + 설명 10초 뒤 플레이가 시작된다. 전면 광고는 그 사람 화면만 5~30초 막아 다음 라운드 앞부분을 놓치게 하고(A형은 시간 손해, B형은 늦은 합류), 진 사람은 다음 경기를 하지 않는다. 서버가 기다리면 광고 하나가 방 전체를 멈춘다. 페이즈 전환은 서버 타이머가 일으키므로 그때마다 배너를 다시 부르면 사용자 동작 없는 광고 새로고침(정책 위반)이 된다. 대가: 경기당 전면 광고 기회가 1~2번으로 줄어든다
+| ADR-38 | 정해진 조건이면 기록과 상관없이 꼴찌로 보내는 규칙(10초세기 어려움의 탈락)은 `ParallelRules`의 선택 훅 `eliminated`와 `RankEntry.eliminated`로 두고, `rankByValue`가 rank = 인원 수(0점)로 매긴다. 표시용 선택 필드라 `PROTOCOL_VERSION`은 그대로 (SPEC M10-26, Q94) | 오차를 아주 큰 값으로 바꾸기만 하기(동점자가 높은 쪽 점수를 받아 공동 꼴찌도 점수를 받는다), `PROTOCOL_VERSION` 올리기 | 탈락은 0점이어야 한다 (사용자 결정). 못 끝낸 사람(`rankByFinish`)과 같은 예외라 점수 계산은 `roundScores` 그대로다. 이전 클라이언트는 `eliminated`를 버려도 서버가 정한 순위·점수는 맞고 글자만 "오차"로 보여 주므로, 열린 화면을 모두 끊는 버전 올리기는 치를 값이 아니다 (ADR-18과 같은 판단, 사용자 결정) |
 
 ---
 
