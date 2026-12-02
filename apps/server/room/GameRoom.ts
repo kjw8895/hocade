@@ -10,6 +10,8 @@ import {
 import { games } from "@hocade/games";
 import { DurableObject } from "cloudflare:workers";
 import { ROOM_HUB_NAME } from "../RoomHub";
+import { clientOf, type ClientInfo } from "../device";
+import { createMatchLog, type MatchLog } from "../matchLog";
 import { verifyTicket } from "../token";
 import {
   RoomStateSchema,
@@ -29,11 +31,11 @@ const STATE_KEY = "state";
 
 /**
  * 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). code는 접속 주소의 방 코드, player는 hello 뒤의 신원,
- * at은 hello를 기다리는 연결의 접속 시각 (hello 마감, M7-17). 첫 메시지를 받았거나 닫은 연결은 at이 없어 마감 대상이 아니다.
+ * client는 접속 요청 User-Agent로 본 기기(판 기록, SPEC M7-21), at은 hello를 기다리는 연결의 접속 시각 (hello 마감, M7-17). 첫 메시지를 받았거나 닫은 연결은 at이 없어 마감 대상이 아니다.
  * hello 전에는 방 상태를 저장하지 않으므로, 아무도 들어오지 않은 방은 저장된 상태를 남기지 않는다
  * (hello 마감 예약 한 줄만 생겼다가 실행 뒤 지워진다)
  */
-type Attachment = { code: string | null; player: Player | null; at?: number };
+type Attachment = { code: string | null; player: Player | null; at?: number; client?: ClientInfo };
 const DETACHED: Attachment = { code: null, player: null };
 
 /** hello 마감 점검 예약. key가 없어 방마다 하나뿐이다 (M7-17) */
@@ -52,10 +54,17 @@ export class GameRoom extends DurableObject<Env> {
   private readonly room: RoomContext;
   private readonly reactions = new lobby.ReactionLimiter();
   private readonly messages = new MessageLimiter();
+  /** D1 판 기록. 쓰기를 한 줄로 세우고, 끝날 때까지 인스턴스가 살아 있게 waitUntil에 건다 */
+  private readonly matchLog: MatchLog;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.scheduler = new Scheduler(ctx.storage);
+    this.matchLog = createMatchLog(
+      env.DB,
+      () => ctx.id.toString(),
+      (p) => ctx.waitUntil(p),
+    );
     this.room = this.createContext();
     void ctx.blockConcurrencyWhile(() => this.restore());
   }
@@ -84,7 +93,13 @@ export class GameRoom extends DurableObject<Env> {
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/")[2] ?? "");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ code, player: null, at: Date.now() } satisfies Attachment);
+    const client = clientOf(request.headers.get("User-Agent"));
+    pair[1].serializeAttachment({
+      code,
+      player: null,
+      at: Date.now(),
+      client,
+    } satisfies Attachment);
     // 이미 걸려 있으면 그대로 둔다: 새 연결마다 다시 걸면 먼저 온 연결의 마감이 계속 밀린다
     if (!this.scheduler.has(HELLO_EVENT)) {
       await this.scheduler.add(Date.now() + HELLO_TIMEOUT_MS, { kind: HELLO_EVENT });
@@ -149,7 +164,8 @@ export class GameRoom extends DurableObject<Env> {
    */
   private async authenticate(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     // 첫 메시지로 들어오거나 닫히거나 둘 중 하나로 끝나므로 hello 마감 대상에서 뺀다 (at을 지운다)
-    ws.serializeAttachment({ code: attachmentOf(ws).code, player: null } satisfies Attachment);
+    const { code: attachedCode, client } = attachmentOf(ws);
+    ws.serializeAttachment({ code: attachedCode, player: null, client } satisfies Attachment);
     // 더 기다리는 연결이 없으면 점검을 지운다 (마감에 헛되이 깨어나지 않게)
     if (this.firstWaitingAt() === null) await this.scheduler.cancel(HELLO_EVENT);
     const msg = parseClientMsg(raw);
@@ -166,9 +182,10 @@ export class GameRoom extends DurableObject<Env> {
       if (!this.state.activated && !(code && (await this.activateCode(code)))) return null;
       // 같은 참가자의 이전 연결(다른 창, 끊긴 줄 모르는 연결)은 닫고 새 연결이 자리를 차지한다 (SPEC Q38)
       this.rejectPlayer(identity.playerId, "replaced");
-      ws.serializeAttachment({ code, player: identity } satisfies Attachment);
+      const seated: Player = { ...identity, client };
+      ws.serializeAttachment({ code, player: seated, client } satisfies Attachment);
       this.state.code ??= code; // 첫 입장 때 정해지고 join의 save로 저장된다
-      return identity;
+      return seated;
     });
     if (!player) return reject(ws, "badTicket");
     await lobby.join(this.room, player);
@@ -203,6 +220,7 @@ export class GameRoom extends DurableObject<Env> {
       cancel: (kind, key) => this.scheduler.cancel(kind, key),
       save: () => this.save(),
       metric: (m) => writeMetric(this.env.METRICS, m),
+      matchLog: this.matchLog,
     };
   }
 

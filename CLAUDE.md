@@ -66,6 +66,6 @@
 
 - 웹: Next.js (정적 내보내기) + React, Phaser 4, Tailwind, Zustand, next-intl (ko, en — ja는 보류, SPEC Q5)
 - 서버: Cloudflare Workers + Durable Objects (RoomHub, GameRoom), PartySocket, zod
-- 회원(M8): Better Auth + Drizzle + D1
+- 판 기록(M7-21)·회원(M8): Drizzle + D1, 회원은 Better Auth
 - 테스트: Vitest, `@cloudflare/vitest-plugin`, Playwright
 - 앱(M9): Capacitor

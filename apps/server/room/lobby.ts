@@ -29,6 +29,13 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   excluded: [],
 };
 
+/** 판이 진행 중인 페이즈. 이때 자리가 빠지면 그 판 도중에 떠난 것이다 (final은 판이 끝난 뒤) */
+export const PLAYING_PHASES: ReadonlySet<RoomState["phase"]> = new Set([
+  "countdown",
+  "playing",
+  "roundResult",
+]);
+
 export function initialState(): RoomState {
   return {
     code: null,
@@ -39,6 +46,7 @@ export function initialState(): RoomState {
     activated: false,
     kicked: [],
     endsAt: null,
+    clients: {},
     match: null,
     parallel: null,
     board: null,
@@ -126,6 +134,8 @@ export async function join(ctx: RoomContext, player: Player): Promise<void> {
     state.players.push({ id, nickname: player.nickname, index: freeIndex(state), connected: true });
     state.hostId ??= id;
   }
+  // 접속 기기는 연결마다 다시 본다 (다른 기기로 재접속, SPEC M7-21)
+  if (player.client) state.clients[id] = player.client;
   // RoomHub 코드 만료는 GameRoom이 hello 확인 때 먼저 풀었다 (M7-18)
   state.activated = true;
   await ctx.save();
@@ -216,8 +226,21 @@ async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReaso
     round: inMatch ? state.match!.round : 0,
     matchId: inMatch ? (state.match!.matchId ?? "") : "",
   });
+  // D1 판 기록 (SPEC M7-21): 판 도중이면 그 사람이 빠진 시각·이유. 최종 결과 뒤라면 enterFinal이 이미 채웠다
+  const midMatch = state.match !== null && PLAYING_PHASES.has(state.phase);
+  if (midMatch) {
+    ctx.matchLog.playerLeft({
+      matchId: state.match!.matchId ?? "",
+      playerRef: playerId,
+      at: Date.now(),
+      reason,
+    });
+  }
+  delete state.clients[playerId];
   await ctx.cancel(GRACE_EVENT, playerId);
   if (state.players.length === 0) {
+    // 경기 중 모두 나갔으면 그 판은 끝나지 않은 채 닫힌다
+    if (midMatch) ctx.matchLog.abandon({ matchId: state.match!.matchId ?? "", at: Date.now() });
     await ctx.closeRoom();
     return;
   }

@@ -12,6 +12,7 @@ import { RoomStateSchema, type RoomContext, type RoomState } from "../room/conte
 import { initialState } from "../room/lobby";
 import { ANSWER_SAVE_DELAY_MS } from "../room/answerSave";
 import { parallelRound } from "../room/parallelRound";
+import { NOOP_MATCH_LOG } from "../matchLog";
 
 // ── 더미 A형 게임: 덧셈. 정답 수가 점수 ───────────────────
 
@@ -79,6 +80,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     waiting: () => [],
     closeRoom: async () => {},
     metric: () => {},
+    matchLog: NOOP_MATCH_LOG,
     schedule: async () => {},
     cancel: async () => {},
     save: vi.fn(async () => {}),

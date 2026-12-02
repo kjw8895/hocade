@@ -56,7 +56,7 @@ flowchart LR
     Worker["apps/server Worker\n라우터 · 게스트 토큰 · 티켓"]
     Hub["RoomHub DO\n코드 → 방 ID"]
     Room["GameRoom DO\n방 로직 · 틱 · 전송"]
-    D1[("D1\n회원 단계부터")]
+    D1[("D1\n판 기록 · 회원")]
     KV[("KV\n원격 설정")]
   end
   Rules["packages/games/*/rules\n게임 규칙 (순수 함수)"]
@@ -372,6 +372,7 @@ export interface RoomContext {
   cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
   metric(m: Metric): void;                      // 이용 통계 한 줄 (apps/server/metrics.ts, SPEC M7-2). 던지지 않고 기다리지 않는다
+  readonly matchLog: MatchLog;                  // D1 판 기록 (apps/server/matchLog.ts, SPEC M7-21, §10). 순서대로 보내고 기다리지 않는다
 }
 // 각 모듈은 예약 처리 함수를 kind별로 내놓는다: export const events: Record<string, EventHandler>
 type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<void>;
@@ -656,7 +657,7 @@ DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에�
 
 ### 9.4 출시 단계
 
-1단계 웹 출시는 **비회원만** 지원한다 (게스트 토큰, D1 없음). 회원 기능은 웹 출시 이후 추가한다 (SPEC M8). 플레이어 타입이 처음부터 `guest | member` 두 종류라, 회원 추가 시 바뀌는 것은 로그인·티켓 발급·D1 저장뿐이다.
+1단계 웹 출시는 **비회원만** 지원한다 (게스트 토큰. D1은 게스트 판 기록만, §10). 회원 기능은 웹 출시 이후 추가한다 (SPEC M8). 플레이어 타입이 처음부터 `guest | member` 두 종류라, 회원 추가 시 바뀌는 것은 로그인·티켓 발급·D1 저장뿐이다.
 
 ### 9.5 회원 혜택 (확정)
 
@@ -679,61 +680,55 @@ DO는 D1을 조회하지 않고 티켓만 검증한다 (게임 서버 경로에�
 
 ## 10. 데이터 모델 (D1)
 
+**판 기록**(SPEC M7-21, 2026-12-03)부터 D1을 쓴다. 스키마는 Drizzle(`apps/server/db/schema.ts`), 마이그레이션 SQL은 `drizzle-kit generate`가 만든 `apps/server/drizzle/*.sql`이고 `wrangler d1 migrations apply`로 적용한다 (INFRA §4).
+
 ```mermaid
 erDiagram
-  user ||--o{ account : "소셜 계정"
-  user ||--o{ session : has
-  user ||--o{ match_player : plays
-  match ||--o{ match_player : includes
-  match ||--o{ match_round : has
-  user ||--o{ game_best : records
-  user ||--o| user_cosmetic : wears
-  user ||--o{ team_room : owns
-  user ||--o{ leaderboard_entry : ranks
+  matches ||--o{ match_players : includes
+  matches ||--o{ match_rounds : has
+  matches ||--o{ match_excluded : excludes
 
-  user { text id PK
-         text nickname
-         text avatar
-         int created_at }
-  match { text id PK
-          text room_code
-          int rounds
-          int started_at
-          int ended_at }
-  match_player { text match_id FK
-                 text player_ref "user id 또는 guest id"
-                 int final_rank
-                 int score }
-  match_round { text match_id FK
-                int round_no
-                text game_id
-                int game_version
-                text difficulty
-                text ranking_json }
-  game_best { text user_id FK
-              text game_id
-              text difficulty
-              real best_value }
-  user_cosmetic { text user_id FK
-                  text avatar_id
-                  text sticker_ids_json }
-  team_room { text id PK
-              text user_id FK
-              text code "영구 방 코드"
-              text settings_json }
-  leaderboard_entry { text user_id FK
-                      text game_id
-                      text difficulty
-                      text period "daily 또는 all"
-                      text country
-                      real value
-                      int achieved_at }
+  matches { text id PK "판 ID (M7-20)"
+            text room_id "DO 고유 ID"
+            text room_code
+            int started_at
+            int ended_at "최종 결과·abandoned 시각, 진행 중이면 null"
+            text status "playing·finished·abandoned"
+            text host_ref
+            int player_count
+            int round_count
+            text difficulty }
+  match_players { text match_id FK
+                  text player_ref "게스트 ID (M8부터 회원 ID도)"
+                  text player_kind "guest"
+                  text nickname
+                  text device "pc·mobile·tablet·unknown"
+                  text in_app
+                  int is_host
+                  int left_at
+                  text end_reason "finished·grace (kick·leave는 판 도중 없음)"
+                  int final_rank
+                  int score }
+  match_rounds { text match_id FK
+                 int round_no
+                 text game_id
+                 int game_version
+                 text source "pick·random"
+                 text difficulty
+                 int player_count }
+  match_excluded { text match_id FK
+                   text game_id }
 ```
 
-- `user`, `account`, `session`은 Better Auth 스키마
+- **시작된 경기만** 남긴다. 경기 시작(`control`)에 `matches`·참가자마다 `match_players`·`match_excluded`(무작위 라운드가 있을 때만), 카운트다운에 `match_rounds`, 라운드 결과에 그 라운드 인원, 판 도중 자리가 빠지면(`removeSeat`, countdown·playing·roundResult) 그 사람의 `left_at`·`end_reason`, 최종 결과(`enterFinal`)에 판 종료와 남은 사람의 순위·총점, 경기 중 모두 나가면 `abandoned`(`ended_at`은 마지막 사람이 빠진 시각)
+- 경기 중에는 강퇴·나가기를 받지 않으므로(§6.5, `lobby.handle`) 판 도중 이탈은 모두 재접속 유예 만료다. 그래서 `end_reason`은 `finished`·`grace`만 나오고, `left_at`은 실제로 끊긴 시각보다 **유예(30초)만큼 늦다**. 마지막 라운드 결과 화면에서 끊긴 사람은 유예가 끝나기 전에 최종 결과에 들어가 `finished`와 순위로 남는다 (2026-12-03 사용자 결정: 끊긴 시각은 따로 기록하지 않는다). 컬럼의 `kick`·`leave`는 이유 값을 이용 통계(`LeaveReason`)와 같이 쓰려고 둔 것이다
+- 쓰기는 재시도하지 않는다. 배포로 DO가 재시작하는 순간 보내던 쓰기, D1 오류로 잃은 `finish`·`abandon`은 그 판을 `playing`으로 남긴다. 고쳐 쓰지 않고 **조회할 때 "시작 1시간이 지난 `playing` = 끝나지 않은 판"으로 해석**한다 (최대 5라운드라 한 판은 15분 안쪽, 2026-12-03 사용자 결정, INFRA §7)
+- 방 모듈은 `RoomContext.matchLog`(`apps/server/matchLog.ts`)로만 부르고 D1을 import하지 않는다. GameRoom이 쓰기를 **한 줄로 세워 순서대로** 보내고(호출 하나 = `db.batch` 하나), 기다리지 않으며, 실패하면 로그만 남기고 경기는 진행한다 (SPEC Q102 ③)
+- 기기는 웹소켓 접속 요청의 User-Agent로 판단해(`device.ts`) 방 상태 `clients`에 두고 `RoomPlayer`에는 넣지 않는다 (다른 참가자에게 보내지 않는다)
+- 판 ID가 빈 값(M7-20 배포 전에 시작한 경기)이면 쓰지 않는다
+- 보관 90일. 하루 한 번 크론(`index.ts` `scheduled`)이 `started_at` 기준으로 지난 판과 하위 행을 지운다 (개인정보처리방침 2절)
 - 방 진행 중 상태는 D1이 아니라 **DO 메모리 + DO Storage**
-- D1은 회원 단계(SPEC M8)에서 도입한다. 1단계 비회원 웹 출시에는 D1을 쓰지 않는다
-- 게스트 전적은 D1 도입 이후부터 30일 보관 후 삭제 (회원 전환 시 이관)
+- 회원(M8)에서 더할 표: Better Auth의 `user`·`account`·`session`, 게임별 최고 기록, 꾸미기, 고정 방, 랭킹. `player_kind`에 `member`를 더하고, 게스트 → 회원 전환 때 `player_ref`를 이관한다 (M8-6)
 
 ---
 
@@ -937,6 +932,7 @@ apps/web/
 | ADR-42 | "모두 끝나면 N초 뒤 종료"는 매니페스트 `allDoneEndSec` + 판형 선택 훅 `done` + `match.finishRoundAfter` 한 곳으로 두고, 당길 때는 `state.endsAt`만 바꾼다. 원래 종료 시각은 `match.playEndsAt`에 따로 둔다. 메시지 모양은 그대로라 `PROTOCOL_VERSION`도 그대로 (SPEC M5-69) | 게임마다 runner에 지연 타이머, `round.endsAt`을 다시 보내기, lane `finishEarly`처럼 바로 끝내기만 | 블록 굴리기 말고도 "먼저 도착" 게임이 쓸 수 있게 값 하나로 켠다. `round.endsAt`을 바꾸면 씬이 다시 만들어지고(GameStage가 그 값에 묶임) 수의 기준 시각이 흔들린다. 이전 클라이언트는 막대가 원래 마감을 보여 줄 뿐 진행은 서버가 하므로 깨지지 않는다 |
 | ADR-43 | 키 재설정 화면을 두지 않고 **기본 키 두 벌**(화살표·WASD, 스페이스·J, K·왼쪽 Shift)로 대신한다 (SPEC M7-8, 2026-12-02 사용자 결정) | 설정 창에서 방향·A·B 키 재설정 | 게임마다 쓰는 키가 1~3개라 두 벌이면 한 손(왼손·오른손)으로 다 할 수 있고, 키를 `KeyboardEvent.code`(물리 위치)로 읽어 자판 배열이 달라도 자리가 같다. 재설정은 저장·충돌 처리와 게임 안내 문구("스페이스")가 실제 키와 어긋나는 문제를 함께 만든다. 요청이 생기면 `KeyBindings`를 넘기는 자리(`createKeyboardInput`)가 이미 있다 |
 | ADR-44 | 게임 숨김·공개 상태는 `manifest.status`를 고쳐 **배포로만** 바꾼다. 배포 없이 KV로 바꾸는 원격 설정(게임 `status`·지역별 노출, 옛 SPEC M5-7)은 두지 않는다 (2026-12-02 사용자 결정) | `FLAGS` KV에 숨김 목록을 두고 서버·웹 로비가 실행 중에 읽기 | 숨기는 일은 develop 푸시 → CI 배포로 몇 분이면 된다. 웹이 정적 내보내기라 KV로 옮기면 프로토콜(`welcome`에 목록, `PROTOCOL_VERSION`)·웹 로비·정적 소개 페이지 처리가 함께 바뀌고, 지역별 노출은 쓸 사례가 없다. 방 생성 차단은 킬 스위치(M7-3)가 따로 맡는다 |
+| ADR-45 | 회원(M8)보다 먼저 **판 기록용으로 D1을 도입**하고(SPEC M7-21), 스키마·마이그레이션은 **Drizzle**로 쓴다. 이용 통계(Analytics Engine)는 익명 사건 집계로 그대로 둔다 | 플레이어별 기록을 Analytics Engine에 넣기(고칠 수 없어 사람·판 단위 조회가 불편하고 3개월 뒤 사라짐), SQL 파일 + 문자열 쿼리(의존성은 없지만 칼럼 오타를 타입 검사로 못 잡고 M8의 Better Auth가 어차피 Drizzle을 쓴다) | 사람·판 단위 기록과 조회가 필요(2026-12-02 사용자 요청), 나중에 회원 전적으로 그대로 이어진다 |
 
 ---
 

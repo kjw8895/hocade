@@ -12,6 +12,7 @@ import { ANSWER_SAVE_DELAY_MS } from "../room/answerSave";
 import { boardRound } from "../room/boardRound";
 import { RoomStateSchema, type RoomContext, type RoomState } from "../room/context";
 import { initialState } from "../room/lobby";
+import { NOOP_MATCH_LOG } from "../matchLog";
 
 // ── 더미 판형: 카드 6장 중 정답 2장. 3초 전에는 고를 수 없고, 제출하면 확정 ─────────
 
@@ -88,6 +89,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     waiting: () => [],
     closeRoom: async () => {},
     metric: () => {},
+    matchLog: NOOP_MATCH_LOG,
     schedule: async () => {},
     cancel: async () => {},
     save: vi.fn(async () => {}),

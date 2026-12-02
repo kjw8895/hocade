@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomContext, RoomEvent, RoomState } from "../room/context";
 import { laneRound, peekLane } from "../room/laneRound";
 import { initialState } from "../room/lobby";
+import { NOOP_MATCH_LOG } from "../matchLog";
 
 // ── 더미 게임: 1차원 오르기. 매 걸음 up이면 1 오르고, 높이 GOAL에 닿으면 끝 ──
 
@@ -105,6 +106,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     waiting: () => [],
     closeRoom: async () => {},
     metric: () => {},
+    matchLog: NOOP_MATCH_LOG,
     schedule: async (at, event) => {
       scheduled.push({ at, event });
     },

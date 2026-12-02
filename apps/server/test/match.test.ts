@@ -1,12 +1,22 @@
 // M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
-import { difficultyFor, previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
+import {
+  difficultyFor,
+  previewsStage,
+  RANDOM_GAME,
+  ROUND_RESULT_MS,
+  STAGE_READY_MS,
+} from "@hocade/shared";
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { matchExcluded, matches, matchPlayers, matchRounds } from "../db/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
 import { COUNTDOWN_MS, FINAL_MS, newMatchId, runners } from "../room/match";
-import { guest, join, newRoom, roomStub, spyMetrics, type Client } from "./ws";
+import { guest, join, newRoom, roomStub, spyMatchLog, spyMetrics, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -50,16 +60,22 @@ async function elapse(roomId: string) {
   await runDurableObjectAlarm(stub);
 }
 
-/** 방을 만들고 앨리스(방장)·밥을 들여보낸 뒤 받은 메시지를 모두 읽어 둔다. rounds를 주면 설정도 바꾼다 */
-async function roomWithAliceAndBob(rounds?: string[]) {
+/**
+ * 방을 만들고 앨리스(방장)·밥을 들여보낸 뒤 받은 메시지를 모두 읽어 둔다. rounds를 주면 설정도 바꾼다.
+ * excluded는 무작위에서 뺄 게임, agents는 앨리스·밥 접속의 User-Agent (판 기록 기기, SPEC M7-21)
+ */
+async function roomWithAliceAndBob(
+  rounds?: string[],
+  { excluded = [], agents = [] }: { excluded?: string[]; agents?: (string | undefined)[] } = {},
+) {
   const room = await newRoom();
-  const alice = await join(room.code, room.roomId, ALICE);
+  const alice = await join(room.code, room.roomId, ALICE, agents[0]);
   await alice.next();
-  const bob = await join(room.code, room.roomId, BOB);
+  const bob = await join(room.code, room.roomId, BOB, agents[1]);
   await bob.next();
   await alice.next();
   if (rounds) {
-    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds } });
+    alice.send({ t: "settings", settings: { ...DEFAULT_SETTINGS, rounds, excluded } });
     await alice.next();
     await bob.next();
   }
@@ -237,6 +253,113 @@ describe("경기 진행", () => {
     expect(next.matchId).not.toBe(matchId);
   });
 
+  it("D1 판 기록: 2라운드 완주 → 판·참가자·라운드 행 (SPEC M7-21)", async () => {
+    const IPHONE_KAKAO =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.9.0";
+    const { roomId, code, alice, bob } = await roomWithAliceAndBob(["gugudan", "gugudan"], {
+      excluded: ["maze"],
+      agents: [IPHONE_KAKAO],
+    });
+    const metric = await spyMetrics(roomId);
+    alice.send({ t: "start" });
+    for (const round of [1, 2]) {
+      await playRound(roomId, [alice, bob], round);
+      await elapse(roomId);
+    }
+    await everyone([alice, bob]);
+    await expectPhase([alice, bob], "final", FINAL_MS);
+    const matchId = (metric.mock.calls[0]![0] as { matchId: string }).matchId;
+    const db = drizzle(env.DB);
+    // 기록은 기다리지 않고 순서대로 가므로 마지막(finish)이 반영될 때까지 본다
+    await vi.waitFor(async () => {
+      const [row] = await db.select().from(matches).where(eq(matches.id, matchId));
+      expect(row?.status).toBe("finished");
+    });
+    const [row] = await db.select().from(matches).where(eq(matches.id, matchId));
+    expect(row).toEqual({
+      id: matchId,
+      roomId,
+      roomCode: code,
+      startedAt: expect.any(Number),
+      endedAt: expect.any(Number),
+      status: "finished",
+      hostRef: "g_alice",
+      playerCount: 2,
+      roundCount: 2,
+      difficulty: DEFAULT_SETTINGS.difficulty,
+    });
+    expect(row!.endedAt!).toBeGreaterThanOrEqual(row!.startedAt);
+    const players = await db
+      .select()
+      .from(matchPlayers)
+      .where(eq(matchPlayers.matchId, matchId))
+      .orderBy(matchPlayers.playerRef);
+    expect(players).toEqual([
+      expect.objectContaining({
+        playerRef: "g_alice",
+        nickname: "앨리스",
+        device: "mobile",
+        inApp: "kakaotalk",
+        isHost: true,
+        endReason: "finished",
+        leftAt: row!.endedAt,
+        finalRank: 1,
+        score: 2,
+      }),
+      // User-Agent 없는 연결은 unknown
+      expect.objectContaining({
+        playerRef: "g_bob",
+        nickname: "밥",
+        device: "unknown",
+        inApp: "",
+        isHost: false,
+        endReason: "finished",
+        finalRank: 1,
+        score: 2,
+      }),
+    ]);
+    expect(
+      await db
+        .select()
+        .from(matchRounds)
+        .where(eq(matchRounds.matchId, matchId))
+        .orderBy(matchRounds.roundNo),
+    ).toEqual(
+      [1, 2].map((roundNo) => ({
+        matchId,
+        roundNo,
+        gameId: "gugudan",
+        gameVersion: GUGUDAN.version,
+        source: "pick",
+        difficulty: difficultyFor(games.gugudan, DEFAULT_SETTINGS.difficulty),
+        playerCount: 2,
+      })),
+    );
+    // 모든 라운드를 직접 지정했으므로 뺀 게임은 남기지 않는다
+    expect(await db.select().from(matchExcluded).where(eq(matchExcluded.matchId, matchId))).toEqual(
+      [],
+    );
+  });
+
+  it("D1 판 기록: 무작위 라운드가 있으면 뺀 게임과 random 라운드를 남긴다 (SPEC M7-21)", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob([RANDOM_GAME], {
+      excluded: ["maze"],
+    });
+    const metric = await spyMetrics(roomId);
+    alice.send({ t: "start" });
+    const announce = await everyone([alice, bob]);
+    const matchId = (metric.mock.calls[0]![0] as { matchId: string }).matchId;
+    const db = drizzle(env.DB);
+    await vi.waitFor(async () => {
+      expect(await db.select().from(matchRounds).where(eq(matchRounds.matchId, matchId))).toEqual([
+        expect.objectContaining({ roundNo: 1, gameId: announce.gameId, source: "random" }),
+      ]);
+    });
+    expect(await db.select().from(matchExcluded).where(eq(matchExcluded.matchId, matchId))).toEqual(
+      [{ matchId, gameId: "maze" }],
+    );
+  });
+
   it("판 ID: 시작 시각(UTC yyyyMMddHHmmss) + 무작위 6자 (SPEC M7-20)", () => {
     const at = Date.UTC(2026, 11, 2, 4, 57, 1);
     const id = newMatchId(at);
@@ -359,6 +482,39 @@ describe("경기 중 입장", () => {
       ALICE.playerId,
       BOB.playerId,
       CAROL.playerId,
+    ]);
+  });
+
+  it("D1 판 기록: 기다리다 들어온 사람도 다음 판에 접속 기기가 남는다 (SPEC M7-21)", async () => {
+    const ANDROID_PHONE =
+      "Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
+    const carol = await join(code, roomId, CAROL, ANDROID_PHONE);
+    expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
+
+    await elapse(roomId); // playing
+    await everyone([alice, bob]);
+    await elapse(roomId); // roundResult
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    await elapse(roomId); // final
+    await everyone([alice, bob]);
+    await everyone([alice, bob]);
+    alice.send({ t: "rematch" });
+    await everyone([alice, bob]);
+    expect(await carol.next()).toMatchObject({ t: "welcome", you: CAROL.playerId });
+    await everyone([alice, bob]);
+
+    const log = await spyMatchLog(roomId);
+    alice.send({ t: "start" });
+    await vi.waitFor(() => expect(log.start).toHaveBeenCalledTimes(1));
+    expect(log.start.mock.calls[0]![0].players).toEqual([
+      { ref: ALICE.playerId, nickname: "앨리스", client: { device: "unknown", inApp: "" } },
+      { ref: BOB.playerId, nickname: "밥", client: { device: "unknown", inApp: "" } },
+      { ref: CAROL.playerId, nickname: "캐럴", client: { device: "mobile", inApp: "" } },
     ]);
   });
 

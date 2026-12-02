@@ -10,11 +10,13 @@ import {
   type ServerMsg,
 } from "@hocade/shared";
 import { z } from "zod";
+import { ClientInfoSchema, type ClientInfo } from "../device";
+import type { MatchLog } from "../matchLog";
 import type { Metric } from "../metrics";
 import type { TicketIdentity } from "../token";
 
-/** hello 티켓으로 확인된 참가자 신원 */
-export type Player = TicketIdentity;
+/** hello 티켓으로 확인된 참가자 신원. client는 접속 요청 User-Agent로 본 기기 (판 기록용, SPEC M7-21) */
+export type Player = TicketIdentity & { client?: ClientInfo };
 
 /**
  * 방 상태. 바꿀 때마다 save()로 DO Storage에 저장하고, DO가 다시 시작하면 이 스키마로 검사해 복구한다.
@@ -35,6 +37,11 @@ export const RoomStateSchema = z.object({
   kicked: z.array(z.string()).default([]),
   /** 지금 페이즈가 끝나는 서버 절대 시각. lobby에서는 null (이 필드가 없던 저장분은 로비라 null) */
   endsAt: z.number().nullable().default(null),
+  /**
+   * 자리마다 접속 기기 (판 기록 match_players, SPEC M7-21). players와 따로 두어 다른 참가자에게 보내지 않는다.
+   * 이 필드가 없던 저장분은 빈 값 → 기록에 unknown
+   */
+  clients: z.record(z.string(), ClientInfoSchema).default({}),
   /** 진행 중인 경기. lobby에서는 null (room/match.ts) */
   match: z
     .object({
@@ -161,4 +168,6 @@ export interface RoomContext {
   save(): Promise<void>;
   /** 이용 통계 한 줄 (SPEC M7-2, `metrics.ts`). 실패해도 던지지 않고 기다리지 않는다 */
   metric(m: Metric): void;
+  /** D1 판 기록 (SPEC M7-21, `matchLog.ts`). 순서대로 보내고 기다리지 않으며, 실패해도 경기는 진행한다 */
+  readonly matchLog: MatchLog;
 }

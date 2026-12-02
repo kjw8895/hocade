@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import type { RoomHub } from "../RoomHub";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
-import { RoomStateSchema } from "../room/context";
+import { RoomStateSchema, type RoomState } from "../room/context";
 import { DEFAULT_SETTINGS, initialState, settingsAllowed } from "../room/lobby";
-import { guest, join, newRoom, roomStub, spyMetrics, type Client } from "./ws";
+import { guest, join, newRoom, roomStub, spyMatchLog, spyMetrics, type Client } from "./ws";
 import { games } from "@hocade/games";
 import { type GameRegistry, selectableGames } from "@hocade/shared";
 
@@ -227,6 +227,7 @@ describe("강퇴", () => {
   it("이용 통계: 로비 강퇴·나가기는 자리 빠짐 한 줄씩, 게임·라운드는 비운다 (SPEC M7-2)", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob();
     const metric = await spyMetrics(roomId);
+    const log = await spyMatchLog(roomId);
     alice.send({ t: "kick", target: "g_bob" });
     await bob.closed();
     await alice.next();
@@ -239,6 +240,8 @@ describe("강퇴", () => {
       { event: "seat_left", phase: "lobby", reason: "kick", gameId: "", round: 0, matchId: "" },
       { event: "seat_left", phase: "lobby", reason: "leave", gameId: "", round: 0, matchId: "" },
     ]);
+    // 시작하지 않은 판이라 D1 판 기록은 없다 (SPEC M7-21)
+    expect(log.playerLeft).not.toHaveBeenCalled();
   });
 
   it("자기 자신이나 방에 없는 사람은 강퇴하지 않는다", async () => {
@@ -265,6 +268,31 @@ describe("끊김·재접속·중복 접속", () => {
       t: "welcome",
       state: { players: [seat("g_alice", "앨리스", 0), seat("g_bob", "새밥", 1)] },
     });
+  });
+
+  it("다른 기기로 다시 들어오면 판 기록용 기기 정보(clients)가 새 접속 것으로 바뀐다 (SPEC M7-21)", async () => {
+    const PC =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const IPHONE_KAKAO =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.9.0";
+    const { code, roomId } = await newRoom();
+    const alice = await join(code, roomId, guest("g_alice", "앨리스"));
+    await alice.next();
+    const bob = await join(code, roomId, guest("g_bob", "밥"), PC);
+    await bob.next();
+    await alice.next();
+    const clients = () =>
+      runInDurableObject(
+        roomStub(roomId),
+        (room: GameRoom) => (room as unknown as { state: RoomState }).state.clients,
+      );
+    expect((await clients()).g_bob).toEqual({ device: "pc", inApp: "" });
+
+    bob.close();
+    await alice.next();
+    const again = await join(code, roomId, guest("g_bob", "밥"), IPHONE_KAKAO);
+    await again.next();
+    expect((await clients()).g_bob).toEqual({ device: "mobile", inApp: "kakaotalk" });
   });
 
   it("같은 참가자가 다른 창에서 들어오면 이전 연결은 replaced 후 종료되고, 자리는 연결된 상태로 남는다 (Q38)", async () => {

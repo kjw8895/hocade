@@ -3,6 +3,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { PROTOCOL_VERSION } from "@hocade/shared";
 import { expect, type Mock, vi } from "vitest";
+import type { MatchLog } from "../matchLog";
 import type { Metric } from "../metrics";
 import type { RoomContext } from "../room/context";
 import type { GameRoom } from "../room/GameRoom";
@@ -39,12 +40,12 @@ export const hello = (ticket: string, v: number = PROTOCOL_VERSION) => ({
 
 export type Client = Awaited<ReturnType<typeof connect>>;
 
-/** WebSocket 접속. 받은 메시지와 닫힘을 기록한다 */
-export async function connect(code: string, roomId?: string) {
+/** WebSocket 접속. 받은 메시지와 닫힘을 기록한다. userAgent는 판 기록의 기기 판단용 (SPEC M7-21) */
+export async function connect(code: string, roomId?: string, userAgent?: string) {
   const query = roomId === undefined ? "" : `?room=${encodeURIComponent(roomId)}`;
   return open(
     await exports.default.fetch(`https://hocade.test/ws/${code}${query}`, {
-      headers: { Upgrade: "websocket" },
+      headers: { Upgrade: "websocket", ...(userAgent ? { "User-Agent": userAgent } : {}) },
     }),
   );
 }
@@ -105,8 +106,13 @@ async function open(res: Response) {
 }
 
 /** 방 코드로 접속해 hello까지 보낸다 */
-export async function join(code: string, roomId: string, identity = guest("g_alice")) {
-  const c = await connect(code);
+export async function join(
+  code: string,
+  roomId: string,
+  identity = guest("g_alice"),
+  userAgent?: string,
+) {
+  const c = await connect(code, undefined, userAgent);
   c.send(hello(await ticketFor(roomId, identity)));
   return c;
 }
@@ -120,5 +126,23 @@ export function spyMetrics(roomId: string): Promise<Mock<(m: Metric) => void>> {
     const fn = vi.fn<(m: Metric) => void>();
     (room as unknown as { room: RoomContext }).room.metric = fn;
     return fn;
+  });
+}
+
+/**
+ * 방 안의 D1 판 기록(RoomContext.matchLog, SPEC M7-21)을 가짜 함수로 바꾸고 돌려준다. spyMetrics와 같은 방식이다
+ */
+export function spyMatchLog(roomId: string): Promise<{ [K in keyof MatchLog]: Mock<MatchLog[K]> }> {
+  return runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+    const fake = {
+      start: vi.fn<MatchLog["start"]>(),
+      round: vi.fn<MatchLog["round"]>(),
+      roundResult: vi.fn<MatchLog["roundResult"]>(),
+      playerLeft: vi.fn<MatchLog["playerLeft"]>(),
+      finish: vi.fn<MatchLog["finish"]>(),
+      abandon: vi.fn<MatchLog["abandon"]>(),
+    };
+    (room as unknown as { room: { matchLog: MatchLog } }).room.matchLog = fake;
+    return fake;
   });
 }
