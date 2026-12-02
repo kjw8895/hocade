@@ -233,6 +233,8 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 
 바인딩 `METRICS`(`wrangler.jsonc` `analytics_engine_datasets`). 데이터셋은 환경마다 따로다: 로컬 `hocade_local`, staging `hocade_staging`, 운영 `hocade_prod`. 첫 쓰기 때 생기고 **3개월 보관**한다 (Cloudflare 제한, 개인정보처리방침 2절). 쓰는 곳은 `apps/server/metrics.ts` 한 곳이고, 이 표와 칸 배치가 같아야 한다 (`test/metrics.test.ts`).
 
+처음 배포하기 전에 계정에서 Analytics Engine을 켜야 한다 (대시보드 Workers & Pages → Analytics Engine). 꺼져 있으면 `wrangler deploy`가 code 10089로 실패한다 (2026-12-02 staging 배포에서 겪음). 계정 단위라 한 번 켜면 staging·prod 모두 된다.
+
 | 사건 (`index1` = `blob1`) | 남기는 곳 | `blob2` | `blob3` | `blob4` | `double1` | `double2` |
 |---|---|---|---|---|---|---|
 | `room_create` | 방 만들기 성공 (`index.ts`) | 나라 (`request.cf.country`, 없으면 `XX`) | 언어 (`ko`·`en`, 판단 못 하면 `unknown`) | | 1 | |
@@ -284,7 +286,6 @@ curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine
 | GitHub + Actions | 코드, CI/CD | M0 |
 | Sentry | 오류 추적 | M7 |
 | Google AdSense + H5 Games Ads | 웹 광고. 전면(`adBreak()`)은 로비 입장·경기 끝 (SPEC Q63). H5 Games Ads는 따로 신청 | M6 |
-| Kakao AdFit | 국내 보조 광고 (SPEC Q81) | M6 |
 | CMP (Google 인증 CMP) | EEA·영국 동의 | M6 |
 | Google / Apple / Kakao OAuth | 회원 로그인 | M8 (웹 출시 이후) |
 | Google Search Console, Bing Webmaster Tools, 네이버 서치어드바이저 | 검색 등록 (§10, SPEC Q81) | M6 |
@@ -347,4 +348,4 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 | 상위 검색어·클릭률 | Search Console 실적(검색어) | 노출은 많은데 클릭률이 낮은 페이지의 title·description |
 | Core Web Vitals | Search Console 경험 | 광고를 붙인 뒤 CLS가 나빠졌는가 |
 | 네이버 수집·노출 | 네이버 서치어드바이저 수집 현황·검색 노출 | 수집된 `/ko` 페이지 수, 노출·클릭 |
-| 광고 수익 | 애드센스 보고서(광고 단위별, 국가별), 애드핏 보고서 | 자리별 수익, `adBreak` 노출 수, 영어권·한국 단가 |
+| 광고 수익 | 애드센스 보고서(광고 단위별, 국가별) | 자리별 수익, `adBreak` 노출 수, 영어권·한국 단가 |
