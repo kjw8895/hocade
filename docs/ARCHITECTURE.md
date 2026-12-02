@@ -371,6 +371,7 @@ export interface RoomContext {
   schedule(at: number, event: RoomEvent): Promise<void>; // event = { kind, key?, data? }. kind·key가 같으면 바꿔 씀
   cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
+  metric(m: Metric): void;                      // 이용 통계 한 줄 (apps/server/metrics.ts, SPEC M7-2). 던지지 않고 기다리지 않는다
 }
 // 각 모듈은 예약 처리 함수를 kind별로 내놓는다: export const events: Record<string, EventHandler>
 type EventHandler = (ctx: RoomContext, data: unknown) => void | Promise<void>;
@@ -832,9 +833,9 @@ apps/web/
 - `keys`가 종류별 플래그가 아니라 **목록**인 이유: 한 번 읽는 사이에 `7 제출 8 제출`이 들어올 수 있다. 플래그로 두면 `78`에 제출 한 번으로 뭉개진다 (프레임이 길어지는 느린 기기에서 실제로 일어난다)
 - `direction` 액션은 `dirs`(**에지**: 지난 읽기 이후 누른 방향을 누른 순서 그대로)만 낸다. `move`와 달리 누르고 있어도 한 번만 들어오므로, A형 공통 규칙("키는 누르는 순간 한 번만")을 쓰는 게임이 이쪽을 선언한다 (편 가르기·가위바위보·정사각형 채우기)
 - 터치 조작부(`TouchControls`)는 **주 입력이 터치인 기기(`(pointer: coarse)`)에서만 보인다** (SPEC M10-28). 게임 안내의 키보드·터치 문구(`hud.touch`)와 같은 기준이고, CSS로 가려 정적 HTML 첫 화면부터 맞는다. 숨겨도 요소는 남는다. 데스크톱(마우스·트랙패드)은 키보드로 한다
-- `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
 - 터치 조작부와 경기 화면 여백은 **iPhone 홈 인디케이터·가로 노치를 피한다**: 두 루트 레이아웃이 `viewport-fit=cover`를 두고, `TouchControls`·`MatchScreen`·로비 아래 버튼은 `max(기본 여백, env(safe-area-inset-*))`로 잡는다 (SPEC M5-23). `viewport-fit=cover`가 없으면 `env()` 값이 0이다
 - 터치 A·B 버튼의 화면 글자는 늘 "A"·"B"이고(게임 안내가 "A 버튼"으로 부른다), 스크린리더가 읽는 이름(`aria-label`)은 게임 `i18n.ts`의 **`touch.action1`·`touch.action2`**다 (예: 인내의 계단 "점프"). 터치 버튼을 그리는 게임은 이 키가 있어야 한다 (`packages/games/i18n.test.ts`). 키가 없으면 "A 버튼"
+- `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
 - 매니페스트 `input.touchButtons: false`면 `action1`·`action2`를 선언해도 터치 A·B 버튼을 그리지 않는다 (`touchLayout(actions, buttons)`). 키보드로는 Space를 쓰고 터치는 씬이 캔버스 안에 자기 버튼을 그리는 게임용이다 (눈치 숫자의 가리기: Space·J 또는 씬의 가리기 버튼, SPEC M5-63)
 - 씬이 그린 버튼은 Phaser 포인터로 터치를 받는다. Phaser 기본 터치 포인터는 1개라 한 손가락이 닿아 있는 동안 다른 터치를 버리므로, `GameCanvas`가 `input.activePointers: 3`으로 늘린다 (양손 번갈아 누르기, M5-19)
 - Phaser 4는 캔버스에 `touch-action`을 걸지 않는다 (`TouchAction` 모듈이 있지만 호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있으므로, `GameCanvas`가 캔버스를 감싼 요소에 `touch-none`을 건다. `touch-action`은 터치 지점의 조상까지 함께 보기 때문에 캔버스에 적용된다 — 캔버스가 언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)
@@ -934,8 +935,8 @@ apps/web/
 | ADR-40 | 남의 선택에 따라 순위가 갈리는 판형 게임(눈치 숫자)은 `BoardRules`의 선택 훅 **`settle`**(모두의 play를 한꺼번에 받아 사람마다 결과)로 둔다. 훅이 없는 게임은 사람마다 `result` 그대로이고, 서버와 로컬 루프는 같은 `boardEntries`로 채점한다 (SPEC M5-61) | `result`에 다른 참가자의 play를 함께 넘기기(기존 판형 4종 시그니처가 모두 바뀜), 눈치 숫자를 B형으로(숫자 하나 고르는 게임에 틱 타이머·비용) |
 | ADR-41 | 눈치 숫자(SPEC M5-63)의 가리기는 `action1`(Space·J)로 받고 매니페스트 `input.touchButtons: false`로 터치 A 버튼을 끈 채 씬이 가리기 버튼을 그린다. 결과 글은 metric `number`(숫자 그대로)와 게임 문구 `eliminatedLabel`·`noPlayLabel`(없으면 "탈락")로 낸다 (2026-12-01 사용자 결정) | 씬이 Phaser 키보드를 직접 읽기(모든 게임이 `ctx.input`으로 받는 구조에서 벗어남), 터치 A 버튼을 가리기로 쓰기(씬 버튼과 둘), 게임 i18n에 표시 함수 두기(게임 문구가 문자열만 담는 구조가 바뀜) |
 | ADR-42 | "모두 끝나면 N초 뒤 종료"는 매니페스트 `allDoneEndSec` + 판형 선택 훅 `done` + `match.finishRoundAfter` 한 곳으로 두고, 당길 때는 `state.endsAt`만 바꾼다. 원래 종료 시각은 `match.playEndsAt`에 따로 둔다. 메시지 모양은 그대로라 `PROTOCOL_VERSION`도 그대로 (SPEC M5-69) | 게임마다 runner에 지연 타이머, `round.endsAt`을 다시 보내기, lane `finishEarly`처럼 바로 끝내기만 | 블록 굴리기 말고도 "먼저 도착" 게임이 쓸 수 있게 값 하나로 켠다. `round.endsAt`을 바꾸면 씬이 다시 만들어지고(GameStage가 그 값에 묶임) 수의 기준 시각이 흔들린다. 이전 클라이언트는 막대가 원래 마감을 보여 줄 뿐 진행은 서버가 하므로 깨지지 않는다 |
-
 | ADR-43 | 키 재설정 화면을 두지 않고 **기본 키 두 벌**(화살표·WASD, 스페이스·J, K·왼쪽 Shift)로 대신한다 (SPEC M7-8, 2026-12-02 사용자 결정) | 설정 창에서 방향·A·B 키 재설정 | 게임마다 쓰는 키가 1~3개라 두 벌이면 한 손(왼손·오른손)으로 다 할 수 있고, 키를 `KeyboardEvent.code`(물리 위치)로 읽어 자판 배열이 달라도 자리가 같다. 재설정은 저장·충돌 처리와 게임 안내 문구("스페이스")가 실제 키와 어긋나는 문제를 함께 만든다. 요청이 생기면 `KeyBindings`를 넘기는 자리(`createKeyboardInput`)가 이미 있다 |
+
 ---
 
 ## 14. 참고 자료

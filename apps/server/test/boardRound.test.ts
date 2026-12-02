@@ -87,6 +87,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     reject: () => {},
     waiting: () => [],
     closeRoom: async () => {},
+    metric: () => {},
     schedule: async () => {},
     cancel: async () => {},
     save: vi.fn(async () => {}),

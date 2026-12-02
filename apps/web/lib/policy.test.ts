@@ -56,4 +56,14 @@ describe("정책 본문", () => {
     expect(text(en.privacyPage.sections)).toContain("{email}");
     expect(text(en.privacyPage.sections)).toContain("7 days");
   });
+
+  it("개인정보처리방침에 이용 통계(Analytics Engine)와 보관 기간(3개월)이 있다 (SPEC M7-2)", () => {
+    const text = (sections: PolicySection[]) => sections.flatMap((s) => s.body).join("\n");
+    expect(text(ko.privacyPage.sections)).toContain("Analytics Engine");
+    expect(text(ko.privacyPage.sections)).toContain("이용 통계는 3개월");
+    expect(text(en.privacyPage.sections)).toContain("Analytics Engine");
+    expect(text(en.privacyPage.sections)).toContain(
+      "Usage statistics are deleted automatically after 3 months",
+    );
+  });
 });

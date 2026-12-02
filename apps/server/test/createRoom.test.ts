@@ -70,6 +70,22 @@ describe("POST /api/rooms", () => {
     expect(turnstileCalls[0]?.secret).toBe("test-only-turnstile-secret");
   });
 
+  it("이용 통계: 만든 방마다 나라·언어 한 줄, 막힌 요청은 남기지 않는다 (SPEC M7-2)", async () => {
+    const write = vi.spyOn(env.METRICS, "writeDataPoint");
+    const ip = freshIp();
+    const res = await exports.default.fetch("https://hocade.test/api/rooms", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": ip, "Accept-Language": "ko-KR,ko;q=0.9" },
+      body: JSON.stringify({ turnstileToken: "pass" }),
+    });
+    expect(res.status).toBe(201);
+    expect((await create(ip, { turnstileToken: "bot" })).status).toBe(403);
+    // 테스트 요청에는 Cloudflare가 붙이는 나라(request.cf.country)가 없어 "XX"다
+    expect(write.mock.calls).toEqual([
+      [{ indexes: ["room_create"], blobs: ["room_create", "XX", "ko"], doubles: [1] }],
+    ]);
+  });
+
   it("Turnstile 실패 시 403, 방을 만들지 않는다", async () => {
     const res = await create(freshIp(), { turnstileToken: "bot" });
     expect(res.status).toBe(403);

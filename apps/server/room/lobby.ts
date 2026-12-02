@@ -12,6 +12,7 @@ import {
   type RoomView,
 } from "@hocade/shared";
 import { z } from "zod";
+import type { LeaveReason } from "../metrics";
 import type { EventHandler, Player, RoomContext, RoomState } from "./context";
 
 /**
@@ -195,16 +196,25 @@ async function graceExpired(ctx: RoomContext, data: unknown): Promise<void> {
   if (!parsed.success) return;
   const seat = ctx.state.players.find((p) => p.id === parsed.data.playerId);
   if (!seat || seat.connected) return;
-  await removeSeat(ctx, seat.id);
+  await removeSeat(ctx, seat.id, "grace");
 }
 
 /**
- * 자리를 뺀다 (유예 만료, 강퇴, 로비 나가기). 방장이었으면 연결된 사람 중 가장 먼저 들어온 사람, 없으면 남은 사람 중 가장 먼저 들어온
+ * 자리를 뺀다 (유예 만료, 강퇴, 로비 나가기 — reason은 이용 통계용). 방장이었으면 연결된 사람 중 가장 먼저 들어온 사람, 없으면 남은 사람 중 가장 먼저 들어온
  * 사람에게 넘긴다 (SPEC Q39). 아무도 남지 않으면 방을 정리하고 코드를 해제한다 (SPEC Q27)
  */
-async function removeSeat(ctx: RoomContext, playerId: string): Promise<void> {
+async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReason): Promise<void> {
   const state = ctx.state;
   state.players = state.players.filter((p) => p.id !== playerId);
+  // 이용 통계 (SPEC M7-2): 경기 중이면 어느 게임 몇 라운드에서 빠졌는지. 방이 닫히기 전에 남긴다
+  const inMatch = state.phase !== "lobby" && state.match !== null;
+  ctx.metric({
+    event: "seat_left",
+    phase: state.phase,
+    reason,
+    gameId: inMatch ? state.match!.gameId : "",
+    round: inMatch ? state.match!.round : 0,
+  });
   await ctx.cancel(GRACE_EVENT, playerId);
   if (state.players.length === 0) {
     await ctx.closeRoom();
@@ -234,7 +244,7 @@ export async function handle(ctx: RoomContext, player: Player, msg: LobbyMsg): P
       return kick(ctx, player, msg.target);
     case "leave":
       // 유예 없이 바로 뺀다 (SPEC M5-56). 뒤이어 연결이 닫혀도 disconnect는 자리가 없어 아무것도 하지 않는다
-      return removeSeat(ctx, player.playerId);
+      return removeSeat(ctx, player.playerId, "leave");
   }
 }
 
@@ -256,7 +266,7 @@ async function kick(ctx: RoomContext, player: Player, target: string) {
   if (target === player.playerId || !state.players.some((p) => p.id === target)) return;
   state.kicked.push(target);
   ctx.reject(target, "kicked");
-  await removeSeat(ctx, target);
+  await removeSeat(ctx, target, "kick");
 }
 
 const notHost = { t: "error", code: "notHost" } as const;

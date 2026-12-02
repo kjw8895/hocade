@@ -1,12 +1,12 @@
 // M3-1: 경기 상태 머신 countdown → playing → roundResult → final → lobby, endsAt 기반 예약 (DO alarm)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
-import { previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
+import { difficultyFor, previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
 import { COUNTDOWN_MS, FINAL_MS, runners } from "../room/match";
-import { guest, join, newRoom, roomStub, type Client } from "./ws";
+import { guest, join, newRoom, roomStub, spyMetrics, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -198,6 +198,27 @@ describe("경기 진행", () => {
       scores: { g_alice: 1, g_bob: 1 },
     });
     await expectPhase([alice, bob], "final", FINAL_MS);
+  });
+
+  it("이용 통계: 경기 시작·라운드 완료·최종 결과를 한 줄씩 남긴다 (SPEC M7-2)", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
+    const metric = await spyMetrics(roomId);
+    alice.send({ t: "start" });
+    await playRound(roomId, [alice, bob], 1);
+    await elapse(roomId);
+    await everyone([alice, bob]);
+    await expectPhase([alice, bob], "final", FINAL_MS);
+    expect(metric.mock.calls.map(([m]) => m)).toEqual([
+      { event: "match_start", players: 2, rounds: 1 },
+      {
+        event: "round_end",
+        gameId: "gugudan",
+        difficulty: difficultyFor(games.gugudan, DEFAULT_SETTINGS.difficulty),
+        players: 2,
+        round: 1,
+      },
+      { event: "match_end", players: 2, rounds: 1 },
+    ]);
   });
 
   it("최종 결과에서 다시하기가 없으면 30초 뒤 로비로 돌아간다 (Q43)", async () => {

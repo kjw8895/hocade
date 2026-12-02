@@ -229,6 +229,37 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 | 가용성 | 외부 헬스체크 (`/api/health`) | 5분 간격 |
 | 관리자 | 내부 페이지 (Cloudflare Access 보호) | 진행 중 방 수, 기능 플래그 변경 |
 
+### 이용 통계 데이터셋 (SPEC M7-2)
+
+바인딩 `METRICS`(`wrangler.jsonc` `analytics_engine_datasets`). 데이터셋은 환경마다 따로다: 로컬 `hocade_local`, staging `hocade_staging`, 운영 `hocade_prod`. 첫 쓰기 때 생기고 **3개월 보관**한다 (Cloudflare 제한, 개인정보처리방침 2절). 쓰는 곳은 `apps/server/metrics.ts` 한 곳이고, 이 표와 칸 배치가 같아야 한다 (`test/metrics.test.ts`).
+
+| 사건 (`index1` = `blob1`) | 남기는 곳 | `blob2` | `blob3` | `blob4` | `double1` | `double2` |
+|---|---|---|---|---|---|---|
+| `room_create` | 방 만들기 성공 (`index.ts`) | 나라 (`request.cf.country`, 없으면 `XX`) | 언어 (`ko`·`en`, 판단 못 하면 `unknown`) | | 1 | |
+| `match_start` | 방장이 시작 (`match.ts` control) | | | | 인원 | 라운드 수 |
+| `round_end` | 라운드 결과 (`match.ts` enterRoundResult, 순위가 빈 라운드 제외) | 게임 id | 난이도 | | 순위표 인원 | 라운드 번호 |
+| `match_end` | 최종 결과 (`match.ts` enterFinal) | | | | 인원 | 순위가 있는 라운드 수 |
+| `seat_left` | 자리 빠짐 (`lobby.ts` removeSeat) | 페이즈 | 이유 (`grace`·`kick`·`leave`) | 게임 id (로비면 빈 값) | 1 | 라운드 번호 (로비면 0) |
+
+- 게스트 ID·IP·닉네임·방 코드는 넣지 않는다
+- 쓰기 실패는 무시한다. 통계 때문에 방 진행이 멈추지 않게 한다
+- 집계는 표본 추출을 고려해 `count()` 대신 `SUM(_sample_interval)`로 센다
+
+조회는 SQL API로 한다. 토큰은 **Account Analytics 읽기** 권한으로 사용자가 발급한다 (읽기라 cloudflare-safety의 실행 금지 대상이 아니다).
+
+```bash
+curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine/sql" \
+  -H "Authorization: Bearer $API_TOKEN" \
+  --data "SELECT blob2 AS game, SUM(_sample_interval) AS rounds, SUM(_sample_interval * double1) / SUM(_sample_interval) AS avg_players FROM hocade_staging WHERE index1 = 'round_end' AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY game ORDER BY rounds DESC"
+```
+
+| 보고 싶은 것 | 쿼리 (`FROM`은 환경의 데이터셋) |
+|---|---|
+| 게임별 판 수·평균 인원 | 위 예시 |
+| 완주율 | `SELECT index1, SUM(_sample_interval) AS n FROM hocade_prod WHERE index1 IN ('match_start', 'match_end') AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY index1` → `match_end ÷ match_start` |
+| 나라·언어별 방 수 | `SELECT blob2 AS country, blob3 AS lang, SUM(_sample_interval) AS rooms FROM hocade_prod WHERE index1 = 'room_create' AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY country, lang ORDER BY rooms DESC` |
+| 이탈 라운드 | `SELECT blob4 AS game, double2 AS round, blob3 AS reason, SUM(_sample_interval) AS n FROM hocade_prod WHERE index1 = 'seat_left' AND blob2 != 'lobby' GROUP BY game, round, reason ORDER BY n DESC` |
+
 ---
 
 ## 8. 모바일 앱 (Capacitor, M9)

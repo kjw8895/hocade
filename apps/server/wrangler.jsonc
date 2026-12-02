@@ -36,6 +36,10 @@
   // KV 바인딩도 환경에 상속되지 않아 세 곳에 적는다. 루트 id는 로컬 개발·테스트용이라 아무 값이나 된다
   "kv_namespaces": [{ "binding": "FLAGS", "id": "local-flags" }],
 
+  // 이용 통계 (SPEC M7-2, INFRA §7). Analytics Engine 데이터셋은 첫 쓰기 때 생긴다. 환경마다 이름을 나눠
+  // 로컬·staging 데이터가 운영 통계에 섞이지 않게 한다. 바인딩은 환경에 상속되지 않아 세 곳에 적는다
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "hocade_local" }],
+
   // 요청 제한 (Rate Limiting 바인딩, 키는 IP). namespace_id는 계정 안에서 환경별로 다르게 둔다
   // ROOM_CREATE_LIMITER: 방 생성 IP당 분당 10회 (SPEC Q28)
   // ROOM_LOOKUP_LIMITER: 방 정보 조회·티켓 발급 IP당 분당 60회, 성공·실패 모두 셈 (SPEC Q34)
@@ -73,6 +77,7 @@
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
       "vars": { "HIDDEN_GAMES": "hide" },
       "kv_namespaces": [{ "binding": "FLAGS", "id": "b70bab6f140d4c4f851d340ed117a069" }],
+      "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "hocade_staging" }],
       "ratelimits": [
         {
           "name": "ROOM_CREATE_LIMITER",
@@ -104,6 +109,7 @@
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
       "vars": { "HIDDEN_GAMES": "hide" },
       "kv_namespaces": [{ "binding": "FLAGS", "id": "3f6620ce29764fcc8d2d319d7449cccb" }],
+      "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "hocade_prod" }],
       "ratelimits": [
         {
           "name": "ROOM_CREATE_LIMITER",

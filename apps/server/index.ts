@@ -1,6 +1,7 @@
 // Worker 진입 파일: 핸들러(default)와 DO 클래스만 export한다. 다른 값을 export하면 workerd가 시작하지 못한다
 import { checkNickname, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
+import { writeMetric } from "./metrics";
 import { ROOM_HUB_NAME } from "./RoomHub";
 import { roomRegion } from "./region";
 import { unknownRoomSocket } from "./room/handshake";
@@ -165,6 +166,16 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "turnstile_failed" }, { status: 403 });
   }
   const { code } = await env.ROOM_HUB.getByName(ROOM_HUB_NAME).create();
+  // 이용 통계 (SPEC M7-2): 나라(Cloudflare가 IP에서 뽑은 두 글자)와 화면 언어만. IP는 넣지 않는다
+  writeMetric(env.METRICS, {
+    event: "room_create",
+    country: typeof request.cf?.country === "string" ? request.cf.country : "XX",
+    lang:
+      negotiateLocale({
+        cookie: request.headers.get("Cookie"),
+        acceptLanguage: request.headers.get("Accept-Language"),
+      }) ?? "unknown",
+  });
   return Response.json({ code }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
 
