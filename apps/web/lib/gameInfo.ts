@@ -5,7 +5,7 @@ import { selectableGames, type GameManifest } from "@hocade/shared";
 /**
  * 숨김 게임(`manifest.status === "hidden"`)을 보여 줄지 (M5-28). 로비 선택지(lib/lobby.ts)와
  * 소개 페이지가 같은 값을 본다. 빌드 때 next.config.ts가 박아 넣고, 배포(staging·prod)만 false다.
- * 지역별·원격 숨김은 KV 설정(M5-7)이 따로 맡는다
+ * 배포 없이 KV로 숨기는 원격 설정은 두지 않는다 (ARCHITECTURE ADR-44)
  */
 export const SHOW_HIDDEN_GAMES = process.env.HOCADE_HIDDEN_GAMES !== "false";
 
