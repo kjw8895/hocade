@@ -81,7 +81,7 @@ flowchart TB
 | local | `localhost:8787` | `wrangler dev` (DO·D1·KV 로컬 시뮬레이션) + `next dev` | 개발 |
 | preview | PR별 `*.workers.dev` | 스테이징 리소스 공유 | PR 확인 |
 | staging | `hocade-staging.hocade.workers.dev` | 별도 D1·KV·DO 네임스페이스 | `develop` 머지 시 자동 배포. 출시 전 검증, 봇 부하 테스트 |
-| production (`prod`) | `hocade.com` (`www.hocade.com`은 DNS `AAAA www 100::`(Proxied) + Redirect Rule "www.hocade.com -> hocade.com"(`http.host eq "www.hocade.com"` → `concat("https://hocade.com", http.request.uri.path)`, 301, 쿼리 유지)로 루트에 보냄. 2026-12-02에 둘 다 없어 www가 접속되지 않던 것을 만들었다, workers.dev 주소 `hocade-prod.hocade.workers.dev`도 유지) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
+| production (`prod`) | `hocade.com` (`www.hocade.com`은 DNS `AAAA www 100::`(Proxied) + Redirect Rule "www.hocade.com -> hocade.com"(`http.host eq "www.hocade.com"` → `concat("https://hocade.com", http.request.uri.path)`, 301, 쿼리 유지)로 루트에 보냄. 2026-12-02에 둘 다 없어 www가 접속되지 않던 것을 만들었다. `http://`는 SSL/TLS → Edge Certificates의 **Always Use HTTPS**(2026-12-02 켬)로 `https://` 같은 경로에 301, workers.dev 주소 `hocade-prod.hocade.workers.dev`도 유지) | 운영 리소스 | `prod` 브랜치에서 수동 실행으로 배포. 실서비스. 데모 페이지 제외 빌드 |
 
 - `wrangler.jsonc`에는 `env.staging`과 `env.prod`가 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
