@@ -5,7 +5,7 @@ import { ClientIntlProvider } from "../../components/ClientIntlProvider";
 import { GuestInit } from "../../components/GuestInit";
 import { LocaleGateScript } from "../../components/LocaleGateScript";
 import { DEFAULT_LOCALE } from "../../lib/i18n/locale";
-import { ICONS, SITE_NAME, SITE_URL } from "../../lib/seo";
+import { ICONS, SITE_NAME, SITE_URL, SITE_VERIFICATION } from "../../lib/seo";
 import "../globals.css";
 
 // 주소에 lang이 없는 화면들(`/`, 방 `/K7QM`, 데모 페이지)의 루트 레이아웃.
@@ -21,6 +21,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_NAME,
   icons: ICONS,
+  verification: SITE_VERIFICATION,
 };
 
 export default function ShellLayout({ children }: { children: ReactNode }) {

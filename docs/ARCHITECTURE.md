@@ -795,7 +795,7 @@ apps/web/
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
    ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(숨김 제외)과 매니페스트 요약 (M6-4)
-   ├ seo.ts                       색인 페이지 메타데이터(pageMetadata: canonical·hreflang·OG·Twitter), sitemap 항목, 아이콘, 방 초대·`/` 미리보기 문구 (M6-6·M10-1·M10-2)
+   ├ seo.ts                       색인 페이지 메타데이터(pageMetadata: canonical·hreflang·OG·Twitter), sitemap 항목, 아이콘, 검색 등록 소유확인 태그, 방 초대·`/` 미리보기 문구 (M6-6·M10-1·M10-2·M6-18)
    ├ policy.ts                    정책 페이지 이메일·시행일, 본문 링크 조각 (M6-5)
    ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수 (현재 꺼 둠 → FEATURES.reactions)
    └ i18n/
