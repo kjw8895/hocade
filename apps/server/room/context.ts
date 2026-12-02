@@ -63,6 +63,11 @@ export const RoomStateSchema = z.object({
        * 바꾸거나 건너뛰지 않는다 (SPEC Q19, 2026-12-02 사용자 결정). 이 필드가 없던 저장분은 지금 인원으로 대신한다
        */
       playerCount: z.number().int().min(1).optional(),
+      /**
+       * 이 경기의 판 ID (이용 통계 blob5, SPEC M7-20). 경기를 시작할 때 만들고 라운드마다 이어받는다.
+       * 방 코드·사람과 연결되지 않는 무작위 값이다. 이 필드가 없던 저장분은 통계에 빈 값으로 남긴다
+       */
+      matchId: z.string().optional(),
     })
     .nullable()
     .default(null),

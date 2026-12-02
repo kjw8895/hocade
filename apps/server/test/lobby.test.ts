@@ -236,8 +236,8 @@ describe("강퇴", () => {
     carol.send({ t: "leave" });
     await alice.next();
     expect(metric.mock.calls.map(([m]) => m)).toEqual([
-      { event: "seat_left", phase: "lobby", reason: "kick", gameId: "", round: 0 },
-      { event: "seat_left", phase: "lobby", reason: "leave", gameId: "", round: 0 },
+      { event: "seat_left", phase: "lobby", reason: "kick", gameId: "", round: 0, matchId: "" },
+      { event: "seat_left", phase: "lobby", reason: "leave", gameId: "", round: 0, matchId: "" },
     ]);
   });
 

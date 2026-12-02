@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { toDataPoint, writeMetric } from "../metrics";
 
+const ID = "20261202045701-Xk3f9a";
+
 describe("toDataPoint", () => {
   it("방 생성: 나라·언어, double1은 1", () => {
     expect(toDataPoint({ event: "room_create", country: "KR", lang: "ko" })).toEqual({
@@ -11,20 +13,20 @@ describe("toDataPoint", () => {
     });
   });
 
-  it("경기 시작·끝: 인원, 라운드 수", () => {
-    expect(toDataPoint({ event: "match_start", players: 4, rounds: 3 })).toEqual({
+  it("경기 시작·끝: 인원, 라운드 수, blob5는 판 ID", () => {
+    expect(toDataPoint({ event: "match_start", players: 4, rounds: 3, matchId: ID })).toEqual({
       indexes: ["match_start"],
-      blobs: ["match_start"],
+      blobs: ["match_start", "", "", "", ID],
       doubles: [4, 3],
     });
-    expect(toDataPoint({ event: "match_end", players: 3, rounds: 3 })).toEqual({
+    expect(toDataPoint({ event: "match_end", players: 3, rounds: 3, matchId: ID })).toEqual({
       indexes: ["match_end"],
-      blobs: ["match_end"],
+      blobs: ["match_end", "", "", "", ID],
       doubles: [3, 3],
     });
   });
 
-  it("라운드 완료: 게임·난이도, 인원·라운드 번호", () => {
+  it("라운드 완료: 게임·난이도, 인원·라운드 번호, blob5는 판 ID", () => {
     expect(
       toDataPoint({
         event: "round_end",
@@ -32,15 +34,16 @@ describe("toDataPoint", () => {
         difficulty: "hard",
         players: 5,
         round: 2,
+        matchId: ID,
       }),
     ).toEqual({
       indexes: ["round_end"],
-      blobs: ["round_end", "gugudan", "hard"],
+      blobs: ["round_end", "gugudan", "hard", "", ID],
       doubles: [5, 2],
     });
   });
 
-  it("자리 빠짐: 페이즈·이유·게임, double1은 1·double2는 라운드 번호", () => {
+  it("자리 빠짐: 페이즈·이유·게임·판 ID, double1은 1·double2는 라운드 번호", () => {
     expect(
       toDataPoint({
         event: "seat_left",
@@ -48,10 +51,11 @@ describe("toDataPoint", () => {
         reason: "grace",
         gameId: "maze",
         round: 2,
+        matchId: ID,
       }),
     ).toEqual({
       indexes: ["seat_left"],
-      blobs: ["seat_left", "playing", "grace", "maze"],
+      blobs: ["seat_left", "playing", "grace", "maze", ID],
       doubles: [1, 2],
     });
   });
@@ -60,23 +64,23 @@ describe("toDataPoint", () => {
 describe("writeMetric", () => {
   it("데이터셋에 한 줄 쓴다", () => {
     const writeDataPoint = vi.fn();
-    writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1 });
+    writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1, matchId: ID });
     expect(writeDataPoint).toHaveBeenCalledWith({
       indexes: ["match_start"],
-      blobs: ["match_start"],
+      blobs: ["match_start", "", "", "", ID],
       doubles: [2, 1],
     });
   });
 
   it("바인딩이 없거나 쓰기가 던져도 던지지 않는다 (게임 진행이 통계보다 중요하다)", () => {
     expect(() =>
-      writeMetric(undefined, { event: "match_start", players: 2, rounds: 1 }),
+      writeMetric(undefined, { event: "match_start", players: 2, rounds: 1, matchId: ID }),
     ).not.toThrow();
     const writeDataPoint = vi.fn(() => {
       throw new Error("down");
     });
     expect(() =>
-      writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1 }),
+      writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1, matchId: ID }),
     ).not.toThrow();
   });
 });

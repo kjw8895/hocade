@@ -86,6 +86,20 @@ function newSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]!;
 }
 
+/**
+ * 판 ID: 시작 시각(UTC `yyyyMMddHHmmss`) + "-" + 무작위 base64url 6자. 예: `20261202045701-Xk3f9a`.
+ * 이용 통계로 한 경기를 묶는다 (SPEC M7-20). 시각이 앞이라 문자열 정렬이 시작 순서이고,
+ * 무작위 6자(36비트)는 같은 초에 시작한 판끼리만 겹치지 않으면 된다
+ */
+export function newMatchId(now = Date.now()): string {
+  const time = new Date(now).toISOString().slice(0, 19).replace(/\D/g, "");
+  const random = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(6))))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .slice(0, 6);
+  return `${time}-${random}`;
+}
+
 /** 지금 라운드의 게임. 배포로 게임이 빠졌으면 undefined */
 function currentGame(ctx: RoomContext): GameModule | undefined {
   const id = ctx.state.match?.gameId;
@@ -111,8 +125,14 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   if (blockedRounds(rounds, state.players.length, ctx.games, excluded).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
-  ctx.metric({ event: "match_start", players: state.players.length, rounds: rounds.length });
-  return nextRound(ctx);
+  const matchId = newMatchId();
+  ctx.metric({
+    event: "match_start",
+    players: state.players.length,
+    rounds: rounds.length,
+    matchId,
+  });
+  return nextRound(ctx, matchId);
 }
 
 /**
@@ -215,7 +235,10 @@ export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): P
  * 무작위 후보는 뺀 게임·뒤 라운드 지정 게임을 뺀다 (SPEC M5-74, Q14).
  * 배포로 게임이 빠져 고를 게임이 없는 라운드만 건너뛰고, 남은 라운드가 없으면 최종 결과로
  */
-async function nextRound(ctx: RoomContext): Promise<void> {
+async function nextRound(
+  ctx: RoomContext,
+  matchId = ctx.state.match?.matchId ?? "",
+): Promise<void> {
   const state = ctx.state;
   const played = state.match?.played ?? [];
   const playerCount = state.match?.playerCount ?? state.players.length;
@@ -223,7 +246,7 @@ async function nextRound(ctx: RoomContext): Promise<void> {
   const rng = createRng(newSeed());
   for (let round = (state.match?.round ?? 0) + 1; round <= rounds.length; round++) {
     const id = pickRoundGame(rounds, round - 1, playerCount, played, ctx.games, rng, excluded);
-    if (id) return enterCountdown(ctx, round, ctx.games[id]!, playerCount);
+    if (id) return enterCountdown(ctx, round, ctx.games[id]!, playerCount, matchId);
   }
   return enterFinal(ctx);
 }
@@ -237,6 +260,7 @@ async function enterCountdown(
   round: number,
   game: GameModule,
   playerCount: number,
+  matchId: string,
 ): Promise<void> {
   const state = ctx.state;
   const seed = newSeed();
@@ -252,6 +276,7 @@ async function enterCountdown(
     ranking: [],
     playEndsAt: endsAt + game.manifest.durationSec * 1000,
     playerCount,
+    matchId,
   };
   await enterPhase(ctx, {
     t: "round",
@@ -298,6 +323,7 @@ async function enterRoundResult(ctx: RoomContext): Promise<void> {
       difficulty: difficultyFor(game, state.settings.difficulty),
       players: ranking.length,
       round: state.match!.round,
+      matchId: state.match!.matchId ?? "",
     });
   }
   // 공개 시간이 있는 게임은 그만큼 길다 (공개 + 결과 6초, SPEC M5-62). 마감 예약은 여전히 하나다
@@ -314,6 +340,7 @@ async function enterFinal(ctx: RoomContext): Promise<void> {
     event: "match_end",
     players: state.players.length,
     rounds: state.match!.results.length,
+    matchId: state.match!.matchId ?? "",
   });
   // 총점 → 1위 횟수 → 마지막 라운드 순위로 정한 최종 순위와 총점 (SPEC Q45)
   await enterPhase(ctx, { t: "result", ...finalRanking(state.match!.results) });

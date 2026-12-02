@@ -5,7 +5,7 @@ import { difficultyFor, previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@
 import { describe, expect, it, vi } from "vitest";
 import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
-import { COUNTDOWN_MS, FINAL_MS, runners } from "../room/match";
+import { COUNTDOWN_MS, FINAL_MS, newMatchId, runners } from "../room/match";
 import { guest, join, newRoom, roomStub, spyMetrics, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
@@ -201,24 +201,47 @@ describe("경기 진행", () => {
   });
 
   it("이용 통계: 경기 시작·라운드 완료·최종 결과를 한 줄씩 남긴다 (SPEC M7-2)", async () => {
-    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
+    const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan", "gugudan"]);
     const metric = await spyMetrics(roomId);
     alice.send({ t: "start" });
-    await playRound(roomId, [alice, bob], 1);
-    await elapse(roomId);
+    for (const round of [1, 2]) {
+      await playRound(roomId, [alice, bob], round);
+      await elapse(roomId);
+    }
     await everyone([alice, bob]);
     await expectPhase([alice, bob], "final", FINAL_MS);
-    expect(metric.mock.calls.map(([m]) => m)).toEqual([
-      { event: "match_start", players: 2, rounds: 1 },
-      {
+    const calls = metric.mock.calls.map(([m]) => m);
+    // 한 경기의 사건은 같은 판 ID (SPEC M7-20)
+    const matchId = (calls[0] as { matchId: string }).matchId;
+    expect(matchId).toMatch(/^\d{14}-[\w-]{6}$/);
+    expect(calls).toEqual([
+      { event: "match_start", players: 2, rounds: 2, matchId },
+      ...[1, 2].map((round) => ({
         event: "round_end",
         gameId: "gugudan",
         difficulty: difficultyFor(games.gugudan, DEFAULT_SETTINGS.difficulty),
         players: 2,
-        round: 1,
-      },
-      { event: "match_end", players: 2, rounds: 1 },
+        round,
+        matchId, // 다음 라운드도 같은 판 ID를 이어받는다
+      })),
+      { event: "match_end", players: 2, rounds: 2, matchId },
     ]);
+    // 다시하기 뒤 새 경기는 새 판 ID
+    alice.send({ t: "rematch" });
+    await everyone([alice, bob]);
+    alice.send({ t: "start" });
+    await everyone([alice, bob]);
+    const next = metric.mock.calls.at(-1)![0] as { event: string; matchId: string };
+    expect(next.event).toBe("match_start");
+    expect(next.matchId).toMatch(/^\d{14}-[\w-]{6}$/);
+    expect(next.matchId).not.toBe(matchId);
+  });
+
+  it("판 ID: 시작 시각(UTC yyyyMMddHHmmss) + 무작위 6자 (SPEC M7-20)", () => {
+    const at = Date.UTC(2026, 11, 2, 4, 57, 1);
+    const id = newMatchId(at);
+    expect(id).toMatch(/^20261202045701-[A-Za-z0-9_-]{6}$/);
+    expect(newMatchId(at)).not.toBe(id);
   });
 
   it("최종 결과에서 다시하기가 없으면 30초 뒤 로비로 돌아간다 (Q43)", async () => {
