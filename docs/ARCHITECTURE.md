@@ -884,7 +884,7 @@ apps/web/
 | 관측성 | Workers Logs, Sentry(웹·Worker), 게임별 지표(완주율, 평균 점수, 이탈 라운드) |
 | 남용 방지 | 방 생성 Turnstile, IP·게스트 단위 요청 제한, 닉네임 필터, 메시지 크기 제한 |
 | 테스트 | 게임 계약 테스트(결정성·직렬화), 점수·선택 함수 단위 테스트, 방 모듈 단위 테스트(가짜 RoomContext), GameRoom 시나리오 테스트(vitest-plugin), Playwright 4인 접속 E2E, 봇 부하 테스트 |
-| 접근성 | 색만으로 구분하지 않기, 키 재설정, 효과음 끄기 |
+| 접근성 | 색만으로 구분하지 않기 (색을 가리는 게임은 예외), 기본 키 두 벌(키 재설정 없음, ADR-43), 효과음·배경음악 끄기(설정 창). 게임별 점검은 docs/GAMES.md "접근성 점검" |
 
 ---
 
@@ -935,6 +935,7 @@ apps/web/
 | ADR-41 | 눈치 숫자(SPEC M5-63)의 가리기는 `action1`(Space·J)로 받고 매니페스트 `input.touchButtons: false`로 터치 A 버튼을 끈 채 씬이 가리기 버튼을 그린다. 결과 글은 metric `number`(숫자 그대로)와 게임 문구 `eliminatedLabel`·`noPlayLabel`(없으면 "탈락")로 낸다 (2026-12-01 사용자 결정) | 씬이 Phaser 키보드를 직접 읽기(모든 게임이 `ctx.input`으로 받는 구조에서 벗어남), 터치 A 버튼을 가리기로 쓰기(씬 버튼과 둘), 게임 i18n에 표시 함수 두기(게임 문구가 문자열만 담는 구조가 바뀜) |
 | ADR-42 | "모두 끝나면 N초 뒤 종료"는 매니페스트 `allDoneEndSec` + 판형 선택 훅 `done` + `match.finishRoundAfter` 한 곳으로 두고, 당길 때는 `state.endsAt`만 바꾼다. 원래 종료 시각은 `match.playEndsAt`에 따로 둔다. 메시지 모양은 그대로라 `PROTOCOL_VERSION`도 그대로 (SPEC M5-69) | 게임마다 runner에 지연 타이머, `round.endsAt`을 다시 보내기, lane `finishEarly`처럼 바로 끝내기만 | 블록 굴리기 말고도 "먼저 도착" 게임이 쓸 수 있게 값 하나로 켠다. `round.endsAt`을 바꾸면 씬이 다시 만들어지고(GameStage가 그 값에 묶임) 수의 기준 시각이 흔들린다. 이전 클라이언트는 막대가 원래 마감을 보여 줄 뿐 진행은 서버가 하므로 깨지지 않는다 |
 
+| ADR-43 | 키 재설정 화면을 두지 않고 **기본 키 두 벌**(화살표·WASD, 스페이스·J, K·왼쪽 Shift)로 대신한다 (SPEC M7-8, 2026-12-02 사용자 결정) | 설정 창에서 방향·A·B 키 재설정 | 게임마다 쓰는 키가 1~3개라 두 벌이면 한 손(왼손·오른손)으로 다 할 수 있고, 키를 `KeyboardEvent.code`(물리 위치)로 읽어 자판 배열이 달라도 자리가 같다. 재설정은 저장·충돌 처리와 게임 안내 문구("스페이스")가 실제 키와 어긋나는 문제를 함께 만든다. 요청이 생기면 `KeyBindings`를 넘기는 자리(`createKeyboardInput`)가 이미 있다 |
 ---
 
 ## 14. 참고 자료
