@@ -18,14 +18,16 @@ export interface BlockRollConfig {
   fillPct: number;
   /** 구멍까지 최단 해가 이보다 짧은 무대는 다시 만든다 */
   minMoves: number;
-  /** 다시 만드는 최대 횟수. 넘으면 그중 최단 해가 가장 긴 무대 */
+  /** 구멍까지 최단 해가 이보다 긴 무대는 다시 만든다. 상한이 없으면 Infinity */
+  maxMoves: number;
+  /** 다시 만드는 최대 횟수. 넘으면 그중 최단 해가 [minMoves, maxMoves]에 가장 가까운 무대 */
   maxTries: number;
 }
 
-// 보통 10×6·최단 10수, 어려움 12×7·최단 13수 (시안 결정, SPEC Q104)
+// 보통 9×5·최단 8~12수 (2026-12-02 변경, 처음 10×6·10수 이상), 어려움 12×7·최단 13수 이상 (SPEC Q104·M5-72)
 export const CONFIGS = {
-  normal: { w: 10, h: 6, walk: 26, fillPct: 45, minMoves: 10, maxTries: 64 },
-  hard: { w: 12, h: 7, walk: 34, fillPct: 45, minMoves: 13, maxTries: 64 },
+  normal: { w: 9, h: 5, walk: 20, fillPct: 45, minMoves: 8, maxMoves: 12, maxTries: 64 },
+  hard: { w: 12, h: 7, walk: 34, fillPct: 45, minMoves: 13, maxMoves: Infinity, maxTries: 64 },
 } as const satisfies Record<BlockRollDifficulty, BlockRollConfig>;
 
 export type Dir = "up" | "down" | "left" | "right";
@@ -237,13 +239,18 @@ export const rules = {
     return CONFIGS[difficulty as BlockRollDifficulty] ?? CONFIGS[manifest.defaultDifficulty];
   },
 
-  /** 최단 해가 기준(minMoves) 이상인 무대가 나올 때까지 같은 난수를 이어 써서 다시 만든다 */
+  /**
+   * 최단 해가 [minMoves, maxMoves] 안인 무대가 나올 때까지 같은 난수를 이어 써서 다시 만든다.
+   * maxTries번 안에 못 찾으면 범위에서 가장 가까운 무대 (같으면 먼저 나온 것).
+   * 상한이 Infinity면 "가장 긴 무대"를 고르는 것과 같다
+   */
   board(rng: Rng, cfg: BlockRollConfig): BlockRollBoard {
+    const gap = (m: number) => Math.max(cfg.minMoves - m, m - cfg.maxMoves, 0);
     let best: BlockRollBoard | null = null;
     for (let i = 0; i < cfg.maxTries; i++) {
       const b = buildOnce(rng, cfg);
-      if (best === null || b.minMoves > best.minMoves) best = b;
-      if (b.minMoves >= cfg.minMoves) return b;
+      if (gap(b.minMoves) === 0) return b;
+      if (best === null || gap(b.minMoves) < gap(best.minMoves)) best = b;
     }
     return best!;
   },
