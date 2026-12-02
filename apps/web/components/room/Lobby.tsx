@@ -323,7 +323,9 @@ function Settings({
         excluded={settings.excluded}
         playerCount={view.players.length}
         onToggle={(gameId) => change((s) => withExcludedToggle(s, gameId))}
-        onClear={() => change((s) => ({ ...s, excluded: [] }))}
+        onSetAll={(all) =>
+          change((s) => ({ ...s, excluded: all ? Object.keys(SELECTABLE_GAMES) : [] }))
+        }
       />
       <label className={field}>
         {t("difficulty")}

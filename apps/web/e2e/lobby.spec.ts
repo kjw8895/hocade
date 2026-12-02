@@ -273,7 +273,8 @@ test("무작위에서 뺄 게임: 시트에서 고르면 참가자에게 보이�
     "지금 인원(2명)으로는 안 나와요",
   );
   await expect(sheet.locator("[data-pool]")).toHaveAttribute("data-pool", String(total - 3));
-  await sheet.getByRole("button", { name: "닫기" }).click();
+  // 완료는 닫기만 한다 (체크는 누를 때 이미 적용됐다)
+  await sheet.getByTestId("exclude-done").click();
   await expect(sheet).toBeHidden();
 
   // 등록 순서로 정렬된 이름이 방장 줄과 참가자 줄에 보인다
@@ -281,21 +282,29 @@ test("무작위에서 뺄 게임: 시트에서 고르면 참가자에게 보이�
   await expect(bob.locator("[data-excluded-readonly]")).toContainText("인내의 계단");
   await expect(bob.locator("[data-excluded-readonly]")).toContainText("미로");
 
-  // 전부 빼면 무작위 라운드가 막혀 시작할 수 없다
+  // 전체 선택으로 다 빼면 무작위 라운드가 막혀 시작할 수 없다
   await row.click();
-  for (let i = 0; i < total; i++) {
-    const option = options.nth(i);
-    if ((await option.getAttribute("aria-checked")) !== "true") await option.click();
-  }
+  await sheet.getByTestId("select-all").click();
   await expect(sheet.locator("[data-pool]")).toHaveAttribute("data-pool", "0");
+  await expect(sheet.locator('[aria-checked="true"]')).toHaveCount(total);
+  await expect(sheet.getByTestId("select-all")).toBeDisabled();
   await sheet.getByRole("button", { name: "닫기" }).click();
   await expect(alice.getByTestId("blocked-excluded")).toBeVisible();
   await expect(alice.locator("[data-settings=host] [data-blocked]")).toHaveCount(3);
   await expect(alice.getByTestId("start")).toBeDisabled();
 
-  // 모두 넣기로 되돌리면 다시 시작할 수 있다
+  // 남길 게임 하나만 풀면 다시 시작할 수 있다
   await row.click();
-  await sheet.getByTestId("include-all").click();
+  await sheet.locator('[data-exclude-option="gugudan"]').click();
+  await expect(sheet.locator("[data-pool]")).toHaveAttribute("data-pool", "1");
+  await sheet.getByTestId("exclude-done").click();
+  await expect(alice.getByTestId("start")).toBeEnabled();
+
+  // 전체 해제로 되돌리면 뺀 게임이 없다
+  await row.click();
+  await sheet.getByTestId("clear-all").click();
+  await expect(sheet.locator('[aria-checked="true"]')).toHaveCount(0);
+  await expect(sheet.getByTestId("clear-all")).toBeDisabled();
   await sheet.getByRole("button", { name: "닫기" }).click();
   await expect(alice.getByTestId("blocked-excluded")).toHaveCount(0);
   await expect(alice.getByTestId("start")).toBeEnabled();
