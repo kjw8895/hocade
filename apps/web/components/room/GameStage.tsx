@@ -1,7 +1,7 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import { laneTiming, previewsStage } from "@hocade/shared";
+import { previewsStage } from "@hocade/shared";
 import type {
   GameManifest,
   GameModule,
@@ -26,7 +26,6 @@ import {
   type SnapIn,
   type StageNet,
 } from "../../lib/netcode";
-import { createLaneDiag, type LaneDiag } from "../../lib/netcode/laneDiag";
 import type { Locale } from "../../lib/i18n/locale";
 import { gameT, touchLabels } from "../../lib/lobby";
 import { playBed, playSound } from "../../lib/sound";
@@ -35,7 +34,6 @@ import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { GameCanvas } from "../GameCanvas";
 import { TouchControls } from "../TouchControls";
-import { DevLaneDiag, useDiagFlag } from "./DevLaneDiag";
 
 // 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
 // 세로 720×1280 기준으로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다.
@@ -110,9 +108,6 @@ export function GameStage({
   // 라운드 중에 바뀌어도 씬을 다시 만들지 않아야 하는 것들
   const latest = useRef({ send, players: view.players, serverNow });
   latest.current = { send, players: view.players, serverNow };
-  // 개발용 진단 (?diag=1): 사람마다 진행 게임의 프레임·스냅샷·상대 멈춤을 잰다 (lib/netcode/laneDiag.ts)
-  const diagOn = useDiagFlag();
-  const diag = useRef<LaneDiag | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -240,34 +235,13 @@ export function GameStage({
     }
     if (!realtime) return;
     const net = realtime;
-    // 진단이 켜져 있으면 받은 스냅샷과 씬의 frame()을 옆에서 적는다 (넷코드 동작은 그대로)
-    const d =
-      diagOn && game.manifest.kind === "lane"
-        ? createLaneDiag(laneTiming(game.manifest).snapMs)
-        : null;
-    diag.current = d;
-    const sceneNet =
-      d && net.net.frame
-        ? {
-            ...net.net,
-            frame: () => {
-              const f = net.net.frame!();
-              d.frame(f as Parameters<LaneDiag["frame"]>[0]);
-              return f;
-            },
-          }
-        : net.net;
-    snapSink.current = (snap) => {
-      d?.snap(snap.tick);
-      net.receive(snap);
-    };
+    snapSink.current = (snap) => net.receive(snap);
     // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
     window.__hocade = { ...window.__hocade, lastSnap: () => net.lastSnapshot() };
-    stage.attach(sceneNet);
+    stage.attach(net.net);
     return () => {
       stage.detach();
       net.dispose();
-      diag.current = null;
       snapSink.current = null;
       window.__hocade = { ...window.__hocade, lastSnap: undefined };
     };
@@ -283,7 +257,6 @@ export function GameStage({
     touch,
     lang,
     snapSink,
-    diagOn,
   ]);
 
   if (!game) {
@@ -333,7 +306,6 @@ export function GameStage({
           labels={touchLabels(game.manifest.id, lang)}
         />
       )}
-      {diagOn && game.manifest.kind === "lane" && <DevLaneDiag diag={diag} />}
     </div>
   );
 }

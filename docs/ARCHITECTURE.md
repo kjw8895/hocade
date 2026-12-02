@@ -819,7 +819,7 @@ apps/web/
 - **iOS 저전력 모드**: WebKit이 `requestAnimationFrame`을 30fps 아래(최저 21fps)로 제한한다. Phaser·React가 없는 빈 HTML에서도 같은 값이 나오므로 렌더 비용과 구분된다. 게임 로직은 시간 기반이라 속도·판정은 그대로고, **그리기가 시계 기준이면** 덜 부드러울 뿐 멈췄다 튀지 않는다
 - **게임 진행 타이머와 화면 프레임이 따로 돌면** 프레임이 높아도 끊겨 보인다: 50ms 타이머가 모바일에서 30~95ms로 흔들리면 "받은 시각부터 보간"하는 그림이 멈췄다 튄다 (M5-52 측정: 이동 프레임의 30~47%). lane은 걸음을 프레임에서 진행하고 시계 기준으로 보간한다 (§7.1, ADR-35)
 - **웹의 상한은 60fps**: WebKit은 ProMotion 기기에도 웹 콘텐츠에 120Hz를 주지 않는다. Capacitor 앱(M9)도 WKWebView라 같다
-- **실기기 진단** (M5-52·M5-53): 맥에서 `node scripts/diag-collector.mjs`를 켜고, 같은 Wi-Fi의 폰으로 로컬 서버(`wrangler dev --ip 0.0.0.0`)의 페이지를 `?diag=1`로 열면 진단 기록이 맥의 `.diag/diag.log`에 1초마다 쌓인다 (`lib/devDiagSink.ts`, 같은 호스트의 8790 포트 — 화면 캡처 불필요). 방 화면은 lane 게임의 화면 프레임·스냅샷 간격·늦음·상대 멈춤 프레임 요약(`lib/netcode/laneDiag.ts`, `DevLaneDiag`, 탭 안에서 켜진 채 유지), `/dev/patience-stairs`·`/dev/touch`는 터치·포인터 이벤트 기록(`DevTouchLog`)이다. 로컬 http 주소에서만 재현되고 staging(https)에서는 안 나는 현상이 있었으니(M5-53의 A 씹힘) 결론은 staging에서 한 번 더 본다
+- **실기기 진단** (M5-52·M5-53): 맥에서 `node scripts/diag-collector.mjs`를 켜고, 같은 Wi-Fi의 폰으로 로컬 서버(`wrangler dev --ip 0.0.0.0`)의 페이지를 `?diag=1`로 열면 진단 기록이 맥의 `.diag/diag.log`에 1초마다 쌓인다 (`lib/devDiagSink.ts`, 같은 호스트의 8790 포트 — 화면 캡처 불필요). 진단은 데모 페이지 `/dev/patience-stairs`·`/dev/touch`의 터치·포인터 이벤트 기록(`DevTouchLog`)뿐이다. 방 화면의 lane 프레임·스냅샷 진단(`DevLaneDiag`)은 운영 빌드에도 들어가 있어 지웠다 (M5-55). 로컬 http 주소에서만 재현되고 staging(https)에서는 안 나는 현상이 있었으니(M5-53의 A 씹힘) 결론은 staging에서 한 번 더 본다
 
 ### 11.3 입력
 
