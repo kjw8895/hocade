@@ -160,7 +160,7 @@ export const parallelRound: RoundRunner = {
    * 마지막 답을 낸 시각(atMs)으로 가른다 — 같은 점수라면 더 일찍 끝낸 쪽이 위다.
    * 답을 하나도 내지 않은 참가자는 atMs가 없어 가장 뒤가 된다.
    * 게임에 record 훅이 있으면 순위표에 기록을 함께 싣는다 (10초세기: value 오차, record 기록).
-   * eliminated 훅이 true인 사람은 공동 꼴찌, 0점이다 (10초세기 어려움, SPEC Q94).
+   * eliminated 훅이 true인 사람은 공동 꼴찌, 0점이다 (10초세기, SPEC Q94).
    * B형은 rules.ranking()이 순위를 직접 내므로 이 경로를 타지 않는다.
    * 방 상태 저장은 match가 이어서 한다
    */

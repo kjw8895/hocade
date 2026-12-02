@@ -106,7 +106,7 @@ export interface RankEntry {
    */
   noRecord?: true;
   /**
-   * 탈락 (10초세기 어려움: 10초 초과·안 멈춤, SPEC Q94). rank는 인원 수(공동 꼴찌)라 0점이다.
+   * 탈락 (10초세기: 10초 초과·안 멈춤, SPEC Q94). rank는 인원 수(공동 꼴찌)라 0점이다.
    * value·record는 보여 주기만 한다
    */
   eliminated?: true;
@@ -203,7 +203,7 @@ export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown
   record?(results: readonly AnswerResult[], cfg: Cfg): number | undefined;
   /**
    * 선택: 탈락인지 (RankEntry.eliminated). 탈락자는 공동 꼴찌, 0점이다.
-   * 10초세기 어려움이 10초 초과·안 멈춤을 탈락으로 쓴다 (SPEC Q94)
+   * 10초세기가 10초 초과·안 멈춤을 탈락으로 쓴다 (SPEC Q94)
    */
   eliminated?(results: readonly AnswerResult[], cfg: Cfg): boolean;
 }

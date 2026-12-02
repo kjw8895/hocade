@@ -3,7 +3,7 @@ import { rankByValue } from "@hocade/shared";
 import { checkParallelContract } from "@hocade/shared/testing";
 import { describe, expect, it } from "vitest";
 import { manifest } from "./manifest";
-import { CONFIGS, rules, stopRecord } from "./rules";
+import { CONFIGS, isOver, rules, stopRecord } from "./rules";
 
 const cfg = rules.config("normal");
 /** 기록으로 받을 수 있는 상한 = 제한시간 */
@@ -27,12 +27,12 @@ describe("ten-seconds 계약", () => {
 });
 
 describe("ten-seconds config", () => {
-  it("보통은 5초, 어려움은 3초부터 가리고 어려움만 10초 초과가 탈락. 목표 10초·허용 2초는 같다", () => {
+  it("어려움만 3초부터 가리고 10초 초과 탈락은 둘 다. 목표 10초·허용 2초는 같다 (M5-73)", () => {
     expect(rules.config("normal")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
-      hideAfterMs: 5_000,
-      eliminateOver: false,
+      hideAfterMs: null,
+      eliminateOver: true,
     });
     expect(rules.config("hard")).toEqual({
       targetMs: 10_000,
@@ -143,7 +143,7 @@ describe("ten-seconds 순위 (rankByValue, asc·shared)", () => {
   });
 });
 
-describe("ten-seconds 어려움 탈락 (M10-26, SPEC Q94)", () => {
+describe("ten-seconds 탈락 (M10-26·M5-73, SPEC Q94)", () => {
   const hard = rules.config("hard");
 
   it("반올림한 기록이 10.00초까지는 통과, 10.01초부터 탈락", () => {
@@ -162,9 +162,20 @@ describe("ten-seconds 어려움 탈락 (M10-26, SPEC Q94)", () => {
     expect(rules.eliminated(stop(9_000, 12_001), hard)).toBe(true); // 기록 무시 → 12.00초
   });
 
-  it("보통은 탈락이 없다", () => {
-    expect(rules.eliminated(stop(10_230), cfg)).toBe(false);
-    expect(rules.eliminated([], cfg)).toBe(false);
+  it("보통도 같은 기준으로 탈락한다 (M5-73)", () => {
+    expect(rules.eliminated(stop(10_004), cfg)).toBe(false);
+    expect(rules.eliminated(stop(10_005), cfg)).toBe(true);
+    expect(rules.eliminated(stop(10_230), cfg)).toBe(true);
+    expect(rules.eliminated([], cfg)).toBe(true);
+  });
+
+  it("isOver(씬의 빨간 숫자)는 탈락과 같은 경계다", () => {
+    expect(isOver(10_000, cfg)).toBe(false);
+    expect(isOver(10_004, cfg)).toBe(false); // 반올림 10.00
+    expect(isOver(10_005, cfg)).toBe(true); // 반올림 10.01
+    expect(isOver(10_005, hard)).toBe(true);
+    expect(isOver(9_000, hard)).toBe(false);
+    expect(isOver(10_230, { ...cfg, eliminateOver: false })).toBe(false);
   });
 
   it("탈락자는 공동 꼴찌(rank = 인원 수), 오차·기록은 그대로 싣는다", () => {

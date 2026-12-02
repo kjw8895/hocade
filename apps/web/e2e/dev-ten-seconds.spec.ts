@@ -13,7 +13,9 @@ interface Progress {
   over: boolean;
   /** 씬이 보낸 기록(ms). 멈추기 전에는 null */
   stopped: number | null;
-  /** 숫자가 가려졌는지 (보통 5초, 어려움 3초) */
+  /** 멈춘 숫자가 10초를 넘어 빨갛게 보이는지 (M5-73). 멈추기 전에는 null */
+  stoppedOver: boolean | null;
+  /** 숫자가 가려졌는지 (어려움 3초, 보통은 가리지 않음) */
   hidden: boolean;
   /** 씬이 낸 소리 */
   sounds: string[];
@@ -100,22 +102,20 @@ test.describe("터치 입력", () => {
   });
 });
 
-test("10초세기: 보통은 5초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {
+// M5-73: 보통은 숫자를 가리지 않는다 (예전 5초 가림을 지나도 보인다)
+test("10초세기: 보통은 숫자를 가리지 않고, 멈추면 기록을 보낸다", async ({ page }, info) => {
   await ready(page);
+  await elapsedAtLeast(page, 6_000);
   expect((await state(page))!.hidden).toBe(false);
-
-  // 어려움(3초)과 달리 4초가 지나도 아직 보인다
-  await elapsedAtLeast(page, 4_000);
-  expect((await state(page))!.hidden).toBe(false);
-
-  await expect.poll(async () => (await state(page))?.hidden, { timeout: 8_000 }).toBe(true);
-  await page.screenshot({ path: info.outputPath("normal-hidden.png") });
+  await page.screenshot({ path: info.outputPath("normal-shown.png") });
 
   await page.keyboard.press("Space");
   await expect.poll(async () => (await state(page))?.q).toBe(1);
-  // 가린 시각(씬 기준 5초) 뒤에 멈췄으므로 기록도 5초 이상이다
-  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(5_000);
+  expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(6_000);
   expect((await state(page))!.stopped).toBe((await state(page))!.results[0]!.value);
+  // 10초 전에 멈췄으므로 빨갛지 않다
+  expect((await state(page))!.stoppedOver).toBe(false);
+  expect((await state(page))!.hidden).toBe(false);
 });
 
 test("10초세기: 어려움은 3초부터 숫자를 가리고, 멈추면 기록을 보낸다", async ({ page }, info) => {
@@ -161,12 +161,34 @@ test("10초세기: 어려움에서 10초를 넘겨 멈추면 결과에 탈락을
   await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
   const record = (await state(page))!.stopped!;
   expect(record).toBeGreaterThan(10_000);
+  // M5-73: 플레이 화면에서도 멈춘 숫자가 빨갛다
+  expect((await state(page))!.stoppedOver).toBe(true);
 
   const shown = page.getByTestId("result-value");
   await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
   const rounded = Math.round(record / 10) * 10;
   await expect(shown).toHaveText(`${(rounded / 1000).toFixed(2)}초 · 탈락`);
   await page.screenshot({ path: info.outputPath("hard-out.png") });
+});
+
+// M5-73: 보통(기본 난이도)도 10초를 넘겨 멈추면 빨간 숫자, 결과는 탈락
+test("10초세기: 보통에서 10초를 넘겨 멈추면 빨간 숫자, 결과에 탈락을 보여 준다", async ({
+  page,
+}, info) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await elapsedAtLeast(page, 10_500);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
+  const record = (await state(page))!.stopped!;
+  expect(record).toBeGreaterThan(10_000);
+  expect((await state(page))!.stoppedOver).toBe(true);
+  await page.screenshot({ path: info.outputPath("normal-over.png") });
+
+  const shown = page.getByTestId("result-value");
+  await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
+  const rounded = Math.round(record / 10) * 10;
+  await expect(shown).toHaveText(`${(rounded / 1000).toFixed(2)}초 · 탈락`);
 });
 
 // M5-22: 10초세기 무대는 밝은 모래색(SCENE_UI.bg.light)이라, 어두운 바탕을 전제로 한

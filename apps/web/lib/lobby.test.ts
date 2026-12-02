@@ -161,7 +161,7 @@ describe("gameT (씬 문구)", () => {
 });
 
 describe("gameIntro (라운드 설명, M10-26)", () => {
-  it("10초세기 어려움에만 난이도 안내(note)가 붙는다", () => {
+  it("10초세기는 두 난이도 모두 탈락 안내(note)가 붙고, 없는 게임에는 붙지 않는다 (M5-73)", () => {
     expect(gameIntro("ten-seconds", "ko", "hard")).toEqual({
       howTo: texts["ten-seconds"].ko.howTo,
       note: texts["ten-seconds"].ko["note.hard"],
@@ -169,6 +169,7 @@ describe("gameIntro (라운드 설명, M10-26)", () => {
     expect(gameIntro("ten-seconds", "en", "hard")?.note).toBe(texts["ten-seconds"].en["note.hard"]);
     expect(gameIntro("ten-seconds", "ko", "normal")).toEqual({
       howTo: texts["ten-seconds"].ko.howTo,
+      note: texts["ten-seconds"].ko["note.normal"],
     });
     expect(gameIntro("gugudan", "ko", "hard")).toEqual({ howTo: texts.gugudan.ko.howTo });
     expect(gameIntro("random", "ko", "hard")).toBeNull();
