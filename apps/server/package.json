@@ -8,17 +8,21 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "cf-typegen": "wrangler types --include-runtime=false",
     "typecheck": "pnpm cf-typegen && tsc",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "test": "vitest run"
   },
   "dependencies": {
     "@hocade/games": "workspace:*",
     "@hocade/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.9.2",
     "@cloudflare/workers-types": "^5.20261124.1",
     "@hocade/web": "workspace:*",
+    "drizzle-kit": "^0.31.11",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "wrangler": "^4.168.0"

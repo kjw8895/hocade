@@ -15,7 +15,7 @@
 | **Worker (`apps/server`)** | API 라우터, 인증, WebSocket 진입점 | 같은 Worker가 정적 자산과 API 모두 담당 |
 | **Durable Object `RoomHub`** | 짧은 방 코드(K7QM) ↔ GameRoom ID 매핑, 코드 발급 | 코드 첫 글자 기준 샤딩 가능 |
 | **Durable Object `GameRoom`** | 방 1개 = 인스턴스 1개. 상태·틱·WebSocket | WebSocket Hibernation 사용 |
-| **D1** | 회원, 소셜 계정, 세션, 전적, 최고 기록, 꾸미기, 고정 방, 랭킹 | Better Auth + Drizzle. **회원 단계(M8)에 도입**, 비회원 웹 출시에는 미사용 |
+| **D1** | 판 기록(게스트, M7-21), 이후 회원·소셜 계정·세션·최고 기록·꾸미기·고정 방·랭킹 | Drizzle. 판 기록부터 도입(ADR-45), 회원은 Better Auth(M8) |
 | **KV** | 원격 설정, 기능 플래그, 최소 클라이언트 빌드 | 읽기 위주, 전역 캐시 |
 | **Turnstile** | 방 생성·가입 봇 방지 | 무료 |
 | **Cron Triggers** | 오래된 게스트 전적 삭제, 집계 | 하루 1회 |
@@ -111,7 +111,13 @@ flowchart LR
 - 브랜치 흐름: 작업 브랜치 → `develop`(staging) → `prod`(production). `prod`에는 staging에서 확인한 develop만 올리고 직접 커밋하지 않는다
 - 워크플로: staging은 `.github/workflows/deploy.yml`로, `develop` push 커밋의 CI가 성공하면 `workflow_run`으로 자동 실행된다. production은 `deploy-production.yml`로, Actions 탭에서 `prod` 브랜치를 골라 **Run workflow**를 눌러야 실행된다 (`workflow_dispatch`, 버튼이 승인 역할). 비공개 레포 무료 플랜이라 GitHub 환경의 Required reviewers를 쓸 수 없어서다
 - production 워크플로는 `prod` 브랜치가 아니거나 그 커밋의 CI가 성공하지 않았으면 배포하지 않는다. GitHub 환경 이름은 `prod`이고 배포 가능 브랜치를 `prod`로 제한한다
-- D1 마이그레이션(M8)과 staging E2E 스모크는 해당 작업에서 이 흐름에 추가한다
+- **D1 마이그레이션은 배포 전에 사용자가 직접 적용한다** (워크플로에 넣지 않았다, cloudflare-safety). 표가 없으면 판 기록 쓰기만 실패하고(로그) 경기는 진행된다
+  ```bash
+  pnpm --filter @hocade/server exec wrangler d1 migrations apply hocade-staging --remote --env staging
+  pnpm --filter @hocade/server exec wrangler d1 migrations apply hocade-prod --remote --env prod
+  ```
+  표를 바꿀 때는 `apps/server/db/schema.ts`를 고치고 `pnpm --filter @hocade/server db:generate`로 SQL을 만든다. 로컬은 `db:migrate:local`(E2E webServer가 먼저 돌린다)
+- staging E2E 스모크는 해당 작업에서 이 흐름에 추가한다
 
 | 단계 | 도구 |
 |---|---|
@@ -139,7 +145,7 @@ flowchart LR
 | DO 요청 | 10만/일 | 100만/월 포함, 이후 $0.15/100만 |
 | DO 실행 시간 | 13,000 GB-s/일 | 40만 GB-s/월 포함, 이후 $12.50/100만 GB-s |
 | DO 저장소 (SQLite) 쓰기 | rows written 10만/일 (넘으면 쓰기 실패) | 5,000만/월 포함, 이후 $1/100만 행 |
-| D1 | 5GB, 읽기 500만/일 | 읽기 250억/월 포함 |
+| D1 | 저장 5GB, 읽은 행 500만/일, 쓴 행 10만/일 | 읽은 행 250억/월(이후 $0.001/100만), 쓴 행 5,000만/월(이후 $1/100만, 인덱스 갱신 포함), 저장 5GB(이후 $0.75/GB-월). 판 기록은 4명 3라운드 한 판에 약 20~25행 쓰기 |
 | KV | 읽기 10만/일 | 읽기 1,000만/월 포함 |
 | 정적 자산 | 무료 | 무료 |
 
@@ -264,6 +270,42 @@ curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine
 | 나라·언어별 방 수 | `SELECT blob2 AS country, blob3 AS lang, SUM(_sample_interval) AS rooms FROM hocade_prod WHERE index1 = 'room_create' AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY country, lang ORDER BY rooms DESC` |
 | 한 판씩 (판 ID) | `SELECT blob5 AS match, timestamp, index1 AS event, blob2 AS game, double1 AS players, double2 AS round FROM hocade_prod WHERE blob5 != '' AND timestamp > NOW() - INTERVAL '1' DAY ORDER BY match, timestamp` |
 | 이탈 라운드 | `SELECT blob4 AS game, double2 AS round, blob3 AS reason, SUM(_sample_interval) AS n FROM hocade_prod WHERE index1 = 'seat_left' AND blob2 != 'lobby' GROUP BY game, round, reason ORDER BY n DESC` |
+
+### 판 기록 (D1, SPEC M7-21)
+
+바인딩 `DB`. 데이터베이스는 환경마다 따로다: 로컬 `hocade-local`(`.wrangler/state`), staging `hocade-staging`, 운영 `hocade-prod`. 표·쓰는 때는 ARCHITECTURE §10. **보관 90일**: 하루 한 번(18:00 UTC = 한국 새벽 3시, `triggers.crons`) `index.ts` `scheduled`가 `started_at`이 90일 지난 판과 하위 행을 지운다 (개인정보처리방침 2절).
+
+조회는 `SELECT`라 읽기다 (cloudflare-safety 허용):
+
+```bash
+pnpm --filter @hocade/server exec wrangler d1 execute hocade-prod --remote --env prod --command "<SQL>"
+```
+
+시각은 ms 정수(UTC)라 `/1000`과 `'unixepoch'`로 바꾸고, 한국 날짜로 보려면 `'+9 hours'`를 더한다.
+
+| 보고 싶은 것 | SQL |
+|---|---|
+| 하루 순 이용자·판 수 (한국 날짜) | `SELECT date(m.started_at/1000,'unixepoch','+9 hours') AS day, COUNT(DISTINCT p.player_ref) AS players, COUNT(DISTINCT m.id) AS matches FROM matches m JOIN match_players p ON p.match_id = m.id GROUP BY day ORDER BY day DESC` |
+| 사람별 판 수 (닉네임은 판마다 다를 수 있어 가장 최근 것) | `SELECT player_ref, (SELECT p2.nickname FROM match_players p2 JOIN matches m2 ON m2.id = p2.match_id WHERE p2.player_ref = p.player_ref ORDER BY m2.started_at DESC LIMIT 1) AS nickname, COUNT(*) AS matches FROM match_players p GROUP BY player_ref ORDER BY matches DESC LIMIT 50` |
+| 사람별 게임 (라운드 수) | `SELECT p.player_ref, r.game_id, COUNT(*) AS rounds FROM match_players p JOIN match_rounds r ON r.match_id = p.match_id GROUP BY p.player_ref, r.game_id ORDER BY p.player_ref, rounds DESC` |
+| 판 상태 (끝나지 않은 판 구분) | `SELECT CASE WHEN status = 'playing' AND started_at < (unixepoch() - 3600) * 1000 THEN 'unfinished' ELSE status END AS state, COUNT(*) FROM matches GROUP BY state` |
+| 기기·앱 안 브라우저 | `SELECT device, in_app, COUNT(*) AS n FROM match_players GROUP BY device, in_app` |
+| 끝까지 한 비율 | `SELECT end_reason, COUNT(*) FROM match_players GROUP BY end_reason` |
+| 많이 뺀 게임 | `SELECT game_id, COUNT(*) AS n FROM match_excluded GROUP BY game_id ORDER BY n DESC` |
+| 직접 지정·무작위 게임 | `SELECT game_id, source, COUNT(*) AS n FROM match_rounds GROUP BY game_id, source ORDER BY n DESC` |
+
+읽을 때 알아 둘 것 (ARCHITECTURE §10):
+
+- **시작 1시간이 지난 `playing`은 끝나지 않은 판**이다. 쓰기를 재시도하지 않아서, 배포 순간이나 D1 오류로 `finish`·`abandon`을 잃으면 `playing`으로 남는다. 고쳐 쓰지 않고 위 "판 상태"처럼 조회할 때 구분한다 (한 판은 최대 5라운드라 15분 안쪽)
+- `end_reason`은 `finished`·`grace`만 나온다 (경기 중에는 강퇴·나가기가 없다). `grace`의 `left_at`은 실제로 끊긴 시각보다 30초 늦다
+- **start가 실패하면** 그 판은 통째로 남지 않는다. 뒤따르는 UPDATE는 0행으로 조용히 끝나고, `match_rounds` INSERT는 외래키 오류로 실패해 라운드마다 `matchLog failed round <판 ID>` 로그가 찍힌다. 판 하나가 빠진 것이고 경기는 정상이다
+- 표를 만들기 전에 배포하면 모든 쓰기가 `no such table`로 실패한다. 마이그레이션을 먼저 적용한다 (§4)
+
+**삭제 요청** (개인정보처리방침의 열람·삭제 요청): 이용자는 자기 게스트 ID를 모르므로 닉네임과 경기한 날짜·시각으로 찾는다. `SELECT p.match_id, p.player_ref, p.nickname, m.started_at FROM match_players p JOIN matches m ON m.id = p.match_id WHERE p.nickname = '<닉네임>'`로 `player_ref`를 확인하고, 본인 판이 맞는지 확인한 뒤 아래 두 줄을 실행한다. 게스트 ID는 `match_players.player_ref`와 `matches.host_ref` 두 곳에 있다. D1 쓰기이므로 원격 실행은 사용자가 한다 (cloudflare-safety)
+
+- `DELETE FROM match_players WHERE player_ref = '<게스트 ID>'`
+- `UPDATE matches SET host_ref = '' WHERE host_ref = '<게스트 ID>'`
+- 확인: `SELECT (SELECT COUNT(*) FROM match_players WHERE player_ref = '<게스트 ID>') + (SELECT COUNT(*) FROM matches WHERE host_ref = '<게스트 ID>') AS left_rows`가 0
 
 ---
 

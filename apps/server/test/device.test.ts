@@ -1,0 +1,45 @@
+// M7-21: 접속 User-Agent → 기기·앱 안 브라우저 (판 기록 match_players)
+import { describe, expect, it } from "vitest";
+import { clientOf } from "../device";
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const ANDROID_PHONE =
+  "Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const ANDROID_TABLET =
+  "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IPAD_OLD =
+  "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+/** iPadOS 13+ Safari 기본값은 맥과 같다 → pc로 잡힌다 (사용자 결정으로 수용) */
+const IPAD_DESKTOP_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+const WINDOWS =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+describe("clientOf", () => {
+  it.each([
+    ["iPhone", IPHONE, "mobile"],
+    ["Android 폰", ANDROID_PHONE, "mobile"],
+    ["Android 태블릿 (Mobile 없음)", ANDROID_TABLET, "tablet"],
+    ["예전 iPad UA", IPAD_OLD, "tablet"],
+    ["iPadOS Safari 기본 (맥 UA)", IPAD_DESKTOP_UA, "pc"],
+    ["Windows", WINDOWS, "pc"],
+  ])("%s → %s", (_name, ua, device) => {
+    expect(clientOf(ua)).toEqual({ device, inApp: "" });
+  });
+
+  it("User-Agent가 없으면 unknown", () => {
+    expect(clientOf(null)).toEqual({ device: "unknown", inApp: "" });
+    expect(clientOf("")).toEqual({ device: "unknown", inApp: "" });
+  });
+
+  it.each([
+    ["카카오톡", `${IPHONE} KAKAOTALK 10.9.0`, "kakaotalk"],
+    ["인스타그램", `${ANDROID_PHONE} Instagram 360.0.0.0.0 Android`, "instagram"],
+    ["페이스북", `${IPHONE} [FBAN/FBIOS;FBAV/480.0.0.0]`, "facebook"],
+    ["네이버", `${ANDROID_PHONE} NAVER(inapp; search; 2000; 12.10.0)`, "naver"],
+    ["라인", `${IPHONE} Line/14.20.0`, "line"],
+  ])("앱 안 브라우저: %s", (_name, ua, inApp) => {
+    expect(clientOf(ua)).toEqual({ device: "mobile", inApp });
+  });
+});

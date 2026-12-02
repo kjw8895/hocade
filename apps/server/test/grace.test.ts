@@ -12,6 +12,7 @@ import {
   join,
   newRoom,
   roomStub,
+  spyMatchLog,
   spyMetrics,
   ticketFor,
   connect,
@@ -227,6 +228,68 @@ describe("재접속 유예", () => {
         matchId: "",
       },
     ]);
+  });
+
+  it("D1 판 기록: 판 도중 유예가 끝나면 그 사람의 이탈, 마지막 사람까지 빠지면 abandoned (SPEC M7-21)", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      const state = (room as unknown as { state: RoomState }).state;
+      state.phase = "playing";
+      state.match = {
+        round: 1,
+        gameId: "maze",
+        seed: 1,
+        played: [],
+        results: [],
+        ranking: [],
+        matchId: "20261203000000-grace1",
+      };
+    });
+    const log = await spyMatchLog(roomId);
+    await drop(bob, [alice]);
+    await expireGrace(roomId, "g_bob");
+    await alice.next();
+    expect(log.playerLeft.mock.calls.map(([l]) => l)).toEqual([
+      {
+        matchId: "20261203000000-grace1",
+        playerRef: "g_bob",
+        at: expect.any(Number),
+        reason: "grace",
+      },
+    ]);
+    expect(log.abandon).not.toHaveBeenCalled();
+    await dropLast(alice, roomId, "g_alice");
+    await expireGrace(roomId, "g_alice");
+    expect(log.playerLeft.mock.calls.map(([l]) => l.playerRef)).toEqual(["g_bob", "g_alice"]);
+    expect(log.abandon.mock.calls).toEqual([
+      [{ matchId: "20261203000000-grace1", at: expect.any(Number) }],
+    ]);
+    // 마지막 사람이 빠진 시각 = 그 사람의 이탈 시각
+    expect(log.abandon.mock.calls[0]![0].at).toBe(log.playerLeft.mock.calls[1]![0].at);
+  });
+
+  it("D1 판 기록: 최종 결과 화면에서 빠지면 이탈로 쓰지 않는다 (이미 finished)", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      const state = (room as unknown as { state: RoomState }).state;
+      state.phase = "final";
+      state.match = {
+        round: 1,
+        gameId: "maze",
+        seed: 1,
+        played: [],
+        results: [],
+        ranking: [],
+        matchId: "20261203000000-final1",
+      };
+    });
+    const log = await spyMatchLog(roomId);
+    await drop(bob, [alice]);
+    await expireGrace(roomId, "g_bob");
+    await alice.next();
+    expect(log.playerLeft).not.toHaveBeenCalled();
   });
 });
 

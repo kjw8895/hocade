@@ -7,6 +7,7 @@ import {
   difficultyFor,
   finalRanking,
   pickRoundGame,
+  RANDOM_GAME,
   previewsStage,
   STAGE_READY_MS,
   roundResultMs,
@@ -19,6 +20,7 @@ import {
 } from "@hocade/shared";
 import { games } from "@hocade/games";
 import { z } from "zod";
+import { UNKNOWN_CLIENT } from "../device";
 import type { EventHandler, Player, RoomContext } from "./context";
 import { boardRound } from "./boardRound";
 import { laneRound } from "./laneRound";
@@ -125,12 +127,28 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   if (blockedRounds(rounds, state.players.length, ctx.games, excluded).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
-  const matchId = newMatchId();
+  const startedAt = Date.now();
+  const matchId = newMatchId(startedAt);
   ctx.metric({
     event: "match_start",
     players: state.players.length,
     rounds: rounds.length,
     matchId,
+  });
+  // D1 판 기록 (SPEC M7-21). 무작위에서 뺀 게임은 무작위 라운드가 있을 때만 남긴다
+  ctx.matchLog.start({
+    matchId,
+    roomCode: state.code ?? "",
+    startedAt,
+    hostRef: state.hostId ?? "",
+    roundCount: rounds.length,
+    difficulty: state.settings.difficulty,
+    players: state.players.map((p) => ({
+      ref: p.id,
+      nickname: p.nickname,
+      client: state.clients[p.id] ?? UNKNOWN_CLIENT,
+    })),
+    excluded: rounds.includes(RANDOM_GAME) ? excluded : [],
   });
   return nextRound(ctx, matchId);
 }
@@ -278,6 +296,15 @@ async function enterCountdown(
     playerCount,
     matchId,
   };
+  // D1 판 기록 (SPEC M7-21): 실제로 한 게임과 방장이 직접 지정했는지
+  ctx.matchLog.round({
+    matchId,
+    roundNo: round,
+    gameId: game.manifest.id,
+    gameVersion: game.manifest.version,
+    source: state.settings.rounds[round - 1] === RANDOM_GAME ? "random" : "pick",
+    difficulty: difficultyFor(game, state.settings.difficulty),
+  });
   await enterPhase(ctx, {
     t: "round",
     round,
@@ -326,6 +353,11 @@ async function enterRoundResult(ctx: RoomContext): Promise<void> {
       matchId: state.match!.matchId ?? "",
     });
   }
+  ctx.matchLog.roundResult({
+    matchId: state.match!.matchId ?? "",
+    roundNo: state.match!.round,
+    playerCount: ranking.length,
+  });
   // 공개 시간이 있는 게임은 그만큼 길다 (공개 + 결과 6초, SPEC M5-62). 마감 예약은 여전히 하나다
   state.endsAt = Date.now() + roundResultMs(game?.manifest);
   await enterPhase(ctx, { t: "result", ranking, scores: roundScores(ranking) });
@@ -334,16 +366,29 @@ async function enterRoundResult(ctx: RoomContext): Promise<void> {
 /** 최종 결과. 마감 예약의 round는 마지막으로 한 라운드 번호다 */
 async function enterFinal(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
+  const now = Date.now();
   state.phase = "final";
-  state.endsAt = Date.now() + FINAL_MS;
+  state.endsAt = now + FINAL_MS;
+  const matchId = state.match!.matchId ?? "";
   ctx.metric({
     event: "match_end",
     players: state.players.length,
     rounds: state.match!.results.length,
-    matchId: state.match!.matchId ?? "",
+    matchId,
   });
   // 총점 → 1위 횟수 → 마지막 라운드 순위로 정한 최종 순위와 총점 (SPEC Q45)
-  await enterPhase(ctx, { t: "result", ...finalRanking(state.match!.results) });
+  const final = finalRanking(state.match!.results);
+  // D1 판 기록 (SPEC M7-21): 끝까지 남은 사람의 순위·총점. 한 라운드도 순위에 없었으면 null
+  ctx.matchLog.finish({
+    matchId,
+    at: now,
+    players: state.players.map((p) => ({
+      ref: p.id,
+      rank: final.ranking.find((e) => e.playerId === p.id)?.rank ?? null,
+      score: final.scores[p.id] ?? null,
+    })),
+  });
+  await enterPhase(ctx, { t: "result", ...final });
 }
 
 /**

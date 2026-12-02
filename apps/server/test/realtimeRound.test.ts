@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomContext, RoomEvent, RoomState } from "../room/context";
 import { initialState } from "../room/lobby";
 import { DEFAULT_TICK_RATE, peekRound, realtimeRound } from "../room/realtimeRound";
+import { NOOP_MATCH_LOG } from "../matchLog";
 
 // ── 더미 B형 게임: 1차원 말. move.x만큼 움직이고, action1을 누른 횟수를 센다 ──
 
@@ -124,6 +125,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     waiting: () => [],
     closeRoom: async () => {},
     metric: () => {},
+    matchLog: NOOP_MATCH_LOG,
     schedule: async (at, event) => {
       scheduled.push({ at, event });
     },
