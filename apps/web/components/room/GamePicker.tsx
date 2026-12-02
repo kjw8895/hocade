@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Locale } from "../../lib/i18n/locale";
+import { Button } from "../ui/Button";
 import {
   GAME_OPTION_IDS,
   SELECTABLE_GAMES,
@@ -234,13 +235,14 @@ export function ExcludedGames({
   excluded,
   playerCount,
   onToggle,
-  onClear,
+  onSetAll,
 }: {
   excluded: string[];
   playerCount: number;
   /** 있으면 방장 화면 */
   onToggle?: (gameId: string) => void;
-  onClear?: () => void;
+  /** 전체 선택(true: 고를 수 있는 게임 모두 빼기)·전체 해제(false) */
+  onSetAll?: (all: boolean) => void;
 }) {
   const t = useTranslations("lobby");
   const lang = useLocale() as Locale;
@@ -281,7 +283,7 @@ export function ExcludedGames({
         playerCount={playerCount}
         onClose={() => setOpen(false)}
         onToggle={onToggle}
-        onClear={onClear}
+        onSetAll={onSetAll}
       />
     </>
   );
@@ -294,14 +296,14 @@ function ExcludeSheet({
   playerCount,
   onClose,
   onToggle,
-  onClear,
+  onSetAll,
 }: {
   open: boolean;
   excluded: string[];
   playerCount: number;
   onClose: () => void;
   onToggle: (gameId: string) => void;
-  onClear?: () => void;
+  onSetAll?: (all: boolean) => void;
 }) {
   const t = useTranslations("lobby");
   const ref = useRef<HTMLDialogElement>(null);
@@ -377,22 +379,43 @@ function ExcludeSheet({
               );
             })}
           </ul>
-          <div className="border-ground-up flex items-center justify-between gap-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm">
-            <button
-              type="button"
-              className="text-gold font-bold disabled:opacity-40"
-              disabled={excluded.length === 0}
-              data-testid="include-all"
-              onClick={onClear}
-            >
-              {t("includeAll")}
-            </button>
-            <span
-              className={pool === 0 ? "text-coral font-bold" : "text-chalk-dim"}
-              data-pool={pool}
-            >
-              {t("excludedPool", { n: pool })}
-            </span>
+          {/* 체크는 누를 때 바로 적용된다. 완료는 닫기만 한다 (손이 닿는 아래쪽에 끝내는 동작을 둔다) */}
+          <div className="border-ground-up flex flex-col gap-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm">
+            <div className="flex items-center justify-between gap-3">
+              {/* 게임이 많을 때 몇 개만 남기려면 전체 선택 뒤 남길 것만 푼다 */}
+              <span className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="text-gold font-bold disabled:opacity-40"
+                  disabled={excluded.length === Object.keys(SELECTABLE_GAMES).length}
+                  data-testid="select-all"
+                  onClick={() => onSetAll?.(true)}
+                >
+                  {t("selectAll")}
+                </button>
+                <span className="text-chalk-faint" aria-hidden>
+                  ·
+                </span>
+                <button
+                  type="button"
+                  className="text-gold font-bold disabled:opacity-40"
+                  disabled={excluded.length === 0}
+                  data-testid="clear-all"
+                  onClick={() => onSetAll?.(false)}
+                >
+                  {t("clearAll")}
+                </button>
+              </span>
+              <span
+                className={pool === 0 ? "text-coral font-bold" : "text-chalk-dim"}
+                data-pool={pool}
+              >
+                {t("excludedPool", { n: pool })}
+              </span>
+            </div>
+            <Button tone="primary" block data-testid="exclude-done" onClick={onClose}>
+              {t("done")}
+            </Button>
           </div>
         </>
       )}
