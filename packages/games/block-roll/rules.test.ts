@@ -150,7 +150,10 @@ describe("무대 생성", () => {
   });
 
   for (const [difficulty, c] of Object.entries(CONFIGS)) {
-    it(`${difficulty}: 시드 300개 모두 풀 수 있고 최단 해가 ${c.minMoves}수 이상, 무대 ${c.w}×${c.h} 안`, () => {
+    const range = Number.isFinite(c.maxMoves)
+      ? `${c.minMoves}~${c.maxMoves}수`
+      : `${c.minMoves}수 이상`;
+    it(`${difficulty}: 시드 300개 모두 풀 수 있고 최단 해가 ${range}, 무대 ${c.w}×${c.h} 안`, () => {
       for (let seed = 1; seed <= 300; seed++) {
         const b = rules.board(createRng(seed), c);
         expect(b.w).toBe(c.w);
@@ -159,6 +162,7 @@ describe("무대 생성", () => {
         expect(b.tiles).toContain(b.start.y * c.w + b.start.x);
         expect(b.tiles).toContain(b.goal.y * c.w + b.goal.x);
         expect(b.minMoves).toBeGreaterThanOrEqual(c.minMoves);
+        expect(b.minMoves).toBeLessThanOrEqual(c.maxMoves);
         const path = solve(b);
         expect(path).toHaveLength(b.minMoves);
         // 해답대로 두면 떨어지지 않고 도착한다
@@ -170,7 +174,32 @@ describe("무대 생성", () => {
   it("어려움은 보통보다 무대가 넓다", () => {
     const hard = rules.board(createRng(1), CONFIGS.hard);
     expect([hard.w, hard.h]).toEqual([12, 7]);
-    expect([board.w, board.h]).toEqual([10, 6]);
+    expect([board.w, board.h]).toEqual([9, 5]);
+  });
+
+  it("어려움 무대는 보통 변경(M5-72) 전과 같다", () => {
+    const hard = rules.board(createRng(1), CONFIGS.hard);
+    expect(hard.minMoves).toBe(14);
+    expect(hard.start).toEqual({ x: 1, y: 4 });
+    expect(hard.goal).toEqual({ x: 10, y: 6 });
+    expect(hard.tiles.join(",")).toBe(
+      "34,35,37,38,39,45,46,47,49,50,51,53,54,55,56,57,58,59,61,62,63,64,65,66,67,70,71,73,74,75,76,77,78,82,83",
+    );
+    const hard77 = rules.board(createRng(77), CONFIGS.hard);
+    expect([hard77.minMoves, hard77.goal, hard77.tiles.length]).toEqual([14, { x: 9, y: 1 }, 32]);
+  });
+
+  it("maxTries 안에 범위를 못 맞추면 범위에서 가장 가까운 무대 (같으면 먼저 나온 것)", () => {
+    // 같은 난수로 한 번씩 만든 후보 5개 = board()가 차례로 만드는 무대
+    const rng = createRng(5);
+    const one = { ...cfg, minMoves: 0, maxMoves: Infinity, maxTries: 1 };
+    const moves = Array.from({ length: 5 }, () => rules.board(rng, one).minMoves);
+    expect(new Set(moves).size).toBeGreaterThan(1);
+    const pick = (minMoves: number, maxMoves: number) =>
+      rules.board(createRng(5), { ...cfg, minMoves, maxMoves, maxTries: 5 }).minMoves;
+    // 아무도 못 닿는 범위: 위로 벗어나면 가장 긴 것, 아래로 벗어나면 가장 짧은 것
+    expect(pick(99, 99)).toBe(Math.max(...moves));
+    expect(pick(1, 1)).toBe(Math.min(...moves));
   });
 
   it("어떤 난이도 이름이 와도 config는 유효한 값 (모르면 보통)", () => {
