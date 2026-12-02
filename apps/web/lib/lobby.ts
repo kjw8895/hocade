@@ -112,6 +112,23 @@ export function gameName(id: string, lang: Locale): string {
 }
 
 /**
+ * 터치 버튼(A·B)이 하는 일의 이름. 스크린리더가 읽는 버튼 이름이다 (게임 i18n의 `touch.action1`·`touch.action2`,
+ * SPEC M5-23). 키가 없으면 그 버튼은 빠지고, 화면이 "A 버튼"처럼 일반 이름을 쓴다
+ */
+export function touchLabels(
+  id: string,
+  lang: Locale,
+): Partial<Record<"action1" | "action2", string>> {
+  const text = textOf(id, lang);
+  const labels: Partial<Record<"action1" | "action2", string>> = {};
+  for (const action of ["action1", "action2"] as const) {
+    const label = text?.[`touch.${action}`];
+    if (label) labels[action] = label;
+  }
+  return labels;
+}
+
+/**
  * 씬 문구 함수 (GameSceneContext.t): 그 언어의 게임 i18n, 없는 키는 키 그대로.
  * `{이름}` 자리는 vars로 채운다 — 자리만 바꾸므로 언어마다 어순이 달라도 된다
  */

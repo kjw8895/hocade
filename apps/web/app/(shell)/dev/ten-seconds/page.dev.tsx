@@ -10,7 +10,7 @@ import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 import { createGameInput } from "../../../../lib/input/game";
-import { gameT } from "../../../../lib/lobby";
+import { gameT, touchLabels } from "../../../../lib/lobby";
 import { createTouchState } from "../../../../lib/input/touch";
 import { createLocalParallelLoop, type LocalParallelLoop } from "../../../../lib/localParallelLoop";
 import { playBed, playSound } from "../../../../lib/sound";
@@ -187,7 +187,12 @@ export default function TenSecondsDemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
+      <TouchControls
+        actions={manifest.input.actions}
+        stage={manifest.stage}
+        state={touch}
+        labels={touchLabels(manifest.id, lang)}
+      />
     </>
   );
 }

@@ -6,7 +6,17 @@ import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
 import type { RoomState } from "../room/context";
 import { GRACE_MS, WATCH_MS } from "../room/lobby";
-import { guest, hello, join, newRoom, roomStub, ticketFor, connect, type Client } from "./ws";
+import {
+  guest,
+  hello,
+  join,
+  newRoom,
+  roomStub,
+  spyMetrics,
+  ticketFor,
+  connect,
+  type Client,
+} from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -160,6 +170,24 @@ describe("재접속 유예", () => {
       t: "welcome",
       state: { hostId: "g_alice", players: [seat("g_alice", "앨리스", 0), seat("g_bob", "밥", 1)] },
     });
+  });
+
+  it("이용 통계: 경기 중 유예가 끝나면 그 게임·라운드에서 빠진 것으로 남긴다 (SPEC M7-2)", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    // 경기를 실제로 돌리지 않고 2라운드 미로탈출 플레이 중인 상태로 둔다
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      const state = (room as unknown as { state: RoomState }).state;
+      state.phase = "playing";
+      state.match = { round: 2, gameId: "maze", seed: 1, played: [], results: [], ranking: [] };
+    });
+    const metric = await spyMetrics(roomId);
+    await drop(bob, [alice]);
+    await expireGrace(roomId, "g_bob");
+    await alice.next();
+    expect(metric.mock.calls.map(([m]) => m)).toEqual([
+      { event: "seat_left", phase: "playing", reason: "grace", gameId: "maze", round: 2 },
+    ]);
   });
 });
 

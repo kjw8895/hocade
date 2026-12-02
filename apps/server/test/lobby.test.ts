@@ -7,7 +7,7 @@ import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
 import { RoomStateSchema } from "../room/context";
 import { DEFAULT_SETTINGS, initialState, settingsAllowed } from "../room/lobby";
-import { guest, join, newRoom, roomStub, type Client } from "./ws";
+import { guest, join, newRoom, roomStub, spyMetrics, type Client } from "./ws";
 import { games } from "@hocade/games";
 import { type GameRegistry, selectableGames } from "@hocade/shared";
 
@@ -222,6 +222,23 @@ describe("강퇴", () => {
     expect(await carol.next()).toMatchObject({
       state: { players: [seat("g_alice", "앨리스", 0), seat("g_carol", "캐럴", 1)] },
     });
+  });
+
+  it("이용 통계: 로비 강퇴·나가기는 자리 빠짐 한 줄씩, 게임·라운드는 비운다 (SPEC M7-2)", async () => {
+    const { code, roomId, alice, bob } = await roomWithAliceAndBob();
+    const metric = await spyMetrics(roomId);
+    alice.send({ t: "kick", target: "g_bob" });
+    await bob.closed();
+    await alice.next();
+    const carol = await join(code, roomId, CAROL);
+    await carol.next();
+    await alice.next();
+    carol.send({ t: "leave" });
+    await alice.next();
+    expect(metric.mock.calls.map(([m]) => m)).toEqual([
+      { event: "seat_left", phase: "lobby", reason: "kick", gameId: "", round: 0 },
+      { event: "seat_left", phase: "lobby", reason: "leave", gameId: "", round: 0 },
+    ]);
   });
 
   it("자기 자신이나 방에 없는 사람은 강퇴하지 않는다", async () => {

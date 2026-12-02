@@ -10,6 +10,7 @@ import {
   type ServerMsg,
 } from "@hocade/shared";
 import { z } from "zod";
+import type { Metric } from "../metrics";
 import type { TicketIdentity } from "../token";
 
 /** hello 티켓으로 확인된 참가자 신원 */
@@ -153,4 +154,6 @@ export interface RoomContext {
   /** key를 주면 그 예약만, 없으면 kind의 예약을 모두 지운다 */
   cancel(kind: string, key?: string): Promise<void>;
   save(): Promise<void>;
+  /** 이용 통계 한 줄 (SPEC M7-2, `metrics.ts`). 실패해도 던지지 않고 기다리지 않는다 */
+  metric(m: Metric): void;
 }

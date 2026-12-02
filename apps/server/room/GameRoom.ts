@@ -19,6 +19,7 @@ import {
   type RoomState,
 } from "./context";
 import { HELLO_TIMEOUT_MS, reject, rejectOldClient, rejectionFor, sendMsg } from "./handshake";
+import { writeMetric } from "../metrics";
 import * as lobby from "./lobby";
 import * as match from "./match";
 import { MAX_MESSAGE_CHARS, MessageLimiter, messageSize } from "./messageLimit";
@@ -201,6 +202,7 @@ export class GameRoom extends DurableObject<Env> {
       schedule: (at, event) => this.scheduler.add(at, event),
       cancel: (kind, key) => this.scheduler.cancel(kind, key),
       save: () => this.save(),
+      metric: (m) => writeMetric(this.env.METRICS, m),
     };
   }
 

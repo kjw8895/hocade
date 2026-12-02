@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -9,6 +9,12 @@ import { routing } from "../../i18n/routing";
 import { LOCALES } from "../../lib/i18n/locale";
 import { ICONS, SITE_NAME, SITE_URL } from "../../lib/seo";
 import "../globals.css";
+
+/**
+ * iPhone 노치·홈 인디케이터 영역까지 그린다. 이게 있어야 env(safe-area-inset-*)가 0이 아닌 값이 되어
+ * 터치 조작부·로비 아래 버튼·경기 화면이 그 영역을 피한다 (SPEC M5-23). 루트 레이아웃이 둘이라 양쪽에 둔다
+ */
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export const metadata: Metadata = {
   // hreflang·OG 주소를 절대 주소로 만든다 (Lighthouse hreflang 감사는 상대 주소를 받지 않는다).

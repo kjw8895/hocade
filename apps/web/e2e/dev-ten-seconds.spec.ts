@@ -202,6 +202,8 @@ test.describe("터치 기기", () => {
     await ready(page);
     const stop = page.getByTestId("touch-action1");
     await expect(stop).toBeVisible();
+    // 스크린리더가 읽는 이름은 버튼 글자 "A"가 아니라 하는 일 (게임 i18n touch.action1, SPEC M5-23)
+    await expect(stop).toHaveAccessibleName("멈추기");
 
     // 불투명한가: 반투명이면 바탕색에 따라 글자 대비가 무너진다
     const bg = await stop.evaluate((el) => getComputedStyle(el).backgroundColor);

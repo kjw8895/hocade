@@ -130,7 +130,9 @@
     "waitingRound": "Waiting for the next round…",
     "solo": "Solo play",
     "playerCount": "{count} players",
-    "sceneFailed": "Couldn't load this game. Please refresh."
+    "sceneFailed": "Couldn't load this game. Please refresh.",
+    "touchA": "A button",
+    "touchB": "B button"
   },
   "results": {
     "leftPlayer": "Left the room",
@@ -515,7 +517,8 @@
         "body": [
           "Guest information: to join a room and play, the Service uses a randomly generated guest ID and your nickname. We do not ask for your name, email, phone number, or anything else that identifies you.",
           "Game information: room code, nickname, in-game input, and scores. Used only to run matches and rank players.",
-          "Connection information: IP address, browser information, time of access, and requested URL. Used to operate the Service, investigate errors, and prevent abuse such as bots and excessive requests."
+          "Connection information: IP address, browser information, time of access, and requested URL. Used to operate the Service, investigate errors, and prevent abuse such as bots and excessive requests.",
+          "Usage statistics: we count room creations, match starts and ends, completed rounds, and players leaving, by game, player count, country, and language. Country is the only part taken from your connection information. Guest IDs, IP addresses, nicknames, and room codes are not included. Used to decide which games to improve and add."
         ]
       },
       {
@@ -524,6 +527,7 @@
           "Your guest token, nickname, and language setting are stored in your browser's storage on your device. The guest token stops working 30 days after your last visit, and clearing your browser's site data removes all of it immediately.",
           "Room information (nicknames, game input, scores) is deleted as soon as the room closes. A room closes 30 seconds after the last player leaves, or 10 minutes after it was created if no one joined.",
           "Server access logs are deleted automatically after 7 days.",
+          "Usage statistics are deleted automatically after 3 months.",
           "If a law requires us to keep any information, we keep it only for that period."
         ]
       },
@@ -531,7 +535,7 @@
         "heading": "3. Service providers and international transfers",
         "body": [
           "The Service runs on the infrastructure of the companies below. Information is sent over the network while you use the Service and processed in their data centers around the world.",
-          "Cloudflare, Inc. (United States): hosting and storage, access logs, bot checks (Turnstile), and visit statistics (Web Analytics, no cookies). Information: everything in section 1. Retention: as in section 2.",
+          "Cloudflare, Inc. (United States): hosting and storage, access logs, bot checks (Turnstile), and visit statistics (Web Analytics, no cookies), and usage statistics (Analytics Engine). Information: everything in section 1. Retention: as in section 2.",
           "Google LLC (United States): advertising (AdSense). Information: connection information and advertising cookies. Retention: per Google's privacy policy.",
           "We do not share information with anyone else, except when required by law."
         ]

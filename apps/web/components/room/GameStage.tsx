@@ -28,7 +28,7 @@ import {
 } from "../../lib/netcode";
 import { createLaneDiag, type LaneDiag } from "../../lib/netcode/laneDiag";
 import type { Locale } from "../../lib/i18n/locale";
-import { gameT } from "../../lib/lobby";
+import { gameT, touchLabels } from "../../lib/lobby";
 import { playBed, playSound } from "../../lib/sound";
 import type { RoundInfo } from "../../lib/room-store";
 import { useRemainingMs } from "../../lib/useRemaining";
@@ -330,6 +330,7 @@ export function GameStage({
           buttons={game.manifest.input.touchButtons !== false}
           stage={game.manifest.stage}
           state={touch}
+          labels={touchLabels(game.manifest.id, lang)}
         />
       )}
       {diagOn && game.manifest.kind === "lane" && <DevLaneDiag diag={diag} />}

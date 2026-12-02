@@ -1,7 +1,11 @@
 // 테스트용 WebSocket 클라이언트: /ws/:code 접속, 받은 메시지를 순서대로 읽기, 닫힘 기다리기
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { PROTOCOL_VERSION } from "@hocade/shared";
-import { expect } from "vitest";
+import { expect, type Mock, vi } from "vitest";
+import type { Metric } from "../metrics";
+import type { RoomContext } from "../room/context";
+import type { GameRoom } from "../room/GameRoom";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import { issueTicket, type TicketIdentity } from "../token";
 
@@ -105,4 +109,16 @@ export async function join(code: string, roomId: string, identity = guest("g_ali
   const c = await connect(code);
   c.send(hello(await ticketFor(roomId, identity)));
   return c;
+}
+
+/**
+ * 방 안의 이용 통계(RoomContext.metric, SPEC M7-2)를 가짜 함수로 바꾸고 돌려준다. 바꾼 뒤에 나간 이벤트만 기록된다.
+ * 테스트와 DO가 같은 isolate라 돌려받은 함수로 호출을 볼 수 있다. DO가 다시 시작하면 원래 함수로 돌아간다
+ */
+export function spyMetrics(roomId: string): Promise<Mock<(m: Metric) => void>> {
+  return runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+    const fn = vi.fn<(m: Metric) => void>();
+    (room as unknown as { room: RoomContext }).room.metric = fn;
+    return fn;
+  });
 }

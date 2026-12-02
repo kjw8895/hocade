@@ -27,6 +27,19 @@ describe("게임 i18n", () => {
         ok: true,
       });
     }
+    // 터치 버튼(A·B)을 그리는 게임은 버튼 이름(touch.<액션>)을 둔다. 스크린리더가 읽는다 (SPEC M5-23)
+    const input = games[id as keyof typeof games].manifest.input as {
+      actions: readonly string[];
+      touchButtons?: false;
+    };
+    const buttons =
+      input.touchButtons === false
+        ? []
+        : input.actions.filter((a) => a === "action1" || a === "action2");
+    expect({ id, touch: base.filter((k) => k.startsWith("touch.")) }).toEqual({
+      id,
+      touch: buttons.map((a) => `touch.${a}`),
+    });
     for (const locale of LOCALES) {
       expect({ id, locale, keys: Object.keys(entry[locale]!).sort() }).toEqual({
         id,

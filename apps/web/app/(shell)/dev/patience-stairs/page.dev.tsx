@@ -15,7 +15,7 @@ import { DevTouchLog, type DevLogHandle } from "../../../../components/DevTouchL
 import { GameCanvas } from "../../../../components/GameCanvas";
 import { TouchControls } from "../../../../components/TouchControls";
 import { createGameInput } from "../../../../lib/input/game";
-import { gameT } from "../../../../lib/lobby";
+import { gameT, touchLabels } from "../../../../lib/lobby";
 import { createTouchState } from "../../../../lib/input/touch";
 import { createLocalLaneLoop, type LocalLaneLoop } from "../../../../lib/localLaneLoop";
 import type { Locale } from "../../../../lib/i18n/locale";
@@ -174,7 +174,12 @@ export default function PatienceStairsDemoPage() {
           </div>
         )}
       </div>
-      <TouchControls actions={manifest.input.actions} stage={manifest.stage} state={touch} />
+      <TouchControls
+        actions={manifest.input.actions}
+        stage={manifest.stage}
+        state={touch}
+        labels={touchLabels(manifest.id, lang)}
+      />
       {diag && <DevTouchLog handle={log} floating />}
     </>
   );

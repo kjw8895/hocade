@@ -2,7 +2,7 @@
 // DOM 이벤트 처리(createKeyboardInput)는 눌린 키 목록만 관리한다.
 import type { Dir, InputAction, NumberKey, StandardInput } from "@hocade/shared";
 
-/** KeyboardEvent.code 기준 키 배치. 키 재설정(M7-8)은 이 값을 바꿔 넘긴다 */
+/** KeyboardEvent.code 기준 키 배치. 화면에서 바꾸는 키 재설정은 두지 않는다 (ADR-43) — 다른 배치는 이 값을 바꿔 넘긴다 */
 export interface KeyBindings {
   left: readonly string[];
   right: readonly string[];

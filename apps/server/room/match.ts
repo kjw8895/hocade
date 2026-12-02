@@ -111,6 +111,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
   if (blockedRounds(rounds, state.players.length, ctx.games, excluded).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
+  ctx.metric({ event: "match_start", players: state.players.length, rounds: rounds.length });
   return nextRound(ctx);
 }
 
@@ -289,6 +290,16 @@ async function enterRoundResult(ctx: RoomContext): Promise<void> {
   if (ranking.length > 0) state.match!.results.push(ranking);
   state.match!.ranking = ranking;
   state.phase = "roundResult";
+  // 이용 통계 (SPEC M7-2). 순위가 빈 라운드(배포로 게임이 빠짐)는 세지 않는다
+  if (game && ranking.length > 0) {
+    ctx.metric({
+      event: "round_end",
+      gameId: game.manifest.id,
+      difficulty: difficultyFor(game, state.settings.difficulty),
+      players: ranking.length,
+      round: state.match!.round,
+    });
+  }
   // 공개 시간이 있는 게임은 그만큼 길다 (공개 + 결과 6초, SPEC M5-62). 마감 예약은 여전히 하나다
   state.endsAt = Date.now() + roundResultMs(game?.manifest);
   await enterPhase(ctx, { t: "result", ranking, scores: roundScores(ranking) });
@@ -299,6 +310,11 @@ async function enterFinal(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   state.phase = "final";
   state.endsAt = Date.now() + FINAL_MS;
+  ctx.metric({
+    event: "match_end",
+    players: state.players.length,
+    rounds: state.match!.results.length,
+  });
   // 총점 → 1위 횟수 → 마지막 라운드 순위로 정한 최종 순위와 총점 (SPEC Q45)
   await enterPhase(ctx, { t: "result", ...finalRanking(state.match!.results) });
 }

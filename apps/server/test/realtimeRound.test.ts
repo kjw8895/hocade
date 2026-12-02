@@ -123,6 +123,7 @@ function fakeRoom(players: string[], difficulty = "normal") {
     reject: () => {},
     waiting: () => [],
     closeRoom: async () => {},
+    metric: () => {},
     schedule: async (at, event) => {
       scheduled.push({ at, event });
     },
