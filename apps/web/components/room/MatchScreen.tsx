@@ -73,9 +73,11 @@ export function MatchScreen({
   const staged = view.phase === "playing" || ready || revealing;
   const wideNow = wide && staged;
 
+  // 여백은 노치·홈 인디케이터만큼 넓힌다 (viewport-fit=cover, SPEC M5-23). 가로로 넓게 그리는 B형(Q57)은
+  // max-w-none이라 화면 끝까지 가므로 가로 노치에 무대가 가리지 않게 좌우도 넓힌다
   return (
     <main
-      className={`mx-auto flex h-dvh flex-col gap-4 overflow-hidden p-5 ${wideNow ? "max-w-none" : "max-w-md"}`}
+      className={`mx-auto flex h-dvh flex-col gap-4 overflow-hidden pt-5 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] ${wideNow ? "max-w-none" : "max-w-md"}`}
       data-room-status="match"
       data-phase={view.phase}
       data-round={round?.round ?? ""}

@@ -833,6 +833,8 @@ apps/web/
 - `direction` 액션은 `dirs`(**에지**: 지난 읽기 이후 누른 방향을 누른 순서 그대로)만 낸다. `move`와 달리 누르고 있어도 한 번만 들어오므로, A형 공통 규칙("키는 누르는 순간 한 번만")을 쓰는 게임이 이쪽을 선언한다 (편 가르기·가위바위보·정사각형 채우기)
 - 터치 조작부(`TouchControls`)는 **주 입력이 터치인 기기(`(pointer: coarse)`)에서만 보인다** (SPEC M10-28). 게임 안내의 키보드·터치 문구(`hud.touch`)와 같은 기준이고, CSS로 가려 정적 HTML 첫 화면부터 맞는다. 숨겨도 요소는 남는다. 데스크톱(마우스·트랙패드)은 키보드로 한다
 - `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
+- 터치 조작부와 경기 화면 여백은 **iPhone 홈 인디케이터·가로 노치를 피한다**: 두 루트 레이아웃이 `viewport-fit=cover`를 두고, `TouchControls`·`MatchScreen`·로비 아래 버튼은 `max(기본 여백, env(safe-area-inset-*))`로 잡는다 (SPEC M5-23). `viewport-fit=cover`가 없으면 `env()` 값이 0이다
+- 터치 A·B 버튼의 화면 글자는 늘 "A"·"B"이고(게임 안내가 "A 버튼"으로 부른다), 스크린리더가 읽는 이름(`aria-label`)은 게임 `i18n.ts`의 **`touch.action1`·`touch.action2`**다 (예: 인내의 계단 "점프"). 터치 버튼을 그리는 게임은 이 키가 있어야 한다 (`packages/games/i18n.test.ts`). 키가 없으면 "A 버튼"
 - 매니페스트 `input.touchButtons: false`면 `action1`·`action2`를 선언해도 터치 A·B 버튼을 그리지 않는다 (`touchLayout(actions, buttons)`). 키보드로는 Space를 쓰고 터치는 씬이 캔버스 안에 자기 버튼을 그리는 게임용이다 (눈치 숫자의 가리기: Space·J 또는 씬의 가리기 버튼, SPEC M5-63)
 - 씬이 그린 버튼은 Phaser 포인터로 터치를 받는다. Phaser 기본 터치 포인터는 1개라 한 손가락이 닿아 있는 동안 다른 터치를 버리므로, `GameCanvas`가 `input.activePointers: 3`으로 늘린다 (양손 번갈아 누르기, M5-19)
 - Phaser 4는 캔버스에 `touch-action`을 걸지 않는다 (`TouchAction` 모듈이 있지만 호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있으므로, `GameCanvas`가 캔버스를 감싼 요소에 `touch-none`을 건다. `touch-action`은 터치 지점의 조상까지 함께 보기 때문에 캔버스에 적용된다 — 캔버스가 언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)

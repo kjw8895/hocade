@@ -130,7 +130,9 @@
     "waitingRound": "다음 라운드를 기다리는 중…",
     "solo": "혼자 플레이",
     "playerCount": "{count}명",
-    "sceneFailed": "이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요."
+    "sceneFailed": "이 게임을 불러올 수 없어요. 앱을 새로고침해 주세요.",
+    "touchA": "A 버튼",
+    "touchB": "B 버튼"
   },
   "results": {
     "leftPlayer": "나간 사람",

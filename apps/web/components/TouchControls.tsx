@@ -1,6 +1,7 @@
 "use client";
 
 import type { GameManifest, InputAction } from "@hocade/shared";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import {
   joystickMag,
@@ -48,6 +49,11 @@ export interface TouchControlsProps {
   state: TouchState;
   /** false면 action1·action2 버튼을 그리지 않는다 (manifest.input.touchButtons: false) */
   buttons?: boolean;
+  /**
+   * 버튼이 하는 일의 이름 (게임 i18n `touch.action1` 등, `lib/lobby.ts` touchLabels). 스크린리더가 읽는다.
+   * 없는 버튼은 "A 버튼"처럼 일반 이름. 화면 글자는 늘 A·B다 — 게임 안내가 "A 버튼"으로 부른다 (SPEC M5-23)
+   */
+  labels?: Partial<Record<"action1" | "action2", string>>;
 }
 
 /**
@@ -58,7 +64,14 @@ export interface TouchControlsProps {
  * 색은 무대 밝기(manifest.stage)에 맞춘 불투명 톤이다 (SCENE_UI.overlay, M5-25). 반투명을 쓰면
  * 밝은 무대(10초세기)에서 글자가 묻히고(M5-22), 어두운 조작부를 크림 무대에 올리면 구멍처럼 뚫려 보인다.
  */
-export function TouchControls({ actions, stage, state, buttons = true }: TouchControlsProps) {
+export function TouchControls({
+  actions,
+  stage,
+  state,
+  buttons = true,
+  labels = {},
+}: TouchControlsProps) {
+  const t = useTranslations("match");
   const layout = touchLayout(actions, buttons);
   const skin = SKIN[stage];
   const ring = useRef<HTMLDivElement>(null);
@@ -137,9 +150,11 @@ export function TouchControls({ actions, stage, state, buttons = true }: TouchCo
   };
 
   // 주 입력이 터치인 기기에서만 보인다 (SPEC M10-28). 게임 안내의 키보드·터치 문구(GameStage hud.touch)와 같은
-  // 기준이다. CSS로 가려 정적 HTML이 처음 그려질 때부터 맞고, 숨겨도 요소는 남아 입력 상태는 그대로다
+  // 기준이다. CSS로 가려 정적 HTML이 처음 그려질 때부터 맞고, 숨겨도 요소는 남아 입력 상태는 그대로다.
+  // 여백은 iPhone 홈 인디케이터·가로 노치(env(safe-area-inset-*))만큼 넓힌다. 루트 레이아웃의
+  // viewport-fit=cover가 있어야 값이 0이 아니게 된다 (SPEC M5-23)
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 hidden select-none items-end justify-between p-6 [@media(pointer:coarse)]:flex">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 hidden select-none items-end justify-between pt-6 pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] [@media(pointer:coarse)]:flex">
       {layout.joystick ? (
         <div
           ref={ring}
@@ -173,7 +188,7 @@ export function TouchControls({ actions, stage, state, buttons = true }: TouchCo
             key={action}
             type="button"
             data-testid={`touch-${action}`}
-            aria-label={action}
+            aria-label={labels[action] ?? t(action === "action1" ? "touchA" : "touchB")}
             className={`pointer-events-auto ${skin.pad} relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold transition-transform duration-75 data-[pressed=true]:scale-95`}
             data-pressed="false"
             onTouchStart={(e) => {

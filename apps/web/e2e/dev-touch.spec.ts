@@ -9,6 +9,9 @@ test("터치 데모: 매니페스트 액션대로 배치", async ({ page }) => {
   await expect(page.getByTestId("touch-joystick")).toBeVisible();
   await expect(page.getByTestId("touch-action1")).toBeVisible();
   await expect(page.getByTestId("touch-action2")).toBeVisible();
+  // 게임 문구에 버튼 이름이 없으면 일반 이름 (SPEC M5-23)
+  await expect(page.getByTestId("touch-action1")).toHaveAccessibleName("A 버튼");
+  await expect(page.getByTestId("touch-action2")).toHaveAccessibleName("B 버튼");
 
   await page.getByRole("button", { name: "move + action1", exact: true }).click();
   await expect(page.getByTestId("touch-action2")).toHaveCount(0);
@@ -16,6 +19,18 @@ test("터치 데모: 매니페스트 액션대로 배치", async ({ page }) => {
   await page.getByRole("button", { name: "number만" }).click();
   await expect(page.getByTestId("touch-joystick")).toHaveCount(0);
   await expect(page.getByTestId("touch-action1")).toHaveCount(0);
+});
+
+test("viewport-fit=cover: 노치·홈 인디케이터 여백(env(safe-area-inset-*))이 실제 값을 갖게 한다 (M5-23)", async ({
+  page,
+}) => {
+  for (const path of ["/dev/touch", "/ko"]) {
+    await page.goto(path);
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+      "content",
+      /viewport-fit=cover/,
+    );
+  }
 });
 
 test("터치 데모: 조이스틱을 끌면 move, 버튼을 누르면 action", async ({ page }) => {

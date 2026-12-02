@@ -13,6 +13,7 @@ import {
   gameIntro,
   gameName,
   gameT,
+  touchLabels,
   isDifficultyFixed,
   isRegisteredGame,
   withExcludedToggle,
@@ -165,6 +166,17 @@ describe("withExcludedToggle (무작위에서 뺄 게임, M5-74)", () => {
     expect(withExcludedToggle(b, second).excluded).toEqual([first]);
     // 나머지 설정은 그대로
     expect(b.rounds).toEqual(SETTINGS.rounds);
+  });
+});
+
+describe("touchLabels (터치 버튼 이름, M5-23)", () => {
+  it("게임 문구의 touch.<액션>을 언어별로 꺼낸다", () => {
+    expect(touchLabels("patience-stairs", "ko")).toEqual({ action1: "점프" });
+    expect(touchLabels("patience-stairs", "en")).toEqual({ action1: "Jump" });
+  });
+  it("터치 버튼이 없는 게임·미등록 id는 빈 값", () => {
+    expect(touchLabels("gugudan", "ko")).toEqual({});
+    expect(touchLabels("no-such-game", "ko")).toEqual({});
   });
 });
 

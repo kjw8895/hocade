@@ -130,7 +130,9 @@
     "waitingRound": "Waiting for the next round…",
     "solo": "Solo play",
     "playerCount": "{count} players",
-    "sceneFailed": "Couldn't load this game. Please refresh."
+    "sceneFailed": "Couldn't load this game. Please refresh.",
+    "touchA": "A button",
+    "touchB": "B button"
   },
   "results": {
     "leftPlayer": "Left the room",

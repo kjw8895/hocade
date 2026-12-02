@@ -4,6 +4,8 @@ export const i18n = {
     name: "10초세기",
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
     howTo: "키보드: 스페이스\n터치: A 버튼",
+    /** 터치 A 버튼 이름. 스크린리더가 읽는다 (SPEC M5-23) */
+    "touch.action1": "멈추기",
     /** 라운드 시작 전 설명에 빨간 글씨로 더한다 (M10-26, 선택 키 note.<난이도>). 탈락은 두 난이도 모두라 문구가 같다 (M5-73) */
     "note.normal": "10초를 넘기거나 멈추지 않으면 탈락이에요. 탈락은 공동 꼴찌, 0점이에요",
     "note.hard": "10초를 넘기거나 멈추지 않으면 탈락이에요. 탈락은 공동 꼴찌, 0점이에요",
@@ -23,6 +25,7 @@ export const i18n = {
   en: {
     name: "Ten Seconds",
     howTo: "Keyboard: Space\nTouch: A button",
+    "touch.action1": "Stop",
     "note.normal":
       "Go over 10 seconds or never stop and you're out. Everyone who's out ties for last with 0 points",
     "note.hard":
