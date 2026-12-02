@@ -94,12 +94,14 @@ test("순서대로 콕: 21번째 숫자는 처음 1이 있던 자리다 (누른 
 }, info) => {
   await ready(page);
   await sceneRunning(page);
-  for (let n = 2; n <= 21; n++) {
-    await tap(page, slotOf(n));
-    await expect.poll(async () => (await state(page))?.play.next).toBe(n + 1);
-  }
+  // 20번을 기다림 없이 연달아 누른다. 탭마다 상태를 확인하면 부하가 걸린 전체 실행에서 브라우저 왕복만으로
+  // 제한시간 20초를 넘겨 뒤쪽 탭이 시간 밖이 됐다 (SPEC M5-21). 탭은 pointerdown에서 바로 반영되므로
+  // 끝에 한 번만 보면 되고, 빠른 연타에서 입력이 빠지지 않는지도 함께 확인된다
+  for (let n = 2; n <= 21; n++) await tap(page, slotOf(n));
+  const s = await state(page);
+  expect(s!.over, "탭 20번이 제한시간 안에 끝나야 한다").toBe(false);
   expect(slotOf(21)).toBe(slotOf(1));
-  expect((await state(page))!.play).toEqual({ next: 22, correct: 21, wrong: 0 });
+  expect(s!.play).toEqual({ next: 22, correct: 21, wrong: 0 });
   await page.screenshot({ path: info.outputPath("after-21.png") });
 });
 
