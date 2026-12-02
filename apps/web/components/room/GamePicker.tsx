@@ -1,12 +1,13 @@
 "use client";
 
-import { RANDOM_GAME } from "@hocade/shared";
+import { RANDOM_GAME, fitsPlayers, randomCandidates } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import {
   GAME_OPTION_IDS,
+  SELECTABLE_GAMES,
   gameIconSrc,
   gameName,
   isDifficultyFixed,
@@ -18,7 +19,16 @@ import {
 // 방장은 라운드 줄을 눌러 시트(<dialog>)에서 고르고, 참가자는 같은 줄을 읽기 전용으로 본다
 
 /** 아이콘 + 이름(+ 난이도 고정 배지) + 한 줄 소개. 라운드 줄과 시트 선택지가 같이 쓴다 */
-function GameFace({ id, blocked = false }: { id: string; blocked?: boolean }) {
+function GameFace({
+  id,
+  blocked = false,
+  note,
+}: {
+  id: string;
+  blocked?: boolean;
+  /** 소개 아래 회색 한 줄 (뺄 게임 시트의 "지금 인원으로는 안 나와요") */
+  note?: string;
+}) {
   const t = useTranslations("lobby");
   const tGame = useTranslations("game");
   const about = useTranslations("gameAbout");
@@ -49,6 +59,7 @@ function GameFace({ id, blocked = false }: { id: string; blocked?: boolean }) {
         {summary && (
           <span className="text-chalk-dim text-xs leading-snug whitespace-pre-line">{summary}</span>
         )}
+        {note && <span className="text-chalk-faint text-xs">{note}</span>}
       </span>
     </>
   );
@@ -209,6 +220,180 @@ function PickSheet({
               );
             })}
           </ul>
+        </>
+      )}
+    </dialog>
+  );
+}
+
+/**
+ * 무작위에서 뺄 게임 (SPEC M5-74). 라운드 목록 아래 한 줄: 방장은 눌러 시트에서 여러 개 고르고,
+ * 참가자는 뺀 게임 이름을 읽기만 한다 (0개면 줄을 숨긴다). 뺀 게임은 지정 라운드에는 영향이 없다
+ */
+export function ExcludedGames({
+  excluded,
+  playerCount,
+  onToggle,
+  onClear,
+}: {
+  excluded: string[];
+  playerCount: number;
+  /** 있으면 방장 화면 */
+  onToggle?: (gameId: string) => void;
+  onClear?: () => void;
+}) {
+  const t = useTranslations("lobby");
+  const lang = useLocale() as Locale;
+  const [open, setOpen] = useState(false);
+  const names = excluded.map((id) => gameName(id, lang)).join(", ");
+
+  if (!onToggle) {
+    if (excluded.length === 0) return null;
+    return <p data-excluded-readonly>{t("readExcluded", { names })}</p>;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={`${ROW} bg-ground-up hover:bg-ground focus-visible:outline-gold rounded-2xl focus-visible:outline-2`}
+        aria-haspopup="dialog"
+        data-testid="excluded-games"
+        onClick={() => setOpen(true)}
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center justify-between gap-2 font-bold">
+            {t("excluded")}
+            <span className="text-chalk-dim font-normal" data-excluded-count={excluded.length}>
+              {excluded.length === 0
+                ? t("excludedNone")
+                : t("excludedCount", { n: excluded.length })}
+            </span>
+          </span>
+          {excluded.length > 0 && <span className="text-chalk-dim truncate text-xs">{names}</span>}
+        </span>
+        <span className="text-chalk-faint text-xl" aria-hidden>
+          ›
+        </span>
+      </button>
+      <ExcludeSheet
+        open={open}
+        excluded={excluded}
+        playerCount={playerCount}
+        onClose={() => setOpen(false)}
+        onToggle={onToggle}
+        onClear={onClear}
+      />
+    </>
+  );
+}
+
+/** 뺄 게임 고르기 시트. 체크할 때마다 바로 설정을 보낸다 (다른 설정과 같은 흐름). 모양은 PickSheet와 같다 */
+function ExcludeSheet({
+  open,
+  excluded,
+  playerCount,
+  onClose,
+  onToggle,
+  onClear,
+}: {
+  open: boolean;
+  excluded: string[];
+  playerCount: number;
+  onClose: () => void;
+  onToggle: (gameId: string) => void;
+  onClear?: () => void;
+}) {
+  const t = useTranslations("lobby");
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  // 지금 인원으로 무작위에 나올 수 있는 게임 수 (뺀 게임 제외, 인원 필터). 뒤 라운드 지정 게임은
+  // 라운드마다 달라 여기서는 세지 않는다 — 막힌 라운드는 로비의 라운드 목록·시작 버튼이 알려 준다
+  const pool = randomCandidates([], 0, playerCount, SELECTABLE_GAMES, excluded).length;
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="exclude-games-title"
+      data-testid="exclude-picker"
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="bg-ground-deep text-chalk m-0 mt-auto max-h-[85dvh] w-full max-w-none flex-col rounded-t-3xl p-0 backdrop:bg-black/60 open:flex sm:m-auto sm:max-w-md sm:rounded-3xl"
+    >
+      {open && (
+        <>
+          <div className="flex items-center justify-between px-5 pt-4">
+            <h2 id="exclude-games-title" className="font-bold">
+              {t("excluded")}
+            </h2>
+            <button
+              type="button"
+              className="text-chalk-dim -mr-2 flex size-11 items-center justify-center text-xl"
+              aria-label={t("close")}
+              onClick={onClose}
+            >
+              ✕
+            </button>
+          </div>
+          <p className="text-chalk-dim px-5 pb-2 text-xs">{t("excludedHelp")}</p>
+          <ul className="divide-ground-up flex flex-col divide-y overflow-y-auto px-2">
+            {Object.keys(SELECTABLE_GAMES).map((id) => {
+              const checked = excluded.includes(id);
+              const fits = fitsPlayers(SELECTABLE_GAMES[id]!, playerCount);
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    data-exclude-option={id}
+                    className={`${ROW} hover:bg-ground my-1 rounded-xl`}
+                    onClick={() => onToggle(id)}
+                  >
+                    <span
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-md border-2 font-extrabold ${checked ? "border-coral text-coral" : "border-chalk-faint"}`}
+                      aria-hidden
+                    >
+                      {checked ? "✕" : ""}
+                    </span>
+                    <span
+                      className={`flex min-w-0 flex-1 items-center gap-3 ${checked ? "opacity-50" : ""}`}
+                    >
+                      <GameFace
+                        id={id}
+                        note={fits ? undefined : t("excludedNotFit", { count: playerCount })}
+                      />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="border-ground-up flex items-center justify-between gap-3 border-t px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm">
+            <button
+              type="button"
+              className="text-gold font-bold disabled:opacity-40"
+              disabled={excluded.length === 0}
+              data-testid="include-all"
+              onClick={onClear}
+            >
+              {t("includeAll")}
+            </button>
+            <span
+              className={pool === 0 ? "text-coral font-bold" : "text-chalk-dim"}
+              data-pool={pool}
+            >
+              {t("excludedPool", { n: pool })}
+            </span>
+          </div>
         </>
       )}
     </dialog>

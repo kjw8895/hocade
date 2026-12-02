@@ -32,42 +32,87 @@ export function fitsPlayers(game: GameModule, playerCount: number): boolean {
 }
 
 /**
+ * 무작위 라운드(또는 지정 게임을 대체하는 라운드)의 후보 게임 id. 시작 검사와 실제 뽑기가 같이 쓴다 (ARCHITECTURE §6.3).
+ * - 방장이 뺀 게임(`excluded`)은 넣지 않는다 (SPEC M5-74)
+ * - 이 라운드 **뒤**에 지정된 게임도 넣지 않는다. 앞 라운드에서 먼저 나와 두 번 하게 되지 않게 (SPEC Q14)
+ * - 인원이 맞는 게임만 (SPEC Q17·Q20)
+ *
+ * @param index 라운드 번호(0부터)
+ */
+export function randomCandidates(
+  rounds: readonly string[],
+  index: number,
+  playerCount: number,
+  games: GameRegistry,
+  excluded: readonly string[] = [],
+): string[] {
+  const reserved = new Set([...excluded, ...rounds.slice(index + 1)]);
+  return Object.keys(games).filter(
+    (id) => !reserved.has(id) && fitsPlayers(games[id]!, playerCount),
+  );
+}
+
+/**
  * 시작할 수 없는 라운드의 번호(0부터) 목록. 비어 있으면 시작할 수 있다 (SPEC Q15·Q17).
- * 지정 게임은 등록돼 있고 인원이 맞아야 하고, 무작위 라운드는 인원이 맞는 게임이 하나라도 있어야 한다
+ * 지정 게임은 등록돼 있고 인원이 맞아야 하고, 무작위 라운드는 후보(randomCandidates)가 하나라도 있어야 한다
  */
 export function blockedRounds(
   rounds: readonly string[],
   playerCount: number,
   games: GameRegistry,
+  excluded: readonly string[] = [],
 ): number[] {
-  const anyFits = Object.values(games).some((g) => fitsPlayers(g, playerCount));
   return rounds.flatMap((slot, i) => {
     const game = slot === RANDOM_GAME ? undefined : games[slot];
     const ok =
-      slot === RANDOM_GAME ? anyFits : game !== undefined && fitsPlayers(game, playerCount);
+      slot === RANDOM_GAME
+        ? randomCandidates(rounds, i, playerCount, games, excluded).length > 0
+        : game !== undefined && fitsPlayers(game, playerCount);
     return ok ? [] : [i];
   });
 }
 
 /**
- * 라운드 게임 id. 라운드가 시작될 때(카운트다운 진입) 그때 인원으로 부른다.
- * - 지정 게임은 인원이 맞으면 그대로. 경기 중 이탈로 인원이 맞지 않게 됐으면 무작위로 대체한다 (SPEC Q19)
- * - 무작위는 인원이 맞는 게임 중 이번 경기에서 가장 덜 나온 게임들에서 고른다. 지정 라운드로 나온 게임도 센다.
- *   그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (SPEC Q14)
- * - 인원이 맞는 게임이 없으면 null: 이 라운드는 건너뛴다 (SPEC Q19)
+ * 막힌 무작위 라운드 중 인원 때문이 아니라 뺀 게임·뒤 라운드 지정 게임 때문에 막힌 것 (0부터).
+ * 인원에 맞는 게임은 있는데 후보가 비었다. 웹이 안내 문구를 고른다 (SPEC M5-74)
+ */
+export function blockedByExclusion(
+  rounds: readonly string[],
+  playerCount: number,
+  games: GameRegistry,
+  excluded: readonly string[] = [],
+): number[] {
+  const anyFits = Object.values(games).some((g) => fitsPlayers(g, playerCount));
+  if (!anyFits) return [];
+  return blockedRounds(rounds, playerCount, games, excluded).filter(
+    (i) => rounds[i] === RANDOM_GAME,
+  );
+}
+
+/**
+ * 라운드 게임 id. 라운드가 시작될 때(카운트다운 진입) **경기를 시작할 때의 인원**으로 부른다 (SPEC Q19:
+ * 경기 중 인원 변동은 보지 않는다).
+ * - 지정 게임은 인원이 맞으면 그대로 (뺀 게임이어도). 배포로 빠진 게임이면 무작위로 대체한다
+ * - 무작위는 후보(randomCandidates: 뺀 게임·뒤 라운드 지정 게임 제외, 인원 필터) 중 이번 경기에서 가장 덜 나온
+ *   게임들에서 고른다. 지정 라운드로 나온 게임도 센다. 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (SPEC Q14)
+ * - 후보가 없으면 null: 이 라운드는 건너뛴다. 시작 때 blockedRounds로 막으므로 배포로 게임이 빠졌을 때만 생긴다
  *
+ * @param index 이번 라운드 번호(0부터)
  * @param played 이번 경기에서 앞 라운드들이 한 게임 id (순서대로)
  */
 export function pickRoundGame(
-  slot: string,
+  rounds: readonly string[],
+  index: number,
   playerCount: number,
   played: readonly string[],
   games: GameRegistry,
   rng: Rng,
+  excluded: readonly string[] = [],
 ): string | null {
+  const slot = rounds[index]!;
   const designated = slot === RANDOM_GAME ? undefined : games[slot];
   if (designated && fitsPlayers(designated, playerCount)) return slot;
-  const candidates = Object.keys(games).filter((id) => fitsPlayers(games[id]!, playerCount));
+  const candidates = randomCandidates(rounds, index, playerCount, games, excluded);
   if (candidates.length === 0) return null;
   const times = (id: string) => played.filter((p) => p === id).length;
   const fewest = Math.min(...candidates.map(times));

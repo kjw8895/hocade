@@ -46,15 +46,18 @@ export function isDifficultyFixed(gameId: string): boolean {
 
 /**
  * badSettings를 받은 설정에서 무엇이 걸렸는지. 서버 settingsAllowed와 같은 것을 같은 순서로 본다
- * (정원 → 라운드 게임 → 난이도). 셋 다 맞는데 거부됐으면 null (서버가 더 아는 경우)
+ * (정원 → 라운드 게임 → 난이도 → 뺀 게임). 모두 맞는데 거부됐으면 null (서버가 더 아는 경우)
  */
 export function badSettingsReason(
   settings: RoomSettings,
   playerCount: number,
-): "capacity" | "rounds" | "difficulty" | null {
+): "capacity" | "rounds" | "difficulty" | "excluded" | null {
   if (settings.capacity < playerCount) return "capacity";
   if (!settings.rounds.every((id) => GAME_OPTION_IDS.includes(id))) return "rounds";
   if (!DIFFICULTY_IDS.includes(settings.difficulty)) return "difficulty";
+  const { excluded } = settings;
+  if (!excluded.every((id) => id in SELECTABLE_GAMES) || new Set(excluded).size !== excluded.length)
+    return "excluded";
   return null;
 }
 
@@ -77,6 +80,17 @@ export function withRoundCount(settings: RoomSettings, count: number): RoomSetti
 
 export function withRoundGame(settings: RoomSettings, round: number, gameId: string): RoomSettings {
   return { ...settings, rounds: settings.rounds.map((g, i) => (i === round ? gameId : g)) };
+}
+
+/**
+ * 무작위에서 뺄 게임을 하나 넣거나 뺀다 (SPEC M5-74). 고를 수 있는 게임 순서로 정렬해 두어
+ * 같은 묶음이면 같은 설정이 된다 (room-store sameSettings가 순서대로 비교한다)
+ */
+export function withExcludedToggle(settings: RoomSettings, gameId: string): RoomSettings {
+  const set = new Set(settings.excluded);
+  if (set.has(gameId)) set.delete(gameId);
+  else set.add(gameId);
+  return { ...settings, excluded: Object.keys(SELECTABLE_GAMES).filter((id) => set.has(id)) };
 }
 
 /** 등록된 게임인가 (숨김 포함). 무작위와 지워진 게임 id는 false */

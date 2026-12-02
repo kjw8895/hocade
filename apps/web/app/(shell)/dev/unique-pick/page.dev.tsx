@@ -14,7 +14,7 @@ import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 
 // 눈치 숫자 데모 (M5-63): 서버 없이 혼자 연습(숫자 1~3, 늘 1등). 고르기 10초 → 공개 10초 → 결과.
-// ?players=N(3~12)이면 봇 N-1명이 시드로 숫자를 골라 함께 공개한다 (두 줄 배치·겹침 도장 확인용).
+// ?players=N(2~12)이면 봇 N-1명이 시드로 숫자를 골라 함께 공개한다 (두 줄 배치·겹침 도장 확인용).
 // 봇이 있으면 채점은 서버와 같은 boardEntries(settle) → rankByValue로 페이지가 한다
 const { manifest, rules } = games["unique-pick"];
 const ME = "p0";
@@ -44,7 +44,7 @@ export default function UniquePickDemoPage() {
   useEffect(() => {
     void scenes["unique-pick"]().then((m) => setScene(m.scene));
     const n = Number(new URLSearchParams(window.location.search).get("players"));
-    setCount(Number.isInteger(n) && n >= 3 && n <= manifest.players.max ? n : 1);
+    setCount(Number.isInteger(n) && n >= 2 && n <= manifest.players.max ? n : 1);
   }, []);
 
   useEffect(() => {

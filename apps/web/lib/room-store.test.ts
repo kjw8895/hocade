@@ -9,7 +9,12 @@ const VIEW: RoomView = {
   endsAt: null,
   hostId: "g_a",
   players: [{ id: "g_a", nickname: "A", index: 0, connected: true }],
-  settings: { capacity: 12, rounds: ["random", "random", "random"], difficulty: "normal" },
+  settings: {
+    capacity: 12,
+    rounds: ["random", "random", "random"],
+    difficulty: "normal",
+    excluded: [],
+  },
 };
 
 describe("applyServerMsg", () => {
@@ -74,6 +79,17 @@ describe("useRoomStore", () => {
     store.receive({ t: "state", patch: { settings: { ...second } } });
     expect(useRoomStore.getState().pendingSettings).toBeNull();
     expect(useRoomStore.getState().view?.settings).toEqual(second);
+  });
+
+  it("뺀 게임만 다른 patch로는 보낸 설정을 지우지 않는다 (M5-74)", () => {
+    const store = useRoomStore.getState();
+    store.receive({ t: "welcome", you: "g_a", state: VIEW, serverTime: 0 });
+    const next = { ...VIEW.settings, excluded: ["maze"] };
+    store.proposeSettings(next);
+    store.receive({ t: "state", patch: { settings: VIEW.settings } });
+    expect(useRoomStore.getState().pendingSettings).toEqual(next);
+    store.receive({ t: "state", patch: { settings: { ...next } } });
+    expect(useRoomStore.getState().pendingSettings).toBeNull();
   });
 
   it("badSettings를 받으면 보낸 설정을 버리고 서버 값으로 돌아간다", () => {

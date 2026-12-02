@@ -10,6 +10,7 @@ import { guest, join, newRoom, roomStub, type Client } from "./ws";
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
+const CAROL = guest("g_carol", "캐럴");
 /** 기본으로 지정하는 게임: 아무도 답하지 않으면 둘 다 0점·공동 1위로 끝난다 */
 const GUGUDAN = games.gugudan.manifest;
 /** 라운드 상태를 메모리에만 두는 게임 (사람마다 진행, SPEC Q53) — DO 재시작 테스트용 */
@@ -492,6 +493,96 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
     bob.send({ t: "ping", c: 1 });
     expect(await bob.next()).toMatchObject({ t: "pong" }); // 경기 메시지 없음
     expect(await events(roomId)).toEqual([]);
+  });
+});
+
+describe("무작위에서 뺄 게임 (M5-74)·경기 중 인원 변동 (Q19)", () => {
+  /** 이 게임만 남기고 모두 뺀 목록 */
+  const allBut = (...keep: string[]) => Object.keys(games).filter((id) => !keep.includes(id));
+
+  it("뺀 게임은 무작위로 나오지 않고, 뒤 라운드에 지정한 게임도 앞 무작위 라운드에 나오지 않는다", async () => {
+    const { alice, bob } = await roomWithAliceAndBob();
+    // 구구단·미로만 남겼고 2라운드가 구구단 → 1라운드 무작위는 미로뿐
+    alice.send({
+      t: "settings",
+      settings: {
+        ...DEFAULT_SETTINGS,
+        rounds: ["random", "gugudan"],
+        excluded: allBut("gugudan", "maze"),
+      },
+    });
+    await alice.next();
+    await bob.next();
+    alice.send({ t: "start" });
+    expect(await everyone([alice, bob])).toMatchObject({ t: "round", round: 1, gameId: "maze" });
+  });
+
+  it("무작위 후보가 남지 않으면 start는 badSettings, 경기는 시작되지 않는다", async () => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    alice.send({
+      t: "settings",
+      settings: { ...DEFAULT_SETTINGS, rounds: ["random", "gugudan"], excluded: allBut("gugudan") },
+    });
+    await alice.next();
+    await bob.next();
+    alice.send({ t: "start" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badSettings" });
+    expect(await events(roomId)).toEqual([]);
+  });
+
+  /**
+   * 앨리스·밥·캐럴(3명)이 1라운드(구구단)를 마친 뒤 캐럴의 자리가 빠진 상태로 만든다 (유예 만료와 같다).
+   * 남긴 게임은 눈치 숫자(3~12명, 2명 불가)뿐이라 지금 인원(2명)으로 고르면 무작위 라운드에 나올 게임이 없다
+   */
+  async function afterCarolLeft(rounds: string[]) {
+    const room = await newRoom();
+    const alice = await join(room.code, room.roomId, ALICE);
+    await alice.next();
+    const bob = await join(room.code, room.roomId, BOB);
+    await bob.next();
+    await alice.next();
+    const carol = await join(room.code, room.roomId, CAROL);
+    await carol.next();
+    await alice.next();
+    await bob.next();
+    alice.send({
+      t: "settings",
+      settings: { ...DEFAULT_SETTINGS, rounds, excluded: allBut("unique-pick") },
+    });
+    await alice.next();
+    await bob.next();
+    alice.send({ t: "start" });
+    const clients = [alice, bob];
+    expect(await everyone(clients)).toMatchObject({ t: "round", round: 1, gameId: "gugudan" });
+    await everyone(clients); // countdown
+    await elapse(room.roomId);
+    await everyone(clients); // playing
+    await elapse(room.roomId);
+    expect(await everyone(clients)).toMatchObject({ t: "result" });
+    expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "roundResult" } });
+    await runInDurableObject(roomStub(room.roomId), (r: GameRoom) => {
+      const state = (r as unknown as { state: { players: { id: string }[] } }).state;
+      state.players = state.players.filter((p) => p.id !== "g_carol");
+    });
+    return { ...room, alice, bob, clients };
+  }
+
+  it("경기 중 인원이 줄어도 시작 인원으로 고른다: 3명으로 시작해 2명이 돼도 눈치 숫자 라운드를 그대로 한다 (Q19)", async () => {
+    const { roomId, clients } = await afterCarolLeft(["gugudan", "random", "gugudan"]);
+    await elapse(roomId);
+    expect(await everyone(clients)).toMatchObject({ t: "round", round: 2, gameId: "unique-pick" });
+    expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "countdown" } });
+    const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>
+      state.storage.get<{ players: unknown[]; match: { playerCount: number } }>("state"),
+    );
+    expect(saved?.players).toHaveLength(2);
+    expect(saved?.match.playerCount).toBe(3);
+  });
+
+  it("지정 게임도 경기 중 인원과 상관없이 그대로 한다 (Q19)", async () => {
+    const { roomId, clients } = await afterCarolLeft(["gugudan", "unique-pick"]);
+    await elapse(roomId);
+    expect(await everyone(clients)).toMatchObject({ t: "round", round: 2, gameId: "unique-pick" });
   });
 });
 

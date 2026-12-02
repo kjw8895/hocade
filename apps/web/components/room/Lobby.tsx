@@ -1,6 +1,12 @@
 "use client";
 
-import { blockedRounds, type ErrorCode, type RoomSettings, type RoomView } from "@hocade/shared";
+import {
+  blockedByExclusion,
+  blockedRounds,
+  type ErrorCode,
+  type RoomSettings,
+  type RoomView,
+} from "@hocade/shared";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -12,6 +18,7 @@ import {
   badSettingsReason,
   capacityOptions,
   withRoundCount,
+  withExcludedToggle,
   withRoundGame,
 } from "../../lib/lobby";
 import { useBackgroundMusic } from "../../lib/music";
@@ -20,7 +27,7 @@ import type { AppMsg } from "../../lib/ws";
 import { SettingsMenu } from "../SettingsMenu";
 import { Button } from "../ui/Button";
 import { Figure } from "./Figure";
-import { RoundGames } from "./GamePicker";
+import { ExcludedGames, RoundGames } from "./GamePicker";
 import { ReactionBar } from "./Reactions";
 import { Input } from "../ui/Input";
 
@@ -261,6 +268,7 @@ function Settings({
         <div className="my-1">
           <RoundGames rounds={settings.rounds} />
         </div>
+        <ExcludedGames excluded={settings.excluded} playerCount={view.players.length} />
         <p>{t("readDifficulty", { name: tDifficulty(settings.difficulty) })}</p>
         <p className="text-chalk-dim mt-2">{t("waitingHost")}</p>
       </section>
@@ -268,7 +276,9 @@ function Settings({
   }
 
   // 지금 인원으로 할 수 없는 라운드를 라운드 목록에도 표시한다 (버튼 비활성 이유가 어디인지 바로 보이게, Q15)
-  const blocked = new Set(blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES));
+  const blocked = new Set(
+    blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES, settings.excluded),
+  );
   const field = "flex items-center justify-between gap-3";
   const select = "rounded-lg border-2 border-ink bg-ground-up text-chalk px-2 py-1";
   return (
@@ -308,6 +318,13 @@ function Settings({
         blocked={blocked}
         onPick={(round, gameId) => change((s) => withRoundGame(s, round, gameId))}
       />
+      {/* 무작위에서 뺄 게임: 한 줄 + 여러 개 고르기 시트 (SPEC M5-74) */}
+      <ExcludedGames
+        excluded={settings.excluded}
+        playerCount={view.players.length}
+        onToggle={(gameId) => change((s) => withExcludedToggle(s, gameId))}
+        onClear={() => change((s) => ({ ...s, excluded: [] }))}
+      />
       <label className={field}>
         {t("difficulty")}
         <select
@@ -340,16 +357,25 @@ function StartButton({ view, send }: { view: RoomView; send: (msg: AppMsg) => bo
   const t = useTranslations("lobby");
   const pending = useRoomStore((s) => s.pendingSettings);
   const settings = pending ?? view.settings;
-  const blocked = blockedRounds(settings.rounds, view.players.length, SELECTABLE_GAMES);
+  const n = view.players.length;
+  const blocked = blockedRounds(settings.rounds, n, SELECTABLE_GAMES, settings.excluded);
+  // 뺀 게임·뒤 라운드 지정 게임 때문에 후보가 없는 무작위 라운드는 따로 안내한다 (SPEC M5-74)
+  const byExclusion = new Set(
+    blockedByExclusion(settings.rounds, n, SELECTABLE_GAMES, settings.excluded),
+  );
+  const byPlayers = blocked.filter((i) => !byExclusion.has(i));
+  const label = (list: number[]) => list.map((i) => t("roundLabel", { n: i + 1 })).join(", ");
 
   return (
     <div className="flex flex-col gap-2">
-      {blocked.length > 0 && (
+      {byPlayers.length > 0 && (
         <p className="text-coral text-sm" role="alert" data-testid="blocked-rounds">
-          {t("blocked", {
-            rounds: blocked.map((i) => t("roundLabel", { n: i + 1 })).join(", "),
-            count: view.players.length,
-          })}
+          {t("blocked", { rounds: label(byPlayers), count: n })}
+        </p>
+      )}
+      {byExclusion.size > 0 && (
+        <p className="text-coral text-sm" role="alert" data-testid="blocked-excluded">
+          {t("blockedExcluded", { rounds: label([...byExclusion]) })}
         </p>
       )}
       <Button

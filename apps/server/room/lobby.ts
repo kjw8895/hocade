@@ -20,11 +20,12 @@ import type { EventHandler, Player, RoomContext, RoomState } from "./context";
  */
 export type LobbyMsg = Extract<ClientMsg, { t: "settings" | "kick" | "leave" }>;
 
-/** 새 방 설정: 정원 12(Q12), 3라운드 모두 무작위(Q13·Q37), 난이도 normal(Q37) */
+/** 새 방 설정: 정원 12(Q12), 3라운드 모두 무작위(Q13·Q37), 난이도 normal(Q37), 뺀 게임 없음(M5-74) */
 export const DEFAULT_SETTINGS: RoomSettings = {
   capacity: MAX_PLAYERS,
   rounds: [RANDOM_GAME, RANDOM_GAME, RANDOM_GAME],
   difficulty: "normal",
+  excluded: [],
 };
 
 export function initialState(): RoomState {
@@ -59,7 +60,9 @@ const WATCH_EVENT = "connectionCheck";
 /**
  * 설정이 이 방에 맞는지. 형식(정원 2~12, 라운드 1~5개)은 zod가 먼저 확인한다.
  * 고를 수 있는 게임 id는 random + 넘겨받은 레지스트리뿐이고, 난이도도 그 게임들이 가진 값만 받는다
- * (SPEC Q37). 레지스트리는 숨김 게임을 뺀 ctx.games라 숨긴 게임은 여기서 거부된다 (M5-28)
+ * (SPEC Q37). 레지스트리는 숨김 게임을 뺀 ctx.games라 숨긴 게임은 여기서 거부된다 (M5-28).
+ * 뺀 게임(excluded)은 등록된 게임 id만, 겹치지 않게 받는다 (random 불가, M5-74).
+ * 다 빼도 받는다 — 시작할 때 blockedRounds가 막는다 (사용자 결정)
  */
 export function settingsAllowed(
   games: GameRegistry,
@@ -73,7 +76,9 @@ export function settingsAllowed(
   return (
     settings.capacity >= playerCount &&
     settings.rounds.every((id) => ids.has(id)) &&
-    difficulties.has(settings.difficulty)
+    difficulties.has(settings.difficulty) &&
+    settings.excluded.every((id) => id in games) &&
+    new Set(settings.excluded).size === settings.excluded.length
   );
 }
 

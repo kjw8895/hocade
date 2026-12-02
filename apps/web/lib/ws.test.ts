@@ -47,7 +47,7 @@ const VIEW = {
   endsAt: null,
   hostId: "g_a",
   players: [{ id: "g_a", nickname: "A", index: 0, connected: true }],
-  settings: { capacity: 12, rounds: ["random"], difficulty: "normal" },
+  settings: { capacity: 12, rounds: ["random"], difficulty: "normal", excluded: [] },
 };
 
 type FetchResult = Response | Error;

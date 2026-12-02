@@ -121,6 +121,34 @@ describe("unique-pick 채점 (settle)", () => {
   });
 });
 
+// 로비에서는 2명이면 고를 수 없지만, 3명으로 시작한 경기에서 한 명이 빠지면 2명으로 한다 (SPEC Q19)
+describe("unique-pick 2명", () => {
+  it("범위 1~3: 3도 고를 수 있고 4는 고르지 않은 것", () => {
+    expect(settle({ a: 3, b: 4 })).toEqual({ a: { value: 3 }, b: { value: 0, eliminated: true } });
+  });
+
+  it("다르게 고르면 큰 숫자가 1등, 작은 숫자가 2등", () => {
+    expect(rank({ a: 2, b: 3 })).toEqual([
+      { playerId: "b", rank: 1, value: 3 },
+      { playerId: "a", rank: 2, value: 2 },
+    ]);
+  });
+
+  it("같은 숫자면 둘 다 겹침(공동 꼴찌 rank 2), 1등 없음", () => {
+    expect(rank({ a: 3, b: 3 })).toEqual([
+      { playerId: "a", rank: 2, value: 3, record: 3, eliminated: true },
+      { playerId: "b", rank: 2, value: 3, record: 3, eliminated: true },
+    ]);
+  });
+
+  it("한 명만 고르면 그 사람이 1등", () => {
+    expect(rank({ a: 1, b: null }).map((e) => [e.playerId, e.rank])).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
+});
+
 describe("unique-pick 혼자 연습", () => {
   it("범위 1~3, 고른 숫자 그대로 1등", () => {
     expect(rank({ me: 3 })).toEqual([{ playerId: "me", rank: 1, value: 3 }]);

@@ -24,7 +24,10 @@ export interface UniquePickPlay {
 /** 혼자 연습의 숫자 범위 (실제 최소 인원 게임과 같은 화면, 2026-12-01 사용자 결정) */
 export const SOLO_RANGE = 3;
 
-/** 참가자 수 → 고를 수 있는 가장 큰 숫자. 혼자면 3 (2명은 후보에서 빠져 오지 않지만 와도 3) */
+/**
+ * 참가자 수 → 고를 수 있는 가장 큰 숫자. 혼자·2명이면 3. 로비에서 2명은 고를 수 없지만,
+ * 3명으로 시작한 경기에서 한 명이 빠지면 2명으로 한다 (SPEC Q19)
+ */
 export function pickRange(participants: number): number {
   return Math.max(participants, SOLO_RANGE);
 }

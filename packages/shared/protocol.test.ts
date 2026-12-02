@@ -11,7 +11,12 @@ import {
 
 const raw = (v: unknown) => JSON.stringify(v);
 
-const settings = { capacity: 12, rounds: ["random", "gugudan", "random"], difficulty: "normal" };
+const settings = {
+  capacity: 12,
+  rounds: ["random", "gugudan", "random"],
+  difficulty: "normal",
+  excluded: ["maze"],
+};
 const hello = {
   t: "hello",
   v: PROTOCOL_VERSION,
@@ -43,6 +48,15 @@ describe("parseClientMsg — 통과", () => {
     ["react", { t: "react", e: "laugh" }],
   ])("%s", (_name, msg) => {
     expect(parseClientMsg(raw(msg))).toEqual(msg);
+  });
+
+  it("settings에 excluded가 없으면 빈 목록으로 채운다 (M5-74 이전 모양)", () => {
+    const old: Partial<typeof settings> = { ...settings };
+    delete old.excluded;
+    expect(parseClientMsg(raw({ t: "settings", settings: old }))).toEqual({
+      t: "settings",
+      settings: { ...old, excluded: [] },
+    });
   });
 
   it("모르는 필드는 버리고 통과한다", () => {
@@ -88,6 +102,14 @@ describe("parseClientMsg — 거부", () => {
       { t: "settings", settings: { ...settings, rounds: ["Poke-Out"] } },
     ],
     ["settings: 난이도 없음", { t: "settings", settings: { capacity: 4, rounds: ["random"] } }],
+    [
+      "settings: 뺀 게임 id 형식 틀림",
+      { t: "settings", settings: { ...settings, excluded: ["Maze!"] } },
+    ],
+    [
+      "settings: 뺀 게임이 배열 아님",
+      { t: "settings", settings: { ...settings, excluded: "maze" } },
+    ],
     ["answer: round 0", { t: "answer", round: 0, q: 0, a: 1 }],
     ["answer: round 6", { t: "answer", round: 6, q: 0, a: 1 }],
     ["answer: q 음수", { t: "answer", round: 1, q: -1, a: 1 }],

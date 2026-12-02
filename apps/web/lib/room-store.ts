@@ -24,7 +24,9 @@ export function sameSettings(a: RoomSettings, b: RoomSettings): boolean {
     a.capacity === b.capacity &&
     a.difficulty === b.difficulty &&
     a.rounds.length === b.rounds.length &&
-    a.rounds.every((g, i) => g === b.rounds[i])
+    a.rounds.every((g, i) => g === b.rounds[i]) &&
+    a.excluded.length === b.excluded.length &&
+    a.excluded.every((g, i) => g === b.excluded[i])
   );
 }
 

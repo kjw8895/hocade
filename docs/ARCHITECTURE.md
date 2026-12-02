@@ -398,8 +398,8 @@ const runners: Record<GameKind, RoundRunner> = {
 // 게임 형태 분기는 이 한 곳뿐. 팀전·턴제가 생기면 runner 파일 추가
 
 function nextRound(ctx: RoomContext, after: number, played: string[]) {
-  // 지금 인원으로 할 수 있는 게임이 있는 첫 라운드의 카운트다운으로, 없으면 최종 결과로 (SPEC Q19)
-  const id = pickRoundGame(slot, playerCount, played, games, rng); // shared/selection.ts, null이면 건너뜀
+  // 경기를 시작할 때의 인원(match.playerCount)으로 고른다. 경기 중 인원 변동은 보지 않는다 (SPEC Q19)
+  const id = pickRoundGame(rounds, index, playerCount, played, games, rng, excluded); // shared/selection.ts
   // ... playing에 들어갈 때 runners[game.manifest.kind].start(ctx, game, seed)
 }
 function endRound(ctx: RoomContext) {
@@ -472,7 +472,7 @@ stateDiagram-v2
 
 ### 6.3 인원·난이도 규칙
 
-**방 최대 인원은 12명.** 방장이 정원을 2~12명으로 정할 수 있다(기본 12, 현재 인원보다 작게는 불가). 게임 후보는 정원이 아니라 **시작·라운드 시점의 실제 인원**으로 거르고, 게임별 `players.min`·`max` 밖이면 아래 규칙으로 처리한다. **조(heat) 나누기는 하지 않는다** (SPEC Q20).
+**방 최대 인원은 12명.** 방장이 정원을 2~12명으로 정할 수 있다(기본 12, 현재 인원보다 작게는 불가). 게임 후보는 정원이 아니라 **경기를 시작할 때의 실제 인원**으로 거르고, 게임별 `players.min`·`max` 밖이면 아래 규칙으로 처리한다. **조(heat) 나누기는 하지 않는다** (SPEC Q20).
 
 | 상황 | 처리 |
 |---|---|
@@ -480,9 +480,9 @@ stateDiagram-v2
 | 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: 인원에 따라 무대 크기를 조절한다) |
 | 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 **그 게임의 기본 난이도로 대체**(`difficultyFor`). 난이도가 하나뿐인 게임은 설정을 무시하고, 로비의 그 라운드 줄에 "난이도 고정"으로 표시 |
 | 라운드 수 | 1~5, 기본 3. 새 방은 3라운드 모두 무작위, 난이도 normal (SPEC Q37) |
-| 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 게임은 라운드 시작(카운트다운 진입) 때 그때 인원으로 정한다. 무작위는 인원에 맞는 후보 중 이번 경기에서 가장 덜 나온 게임에서 뽑는다 (지정 라운드로 나온 게임도 센다). 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (`pickRoundGame`) |
-| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 인원에 맞는 게임이 없으면 시작 불가 (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임과 `players.solo`인 게임만 (`fitsPlayers`, SPEC Q17. 눈치 숫자는 1명·3~12명이라 2명이면 지정·무작위 모두 후보가 아니다) |
-| 경기 중 인원 감소 | 다음 라운드의 지정 게임을 지금 인원으로 못 하면 그 라운드만 인원에 맞는 게임으로 무작위 대체, 맞는 게임이 없으면 그 라운드를 건너뛴다. 남은 라운드가 없으면 최종 결과 (SPEC Q19). 인원은 자리 수(재접속 유예 중 포함)다 |
+| 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 게임은 라운드 시작(카운트다운 진입) 때 **경기 시작 인원**(`match.playerCount`)으로 정한다. 무작위 후보(`randomCandidates`)는 등록 게임에서 방장이 뺀 게임(`settings.excluded`, SPEC M5-74)과 **그 라운드 뒤에 지정된 게임**을 빼고 인원으로 거른 것이다. 그중 이번 경기에서 가장 덜 나온 게임에서 뽑는다 (지정 라운드로 나온 게임도 센다). 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (`pickRoundGame`, SPEC Q14). 뺀 게임도 지정 라운드에는 그대로 나온다 |
+| 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 후보(`randomCandidates`)가 없으면 시작 불가. 뺀 게임·뒤 라운드 지정 게임 때문에 막힌 무작위 라운드는 웹이 따로 안내한다(`blockedByExclusion`) (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임과 `players.solo`인 게임만 (`fitsPlayers`, SPEC Q17. 눈치 숫자는 1명·3~12명이라 2명이면 지정·무작위 모두 후보가 아니다) |
+| 경기 중 인원 감소 | **보지 않는다** (SPEC Q19, 2026-12-02 사용자 결정). 시작 때 인원으로 모든 라운드를 확인했으므로 라운드를 바꾸거나 건너뛰지 않는다. 눈치 숫자도 3명으로 시작했다가 2명이 되면 그대로 한다. 배포로 게임이 빠진 라운드만 무작위로 대체하고, 후보가 없으면 건너뛴다. 인원은 자리 수(재접속 유예 중 포함)다 |
 
 ### 6.4 점수 규칙
 
@@ -573,7 +573,7 @@ A형 판형(`room/boardRound.ts`)도 같은 시드·같은 `answer` 메시지를
 
 ```ts
 // packages/shared/protocol.ts
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 9;   // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
 
 type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
@@ -588,6 +588,7 @@ type RoomSettings = {
   capacity: number;                       // 2~12
   rounds: (string | "random")[];          // 길이 1~5, 게임 id 또는 "random"
   difficulty: string;
+  excluded: string[];                     // 무작위에서 뺄 게임 id, 없으면 [] (SPEC M5-74)
 };
 
 type RoomView = {                         // welcome에 전체, state patch에 바뀐 필드만

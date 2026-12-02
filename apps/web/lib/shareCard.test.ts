@@ -13,7 +13,12 @@ const VIEW: RoomView = {
     { id: "g_b", nickname: "밥", index: 1, connected: true },
     { id: "g_c", nickname: "차은", index: 2, connected: true },
   ],
-  settings: { capacity: 12, rounds: ["gugudan", "gugudan", "gugudan"], difficulty: "normal" },
+  settings: {
+    capacity: 12,
+    rounds: ["gugudan", "gugudan", "gugudan"],
+    difficulty: "normal",
+    excluded: [],
+  },
 };
 
 const rank = (playerId: string, r: number, value: number): RankEntry => ({
