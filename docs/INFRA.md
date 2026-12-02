@@ -301,7 +301,11 @@ pnpm --filter @hocade/server exec wrangler d1 execute hocade-prod --remote --env
 - **start가 실패하면** 그 판은 통째로 남지 않는다. 뒤따르는 UPDATE는 0행으로 조용히 끝나고, `match_rounds` INSERT는 외래키 오류로 실패해 라운드마다 `matchLog failed round <판 ID>` 로그가 찍힌다. 판 하나가 빠진 것이고 경기는 정상이다
 - 표를 만들기 전에 배포하면 모든 쓰기가 `no such table`로 실패한다. 마이그레이션을 먼저 적용한다 (§4)
 
-**삭제 요청** (개인정보처리방침의 열람·삭제 요청): 이용자는 자기 게스트 ID를 모르므로 닉네임과 경기한 날짜·시각으로 찾는다. `SELECT p.match_id, p.player_ref, p.nickname, m.started_at FROM match_players p JOIN matches m ON m.id = p.match_id WHERE p.nickname = '<닉네임>'`로 `player_ref`를 확인하고, 본인 판이 맞는지 확인한 뒤 `DELETE FROM match_players WHERE player_ref = '<게스트 ID>'`를 실행한다. D1 쓰기이므로 원격 실행은 사용자가 한다 (cloudflare-safety)
+**삭제 요청** (개인정보처리방침의 열람·삭제 요청): 이용자는 자기 게스트 ID를 모르므로 닉네임과 경기한 날짜·시각으로 찾는다. `SELECT p.match_id, p.player_ref, p.nickname, m.started_at FROM match_players p JOIN matches m ON m.id = p.match_id WHERE p.nickname = '<닉네임>'`로 `player_ref`를 확인하고, 본인 판이 맞는지 확인한 뒤 아래 두 줄을 실행한다. 게스트 ID는 `match_players.player_ref`와 `matches.host_ref` 두 곳에 있다. D1 쓰기이므로 원격 실행은 사용자가 한다 (cloudflare-safety)
+
+- `DELETE FROM match_players WHERE player_ref = '<게스트 ID>'`
+- `UPDATE matches SET host_ref = '' WHERE host_ref = '<게스트 ID>'`
+- 확인: `SELECT (SELECT COUNT(*) FROM match_players WHERE player_ref = '<게스트 ID>') + (SELECT COUNT(*) FROM matches WHERE host_ref = '<게스트 ID>') AS left_rows`가 0
 
 ---
 

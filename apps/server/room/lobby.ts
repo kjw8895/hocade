@@ -215,6 +215,8 @@ async function graceExpired(ctx: RoomContext, data: unknown): Promise<void> {
  */
 async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReason): Promise<void> {
   const state = ctx.state;
+  // 빠진 시각. 판 기록의 이탈·abandoned에 같은 값을 쓴다 (사이의 await 뒤 Date.now()는 앞으로 갈 수 있다)
+  const now = Date.now();
   state.players = state.players.filter((p) => p.id !== playerId);
   // 이용 통계 (SPEC M7-2): 경기 중이면 어느 게임 몇 라운드에서 빠졌는지. 방이 닫히기 전에 남긴다
   const inMatch = state.phase !== "lobby" && state.match !== null;
@@ -232,7 +234,7 @@ async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReaso
     ctx.matchLog.playerLeft({
       matchId: state.match!.matchId ?? "",
       playerRef: playerId,
-      at: Date.now(),
+      at: now,
       reason,
     });
   }
@@ -240,7 +242,7 @@ async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReaso
   await ctx.cancel(GRACE_EVENT, playerId);
   if (state.players.length === 0) {
     // 경기 중 모두 나갔으면 그 판은 끝나지 않은 채 닫힌다
-    if (midMatch) ctx.matchLog.abandon({ matchId: state.match!.matchId ?? "", at: Date.now() });
+    if (midMatch) ctx.matchLog.abandon({ matchId: state.match!.matchId ?? "", at: now });
     await ctx.closeRoom();
     return;
   }
