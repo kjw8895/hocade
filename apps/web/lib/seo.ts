@@ -20,6 +20,15 @@ const DEFAULT_HREFLANG: Locale = "en";
 
 const OG_LOCALE: Record<Locale, string> = { ko: "ko_KR", en: "en_US" };
 
+/**
+ * 검색 등록 소유확인 메타 태그 (SPEC M6-18, INFRA §10). 두 루트 레이아웃이 같이 쓴다.
+ * 네이버 서치어드바이저는 DNS 확인을 받지 않아 태그로 확인한다. `/`는 언어를 모르는 요청에 정적 `/`를 주므로
+ * (Worker redirectRoot) `/`·`/ko`·`/en` 어느 쪽으로 와도 태그가 있어야 한다. Google·Bing은 DNS로 확인했다
+ */
+export const SITE_VERIFICATION: Metadata["verification"] = {
+  other: { "naver-site-verification": "7a1565a2cbcb905f511d788cbbc844b613521da2" },
+};
+
 /** 탭·홈 화면 아이콘. 두 루트 레이아웃이 같이 쓴다 */
 export const ICONS: Metadata["icons"] = {
   icon: [
