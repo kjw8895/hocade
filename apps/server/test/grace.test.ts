@@ -179,14 +179,53 @@ describe("재접속 유예", () => {
     await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
       const state = (room as unknown as { state: RoomState }).state;
       state.phase = "playing";
-      state.match = { round: 2, gameId: "maze", seed: 1, played: [], results: [], ranking: [] };
+      state.match = {
+        round: 2,
+        gameId: "maze",
+        seed: 1,
+        played: [],
+        results: [],
+        ranking: [],
+        matchId: "20261202045701-Xk3f9a",
+      };
     });
     const metric = await spyMetrics(roomId);
     await drop(bob, [alice]);
     await expireGrace(roomId, "g_bob");
     await alice.next();
     expect(metric.mock.calls.map(([m]) => m)).toEqual([
-      { event: "seat_left", phase: "playing", reason: "grace", gameId: "maze", round: 2 },
+      {
+        event: "seat_left",
+        phase: "playing",
+        reason: "grace",
+        gameId: "maze",
+        round: 2,
+        matchId: "20261202045701-Xk3f9a",
+      },
+    ]);
+  });
+
+  it("이용 통계: 판 ID가 없던 저장분(배포 전에 시작한 경기)은 빈 판 ID로 남긴다 (SPEC M7-20)", async () => {
+    const { roomId, clients } = await roomWith(ALICE, BOB);
+    const [alice, bob] = clients as [Client, Client];
+    await runInDurableObject(roomStub(roomId), (room: GameRoom) => {
+      const state = (room as unknown as { state: RoomState }).state;
+      state.phase = "playing";
+      state.match = { round: 1, gameId: "maze", seed: 1, played: [], results: [], ranking: [] };
+    });
+    const metric = await spyMetrics(roomId);
+    await drop(bob, [alice]);
+    await expireGrace(roomId, "g_bob");
+    await alice.next();
+    expect(metric.mock.calls.map(([m]) => m)).toEqual([
+      {
+        event: "seat_left",
+        phase: "playing",
+        reason: "grace",
+        gameId: "maze",
+        round: 1,
+        matchId: "",
+      },
     ]);
   });
 });

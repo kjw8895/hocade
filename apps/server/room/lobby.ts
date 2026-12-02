@@ -214,6 +214,7 @@ async function removeSeat(ctx: RoomContext, playerId: string, reason: LeaveReaso
     reason,
     gameId: inMatch ? state.match!.gameId : "",
     round: inMatch ? state.match!.round : 0,
+    matchId: inMatch ? (state.match!.matchId ?? "") : "",
   });
   await ctx.cancel(GRACE_EVENT, playerId);
   if (state.players.length === 0) {
