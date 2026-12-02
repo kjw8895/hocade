@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { RoomHub } from "../RoomHub";
 import { ROOM_HUB_NAME } from "../RoomHub";
 import type { GameRoom } from "../room/GameRoom";
-import { DEFAULT_SETTINGS, settingsAllowed } from "../room/lobby";
+import { RoomStateSchema } from "../room/context";
+import { DEFAULT_SETTINGS, initialState, settingsAllowed } from "../room/lobby";
 import { guest, join, newRoom, roomStub, type Client } from "./ws";
 import { games } from "@hocade/games";
 import { type GameRegistry, selectableGames } from "@hocade/shared";
@@ -117,7 +118,7 @@ describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
     },
   };
   const open = selectableGames(withHidden, false);
-  const base = { capacity: 12, difficulty: "normal" };
+  const base = { capacity: 12, difficulty: "normal", excluded: [] as string[] };
 
   it("숨긴 게임을 지정하면 거부한다", () => {
     expect(settingsAllowed(open, { ...base, rounds: ["hidden-game"] }, 2)).toBe(false);
@@ -141,15 +142,36 @@ describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
       false,
     );
   });
+
+  it("뺀 게임: 등록된 게임은 받고, 없는 게임·숨긴 게임·random·중복은 거부한다 (M5-74)", () => {
+    const with_ = (excluded: string[]) => ({ ...base, rounds: ["random"], excluded });
+    expect(settingsAllowed(open, with_(["maze", "gugudan"]), 2)).toBe(true);
+    expect(settingsAllowed(open, with_(["no-such-game"]), 2)).toBe(false);
+    expect(settingsAllowed(open, with_(["hidden-game"]), 2)).toBe(false);
+    expect(settingsAllowed(open, with_(["random"]), 2)).toBe(false);
+    expect(settingsAllowed(open, with_(["maze", "maze"]), 2)).toBe(false);
+  });
+
+  it("다 빼도 설정으로는 받는다 (시작할 때 막는다, M5-74)", () => {
+    expect(
+      settingsAllowed(open, { ...base, rounds: ["random"], excluded: Object.keys(open) }, 2),
+    ).toBe(true);
+  });
 });
 
 describe("설정", () => {
   it("방장이 바꾼 설정은 모두에게 patch로 간다", async () => {
     const { alice, bob } = await roomWithAliceAndBob();
-    const next = { capacity: 4, rounds: ["gugudan", "random"], difficulty: "normal" };
-    alice.send({ t: "settings", settings: next });
+    // excluded를 빼고 보내면 빈 목록으로 채워진다 (M5-74 이전 모양)
+    const sent = { capacity: 4, rounds: ["gugudan", "random"], difficulty: "normal" };
+    const next = { ...sent, excluded: [] };
+    alice.send({ t: "settings", settings: sent } as never);
     expect(await alice.next()).toEqual({ t: "state", patch: { settings: next } });
     expect(await bob.next()).toEqual({ t: "state", patch: { settings: next } });
+    const withExcluded = { ...sent, excluded: ["maze"] };
+    alice.send({ t: "settings", settings: withExcluded });
+    expect(await alice.next()).toEqual({ t: "state", patch: { settings: withExcluded } });
+    expect(await bob.next()).toEqual({ t: "state", patch: { settings: withExcluded } });
   });
 
   it("정원을 현재 인원보다 작게 하면 badSettings, 설정은 그대로", async () => {
@@ -245,6 +267,20 @@ describe("끊김·재접속·중복 접속", () => {
 });
 
 describe("저장·복구", () => {
+  it("excluded가 없던 저장분(배포 전 방)도 빈 목록으로, playerCount가 없던 경기도 그대로 읽힌다 (M5-74·Q19)", () => {
+    const old = initialState();
+    const oldSettings: Partial<typeof old.settings> = { ...old.settings };
+    delete oldSettings.excluded;
+    const parsed = RoomStateSchema.parse({
+      ...old,
+      phase: "countdown",
+      settings: oldSettings,
+      match: { round: 2, gameId: "gugudan", seed: 1, played: ["maze", "gugudan"] },
+    });
+    expect(parsed.settings.excluded).toEqual([]);
+    expect(parsed.match?.playerCount).toBeUndefined();
+  });
+
   it("DO가 다시 시작해도 방장·자리·설정이 남고, 연결이 없는 자리는 connected false로 복구된다", async () => {
     const { code, roomId, alice, bob } = await roomWithAliceAndBob();
     alice.send(settings({ capacity: 5 }));

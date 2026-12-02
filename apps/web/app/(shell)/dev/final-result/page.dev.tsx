@@ -48,7 +48,12 @@ function demo(query: URLSearchParams): { view: RoomView; ranking: RankEntry[]; m
       endsAt: null,
       hostId: "p0",
       players,
-      settings: { capacity: 12, rounds: ["gugudan", "flags", "odd-tile"], difficulty: "normal" },
+      settings: {
+        capacity: 12,
+        rounds: ["gugudan", "flags", "odd-tile"],
+        difficulty: "normal",
+        excluded: [],
+      },
     },
     ranking,
     me,

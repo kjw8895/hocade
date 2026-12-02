@@ -4,8 +4,9 @@ import { z } from "zod";
 /**
  * 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4).
  * 8: 로비 나가기 `leave` (SPEC M5-56) — 이전 서버는 모르는 메시지라 badMessage로 거부한다
+ * 9: 설정 `excluded`(무작위에서 뺄 게임, SPEC M5-74)
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -54,6 +55,11 @@ export const RoomSettingsSchema = z.object({
   /** 라운드별 게임 id 또는 "random", 1~5개 (SPEC Q13·Q14) */
   rounds: z.array(GameIdSchema).min(1).max(MAX_ROUNDS),
   difficulty: DifficultySchema,
+  /**
+   * 무작위 라운드에 나오지 않게 뺀 게임 id (SPEC M5-74). 지정 라운드에는 영향이 없다.
+   * 이 필드가 없던 저장분은 빈 목록
+   */
+  excluded: z.array(GameIdSchema).max(64).default([]),
 });
 export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
 

@@ -76,6 +76,29 @@ describe("1등", () => {
   });
 });
 
+describe("2명 (경기 중 한 명이 빠진 경우, SPEC Q19)", () => {
+  it("겹치면 두 번째 카드가 열릴 때 둘 다 도장, 1등 없음", () => {
+    const both = [taken("a", 3, 2), taken("b", 3, 2)];
+    expect(revealOrder(both, 1).map((c) => c.stampAt)).toEqual([1, 1]); // 카드 번호(0부터)
+    expect(winnerOf(both)).toBeNull();
+  });
+
+  it("다르면 작은 숫자부터 열고 도장 없이 큰 숫자가 1등", () => {
+    const apart = [unique("b", 3, 1), unique("a", 2, 2)];
+    const cards = revealOrder(apart, 1);
+    expect(cards.map((c) => [c.playerId, c.stampAt])).toEqual([
+      ["a", null],
+      ["b", null],
+    ]);
+    expect(winnerOf(apart)?.playerId).toBe("b");
+  });
+
+  it("간격 1.2초, 한 줄에 2명", () => {
+    expect(flipIntervalMs(2)).toBe(1_200);
+    expect(seatRows(2)).toEqual([2]);
+  });
+});
+
 describe("간격·자리", () => {
   it("한 명 간격은 min(1.2초, 8초 ÷ 인원)", () => {
     expect([1, 3, 6, 7, 12].map(flipIntervalMs)).toEqual([

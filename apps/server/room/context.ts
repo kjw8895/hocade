@@ -57,6 +57,11 @@ export const RoomStateSchema = z.object({
        * 재접속 때 다시 보내는 round.endsAt이 이것을 기준으로 한다. 이 필드가 없던 저장분은 state.endsAt으로 대신한다
        */
       playEndsAt: z.number().optional(),
+      /**
+       * 경기를 시작할 때의 인원. 라운드 게임은 이 인원으로 고른다 — 경기 중 인원이 바뀌어도 라운드를
+       * 바꾸거나 건너뛰지 않는다 (SPEC Q19, 2026-12-02 사용자 결정). 이 필드가 없던 저장분은 지금 인원으로 대신한다
+       */
+      playerCount: z.number().int().min(1).optional(),
     })
     .nullable()
     .default(null),

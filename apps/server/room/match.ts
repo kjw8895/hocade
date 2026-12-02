@@ -105,8 +105,10 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
     return ctx.send(player.playerId, { t: "error", code: "notHost" });
   }
   if (msg.t === "rematch") return backToLobby(ctx);
-  // 지정 게임이 지금 인원과 맞지 않거나 1인 후보가 없으면 시작하지 않는다 (SPEC Q15·Q17, 웹은 버튼을 막는다)
-  if (blockedRounds(state.settings.rounds, state.players.length, ctx.games).length > 0) {
+  // 지정 게임이 지금 인원과 맞지 않거나 무작위 후보(뺀 게임·뒤 라운드 지정 게임 제외)가 없으면 시작하지 않는다
+  // (SPEC Q15·Q17·M5-74, 웹은 버튼을 막는다)
+  const { rounds, excluded } = state.settings;
+  if (blockedRounds(rounds, state.players.length, ctx.games, excluded).length > 0) {
     return ctx.send(player.playerId, { t: "error", code: "badSettings" });
   }
   return nextRound(ctx);
@@ -206,19 +208,21 @@ export async function handle(ctx: RoomContext, player: Player, msg: MatchMsg): P
 }
 
 /**
- * 다음 라운드로 (로비에서 시작할 때는 state.match가 없어 1라운드부터): 지금 인원으로 할 수 있는 게임이 있는
- * 첫 라운드의 카운트다운에 들어간다. 그런 라운드가 남아 있지 않으면 최종 결과로 (건너뛴 라운드는 결과 없음, SPEC Q19).
- * 시작 때는 blockedRounds로 1라운드를 확인했으므로 늘 카운트다운으로 간다.
- * 인원은 자리 수(재접속 유예 중 포함)다 — 끊긴 사람도 유예 동안은 참가자로 센다 (SPEC Q19)
+ * 다음 라운드로 (로비에서 시작할 때는 state.match가 없어 1라운드부터). 라운드 게임은 **경기를 시작할 때의 인원**으로
+ * 고른다: 경기 중 인원이 바뀌어도 라운드를 바꾸거나 건너뛰지 않는다 (SPEC Q19, 2026-12-02 사용자 결정. 눈치 숫자도
+ * 3명으로 시작했으면 2명이 돼도 그대로 한다). 시작 때 blockedRounds로 모든 라운드를 확인했으므로 늘 게임이 정해진다.
+ * 무작위 후보는 뺀 게임·뒤 라운드 지정 게임을 뺀다 (SPEC M5-74, Q14).
+ * 배포로 게임이 빠져 고를 게임이 없는 라운드만 건너뛰고, 남은 라운드가 없으면 최종 결과로
  */
 async function nextRound(ctx: RoomContext): Promise<void> {
   const state = ctx.state;
   const played = state.match?.played ?? [];
+  const playerCount = state.match?.playerCount ?? state.players.length;
+  const { rounds, excluded } = state.settings;
   const rng = createRng(newSeed());
-  for (let round = (state.match?.round ?? 0) + 1; round <= state.settings.rounds.length; round++) {
-    const slot = state.settings.rounds[round - 1]!;
-    const id = pickRoundGame(slot, state.players.length, played, ctx.games, rng);
-    if (id) return enterCountdown(ctx, round, ctx.games[id]!);
+  for (let round = (state.match?.round ?? 0) + 1; round <= rounds.length; round++) {
+    const id = pickRoundGame(rounds, round - 1, playerCount, played, ctx.games, rng, excluded);
+    if (id) return enterCountdown(ctx, round, ctx.games[id]!, playerCount);
   }
   return enterFinal(ctx);
 }
@@ -227,7 +231,12 @@ async function nextRound(ctx: RoomContext): Promise<void> {
  * 라운드 시작: 시드를 정하고 카운트다운에 들어간다. round 메시지(게임·시드·플레이 종료 시각)를 이때 보내
  * 카운트다운 동안 게임 설명을 보여 줄 수 있게 한다 (SPEC Q44). 메시지는 데이터 먼저, 페이즈 patch 나중
  */
-async function enterCountdown(ctx: RoomContext, round: number, game: GameModule): Promise<void> {
+async function enterCountdown(
+  ctx: RoomContext,
+  round: number,
+  game: GameModule,
+  playerCount: number,
+): Promise<void> {
   const state = ctx.state;
   const seed = newSeed();
   const endsAt = Date.now() + countdownMs(game);
@@ -241,6 +250,7 @@ async function enterCountdown(ctx: RoomContext, round: number, game: GameModule)
     results: state.match?.results ?? [],
     ranking: [],
     playEndsAt: endsAt + game.manifest.durationSec * 1000,
+    playerCount,
   };
   await enterPhase(ctx, {
     t: "round",

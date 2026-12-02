@@ -95,6 +95,14 @@
     "roundGame": "Round {n} game",
     "roundShort": "R{n}",
     "roundGameValue": "Round {n} game: {name}",
+    "excluded": "Games left out of random",
+    "excludedNone": "None",
+    "excludedCount": "{n}",
+    "excludedHelp": "Checked games never come up at random. Rounds you picked yourself stay as they are.",
+    "excludedPool": "Picking from {n} games",
+    "excludedNotFit": "Can't come up with {count} players",
+    "includeAll": "Include all",
+    "readExcluded": "Left out of random: {names}",
     "pickGame": "Choose the round {n} game",
     "close": "Close",
     "fixedDifficulty": "fixed difficulty",
@@ -105,11 +113,13 @@
     "start": "Start",
     "leave": "Leave",
     "blocked": "{rounds} can't be played with {count} players. Change the game or invite more friends.",
+    "blockedExcluded": "No game is left to pick at random for {rounds}. Leave out fewer games or change the rounds you picked.",
     "rejected": {
       "notHost": "Only the host can change this.",
       "capacity": "The room size can't be smaller than the number of players.",
       "rounds": "That game can't be chosen. Please refresh and try again.",
       "difficulty": "That difficulty can't be chosen. Please refresh and try again.",
+      "excluded": "That game can't be excluded. Refresh and try again.",
       "unknown": "Those settings can't be used right now."
     }
   },

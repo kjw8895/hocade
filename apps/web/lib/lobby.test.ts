@@ -15,11 +15,17 @@ import {
   gameT,
   isDifficultyFixed,
   isRegisteredGame,
+  withExcludedToggle,
   withRoundCount,
   withRoundGame,
 } from "./lobby";
 
-const SETTINGS = { capacity: 12, rounds: ["random", "gugudan", "random"], difficulty: "normal" };
+const SETTINGS = {
+  capacity: 12,
+  rounds: ["random", "gugudan", "random"],
+  difficulty: "normal",
+  excluded: [] as string[],
+};
 
 /** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
 const withHidden: GameRegistry = {
@@ -129,13 +135,36 @@ describe("설정 거부 사유", () => {
   });
 
   it("정원 → 라운드 게임 → 난이도 순서로 가린다", () => {
-    const bad = { capacity: 2, rounds: ["없는-게임"], difficulty: "nightmare" };
+    const bad = { capacity: 2, rounds: ["없는-게임"], difficulty: "nightmare", excluded: [] };
     expect(badSettingsReason(bad, 5)).toBe("capacity");
     expect(badSettingsReason({ ...bad, capacity: 12 }, 5)).toBe("rounds");
   });
 
-  it("셋 다 맞으면 null (서버가 더 아는 경우)", () => {
+  it("고를 수 없는 게임이나 같은 게임을 두 번 뺐으면 뺀 게임 (M5-74)", () => {
+    expect(badSettingsReason({ ...SETTINGS, excluded: ["없는-게임"] }, 2)).toBe("excluded");
+    expect(badSettingsReason({ ...SETTINGS, excluded: ["random"] }, 2)).toBe("excluded");
+    expect(badSettingsReason({ ...SETTINGS, excluded: ["maze", "maze"] }, 2)).toBe("excluded");
+    // 다 빼도 설정으로는 받는다 (시작 버튼이 막는다)
+    expect(
+      badSettingsReason({ ...SETTINGS, excluded: Object.keys(SELECTABLE_GAMES) }, 2),
+    ).toBeNull();
+  });
+
+  it("모두 맞으면 null (서버가 더 아는 경우)", () => {
     expect(badSettingsReason(SETTINGS, 2)).toBeNull();
+  });
+});
+
+describe("withExcludedToggle (무작위에서 뺄 게임, M5-74)", () => {
+  it("없으면 넣고 있으면 빼며, 고를 수 있는 게임 순서로 정렬한다", () => {
+    const ids = Object.keys(SELECTABLE_GAMES);
+    const [first, second] = [ids[0]!, ids[1]!];
+    const a = withExcludedToggle(SETTINGS, second);
+    const b = withExcludedToggle(a, first);
+    expect(b.excluded).toEqual([first, second]);
+    expect(withExcludedToggle(b, second).excluded).toEqual([first]);
+    // 나머지 설정은 그대로
+    expect(b.rounds).toEqual(SETTINGS.rounds);
   });
 });
 

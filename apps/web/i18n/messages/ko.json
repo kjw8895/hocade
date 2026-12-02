@@ -95,6 +95,14 @@
     "roundGame": "{n}라운드 게임",
     "roundShort": "{n}R",
     "roundGameValue": "{n}라운드 게임: {name}",
+    "excluded": "무작위에서 뺄 게임",
+    "excludedNone": "없음",
+    "excludedCount": "{n}개",
+    "excludedHelp": "체크한 게임은 무작위로 나오지 않아요. 직접 고른 라운드는 그대로예요.",
+    "excludedPool": "{n}개 중에서 골라요",
+    "excludedNotFit": "지금 인원({count}명)으로는 안 나와요",
+    "includeAll": "모두 넣기",
+    "readExcluded": "무작위에서 뺀 게임: {names}",
     "pickGame": "{n}라운드 게임 고르기",
     "close": "닫기",
     "fixedDifficulty": "난이도 고정",
@@ -105,11 +113,13 @@
     "start": "시작하기",
     "leave": "나가기",
     "blocked": "{rounds}는 지금 인원({count}명)으로 할 수 없어요. 게임을 바꾸거나 친구를 더 부르세요.",
+    "blockedExcluded": "{rounds}는 무작위로 나올 게임이 없어요. 뺀 게임이나 직접 고른 게임을 줄여 주세요.",
     "rejected": {
       "notHost": "방장만 바꿀 수 있어요.",
       "capacity": "지금 인원보다 작은 정원으로는 바꿀 수 없어요.",
       "rounds": "고를 수 없는 게임이 들어 있어요. 새로고침하고 다시 해 주세요.",
       "difficulty": "고를 수 없는 난이도예요. 새로고침하고 다시 해 주세요.",
+      "excluded": "고를 수 없는 게임을 뺐어요. 새로고침하고 다시 해 주세요.",
       "unknown": "지금은 쓸 수 없는 설정이에요."
     }
   },
