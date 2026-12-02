@@ -386,10 +386,11 @@ describe("10초세기 (M5-11): 브라우저 기록을 쓰고, 받은 시각과 2
     parallelRound.onMessage(ctx, TEN, as("g_alice"), answer(1, 10_000)); // 기회는 한 번
     nowSpy.mockRestore();
 
+    // 보통도 10초 초과·안 멈춤은 탈락이다 (M5-73). 받은 시각으로 대신한 기록(13.00초)도 같은 기준
     expect(parallelRound.end(ctx, TEN)).toEqual([
       { playerId: "g_alice", rank: 1, value: 10, record: 9_990 },
-      { playerId: "g_bob", rank: 2, value: 3_000, record: 13_000 },
-      { playerId: "g_carol", rank: 3, value: 10_000 },
+      { playerId: "g_bob", rank: 3, value: 3_000, record: 13_000, eliminated: true },
+      { playerId: "g_carol", rank: 3, value: 10_000, eliminated: true },
     ]);
   });
 

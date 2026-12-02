@@ -11,16 +11,16 @@ export interface TenSecondsConfig {
   targetMs: number;
   /** 기록과 서버가 받은 시각의 차이가 이보다 크면 받은 시각을 기록으로 쓴다 (임시값) */
   toleranceMs: number;
-  /** 숫자를 가리기 시작하는 시각 (보통 5초·어려움 3초, 2026-11-30 사용자 결정). 화면에만 쓰고 채점에는 쓰지 않는다 */
+  /** 숫자를 가리기 시작하는 시각 (어려움 3초, 보통은 가리지 않음 M5-73). 화면에만 쓰고 채점에는 쓰지 않는다 */
   hideAfterMs: number | null;
-  /** 목표 시각을 넘기거나 멈추지 않으면 탈락 (어려움, 2026-12-01 사용자 결정 SPEC Q94) */
+  /** 목표 시각을 넘기거나 멈추지 않으면 탈락 (두 난이도 모두, SPEC Q94·M5-73) */
   eliminateOver: boolean;
 }
 
 const BASE = { targetMs: 10_000, toleranceMs: 2_000 } as const;
 
 export const CONFIGS = {
-  normal: { ...BASE, hideAfterMs: 5_000, eliminateOver: false },
+  normal: { ...BASE, hideAfterMs: null, eliminateOver: true },
   hard: { ...BASE, hideAfterMs: 3_000, eliminateOver: true },
 } as const satisfies Record<TenSecondsDifficulty, TenSecondsConfig>;
 
@@ -46,6 +46,14 @@ export function stopRecord(
     first.value !== undefined && Math.abs(first.value - first.atMs) <= cfg.toleranceMs;
   const raw = trusted ? first.value! : first.atMs;
   return Math.round(raw / UNIT_MS) * UNIT_MS;
+}
+
+/**
+ * 멈춘 기록(1/100초 반올림 뒤)이 목표 시각을 넘었는지. 10.00초는 넘지 않음, 10.01초부터 넘음.
+ * 탈락 판정과 씬의 빨간 숫자(M5-73)가 같은 경계를 쓰도록 여기 하나만 둔다
+ */
+export function isOver(recordMs: number, cfg: TenSecondsConfig): boolean {
+  return cfg.eliminateOver && Math.round(recordMs / UNIT_MS) * UNIT_MS > cfg.targetMs;
 }
 
 export const rules = {
@@ -75,13 +83,13 @@ export const rules = {
   },
 
   /**
-   * 탈락: 어려움에서 기록(1/100초 반올림 뒤)이 목표 시각을 넘거나 멈추지 않았다. 10.00초는 통과, 10.01초부터 탈락.
+   * 탈락: 기록(1/100초 반올림 뒤)이 목표 시각을 넘거나 멈추지 않았다. 10.00초는 통과, 10.01초부터 탈락.
    * 탈락자는 공동 꼴찌, 0점이다 (SPEC Q94)
    */
   eliminated(results: readonly AnswerResult[], cfg: TenSecondsConfig): boolean {
     if (!cfg.eliminateOver) return false;
     const record = stopRecord(results, cfg);
-    return record === undefined || record > cfg.targetMs;
+    return record === undefined || isOver(record, cfg);
   },
 
   /** 순위표에 함께 보여 줄 멈춘 기록 */

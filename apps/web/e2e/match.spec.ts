@@ -200,7 +200,7 @@ function chunksAfterPlaying(page: Page): Promise<string[]> {
   });
 }
 
-// M10-26: 10초세기 어려움 라운드의 설명에만 탈락 안내가 빨간 글씨로 붙는다 (보통·다른 게임은 위 테스트)
+// M10-26: 10초세기 라운드의 설명에 탈락 안내가 빨간 글씨로 붙는다 (보통도 같은 문구 M5-73, 안내 없는 게임은 위 테스트)
 test("10초세기 어려움 설명에 탈락 안내", async ({ browser }, info) => {
   const page = await newPage(browser);
   await createRoomInUI(page);
