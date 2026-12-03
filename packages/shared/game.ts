@@ -360,14 +360,22 @@ export interface LaneSnapshot {
   events?: LaneEvent[];
 }
 
+/** lane 그리기 한 사람분: encode한 앞뒤 몸과 그 사이 비율 alpha(0~1) */
+export interface LaneDraw {
+  prev: unknown;
+  curr: unknown;
+  alpha: number;
+}
+
 /**
- * lane 연결의 net.frame()이 돌려주는 그릴 상태 (SPEC M5-52, ADR-35). 둘 다 encode한 몸·LaneSnapshot이다.
- * - `me`: 내 몸의 직전 걸음(prev)과 지금 걸음(curr), 그 사이 비율 alpha(0~1). 걸음 시계 기준이라 한 걸음(1000 / tickRate ms) 늦게 그린다
- * - `past`: 상대를 그릴 과거 스냅샷 둘(from·to)과 그 사이 비율. 로컬 루프(혼자)에는 없다
+ * lane 연결의 net.frame()이 돌려주는 그릴 상태 (SPEC M5-52·M5-76, ADR-35·ADR-46). 몸은 encode한 값이다.
+ * - `me`: 내 몸의 직전 걸음(prev)과 지금 걸음(curr), 그 사이 비율. 걸음 시계 기준이라 한 걸음(1000 / tickRate ms) 늦게 그린다
+ * - `others`: 상대마다 **걸음 번호 축**에서 그릴 앞뒤 몸과 비율. 재생 걸음 = 걸음 시계 − 그 사람의 지연(도착 흔들림에 맞춰
+ *   자동 조절). `done`은 재생 걸음이 결승 걸음을 지났는지. 로컬 루프(혼자)에는 없다
  */
 export interface LaneFrame {
-  me?: { prev: unknown; curr: unknown; alpha: number };
-  past?: { from: LaneSnapshot; to: LaneSnapshot; alpha: number };
+  me?: LaneDraw;
+  others?: Record<PlayerId, LaneDraw & { done: boolean }>;
 }
 
 /** 게임 목록(packages/games/index.ts)과 room/match.ts가 다루는 묶음. kind로 rules 형태가 정해진다 */

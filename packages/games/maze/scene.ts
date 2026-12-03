@@ -1,11 +1,12 @@
 // 미로탈출 씬 (docs/GAMES.md "미로탈출 › 화면", SPEC M5-51). 스냅샷(LaneSnapshot)을 그리기만 한다: 판정은 rules.ts가 한다.
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 //
-// 나는 snapshot(예측)으로, 상대는 past(조금 과거의 서버 상태)로 그린다. 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고,
-// 돌려받은 LaneFrame의 비율(걸음 시계 기준)로 걸음 사이를 보간한다 (ADR-35). frame이 없는 동안(카운트다운 미리보기)은
-// onSnapshot으로 받은 상태를 그린다.
+// 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고, 돌려받은 LaneFrame으로 그린다: 나는 내 걸음 사이(예측, ADR-35),
+// 상대는 그 사람의 걸음 번호 축에서 조금 과거(ADR-46). frame이 없는 동안(카운트다운 미리보기)은 onSnapshot으로 받은
+// 상태를 그린다.
 // 무대: 라운드 시드로 서버와 같은 미로를 만들고, snapshot의 events(서버 사건 + 내 예측 사건, SPEC M5-50)를 차례로 반영한다.
-// 상대가 부순 벽은 알림을 받는 즉시 사라진다 — 상대 캐릭터는 과거로 그리므로 동작보다 최대 0.1초 먼저일 수 있다 (사용자 결정).
+// 상대가 부순 벽은 알림을 받는 즉시 사라진다. 상대 캐릭터는 재생 지연만큼 과거로 그리므로 동작보다 대개 0.25~0.45초 먼저일
+// 수 있다 (사용자 결정, SPEC Q107).
 // 미로 전체를 한 화면에 그린다 (카메라 고정). 무대는 B 돌담 (시안 M5-49, 사용자 결정)
 import type {
   GameScene,
@@ -138,7 +139,8 @@ export const scene: GameScene = {
             const from = id === ctx.me ? raw : old.bodies[id];
             if (from !== undefined) this.receive(id, from);
           }
-          for (const id of Object.keys(now.done ?? {})) this.done.add(id);
+          // 상대의 결승 표시는 그리는 시점(past·frame)에 맞춘다: 스냅샷이 오는 즉시 켜면 아직 오르는 중인 상대가 환호한다
+          if (now.done?.[ctx.me] !== undefined) this.done.add(ctx.me);
           for (const id of Object.keys(old.done ?? {})) this.done.add(id);
         });
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsubscribe?.());
@@ -236,18 +238,10 @@ export const scene: GameScene = {
             k: f.me.alpha,
           });
         }
-        if (f?.past) {
-          for (const [id, raw] of Object.entries(f.past.to.bodies)) {
-            if (id === ctx.me) continue;
-            const from = f.past.from.bodies[id];
-            const curr = rules.decode(raw);
-            out.set(id, {
-              prev: from === undefined ? curr : rules.decode(from),
-              curr,
-              k: f.past.alpha,
-            });
-          }
-          for (const id of Object.keys(f.past.to.done ?? {})) this.done.add(id);
+        for (const [id, o] of Object.entries(f?.others ?? {})) {
+          if (id === ctx.me) continue;
+          out.set(id, { prev: rules.decode(o.prev), curr: rules.decode(o.curr), k: o.alpha });
+          if (o.done) this.done.add(id);
         }
         return out;
       }

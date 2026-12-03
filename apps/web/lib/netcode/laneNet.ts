@@ -7,8 +7,11 @@
 //              한 번에 behindSteps(1초)까지만 따라잡는다 — 그보다 늦으면 서버가 입력 없음으로 채운 걸음에서 이어 간다
 //   서버 snap → 내 몸 = 서버 몸 + ack 이후 내 입력을 다시 적용. 서버도 같은 입력을 같은 순서로 한 걸음씩 쓰므로 결과가 같다 —
 //              네트워크가 늦어도 내 캐릭터는 고쳐지지 않는다 (서버가 뒤처진 나를 입력 없음으로 채웠을 때만 바뀐다)
-//   그리기   → frame()이 내 몸의 직전·지금 걸음과 걸음 시계로 잰 비율을, 상대는 시계로 잰 과거 시점(INTERP_TICKS 스냅샷 전)의
-//              앞뒤 스냅샷과 비율을 돌려준다 (LaneFrame). 받은 시각 기준 보간이 아니라 시계 기준이라 도착 간격이 흔들려도 고르다
+//   그리기   → frame()이 내 몸의 직전·지금 걸음과 걸음 시계로 잰 비율을 돌려준다 (LaneFrame.me). 상대도 같은 걸음 시계의
+//              **걸음 번호 축**에서 그린다 (LaneFrame.others, SPEC M5-76·ADR-46): 스냅샷마다 사람별로 (ack, 몸)을 쌓고,
+//              재생 걸음(걸음 시계 − 그 사람의 지연 D) 앞뒤 기록을 보간한다. 스냅샷의 상대 몸은 그 시각의 몸이 아니라 서버가
+//              그때까지 받은 걸음의 몸이라, 스냅샷 tick 축으로 보간하면 상대 업로드 흔들림이 0걸음·6걸음으로 그림에 섞였다.
+//              D는 도착 흔들림을 재서 자동으로 맞춘다 (LANE_DRAW)
 //   공유 사건 → (emit·apply가 있는 게임, SPEC M5-50·ADR-36) 무대 = 시드 world + 서버 사건 전부 + 내 예측 사건. 서버 사건은 모두
 //              ack 이전에 적용된 것이라(at[나] ≤ ack) 다시 적용하기 전에 먼저 반영하고, ack 이후 내 걸음이 낸 사건은 걸음마다 바로
 //              반영한다 — 내가 부순 벽은 내 화면에서 바로 사라진다. 남의 사건이 이미 예측한 내 걸음 사이에 끼어들었을 때만
@@ -24,18 +27,51 @@ import {
 import type {
   GameManifest,
   GameSceneContext,
+  LaneDraw,
   LaneEvent,
   LaneFrame,
   LaneRules,
   LaneSnapshot,
+  PlayerId,
 } from "@hocade/shared";
 import { latchButtons } from "./predict";
-import { INTERP_TICKS, type SnapIn } from "./realtimeNet";
+import type { SnapIn } from "./realtimeNet";
 
 /** ack 안 된 입력을 이만큼만 들고 있는다 (서버가 오래 안 쓰면 오래된 것부터 버린다) — 6초 */
 const MAX_UNACKED_MS = 6000;
-/** 과거 스냅샷을 몇 개까지 들고 있는가 */
-const PAST_KEEP = 40;
+/** 상대마다 (걸음, 몸) 기록을 이만큼만 들고 있는다 (스냅샷 20Hz에서 6초) */
+const TRACK_KEEP = 120;
+
+/**
+ * 상대 재생 지연 D의 자동 조절 (SPEC Q105, ADR-46). 매 프레임 "필요한 D"(걸음 시계 − 받은 최신 걸음 + 한 묶음)를 재서
+ * 최근 windowMs 동안의 pct 백분위 + marginMs를 목표로 옮긴다. 갑자기 옮기면 상대가 튀므로 재생 속도로만 바꾼다:
+ * 늘릴 때는 1 − rateUp배(0.9배)까지 느리게, 줄일 때는 1 + rateDown배(1.05배)까지 빠르게. 늘리기를 더 빠르게 둔 것은
+ * 도착이 갑자기 늦어질 때 버퍼가 바닥나 멈추는 것을 줄이기 위해서다 (2026-12-03 실측 재생: 둘 다 0.05면 고르게 오던
+ * 상대가 이전보다 나빠지는 경우가 있었고, 0.1이면 모든 기록에서 멈춤 1% 이하, 평균 D는 약 10ms 늘었다).
+ * 하한 minMs, 상한은 뒤처짐 한도(LANE_MAX_BEHIND_MS: 그보다 늦은 사람은 서버가 입력 없음으로 채운다). 처음은 startMs
+ */
+export const LANE_DRAW = {
+  startMs: 150,
+  minMs: 50,
+  windowMs: 3000,
+  pct: 0.98,
+  marginMs: 10,
+  rateUp: 0.1,
+  rateDown: 0.05,
+} as const;
+
+/** 상대 한 사람의 기록과 재생 지연 */
+interface Track {
+  /** 걸음 번호 순 (ack, encode한 몸). 같은 걸음은 한 번만 */
+  samples: { step: number; body: unknown }[];
+  /** 결승 걸음 (스냅샷 done) */
+  finish?: number;
+  delayMs: number;
+  /** 최근 windowMs 동안 프레임마다 잰 필요한 D */
+  need: { at: number; ms: number }[];
+  /** D를 마지막으로 옮긴 시각 */
+  movedAt?: number;
+}
 
 export interface LaneNetOptions {
   rules: LaneRules;
@@ -58,6 +94,8 @@ export interface LaneNet {
   tick(): void;
   /** 마지막으로 씬에 넘긴 스냅샷 (E2E·디버그용) */
   lastSnapshot(): unknown;
+  /** 상대마다 지금 재생 지연 D (ms, 테스트·디버그용) */
+  delays(): Record<PlayerId, number>;
   dispose(): void;
 }
 
@@ -66,6 +104,7 @@ const clamp01 = (v: number) => (v > 1 ? 1 : v > 0 ? v : 0);
 export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const { rules, manifest, me, send } = opts;
   const { stepMs, snapMs, stepsPerMessage, maxSteps, behindSteps } = laneTiming(manifest);
+  const maxDelayMs = behindSteps * stepMs;
   const maxUnacked = Math.ceil(MAX_UNACKED_MS / stepMs);
   const cfg = rules.config(opts.difficulty);
   const seedWorld = rules.world(createRng(opts.seed), cfg);
@@ -94,7 +133,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
   /** 내 몸 예측 (서버 몸 + unacked)과 그 직전 걸음의 몸 (그리기 보간용) */
   let mine: unknown;
   let minePrev: unknown;
-  const past = new Map<number, LaneSnapshot>();
+  const tracks = new Map<PlayerId, Track>();
   let last: unknown;
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -137,25 +176,87 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     minePrev = prev;
   };
 
-  /** 상대를 그릴 과거 시점 (스냅샷 틱 단위, 소수): 걸음 시계로 잰 지금 − INTERP_TICKS. 가장 최근 스냅샷을 넘지 않는다 */
-  const pastFrame = (): LaneFrame["past"] => {
-    if (!base || past.size === 0) return undefined;
-    const ticks = [...past.keys()].sort((a, b) => a - b);
-    const at = Math.min(
-      base.tick,
-      Math.max(ticks[0]!, (stepClock() * stepMs) / snapMs - INTERP_TICKS),
+  /** 필요한 D를 재서 목표로 옮긴다 (프레임마다) */
+  const adjust = (t: Track, at: number, clockMs: number) => {
+    const latest = t.samples.at(-1)!.step;
+    t.need.push({ at, ms: clockMs - latest * stepMs + stepsPerMessage * stepMs });
+    while (t.need.length > 0 && t.need[0]!.at < at - LANE_DRAW.windowMs) t.need.shift();
+    const sorted = t.need.map((x) => x.ms).sort((a, b) => a - b);
+    const target = Math.min(
+      maxDelayMs,
+      Math.max(
+        LANE_DRAW.minMs,
+        sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * LANE_DRAW.pct))]! +
+          LANE_DRAW.marginMs,
+      ),
     );
-    let from = ticks[0]!;
-    let to = from;
-    for (const t of ticks) {
-      if (t <= at) from = t;
-      if (t >= at) {
-        to = t;
-        break;
+    const dt = t.movedAt === undefined ? 0 : Math.max(0, at - t.movedAt);
+    const diff = target - t.delayMs;
+    t.delayMs +=
+      diff > 0 ? Math.min(diff, dt * LANE_DRAW.rateUp) : Math.max(diff, -dt * LANE_DRAW.rateDown);
+    t.movedAt = at;
+  };
+
+  /** 상대마다 재생 걸음(걸음 시계 − D)의 앞뒤 기록과 비율. adjust면 D도 옮긴다 (frame만) */
+  const othersAt = (adjustDelay: boolean): NonNullable<LaneFrame["others"]> | undefined => {
+    if (clockStart === undefined || tracks.size === 0) return undefined;
+    const at = now();
+    const clockMs = at - clockStart;
+    const out: NonNullable<LaneFrame["others"]> = {};
+    for (const [id, t] of tracks) {
+      if (adjustDelay) adjust(t, at, clockMs);
+      const s = (clockMs - t.delayMs) / stepMs;
+      const done = t.finish !== undefined && s >= t.finish;
+      const { samples } = t;
+      const lastSample = samples.at(-1)!;
+      // 받은 최신 걸음을 넘으면 거기서 멈춘다 (외삽하지 않는다). 가장 오래된 기록보다 앞이면 그 기록
+      if (s >= lastSample.step) {
+        out[id] = { prev: lastSample.body, curr: lastSample.body, alpha: 1, done };
+        continue;
       }
+      let k = samples.length - 1;
+      while (k > 0 && samples[k - 1]!.step > s) k -= 1;
+      const a = samples[Math.max(0, k - 1)]!;
+      const b = samples[k]!;
+      const draw: LaneDraw =
+        a === b || s <= a.step
+          ? { prev: a.body, curr: a.body, alpha: 1 }
+          : { prev: a.body, curr: b.body, alpha: clamp01((s - a.step) / (b.step - a.step)) };
+      out[id] = { ...draw, done };
     }
-    const alpha = to === from ? 0 : clamp01((at - from) / (to - from));
-    return { from: past.get(from)!, to: past.get(to)!, alpha };
+    return out;
+  };
+
+  /** onSnapshot의 세 번째 인자: 상대를 지금 그리는 모습 (카운트다운 미리보기·결승 표시용) */
+  const shown = (): LaneSnapshot | undefined => {
+    const o = othersAt(false);
+    if (!o) return undefined;
+    const bodies: LaneSnapshot["bodies"] = {};
+    const done: Record<PlayerId, number> = {};
+    for (const [id, d] of Object.entries(o)) {
+      bodies[id] = d.alpha < 0.5 ? d.prev : d.curr;
+      if (d.done) done[id] = tracks.get(id)!.finish!;
+    }
+    return Object.keys(done).length > 0 ? { bodies, done } : { bodies };
+  };
+
+  /** 스냅샷의 상대 몸을 사람별 걸음 번호 기록에 쌓는다 */
+  const record = (raw: LaneSnapshot, ack: Record<PlayerId, number> | undefined) => {
+    for (const [id, body] of Object.entries(raw.bodies)) {
+      const step = ack?.[id];
+      if (id === me || step === undefined) continue;
+      let t = tracks.get(id);
+      if (!t) {
+        t = { samples: [], delayMs: LANE_DRAW.startMs, need: [] };
+        tracks.set(id, t);
+      }
+      const finish = raw.done?.[id];
+      if (finish !== undefined) t.finish = finish;
+      const lastStep = t.samples.at(-1)?.step;
+      if (lastStep !== undefined && step <= lastStep) continue;
+      t.samples.push({ step, body });
+      if (t.samples.length > TRACK_KEEP) t.samples.shift();
+    }
   };
 
   const emit = () => {
@@ -164,9 +265,8 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     if (mine !== undefined) snapshot.bodies[me] = rules.encode(mine);
     if (myEvents.length > 0) snapshot.events = [...serverEvents, ...myEvents];
     last = snapshot;
-    const p = pastFrame();
-    const shown = p ? (p.alpha < 0.5 ? p.from : p.to) : undefined;
-    for (const cb of listeners) cb(snapshot, base.raw, shown);
+    const past = shown();
+    for (const cb of listeners) cb(snapshot, base.raw, past);
   };
 
   const flush = () => {
@@ -223,8 +323,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       clockStart = Math.min(clockStart, now() - (ack + behindSteps) * stepMs);
     }
     base = { tick: snap.tick, raw, ack };
-    past.set(snap.tick, raw);
-    for (const t of past.keys()) if (t < snap.tick - PAST_KEEP) past.delete(t);
+    record(raw, snap.ack);
     repredict();
     emit();
   };
@@ -239,8 +338,8 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       const alpha = done() || seq >= maxSteps || behind ? 1 : clamp01(stepClock() - seq);
       out.me = { prev: rules.encode(minePrev ?? mine), curr: rules.encode(mine), alpha };
     }
-    const p = pastFrame();
-    if (p) out.past = p;
+    const others = othersAt(true);
+    if (others) out.others = others;
     return out;
   };
 
@@ -256,7 +355,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       },
       onSnapshot(cb) {
         listeners.add(cb);
-        if (last !== undefined) cb(last, base?.raw, pastFrame()?.from);
+        if (last !== undefined) cb(last, base?.raw, shown());
         return () => listeners.delete(cb);
       },
       frame,
@@ -264,6 +363,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     receive,
     tick: pump,
     lastSnapshot: () => last,
+    delays: () => Object.fromEntries([...tracks].map(([id, t]) => [id, t.delayMs])),
     dispose() {
       if (timer !== undefined) clearInterval(timer);
       timer = undefined;
@@ -271,7 +371,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       unacked = [];
       pending = [];
       base = null;
-      past.clear();
+      tracks.clear();
       clockStart = undefined;
       world = seedWorld;
       serverEvents = [];
