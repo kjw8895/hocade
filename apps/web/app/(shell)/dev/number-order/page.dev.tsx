@@ -27,7 +27,11 @@ export default function NumberOrderDemoPage() {
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
   const [result, setResult] = useState<RankEntry | null>(null);
   const [left, setLeft] = useState<number>(manifest.durationSec);
-  const [setup, setSetup] = useState<{ loop: LocalBoardLoop; ctx: GameSceneContext } | null>(null);
+  const [setup, setSetup] = useState<{
+    loop: LocalBoardLoop;
+    ctx: GameSceneContext;
+    lang: Locale;
+  } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -60,7 +64,7 @@ export default function NumberOrderDemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, numberOrder: loop.peek };
-    setSetup({ loop, ctx });
+    setSetup({ loop, ctx, lang });
     setResult(null);
     setLeft(manifest.durationSec);
 
@@ -74,7 +78,7 @@ export default function NumberOrderDemoPage() {
       loop.stop();
       keyboard.dispose();
     };
-  }, [round, difficulty]);
+  }, [round, difficulty, lang]);
 
   return (
     <>
@@ -103,7 +107,7 @@ export default function NumberOrderDemoPage() {
         {scene && setup && (
           <GameCanvas
             // key는 setup에서 뽑는다. state가 먼저 바뀌면 캔버스가 예전 ctx로 리마운트된다 (M3-13)
-            key={`${setup.ctx.seed}-${setup.ctx.difficulty}`}
+            key={`${setup.ctx.seed}-${setup.ctx.difficulty}-${setup.lang}`}
             width={720}
             height={1280}
             className="h-full w-full overflow-hidden rounded"

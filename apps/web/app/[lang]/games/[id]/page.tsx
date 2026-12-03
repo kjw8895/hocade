@@ -6,7 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "../../../../components/Footer";
 import { CreateRoom } from "../../../../components/Home";
-import { gameFacts, manifestOf, publicGameIds } from "../../../../lib/gameInfo";
+import { gameFacts, gameShotSrc, manifestOf, publicGameIds } from "../../../../lib/gameInfo";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { pageMetadata } from "../../../../lib/seo";
 import sizes from "../../../../public/games/sizes.json";
@@ -39,7 +39,7 @@ export async function generateMetadata({
     ogTitle: name,
     description: about(`${id}.summary`),
     // 공유 미리보기는 그 게임의 화면
-    image: { url: `/games/${id}.png`, width, height },
+    image: { url: gameShotSrc(id, lang as Locale), width, height },
   });
 }
 
@@ -78,7 +78,7 @@ export default async function GamePage({
 
       <Image
         className="border-ink mx-auto w-full max-w-sm rounded-2xl border-[3px]"
-        src={`/games/${id}.png`}
+        src={gameShotSrc(id, lang as Locale)}
         alt={t("screenshot", { name: text.name })}
         width={w}
         height={h}

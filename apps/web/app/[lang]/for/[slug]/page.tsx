@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "../../../../components/Footer";
 import { CreateRoom } from "../../../../components/Home";
+import { gameShotSrc } from "../../../../lib/gameInfo";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { pageMetadata } from "../../../../lib/seo";
 import { isUseCaseSlug, USE_CASE_SLUGS, useCaseGames } from "../../../../lib/useCases";
@@ -106,7 +107,7 @@ export default async function UseCasePage({
                   <Image
                     // 세로·가로 캔버스가 섞여 있어 잘라내지 않고 전체를 보여 준다 (홈 게임 카드와 같다)
                     className="bg-ground-deep border-ink aspect-[3/4] w-16 shrink-0 rounded-lg border-2 object-contain"
-                    src={`/games/${id}.png`}
+                    src={gameShotSrc(id, lang as Locale)}
                     alt={tGames("screenshot", { name })}
                     width={w}
                     height={h}

@@ -56,7 +56,8 @@ test("색인 페이지에 canonical·hreflang·OG가 있고 그림이 열린다"
   );
   await expect(head.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
-    `${SITE_URL}/games/gugudan.png`,
+    // 영어 페이지는 영어로 찍은 그림 (M10-39)
+    `${SITE_URL}/games/en/gugudan.png`,
   );
 
   // M10-18: 용도 페이지도 언어 짝(hreflang)과 OG 제목을 갖는다

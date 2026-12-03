@@ -183,9 +183,11 @@ export default function ${pascal(id)}DemoPage() {
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
   const [result, setResult] = useState<RankEntry | null>(null);
   const [left, setLeft] = useState<number>(manifest.durationSec);
-  const [setup, setSetup] = useState<{ loop: LocalParallelLoop; ctx: GameSceneContext } | null>(
-    null,
-  );
+  const [setup, setSetup] = useState<{
+    loop: LocalParallelLoop;
+    ctx: GameSceneContext;
+    lang: Locale;
+  } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -216,7 +218,7 @@ export default function ${pascal(id)}DemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
-    setSetup({ loop, ctx });
+    setSetup({ loop, ctx, lang });
     setResult(null);
     setLeft(manifest.durationSec);
 
@@ -230,7 +232,7 @@ export default function ${pascal(id)}DemoPage() {
       loop.stop();
       keyboard.dispose();
     };
-  }, [round, difficulty]);
+  }, [round, difficulty, lang]);
 
   return (
     <>
@@ -253,7 +255,7 @@ export default function ${pascal(id)}DemoPage() {
         {scene && setup && (
           <GameCanvas
             // key는 setup에서 뽑는다. state가 먼저 바뀌면 캔버스가 예전 ctx로 리마운트된다 (M3-13)
-            key={\`\${setup.ctx.seed}-\${setup.ctx.difficulty}\`}
+            key={\`\${setup.ctx.seed}-\${setup.ctx.difficulty}-\${setup.lang}\`}
             width={720}
             height={1280}
             className="h-full w-full overflow-hidden rounded"
@@ -469,7 +471,11 @@ export default function ${pascal(id)}DemoPage() {
   const [round, setRound] = useState(0);
   const [result, setResult] = useState<RankEntry | null>(null);
   const touch = useRef(createTouchState()).current;
-  const [setup, setSetup] = useState<{ loop: LocalLoop; ctx: GameSceneContext } | null>(null);
+  const [setup, setSetup] = useState<{
+    loop: LocalLoop;
+    ctx: GameSceneContext;
+    lang: Locale;
+  } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -503,14 +509,14 @@ export default function ${pascal(id)}DemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, ${c}: loop.peek };
-    setSetup({ loop, ctx });
+    setSetup({ loop, ctx, lang });
     setResult(null);
     loop.start();
     return () => {
       loop.stop();
       input.dispose();
     };
-  }, [round, touch]);
+  }, [round, touch, lang]);
 
   return (
     <>
@@ -519,7 +525,7 @@ export default function ${pascal(id)}DemoPage() {
         {scene && setup && (
           <GameCanvas
             // key는 round가 아니라 setup에서 뽑는다 (M3-13)
-            key={setup.ctx.seed}
+            key={\`\${setup.ctx.seed}-\${setup.lang}\`}
             width={720}
             height={1280}
             className="h-full w-full overflow-hidden rounded"
@@ -734,7 +740,7 @@ console.log(`
 다음 할 일:
   - docs/GAMES.md에 ${id} 규칙 절을 쓰고, SPEC.md에 작업 행이 있는지 확인
   - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
-  - 스크린샷: pnpm --filter @hocade/web screenshots (public/games/${id}.png, sizes.json)
+  - 스크린샷: pnpm --filter @hocade/web screenshots (언어마다 public/games/${id}.png·public/games/en/${id}.png, sizes.json)
   - 로비 아이콘: apps/web/public/games/icons/${id}.svg 자리 그림을 게임 그림으로 바꾼다 (64×64 흰 선)
   - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.status는 다 만들면 beta)
   - apps/web/e2e/dev-${id}.spec.ts 의 시나리오를 게임에 맞게 늘린다

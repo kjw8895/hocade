@@ -45,9 +45,11 @@ export default function TenSecondsDemoPage() {
   const [result, setResult] = useState<RankEntry | null>(null);
   const [leftMs, setLeftMs] = useState<number>(manifest.durationSec * 1000);
   const touch = useRef(createTouchState()).current;
-  const [setup, setSetup] = useState<{ loop: LocalParallelLoop; ctx: GameSceneContext } | null>(
-    null,
-  );
+  const [setup, setSetup] = useState<{
+    loop: LocalParallelLoop;
+    ctx: GameSceneContext;
+    lang: Locale;
+  } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -114,7 +116,7 @@ export default function TenSecondsDemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, tenSeconds: () => ({ ...loop.peek(), ...events }) };
-    setSetup({ loop, ctx });
+    setSetup({ loop, ctx, lang });
     setResult(null);
     setLeftMs(manifest.durationSec * 1000);
 
@@ -128,7 +130,7 @@ export default function TenSecondsDemoPage() {
       loop.stop();
       input.dispose();
     };
-  }, [round, difficulty, touch]);
+  }, [round, difficulty, touch, lang]);
 
   return (
     <>
@@ -163,7 +165,7 @@ export default function TenSecondsDemoPage() {
         {scene && setup && (
           <GameCanvas
             // key는 setup에서 뽑는다 (left-right 데모와 같은 이유, M3-13)
-            key={`${setup.ctx.seed}-${setup.ctx.difficulty}`}
+            key={`${setup.ctx.seed}-${setup.ctx.difficulty}-${setup.lang}`}
             width={720}
             height={1280}
             className="h-full w-full overflow-hidden rounded"
