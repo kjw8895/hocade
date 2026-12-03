@@ -97,6 +97,7 @@ export function statementsFor<K extends keyof MatchLog>(
             nickname: p.nickname,
             device: p.client.device,
             inApp: p.client.inApp,
+            country: p.client.country,
             isHost: p.ref === s.hostRef,
           }),
         ),

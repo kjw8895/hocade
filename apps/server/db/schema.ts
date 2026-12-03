@@ -50,6 +50,8 @@ export const matchPlayers = sqliteTable(
     inApp: text("in_app", {
       enum: ["kakaotalk", "instagram", "facebook", "naver", "line", ""],
     }).notNull(),
+    /** 접속 요청 request.cf.country (Cloudflare가 IP에서 뽑은 두 글자), 모르면 XX (device.ts, SPEC M7-22) */
+    country: text("country").notNull().default("XX"),
     /** 시작 때 방장이면 true */
     isHost: integer("is_host", { mode: "boolean" }).notNull(),
     /** 그 판에서 빠진 시각 (끝까지 하면 최종 결과 시각). 진행 중이면 null */

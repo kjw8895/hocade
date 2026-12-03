@@ -8,6 +8,13 @@
       "when": 1796223752784,
       "tag": "0000_match_log",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796294528378,
+      "tag": "0001_match_players_country",
+      "breakpoints": true
     }
   ]
 }

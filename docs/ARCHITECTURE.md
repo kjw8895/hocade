@@ -705,6 +705,7 @@ erDiagram
                   text nickname
                   text device "pc·mobile·tablet·unknown"
                   text in_app
+                  text country "request.cf.country, 모르면 XX"
                   int is_host
                   int left_at
                   text end_reason "finished·grace (kick·leave는 판 도중 없음)"
@@ -725,7 +726,7 @@ erDiagram
 - 경기 중에는 강퇴·나가기를 받지 않으므로(§6.5, `lobby.handle`) 판 도중 이탈은 모두 재접속 유예 만료다. 그래서 `end_reason`은 `finished`·`grace`만 나오고, `left_at`은 실제로 끊긴 시각보다 **유예(30초)만큼 늦다**. 마지막 라운드 결과 화면에서 끊긴 사람은 유예가 끝나기 전에 최종 결과에 들어가 `finished`와 순위로 남는다 (2026-12-03 사용자 결정: 끊긴 시각은 따로 기록하지 않는다). 컬럼의 `kick`·`leave`는 이유 값을 이용 통계(`LeaveReason`)와 같이 쓰려고 둔 것이다
 - 쓰기는 재시도하지 않는다. 배포로 DO가 재시작하는 순간 보내던 쓰기, D1 오류로 잃은 `finish`·`abandon`은 그 판을 `playing`으로 남긴다. 고쳐 쓰지 않고 **조회할 때 "시작 1시간이 지난 `playing` = 끝나지 않은 판"으로 해석**한다 (최대 5라운드라 한 판은 15분 안쪽, 2026-12-03 사용자 결정, INFRA §7)
 - 방 모듈은 `RoomContext.matchLog`(`apps/server/matchLog.ts`)로만 부르고 D1을 import하지 않는다. GameRoom이 쓰기를 **한 줄로 세워 순서대로** 보내고(호출 하나 = `db.batch` 하나), 기다리지 않으며, 실패하면 로그만 남기고 경기는 진행한다 (SPEC Q102 ③)
-- 기기는 웹소켓 접속 요청의 User-Agent로 판단해(`device.ts`) 방 상태 `clients`에 두고 `RoomPlayer`에는 넣지 않는다 (다른 참가자에게 보내지 않는다)
+- 기기는 웹소켓 접속 요청의 User-Agent로, 나라는 같은 요청의 `request.cf.country`(Cloudflare가 IP에서 뽑은 두 글자, 모르면 `XX`, SPEC M7-22)로 판단해(`device.ts`) 방 상태 `clients`에 두고 `RoomPlayer`에는 넣지 않는다 (다른 참가자에게 보내지 않는다). IP는 저장하지 않는다
 - 판 ID가 빈 값(M7-20 배포 전에 시작한 경기)이면 쓰지 않는다
 - 보관 90일. 하루 한 번 크론(`index.ts` `scheduled`)이 `started_at` 기준으로 지난 판과 하위 행을 지운다 (개인정보처리방침 2절)
 - 방 진행 중 상태는 D1이 아니라 **DO 메모리 + DO Storage**

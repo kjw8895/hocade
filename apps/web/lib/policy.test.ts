@@ -67,12 +67,14 @@ describe("정책 본문", () => {
     );
   });
 
-  it("개인정보처리방침에 판 기록(D1)의 항목과 보관 기간(90일)이 있다 (SPEC M7-21)", () => {
+  it("개인정보처리방침에 판 기록(D1)의 항목과 보관 기간(90일)이 있다 (SPEC M7-21·M7-22)", () => {
     const text = (sections: PolicySection[]) => sections.flatMap((s) => s.body).join("\n");
     const ko_ = text(ko.privacyPage.sections);
     const en_ = text(en.privacyPage.sections);
     for (const word of [
       "판 기록: 시작한 경기마다 게스트 ID, 닉네임, 기기 종류",
+      "접속한 나라",
+      "IP 주소는 저장하지 않아요",
       "방 코드와 방 식별값",
       "판 기록(D1)",
       "90일",
@@ -80,6 +82,8 @@ describe("정책 본문", () => {
       expect(ko_).toContain(word);
     for (const word of [
       "Match records: for every match that starts, we record your guest ID, nickname, device type",
+      "the country you connected from",
+      "your IP address is not stored",
       "room code and room identifier",
       "match records (D1)",
       "90 days after the match started",

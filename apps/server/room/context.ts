@@ -38,8 +38,8 @@ export const RoomStateSchema = z.object({
   /** 지금 페이즈가 끝나는 서버 절대 시각. lobby에서는 null (이 필드가 없던 저장분은 로비라 null) */
   endsAt: z.number().nullable().default(null),
   /**
-   * 자리마다 접속 기기 (판 기록 match_players, SPEC M7-21). players와 따로 두어 다른 참가자에게 보내지 않는다.
-   * 이 필드가 없던 저장분은 빈 값 → 기록에 unknown
+   * 자리마다 접속 기기·나라 (판 기록 match_players, SPEC M7-21·M7-22). players와 따로 두어 다른 참가자에게 보내지 않는다.
+   * 이 필드가 없던 저장분은 빈 값 → 기록에 unknown·XX. 나라가 없던 저장분은 country만 XX
    */
   clients: z.record(z.string(), ClientInfoSchema).default({}),
   /** 진행 중인 경기. lobby에서는 null (room/match.ts) */

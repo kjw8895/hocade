@@ -37,8 +37,12 @@ function start(log: MatchLog, matchId: string, startedAt = Date.now()) {
     roundCount: 2,
     difficulty: "normal",
     players: [
-      { ref: "g_alice", nickname: "앨리스", client: { device: "mobile", inApp: "kakaotalk" } },
-      { ref: "g_bob", nickname: "밥", client: { device: "pc", inApp: "" } },
+      {
+        ref: "g_alice",
+        nickname: "앨리스",
+        client: { device: "mobile", inApp: "kakaotalk", country: "KR" },
+      },
+      { ref: "g_bob", nickname: "밥", client: { device: "pc", inApp: "", country: "XX" } },
     ],
     excluded: ["maze", "flags"],
   });
@@ -100,6 +104,7 @@ describe("createMatchLog", () => {
         nickname: "앨리스",
         device: "mobile",
         inApp: "kakaotalk",
+        country: "KR",
         isHost: true,
         leftAt: 9000,
         endReason: "finished",
@@ -113,6 +118,7 @@ describe("createMatchLog", () => {
         nickname: "밥",
         device: "pc",
         inApp: "",
+        country: "XX",
         isHost: false,
         leftAt: 5000,
         endReason: "grace",
