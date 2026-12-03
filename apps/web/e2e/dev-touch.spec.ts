@@ -94,6 +94,43 @@ test("터치 데모: 조이스틱을 바깥까지 밀면 달리기, 당기면 �
   await expect(ring).toHaveAttribute("data-run", "false");
 });
 
+// M5-79: iOS는 조이스틱을 멈춘 채 오래 누르면 확대경을 띄웠다. 조작부에서 시작한 터치는 기본 동작을 막고,
+// 막아도 버튼 입력은 그대로 들어온다 (버튼은 터치 이벤트로 받는다)
+test("터치 데모: 조이스틱·버튼의 touchstart는 기본 동작이 막히고 입력은 들어온다", async ({
+  page,
+}) => {
+  await page.goto("/dev/touch");
+  const state = page.getByTestId("input-state");
+  const touch = (testId: string, type: "touchstart" | "touchend") =>
+    page.getByTestId(testId).evaluate((el, type) => {
+      const r = el.getBoundingClientRect();
+      const t = new Touch({
+        identifier: 7,
+        target: el,
+        clientX: r.left + r.width / 2,
+        clientY: r.top + r.height / 2,
+      });
+      const touches = type === "touchstart" ? [t] : [];
+      // dispatchEvent는 preventDefault가 불리면 false를 돌려준다
+      return el.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          touches,
+          targetTouches: touches,
+          changedTouches: [t],
+        }),
+      );
+    }, type);
+
+  expect(await touch("touch-joystick", "touchstart")).toBe(false);
+  await touch("touch-joystick", "touchend");
+  expect(await touch("touch-action1", "touchstart")).toBe(false);
+  await expect(state).toHaveText('{"move":{"x":0,"y":0},"action1":true,"action2":false}');
+  await touch("touch-action1", "touchend");
+  await expect(state).toHaveText('{"move":{"x":0,"y":0},"action1":false,"action2":false}');
+});
+
 // M10-28: 주 입력이 마우스인 데스크톱에서는 터치 조작부를 숨긴다 (키보드로 한다). 요소는 남아 있다
 test.describe("데스크톱", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });

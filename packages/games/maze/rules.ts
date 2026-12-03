@@ -180,6 +180,59 @@ function axis(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
 }
 
+/**
+ * 대각선으로 보는 기울기: 작은 쪽 성분이 큰 쪽의 tan 22.5°배 이상 (8방향 경계). 이보다 덜 기울이면 큰 쪽 하나로만 간다 (SPEC Q108)
+ */
+const DIAGONAL = Math.tan(Math.PI / 8);
+
+const isDiagonal = (dx: number, dy: number) =>
+  dx !== 0 &&
+  dy !== 0 &&
+  Math.min(Math.abs(dx), Math.abs(dy)) >= Math.max(Math.abs(dx), Math.abs(dy)) * DIAGONAL;
+
+/**
+ * 대각선 하위 걸음 하나 (SPEC M5-80). 민 방향 그대로 비스듬히 가고, 한 축이 막히면 열린 축으로 제 속도로 미끄러진다
+ * (큰 쪽 축부터, 봄버맨처럼). 위로 가다 11시로 밀면 왼쪽 벽을 따라 올라가다가, 왼쪽 길이 열리는 모서리를 비스듬히 돌아 들어간다.
+ * 두 축이 다 막혀 모서리에 걸리면 가려는 쪽 칸이 열린 통로의 가운데로 당긴다 (모서리 보정, 큰 쪽 축부터)
+ */
+function slide(w: MazeWorld, b: { x: number; y: number }, ux: number, uy: number, d: number) {
+  const go = (nx: number, ny: number) => {
+    if (collides(w, nx, ny)) return false;
+    b.x = nx;
+    b.y = ny;
+    return true;
+  };
+  if (go(b.x + ux * d, b.y + uy * d)) return;
+  const horizFirst = Math.abs(ux) >= Math.abs(uy);
+  const axes: [number, number][] = horizFirst
+    ? [
+        [Math.sign(ux), 0],
+        [0, Math.sign(uy)],
+      ]
+    : [
+        [0, Math.sign(uy)],
+        [Math.sign(ux), 0],
+      ];
+  for (const [ax, ay] of axes) if (go(b.x + ax * d, b.y + ay * d)) return;
+  for (const [ax, ay] of axes) {
+    const col = Math.round(b.x);
+    const row = Math.round(b.y);
+    if (isWall(w, col + ax, row + ay)) continue;
+    if (
+      ax !== 0 &&
+      b.y !== row &&
+      go(b.x, b.y + Math.sign(row - b.y) * Math.min(d, Math.abs(row - b.y)))
+    )
+      return;
+    if (
+      ay !== 0 &&
+      b.x !== col &&
+      go(b.x + Math.sign(col - b.x) * Math.min(d, Math.abs(col - b.x)), b.y)
+    )
+      return;
+  }
+}
+
 /** 한 하위 걸음 이동 거리 상한 (칸). 몸 반지름보다 충분히 작아 벽을 뚫고 지나가지 않는다 */
 const SUB_STEP = 0.05;
 
@@ -251,36 +304,51 @@ export const rules = {
     };
 
     if (dx !== 0 || dy !== 0) {
-      // 방향 4개로 양자화 (가로세로가 같으면 가로). 모서리 보정은 주축 기준
-      const horiz = Math.abs(dx) >= Math.abs(dy);
-      const ix = horiz ? Math.sign(dx) : 0;
-      const iy = horiz ? 0 : Math.sign(dy);
-      b.fx = ix as -1 | 0 | 1;
-      b.fy = iy as -1 | 0 | 1;
-      if (ix !== 0) b.facing = ix as -1 | 1;
       b.moving = true;
       const dist = (world.speed * Math.max(0, dtMs)) / 1000;
       const subs = Math.max(1, Math.ceil(dist / SUB_STEP));
       const d = dist / subs;
-      for (let k = 0; k < subs; k++) {
-        if (ix !== 0) {
-          const nx = b.x + ix * d;
-          if (!collides(world, nx, b.y)) b.x = nx;
-          // 모서리 보정: 가려는 쪽 칸이 열려 있으면 통로 가운데로 당긴다 (조이스틱으로도 좁은 통로에 쉽게 들어간다)
-          const row = Math.round(b.y);
-          const ahead = Math.round(b.x) + ix;
-          if (b.y !== row && !isWall(world, ahead, row) && Math.abs(b.y - row) < 0.5) {
-            const ny = b.y + Math.sign(row - b.y) * Math.min(d, Math.abs(row - b.y));
-            if (!collides(world, b.x, ny)) b.y = ny;
-          }
-        } else {
-          const ny = b.y + iy * d;
-          if (!collides(world, b.x, ny)) b.y = ny;
-          const col = Math.round(b.x);
-          const ahead = Math.round(b.y) + iy;
-          if (b.x !== col && !isWall(world, col, ahead) && Math.abs(b.x - col) < 0.5) {
-            const nx = b.x + Math.sign(col - b.x) * Math.min(d, Math.abs(col - b.x));
+      if (isDiagonal(dx, dy)) {
+        const len = Math.hypot(dx, dy);
+        const [x0, y0] = [b.x, b.y];
+        for (let k = 0; k < subs; k++) slide(world, b, dx / len, dy / len, d);
+        // 바라보는 방향(벽 부수기)은 상하좌우 하나: 이번 걸음에 더 많이 움직인 축 (같으면 가로). 못 움직였으면 그대로
+        const mx = b.x - x0;
+        const my = b.y - y0;
+        if (mx !== 0 || my !== 0) {
+          const horiz = Math.abs(mx) >= Math.abs(my);
+          b.fx = (horiz ? Math.sign(mx) : 0) as -1 | 0 | 1;
+          b.fy = (horiz ? 0 : Math.sign(my)) as -1 | 0 | 1;
+        }
+        b.facing = Math.sign(dx) as -1 | 1;
+      } else {
+        // 대각선이 아니면 방향 4개 중 하나: 더 많이 민 쪽 (같으면 가로). 모서리 보정은 주축 기준
+        const horiz = Math.abs(dx) >= Math.abs(dy);
+        const ix = horiz ? Math.sign(dx) : 0;
+        const iy = horiz ? 0 : Math.sign(dy);
+        b.fx = ix as -1 | 0 | 1;
+        b.fy = iy as -1 | 0 | 1;
+        if (ix !== 0) b.facing = ix as -1 | 1;
+        for (let k = 0; k < subs; k++) {
+          if (ix !== 0) {
+            const nx = b.x + ix * d;
             if (!collides(world, nx, b.y)) b.x = nx;
+            // 모서리 보정: 가려는 쪽 칸이 열려 있으면 통로 가운데로 당긴다 (조이스틱으로도 좁은 통로에 쉽게 들어간다)
+            const row = Math.round(b.y);
+            const ahead = Math.round(b.x) + ix;
+            if (b.y !== row && !isWall(world, ahead, row) && Math.abs(b.y - row) < 0.5) {
+              const ny = b.y + Math.sign(row - b.y) * Math.min(d, Math.abs(row - b.y));
+              if (!collides(world, b.x, ny)) b.y = ny;
+            }
+          } else {
+            const ny = b.y + iy * d;
+            if (!collides(world, b.x, ny)) b.y = ny;
+            const col = Math.round(b.x);
+            const ahead = Math.round(b.y) + iy;
+            if (b.x !== col && !isWall(world, col, ahead) && Math.abs(b.x - col) < 0.5) {
+              const nx = b.x + Math.sign(col - b.x) * Math.min(d, Math.abs(col - b.x));
+              if (!collides(world, nx, b.y)) b.x = nx;
+            }
           }
         }
       }
