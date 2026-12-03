@@ -260,7 +260,7 @@
       "summary": "Tap the number tiles in order, starting from 1.",
       "rules": [
         "The board has 4 columns and 5 rows, holding 1 to 20",
-        "A correct tap turns that tile into the highest number on the board + 1",
+        "A correct tap turns that tile into a random unused number from the next 20 (21 to 40 at first)",
         "A wrong tap leaves the board and your target unchanged",
         "+1 for a correct tap, -1 for a wrong one. Equal scores share a rank"
       ]

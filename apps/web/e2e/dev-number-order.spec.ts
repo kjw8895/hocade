@@ -5,14 +5,14 @@ import { expect, type Page, test } from "@playwright/test";
 
 // M5-14: 서버 없이 혼자 순서대로 콕. 다음 숫자 타일을 누르면 +1, 다른 타일은 -1(다음 숫자 그대로).
 // 배치는 테스트가 시드로 직접 계산한다 → 씬·로컬 루프가 서버와 같은 판을 쓰는지 바깥에서 확인하는 셈
-type Board = { start: number[] };
+type Board = { layouts: number[][] };
 type Play = { next: number; correct: number; wrong: number };
 const rules = games["number-order"].rules as unknown as BoardRules<object, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
 const SEED = 1000;
 const board = rules.board(createRng(SEED), rules.config("normal"));
 /** 숫자 n이 있는 자리 (rules.ts slotOf와 같은 계산) */
-const slotOf = (n: number) => board.start.indexOf(((n - 1) % 20) + 1);
+const slotOf = (n: number) => board.layouts[Math.floor((n - 1) / 20)]!.indexOf(((n - 1) % 20) + 1);
 
 // 씬의 디자인 해상도와 타일 배치 (packages/games/number-order/scene.ts)
 const W = 720;
@@ -89,7 +89,7 @@ test("순서대로 콕 혼자 플레이: 차례로 누르면 +1, 틀리면 -1이
   await page.screenshot({ path: info.outputPath("2-after-wrong.png") });
 });
 
-test("순서대로 콕: 21번째 숫자는 처음 1이 있던 자리다 (누른 타일은 20 커진다)", async ({
+test("순서대로 콕: 1~20을 다 누르면 21은 새로 섞인 자리에서 누른다 (M5-83)", async ({
   page,
 }, info) => {
   await ready(page);
@@ -100,7 +100,8 @@ test("순서대로 콕: 21번째 숫자는 처음 1이 있던 자리다 (누른 
   for (let n = 2; n <= 21; n++) await tap(page, slotOf(n));
   const s = await state(page);
   expect(s!.over, "탭 20번이 제한시간 안에 끝나야 한다").toBe(false);
-  expect(slotOf(21)).toBe(slotOf(1));
+  // 이 시드에서는 21이 처음 1이 있던 자리가 아니다 (예전 규칙이면 21번째 탭이 틀린다)
+  expect(slotOf(21)).not.toBe(slotOf(1));
   expect(s!.play).toEqual({ next: 22, correct: 21, wrong: 0 });
   await page.screenshot({ path: info.outputPath("after-21.png") });
 });
