@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Footer } from "../../components/Footer";
 import { CreateRoom, HomeSettings, JoinByCode } from "../../components/Home";
 import { UseCaseLinks } from "../../components/UseCaseLinks";
-import { publicGameIds } from "../../lib/gameInfo";
+import { gameShotSrc, publicGameIds } from "../../lib/gameInfo";
 import type { Locale } from "../../lib/i18n/locale";
 import { pageMetadata } from "../../lib/seo";
 import sizes from "../../public/games/sizes.json";
@@ -102,7 +102,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
                   <Image
                     // 세로·가로 캔버스가 섞여 있어 잘라내지 않고 전체를 보여 준다 (게임 목록과 같다)
                     className="bg-ground-deep border-ink aspect-[3/4] w-16 shrink-0 rounded-lg border-2 object-contain"
-                    src={`/games/${id}.png`}
+                    src={gameShotSrc(id, lang as Locale)}
                     alt={tGames("screenshot", { name })}
                     width={w}
                     height={h}

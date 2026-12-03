@@ -1,6 +1,7 @@
 // 게임 소개 페이지(M6-4)가 쓰는 계산. 매니페스트에서 읽으므로 게임이 늘면 페이지도 따라 늘어난다
 import { games } from "@hocade/games";
 import { selectableGames, type GameManifest } from "@hocade/shared";
+import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
 /**
  * 숨김 게임(`manifest.status === "hidden"`)을 보여 줄지 (M5-28). 로비 선택지(lib/lobby.ts)와
@@ -12,6 +13,15 @@ export const SHOW_HIDDEN_GAMES = process.env.HOCADE_HIDDEN_GAMES !== "false";
 /** 소개 페이지에 싣는 게임 id (등록 순서) */
 export function publicGameIds(): string[] {
   return Object.keys(selectableGames(games, SHOW_HIDDEN_GAMES));
+}
+
+/**
+ * 게임 소개 그림 주소 (SPEC M10-39). 그림 속 안내 글자가 화면 언어를 따르므로 언어마다 따로 찍는다
+ * (`pnpm --filter @hocade/web screenshots`). 기본 언어는 처음 주소 그대로 둬 이미 공유된 미리보기가 깨지지 않는다.
+ * 크기는 언어와 상관없이 같은 캔버스라 `public/games/sizes.json` 하나를 같이 쓴다
+ */
+export function gameShotSrc(id: string, lang: Locale): string {
+  return lang === DEFAULT_LOCALE ? `/games/${id}.png` : `/games/${lang}/${id}.png`;
 }
 
 export function manifestOf(id: string): GameManifest | null {

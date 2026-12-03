@@ -1,8 +1,12 @@
 // M6-4: 소개 페이지에 싣는 게임과 그 정보
 import { games } from "@hocade/games";
 import { type GameRegistry, selectableGames } from "@hocade/shared";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SHOW_HIDDEN_GAMES, gameFacts, manifestOf, publicGameIds } from "./gameInfo";
+import { SHOW_HIDDEN_GAMES, gameFacts, gameShotSrc, manifestOf, publicGameIds } from "./gameInfo";
+import { LOCALES } from "./i18n/locale";
+import sizes from "../public/games/sizes.json";
 
 /** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
 const withHidden: GameRegistry = {
@@ -47,5 +51,24 @@ describe("manifestOf", () => {
   it("모르는 id면 null", () => {
     expect(manifestOf("없는-게임")).toBeNull();
     expect(manifestOf("gugudan")?.id).toBe("gugudan");
+  });
+});
+
+describe("gameShotSrc (M10-39)", () => {
+  it("기본 언어는 처음 주소 그대로, 다른 언어는 언어 폴더", () => {
+    expect(gameShotSrc("color-trap", "ko")).toBe("/games/color-trap.png");
+    expect(gameShotSrc("color-trap", "en")).toBe("/games/en/color-trap.png");
+  });
+
+  it("소개 페이지에 싣는 게임마다 언어별 그림과 크기가 있다", () => {
+    const missing: string[] = [];
+    for (const lang of LOCALES) {
+      for (const id of publicGameIds()) {
+        const file = fileURLToPath(new URL(`../public${gameShotSrc(id, lang)}`, import.meta.url));
+        if (!existsSync(file)) missing.push(`${lang}:${id}`);
+      }
+    }
+    expect(missing).toEqual([]);
+    expect(Object.keys(sizes).sort()).toEqual([...publicGameIds()].sort());
   });
 });

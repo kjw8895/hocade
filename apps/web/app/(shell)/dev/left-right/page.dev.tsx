@@ -25,9 +25,11 @@ export default function LeftRightDemoPage() {
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
   const [result, setResult] = useState<RankEntry | null>(null);
   const [left, setLeft] = useState<number>(manifest.durationSec);
-  const [setup, setSetup] = useState<{ loop: LocalParallelLoop; ctx: GameSceneContext } | null>(
-    null,
-  );
+  const [setup, setSetup] = useState<{
+    loop: LocalParallelLoop;
+    ctx: GameSceneContext;
+    lang: Locale;
+  } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function LeftRightDemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, leftRight: loop.peek };
-    setSetup({ loop, ctx });
+    setSetup({ loop, ctx, lang });
     setResult(null);
     setLeft(manifest.durationSec);
     loop.start();
@@ -72,7 +74,7 @@ export default function LeftRightDemoPage() {
       loop.stop();
       keyboard.dispose();
     };
-  }, [round, difficulty]);
+  }, [round, difficulty, lang]);
 
   return (
     <>
@@ -102,7 +104,7 @@ export default function LeftRightDemoPage() {
           <GameCanvas
             // key는 round·difficulty가 아니라 setup에서 뽑는다. state가 먼저 바뀌면 캔버스가
             // 아직 예전 ctx를 들고 리마운트돼, 화면 속 씬이 이미 멈춘 루프에 붙어 버린다 (M3-13)
-            key={`${setup.ctx.seed}-${setup.ctx.difficulty}`}
+            key={`${setup.ctx.seed}-${setup.ctx.difficulty}-${setup.lang}`}
             width={720}
             height={1280}
             className="h-full w-full overflow-hidden rounded"

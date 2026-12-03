@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "../../../components/Footer";
 import { UseCaseLinks } from "../../../components/UseCaseLinks";
-import { gameFacts, manifestOf, publicGameIds } from "../../../lib/gameInfo";
+import { gameFacts, gameShotSrc, manifestOf, publicGameIds } from "../../../lib/gameInfo";
 import type { Locale } from "../../../lib/i18n/locale";
 import { gameIconSrc } from "../../../lib/lobby";
 import { pageMetadata } from "../../../lib/seo";
@@ -73,7 +73,7 @@ export default async function GamesPage({ params }: { params: Promise<{ lang: st
                 <Image
                   // 넓은 화면만. 세로 캔버스(9:16)와 가로 캔버스가 섞여 있다. 잘라내지 않고 전체를 보여 준다
                   className="bg-ground-deep border-ink hidden aspect-[3/4] w-full border-b-[3px] object-contain sm:block"
-                  src={`/games/${id}.png`}
+                  src={gameShotSrc(id, lang as Locale)}
                   alt={t("screenshot", { name })}
                   width={w}
                   height={h}
