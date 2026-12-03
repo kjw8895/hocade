@@ -24,6 +24,17 @@ export function gameShotSrc(id: string, lang: Locale): string {
   return lang === DEFAULT_LOCALE ? `/games/${id}.png` : `/games/${lang}/${id}.png`;
 }
 
+/**
+ * 홈 위쪽에 흐르는 작은 게임 그림 주소 (SPEC M10-40). 소개 그림을 줄여 만든다
+ * (`pnpm --filter @hocade/web screenshots`). 첫 화면에서 13장을 한꺼번에 받으므로 따로 둔다
+ */
+export function gameThumbSrc(id: string, lang: Locale): string {
+  return gameShotSrc(id, lang).replace(/([^/]+)\.png$/, "small/$1.webp");
+}
+
+/** 작은 게임 그림의 실제 픽셀 크기 (소개 그림과 같은 9:16) */
+export const GAME_THUMB_SIZE = { width: 360, height: 640 } as const;
+
 export function manifestOf(id: string): GameManifest | null {
   return games[id as keyof typeof games]?.manifest ?? null;
 }

@@ -742,7 +742,7 @@ erDiagram
 apps/web/
 ├ app/                             루트 레이아웃이 둘이다 (§11.4)
 │  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
-│  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 하는 법 3단계 → 이럴 때 좋아요(용도 페이지 링크, M10-18) → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
+│  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 옆으로 흐르는 게임 그림(M10-40) → 소개 글 → 하는 법 3단계 → 이럴 때 좋아요(용도 페이지 링크, M10-18) → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
 │  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4). 목록 아래에 이럴 때 좋아요(용도 페이지 링크)
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11)
 │  ├ [lang]/for/[slug]/page.tsx   용도별 소개 (M10-18·Q89): who-pays·party·classroom·video-call. 머리말 → 방 만들기 → 좋은 점 → 추천 게임(소개 페이지 링크) → 진행 방법 → 알아 둘 점.
@@ -760,6 +760,7 @@ apps/web/
 │  └ messages/{ko,en}.json        화면 문구 (게임 문구는 각 게임 i18n.ts)
 ├ components/
 │  ├ Home.tsx                     홈의 브라우저 조각: CreateRoom(Turnstile 토큰 → POST /api/rooms → /CODE로 이동, 게임 소개 페이지도 쓴다), JoinByCode(코드 입력)
+│  ├ GameStrip.tsx                홈 첫 화면에서 옆으로 흐르는 게임 그림 (M10-40, 장식이라 누를 수 없음). 그림은 소개 그림을 줄인 `public/games/**/small/*.webp`(`gameThumbSrc`, `pnpm --filter @hocade/web screenshots`가 만든다)
 │  ├ Turnstile.tsx                Turnstile 위젯 (interaction-only, 쓴 토큰은 reset, 스크립트는 preconnect·preload로 일찍 받음).
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
