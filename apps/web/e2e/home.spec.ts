@@ -74,6 +74,62 @@ test("홈에 한 줄 소개, 하는 법 3단계, 게임 카드가 있고 카드�
   await expect(page).toHaveURL(/\/en\/games\/gugudan$/);
 });
 
+// M10-40: 폰을 세로로 들든 가로로 들든 첫 화면에서 방 만들기 버튼과 게임 모습이 보인다
+const FIRST_SCREENS = [
+  { name: "아이폰 13 세로", width: 390, height: 664 },
+  { name: "아이폰 13 가로", width: 750, height: 342 },
+  { name: "작은 폰 세로", width: 320, height: 568 },
+  { name: "작은 폰 가로", width: 568, height: 320 },
+  { name: "PC", width: 1440, height: 900 },
+] as const;
+
+for (const { name, width, height } of FIRST_SCREENS) {
+  test(`첫 화면(${name})에 방 만들기·코드 입력·게임 그림이 다 보인다`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const [lang, m] of [
+      ["ko", ko],
+      ["en", en],
+    ] as const) {
+      await page.goto(`/${lang}`);
+      const create = page.getByRole("button", { name: m.home.create });
+      const join = page.getByRole("button", { name: m.home.join, exact: true });
+      const strip = page.locator("[data-section=game-strip]");
+      const first = strip.locator("img").first();
+      for (const target of [create, join, page.getByLabel(m.home.joinLabel)]) {
+        await expect(target).toBeInViewport({ ratio: 1 });
+      }
+      // 그림이 실제로 불러와졌고, 띠의 위아래가 화면 안에 다 들어온다
+      await expect
+        .poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+      const box = (await first.boundingBox())!;
+      expect(box.y + box.height, `${lang} 그림 아래 끝`).toBeLessThanOrEqual(height);
+      // 같은 게임 목록을 두 벌 이어 붙인다
+      await expect(strip.locator("img")).toHaveCount(publicGameIds().length * 2);
+      // 설정 버튼이 버튼·글을 가리지 않고, 화면이 옆으로 밀리지 않는다
+      const gear = (await page.getByTestId("settings").boundingBox())!;
+      for (const target of [create, join, page.getByText(m.home.tagline)]) {
+        const b = (await target.boundingBox())!;
+        const apart =
+          b.x + b.width <= gear.x || gear.x + gear.width <= b.x || b.y >= gear.y + gear.height;
+        expect(apart, `${lang} 설정 버튼과 겹침`).toBe(true);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test("게임 그림은 흐르고, 움직임 줄이기를 켜면 흐르지 않는다", async ({ page }) => {
+  const x = () =>
+    page.locator(".game-strip-track").evaluate((el) => el.getBoundingClientRect().left);
+  await page.goto("/ko");
+  await expect.poll(x).toBeLessThan(-5);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(x).toBe(0);
+});
+
 // M10-18: 홈·게임 목록의 "이럴 때 좋아요"에서 용도 페이지로 가고, 그 페이지에서 추천 게임을 보고 방을 만든다
 test("용도 페이지: 홈·게임 목록에서 링크가 있고, 추천 게임 카드와 방 만들기가 있다", async ({
   page,

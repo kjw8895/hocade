@@ -4,7 +4,14 @@ import { type GameRegistry, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SHOW_HIDDEN_GAMES, gameFacts, gameShotSrc, manifestOf, publicGameIds } from "./gameInfo";
+import {
+  SHOW_HIDDEN_GAMES,
+  gameFacts,
+  gameShotSrc,
+  gameThumbSrc,
+  manifestOf,
+  publicGameIds,
+} from "./gameInfo";
 import { LOCALES } from "./i18n/locale";
 import sizes from "../public/games/sizes.json";
 
@@ -70,5 +77,23 @@ describe("gameShotSrc (M10-39)", () => {
     }
     expect(missing).toEqual([]);
     expect(Object.keys(sizes).sort()).toEqual([...publicGameIds()].sort());
+  });
+});
+
+describe("gameThumbSrc (M10-40)", () => {
+  it("소개 그림과 같은 언어 폴더 안의 small 폴더", () => {
+    expect(gameThumbSrc("color-trap", "ko")).toBe("/games/small/color-trap.webp");
+    expect(gameThumbSrc("color-trap", "en")).toBe("/games/en/small/color-trap.webp");
+  });
+
+  it("홈에 흐르는 게임마다 언어별 작은 그림이 있다", () => {
+    const missing: string[] = [];
+    for (const lang of LOCALES) {
+      for (const id of publicGameIds()) {
+        const file = fileURLToPath(new URL(`../public${gameThumbSrc(id, lang)}`, import.meta.url));
+        if (!existsSync(file)) missing.push(`${lang}:${id}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

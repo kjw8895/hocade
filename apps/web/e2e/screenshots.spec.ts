@@ -3,7 +3,7 @@
 // 평소 E2E에서는 건너뛴다 (파일을 쓰므로). 다시 찍기: pnpm --filter @hocade/web screenshots
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { gameShotSrc, publicGameIds } from "../lib/gameInfo";
+import { GAME_THUMB_SIZE, gameShotSrc, gameThumbSrc, publicGameIds } from "../lib/gameInfo";
 import { LOCALE_KEY, LOCALES } from "../lib/i18n/locale";
 import { expect, test } from "./helpers";
 
@@ -53,4 +53,33 @@ test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록�
   }
   // 화면이 그림 자리를 미리 잡아 글이 밀리지 않게 한다 (CLS, RESEARCH §7)
   writeFileSync("public/games/sizes.json", `${JSON.stringify(sizes, null, 2)}\n`);
+});
+
+// 위에서 찍은(또는 이미 있는) 소개 그림만 읽으므로 이것만 따로 돌려도 된다: screenshots -- -g "작은 그림"
+test("소개 그림을 줄여 홈에 흐르는 작은 그림을 만든다 (M10-40)", async ({ page }) => {
+  await page.goto("about:blank");
+  for (const lang of LOCALES) {
+    for (const id of publicGameIds()) {
+      const png = readFileSync(`public${gameShotSrc(id, lang)}`).toString("base64");
+      const webp = await page.evaluate(
+        async ({ png, width, height }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const g = canvas.getContext("2d")!;
+          g.imageSmoothingQuality = "high";
+          g.drawImage(img, 0, 0, width, height);
+          return canvas.toDataURL("image/webp", 0.8);
+        },
+        { png, ...GAME_THUMB_SIZE },
+      );
+      expect(webp.startsWith("data:image/webp;")).toBe(true);
+      const path = `public${gameThumbSrc(id, lang)}`;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, Buffer.from(webp.split(",")[1]!, "base64"));
+    }
+  }
 });

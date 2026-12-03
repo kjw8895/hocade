@@ -120,13 +120,14 @@ export function JoinByCode() {
 
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
-      <label className="text-chalk-dim text-sm" htmlFor="room-code">
+      {/* 첫 화면 높이를 아끼려고 글은 감춘다 (SPEC M10-40). 스크린리더는 읽는다 */}
+      <label className="sr-only" htmlFor="room-code">
         {t("joinLabel")}
       </label>
       <div className="flex gap-2">
         <Input
           id="room-code"
-          className="min-w-0 flex-1 text-center text-2xl tracking-widest uppercase"
+          className="min-w-0 flex-1 py-2 text-center text-xl tracking-widest uppercase"
           maxLength={8}
           autoComplete="off"
           placeholder="K7QM"
