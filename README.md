@@ -38,6 +38,18 @@ pnpm --filter @hocade/server dev    # http://localhost:8787
 웹 코드를 바꾸면 `pnpm --filter @hocade/web build`를 다시 실행한다 (서버는 켜 둔 채로).
 여러 명은 브라우저 창(또는 시크릿 창)을 여러 개 열어 같은 방 링크로 들어간다.
 
+#### 폰으로 접속 (같은 와이파이)
+
+```bash
+pnpm --filter @hocade/web build
+pnpm --filter @hocade/server exec wrangler dev --ip 0.0.0.0 --port 8787
+```
+
+폰에서 `http://<이 컴퓨터 IP>:8787`로 들어간다. macOS는 `ipconfig getifaddr en0`로 IP를 확인한다.
+
+- macOS 방화벽이 들어오는 연결을 물으면 허용한다
+- https가 아니라서 친구 초대(공유 창)·링크 복사가 동작하지 않을 수 있다. 방 코드나 QR로 들어간다
+
 ### 데모 페이지만 (서버 없이 혼자 플레이)
 
 ```bash
