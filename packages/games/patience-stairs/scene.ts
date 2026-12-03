@@ -25,7 +25,7 @@ import Phaser from "phaser";
 import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
-import { obstacleBox, type PatienceStairsBody, rules } from "./rules";
+import { obstacleBox, obstacleDrawStep, type PatienceStairsBody, rules } from "./rules";
 
 const ATLAS = "patience-stairs";
 const atlasUrl = new URL("./assets/atlas.svg", import.meta.url).href;
@@ -102,6 +102,8 @@ export const scene: GameScene = {
       private safe = 0;
       private measuredAt = -Infinity;
       private lastSent = "";
+      /** 내 몸이 꼭대기에 내려선 것으로 처음 본 화면 시각. 그 뒤로는 장애물만 화면 시계로 이어 간다 (M5-78) */
+      private finishedAt: number | null = null;
       private unsubscribe?: () => void;
 
       constructor() {
@@ -198,8 +200,15 @@ export const scene: GameScene = {
         const toY = (y: number) => height * ME_AT - (y - camY) * this.ppu;
 
         this.drawBackground(width, height);
-        // 장애물은 **내 걸음 수**로 움직인다 (rules와 같은 값). 걸음 사이는 보간해 부드럽게 그린다
-        this.drawStage(width, height, toX, toY, mine?.t ?? null, tickMs);
+        // 장애물은 **내 걸음 수**로 움직인다 (rules와 같은 값). 걸음 사이는 보간해 부드럽게 그린다.
+        // 꼭대기에 내려서면 걸음이 멈추므로 그 뒤로는 흐른 화면 시간만큼 이어 간다 (M5-78). 내려섰는지는 서버 done을
+        // 기다리지 않고 내 예측 몸으로 본다: done은 왕복만큼 늦게 와서 그동안 장애물이 멈췄다 움직인다
+        const myView = this.views.get(ctx.me);
+        if (myView && rules.finished(this.world, myView.curr)) this.finishedAt ??= this.time.now;
+        else this.finishedAt = null;
+        const finishedFor = this.finishedAt === null ? null : this.time.now - this.finishedAt;
+        const obstacleT = mine ? obstacleDrawStep(mine.t, finishedFor, tickMs) : null;
+        this.drawStage(width, height, toX, toY, obstacleT, tickMs);
 
         const scale = this.ppu / PX_PER_UNIT;
         for (const [id, v] of this.views) {

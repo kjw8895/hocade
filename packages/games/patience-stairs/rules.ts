@@ -261,6 +261,15 @@ export function obstacleBox(
   return { x: o.x, w: o.w, y0: o.y, y1: o.y + (d > 0 ? o.h : 0) };
 }
 
+/**
+ * 장애물을 그릴 걸음 (씬 전용, 판정에는 쓰지 않는다). 평소에는 몸의 걸음 t 그대로다. 꼭대기에 내려서면 걸음이
+ * 더 진행되지 않아(laneNet·로컬 루프는 끝난 몸을 멈춘다) 내 화면의 장애물이 멈추므로, 내려선 뒤 흐른 화면 시간
+ * finishedForMs만큼 걸음을 더해 계속 움직이게 한다 (SPEC M5-78). 내려서지 않았으면 finishedForMs는 null
+ */
+export function obstacleDrawStep(t: number, finishedForMs: number | null, dtMs: number): number {
+  return finishedForMs === null ? t : t + Math.max(0, finishedForMs) / dtMs;
+}
+
 /** 몸이 장애물에 닿았는가 (몸은 x 반지름 radius, 발에서 hitHeight까지) */
 function touches(
   box: { x: number; w: number; y0: number; y1: number },
