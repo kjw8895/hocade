@@ -84,8 +84,8 @@ export default function NumberOrderDemoPage() {
     <>
       <h1 className="mb-2 text-xl font-bold">순서대로 콕 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
-        위에 보이는 다음 숫자가 적힌 타일을 누르세요. 누른 타일은 20 큰 숫자로 바뀝니다. 틀리면
-        타일이 빨갛게 흔들리고, 다음 숫자는 그대로입니다.
+        위에 보이는 다음 숫자가 적힌 타일을 누르세요. 누른 타일은 다음 20개 수 중 아직 안 나온 수로
+        무작위로 바뀝니다. 틀리면 타일이 빨갛게 흔들리고, 다음 숫자는 그대로입니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>
