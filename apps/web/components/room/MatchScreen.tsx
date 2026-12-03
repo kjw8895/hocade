@@ -74,10 +74,12 @@ export function MatchScreen({
   const wideNow = wide && staged;
 
   // 여백은 노치·홈 인디케이터만큼 넓힌다 (viewport-fit=cover, SPEC M5-23). 가로로 넓게 그리는 B형(Q57)은
-  // max-w-none이라 화면 끝까지 가므로 가로 노치에 무대가 가리지 않게 좌우도 넓힌다
+  // max-w-none이라 화면 끝까지 가므로 가로 노치에 무대가 가리지 않게 좌우도 넓힌다.
+  // 글자 선택·길게 누르기 메뉴는 막는다: 조작부 틀은 터치가 통과하므로(pointer-events-none) 엄지가 조이스틱·버튼 원 밖에
+  // 닿으면 경기 화면에 떨어지고, iOS가 그걸 길게 누르기로 보고 방 코드·남은 시간 글자를 선택했다 (SPEC M5-77)
   return (
     <main
-      className={`mx-auto flex h-dvh flex-col gap-4 overflow-hidden pt-5 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] ${wideNow ? "max-w-none" : "max-w-md"}`}
+      className={`mx-auto flex h-dvh flex-col gap-4 overflow-hidden select-none [-webkit-touch-callout:none] pt-5 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] ${wideNow ? "max-w-none" : "max-w-md"}`}
       data-room-status="match"
       data-phase={view.phase}
       data-round={round?.round ?? ""}

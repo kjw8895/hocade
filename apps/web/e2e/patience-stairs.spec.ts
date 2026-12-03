@@ -76,6 +76,8 @@ test("2명이 인내의 계단 라운드에 들어가 서로의 오르기를 본
   await host.screenshot({ path: info.outputPath("0-countdown.png") });
   await waitPhase(all, "playing");
   await expect(host.locator("[data-stage-preview]")).toHaveCount(0);
+  // 조작부 밖에 닿은 길게 누르기가 글자를 선택하지 않는다 (SPEC M5-77)
+  await expect(match(host)).toHaveCSS("user-select", "none");
   for (const page of all) {
     await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
       timeout: CANVAS_TIMEOUT,

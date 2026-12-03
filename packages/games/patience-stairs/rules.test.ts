@@ -8,6 +8,7 @@ import {
   DEFAULT_CONFIG as C,
   jumpSpeed,
   obstacleBox,
+  obstacleDrawStep,
   reach,
   rules,
   type Obstacle,
@@ -488,6 +489,21 @@ describe("꼭대기와 순위 (Q70)", () => {
     expect(rules.finished(twoUp, { ...floorBody(0), y: 4, on: 1 })).toBe(true);
     expect(rules.finished(twoUp, { ...floorBody(0), y: 2, on: 0 })).toBe(false);
     expect(rules.finished(twoUp, { ...floorBody(0), y: 4.5, on: null })).toBe(false);
+  });
+
+  // M5-78: 꼭대기에 내려서면 걸음이 멈춰 내 화면의 장애물이 멈췄다. 그리기 걸음은 내려선 뒤 흐른 시간만큼 이어 간다
+  it("장애물 그리기 걸음: 내려서기 전에는 몸의 걸음, 내려선 뒤에는 흐른 시간만큼 더 간다", () => {
+    expect(obstacleDrawStep(120, null, DT)).toBe(120);
+    expect(obstacleDrawStep(120, 0, DT)).toBe(120);
+    expect(obstacleDrawStep(120, 500, DT)).toBeCloseTo(150, 9); // 60Hz에서 0.5초 = 30걸음
+    // 화면 시계가 뒤로 가도 걸음을 되돌리지 않는다
+    expect(obstacleDrawStep(120, -50, DT)).toBe(120);
+    // 그 걸음으로 그린 장애물은 실제로 자리가 바뀐다 (멈춰 있지 않다)
+    const roller = rules.world(createRng(1), C).obstacles.find((o) => o.kind === "roller")!;
+    expect(obstacleBox(roller, obstacleDrawStep(120, 500, DT), DT).x).not.toBeCloseTo(
+      obstacleBox(roller, 120, DT).x,
+      3,
+    );
   });
 
   /** 발판 p 위 x에서 q 쪽으로 누르며 뛴다 (공중에서도 계속 그쪽으로). 내려선 곳 */
