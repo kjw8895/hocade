@@ -47,10 +47,12 @@ const COLORS = {
   shadow: 0x1f2433,
   me: 0x1f2433,
 };
-const HUD_TEXT = "#2c3242";
 
-/** 미로를 놓을 자리 (캔버스 px): 위는 HUD, 아래는 조작부 + 여백, 옆 여백 (시안 layout) */
-const TOP = 120;
+/**
+ * 미로를 놓을 자리 (캔버스 px): 아래는 조작부 + 여백, 위·옆 여백.
+ * 위에 글자 HUD는 두지 않는다. 남은 벽 부수기를 보여 주던 자리(120px)를 미로에 돌려 칸을 키웠다 (SPEC M5-82)
+ */
+const TOP = 20;
 const BOTTOM = 24;
 const SIDE = 20;
 /**
@@ -97,7 +99,6 @@ export const scene: GameScene = {
       private walls!: Phaser.GameObjects.Graphics;
       private fx!: Phaser.GameObjects.Graphics;
       private hud!: Phaser.GameObjects.Graphics;
-      private breaksText!: Phaser.GameObjects.Text;
       private layout: Layout = { cell: 1, ox: 0, oy: 0 };
       private layoutKey = "";
       private wallsDirty = true;
@@ -121,15 +122,6 @@ export const scene: GameScene = {
         this.walls = this.add.graphics().setDepth(-2);
         this.fx = this.add.graphics().setDepth(0);
         this.hud = this.add.graphics().setDepth(10);
-        this.breaksText = this.add
-          .text(0, 0, "", {
-            fontFamily: "sans-serif",
-            fontSize: "34px",
-            fontStyle: "bold",
-            color: HUD_TEXT,
-          })
-          .setOrigin(1, 0.5)
-          .setDepth(10);
         // 로컬 루프는 past가 없다 → snapshot이 곧 확인된 상태다
         this.unsubscribe = ctx.net.onSnapshot((snap, _confirmed, past) => {
           const now = snap as LaneSnapshot;
@@ -220,10 +212,6 @@ export const scene: GameScene = {
               .fillTriangle(x - s, hy - s, x + s, hy - s, x, hy + s * 0.6);
           }
         }
-        const mine = this.views.get(ctx.me)?.curr;
-        this.breaksText
-          .setText(mine ? `${ctx.t("breaksLeft")} ${mine.breaks}` : "")
-          .setPosition(width - 24, TOP * 0.55);
       }
 
       /** net.frame()이 돌려준 그릴 상태를 사람마다 (직전 몸, 지금 몸, 비율)로 푼다 */

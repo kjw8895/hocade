@@ -8,15 +8,12 @@ export const i18n = {
     "touch.action1": "벽 부수기",
     /** 혼자 하다 제한시간 안에 못 닿았을 때 결과 (resultText noRecord) */
     noRecordLabel: "시간 안에 못 나왔어요",
-    /** 남은 벽 부수기 (씬 HUD) */
-    breaksLeft: "벽 부수기",
   },
   en: {
     name: "Maze Escape",
     howTo: "Keyboard: arrow keys to move, Space to break a wall\nTouch: joystick, A button",
     "touch.action1": "Break wall",
     noRecordLabel: "Didn't escape in time",
-    breaksLeft: "Wall break",
   },
 } as const;
 

@@ -108,26 +108,89 @@ test("2명 미로탈출: 방장이 부순 벽을 상대가 지나간다", async 
     .toBeGreaterThan(wall * sign);
 });
 
-// 모바일(Pixel 7) 방 화면: 미로 전체가 조작부(아래 160 CSS px) 위에 들어온다 (docs/GAMES.md "미로탈출 › 화면").
-// 그림 위치는 씬 안에서만 계산되므로 스크린샷으로 남겨 눈으로 확인한다 (mobile.png)
-test("모바일: 혼자 미로탈출 라운드 화면", async ({ browser }, info) => {
-  const host = await newPage(browser, { device: devices["Pixel 7"] });
-  await createRoomInUI(host);
-  await enter(host, "앨리스");
-  await host.getByLabel("라운드 수").selectOption("1");
-  await pickRoundGame(host, 1, "maze");
-  await host.getByTestId("start").click();
-  await waitPhase([host], "playing");
-  await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
-    timeout: CANVAS_TIMEOUT,
-  });
-  await expect
-    .poll(async () => Object.keys((await snapOf(host))?.bodies ?? {}).length, {
+// 모바일 방 화면: 미로 전체가 조작부(아래 160 CSS px) 위에 들어오고, 화면 폭의 일정 비율 이상으로 크다
+// (docs/GAMES.md "미로탈출 › 화면", SPEC M5-82). 그림 위치는 씬 안에서만 계산되므로 스크린샷의 픽셀로 잰다.
+// 기준은 M5-82 전(위 글자 자리 120px를 비우던 때) 값보다 높게 둔다: 아이폰 13 약 55%, Pixel 7 약 74%였다
+const MOBILE = [
+  { name: "Pixel 7", minWidth: 0.8 },
+  { name: "iPhone 13", minWidth: 0.6 },
+] as const;
+
+/** 무대 바탕색 (scene.ts COLORS.bg) */
+const STAGE_BG = [0xb9, 0xad, 0x97];
+
+/**
+ * 미로가 화면 폭에서 차지하는 비율. 캔버스 위에서 30% 높이의 가로줄을 훑어 무대 바탕색이 아닌 첫·끝 픽셀을 찾는다.
+ * 그 높이에는 미로만 있다 (조작부는 화면 아래, 캐릭터는 미로 아래 왼쪽)
+ */
+async function mazeWidthRatio(page: Page): Promise<number> {
+  const box = await page.locator("[data-testid=game-canvas] canvas").boundingBox();
+  if (!box) throw new Error("캔버스가 없다");
+  const png = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ png, box, bg }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const scale = img.width / innerWidth;
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      const y = Math.round((box.y + box.height * 0.3) * scale);
+      const x0 = Math.round(box.x * scale);
+      const w = Math.round(box.width * scale);
+      const row = g.getImageData(x0, y, w, 1).data;
+      const differs = (i: number) =>
+        Math.abs(row[i * 4]! - bg[0]!) +
+          Math.abs(row[i * 4 + 1]! - bg[1]!) +
+          Math.abs(row[i * 4 + 2]! - bg[2]!) >
+        30;
+      // 캔버스 둥근 모서리·테두리를 피해 안쪽 2%부터 본다
+      const from = Math.ceil(w * 0.02);
+      const to = Math.floor(w * 0.98);
+      let left = -1;
+      let right = -1;
+      for (let i = from; i < to; i++) {
+        if (!differs(i)) continue;
+        if (left < 0) left = i;
+        right = i;
+      }
+      return left < 0 ? 0 : (right - left + 1) / scale / innerWidth;
+    },
+    { png, box, bg: STAGE_BG },
+  );
+}
+
+for (const { name, minWidth } of MOBILE) {
+  test(`모바일 ${name}: 혼자 미로탈출 라운드 화면에서 미로가 화면 폭의 ${minWidth * 100}% 이상`, async ({
+    browser,
+  }, info) => {
+    // 아이폰 기기 설정도 이 프로젝트의 Chromium으로 연다 (화면 크기·터치·사용자 에이전트만 쓴다)
+    const host = await newPage(browser, { device: devices[name] });
+    await createRoomInUI(host);
+    await enter(host, "앨리스");
+    await host.getByLabel("라운드 수").selectOption("1");
+    await pickRoundGame(host, 1, "maze");
+    await host.getByTestId("start").click();
+    await waitPhase([host], "playing");
+    await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
       timeout: CANVAS_TIMEOUT,
-    })
-    .toBe(1);
-  await expect(host.getByTestId("touch-joystick")).toBeVisible();
-  // 조작부와 겹치는 양을 재는 주기(250ms) 뒤
-  await host.waitForTimeout(500);
-  await host.screenshot({ path: info.outputPath("mobile.png") });
-});
+    });
+    await expect
+      .poll(async () => Object.keys((await snapOf(host))?.bodies ?? {}).length, {
+        timeout: CANVAS_TIMEOUT,
+      })
+      .toBe(1);
+    await expect(host.getByTestId("touch-joystick")).toBeVisible();
+    // 조작부와 겹치는 양을 재는 주기(250ms) 뒤
+    await host.waitForTimeout(500);
+    await host.screenshot({ path: info.outputPath("mobile.png") });
+    const ratio = await mazeWidthRatio(host);
+    info.annotations.push({ type: "maze width", description: ratio.toFixed(3) });
+    expect(ratio).toBeGreaterThanOrEqual(minWidth);
+    // 미로가 화면 밖으로 넘치지 않는다 (재는 방법이 엉뚱한 곳을 잡지 않았는지도 함께 본다)
+    expect(ratio).toBeLessThan(1);
+  });
+}
