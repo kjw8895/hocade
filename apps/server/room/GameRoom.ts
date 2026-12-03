@@ -31,7 +31,7 @@ const STATE_KEY = "state";
 
 /**
  * 연결마다 붙여 두는 값 (Hibernation 뒤에도 남는다). code는 접속 주소의 방 코드, player는 hello 뒤의 신원,
- * client는 접속 요청 User-Agent로 본 기기(판 기록, SPEC M7-21), at은 hello를 기다리는 연결의 접속 시각 (hello 마감, M7-17). 첫 메시지를 받았거나 닫은 연결은 at이 없어 마감 대상이 아니다.
+ * client는 접속 요청으로 본 기기·나라(판 기록, SPEC M7-21·M7-22), at은 hello를 기다리는 연결의 접속 시각 (hello 마감, M7-17). 첫 메시지를 받았거나 닫은 연결은 at이 없어 마감 대상이 아니다.
  * hello 전에는 방 상태를 저장하지 않으므로, 아무도 들어오지 않은 방은 저장된 상태를 남기지 않는다
  * (hello 마감 예약 한 줄만 생겼다가 실행 뒤 지워진다)
  */
@@ -93,7 +93,7 @@ export class GameRoom extends DurableObject<Env> {
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/")[2] ?? "");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    const client = clientOf(request.headers.get("User-Agent"));
+    const client = clientOf(request.headers.get("User-Agent"), request.cf?.country);
     pair[1].serializeAttachment({
       code,
       player: null,

@@ -1,4 +1,4 @@
-// M7-21: 접속 User-Agent → 기기·앱 안 브라우저 (판 기록 match_players)
+// M7-21·M7-22: 접속 User-Agent·request.cf.country → 기기·앱 안 브라우저·나라 (판 기록 match_players)
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../device";
 
@@ -25,12 +25,12 @@ describe("clientOf", () => {
     ["iPadOS Safari 기본 (맥 UA)", IPAD_DESKTOP_UA, "pc"],
     ["Windows", WINDOWS, "pc"],
   ])("%s → %s", (_name, ua, device) => {
-    expect(clientOf(ua)).toEqual({ device, inApp: "" });
+    expect(clientOf(ua)).toEqual({ device, inApp: "", country: "XX" });
   });
 
   it("User-Agent가 없으면 unknown", () => {
-    expect(clientOf(null)).toEqual({ device: "unknown", inApp: "" });
-    expect(clientOf("")).toEqual({ device: "unknown", inApp: "" });
+    expect(clientOf(null)).toEqual({ device: "unknown", inApp: "", country: "XX" });
+    expect(clientOf("")).toEqual({ device: "unknown", inApp: "", country: "XX" });
   });
 
   it.each([
@@ -40,6 +40,24 @@ describe("clientOf", () => {
     ["네이버", `${ANDROID_PHONE} NAVER(inapp; search; 2000; 12.10.0)`, "naver"],
     ["라인", `${IPHONE} Line/14.20.0`, "line"],
   ])("앱 안 브라우저: %s", (_name, ua, inApp) => {
-    expect(clientOf(ua)).toEqual({ device: "mobile", inApp });
+    expect(clientOf(ua)).toEqual({ device: "mobile", inApp, country: "XX" });
+  });
+
+  it.each([
+    ["KR", "KR"],
+    ["XX (Cloudflare도 모름)", "XX"],
+    ["T1 (Tor)", "T1"],
+  ])("나라: %s → 그대로", (_name, country) => {
+    expect(clientOf(IPHONE, country).country).toBe(country);
+  });
+
+  it.each([
+    ["없음", undefined],
+    ["빈 문자열", ""],
+    ["세 글자", "KOR"],
+    ["소문자", "kr"],
+    ["문자열 아님", 82],
+  ])("나라 형식이 아니면 XX: %s", (_name, country) => {
+    expect(clientOf(IPHONE, country).country).toBe("XX");
   });
 });

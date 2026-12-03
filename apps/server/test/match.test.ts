@@ -62,16 +62,25 @@ async function elapse(roomId: string) {
 
 /**
  * 방을 만들고 앨리스(방장)·밥을 들여보낸 뒤 받은 메시지를 모두 읽어 둔다. rounds를 주면 설정도 바꾼다.
- * excluded는 무작위에서 뺄 게임, agents는 앨리스·밥 접속의 User-Agent (판 기록 기기, SPEC M7-21)
+ * excluded는 무작위에서 뺄 게임, agents는 앨리스·밥 접속의 User-Agent (판 기록 기기, SPEC M7-21),
+ * countries는 앨리스·밥 접속의 request.cf.country (판 기록 나라, SPEC M7-22)
  */
 async function roomWithAliceAndBob(
   rounds?: string[],
-  { excluded = [], agents = [] }: { excluded?: string[]; agents?: (string | undefined)[] } = {},
+  {
+    excluded = [],
+    agents = [],
+    countries = [],
+  }: {
+    excluded?: string[];
+    agents?: (string | undefined)[];
+    countries?: (string | undefined)[];
+  } = {},
 ) {
   const room = await newRoom();
-  const alice = await join(room.code, room.roomId, ALICE, agents[0]);
+  const alice = await join(room.code, room.roomId, ALICE, agents[0], countries[0]);
   await alice.next();
-  const bob = await join(room.code, room.roomId, BOB, agents[1]);
+  const bob = await join(room.code, room.roomId, BOB, agents[1], countries[1]);
   await bob.next();
   await alice.next();
   if (rounds) {
@@ -253,12 +262,13 @@ describe("경기 진행", () => {
     expect(next.matchId).not.toBe(matchId);
   });
 
-  it("D1 판 기록: 2라운드 완주 → 판·참가자·라운드 행 (SPEC M7-21)", async () => {
+  it("D1 판 기록: 2라운드 완주 → 판·참가자·라운드 행 (SPEC M7-21·M7-22)", async () => {
     const IPHONE_KAKAO =
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.9.0";
     const { roomId, code, alice, bob } = await roomWithAliceAndBob(["gugudan", "gugudan"], {
       excluded: ["maze"],
       agents: [IPHONE_KAKAO],
+      countries: ["KR"],
     });
     const metric = await spyMetrics(roomId);
     alice.send({ t: "start" });
@@ -300,18 +310,20 @@ describe("경기 진행", () => {
         nickname: "앨리스",
         device: "mobile",
         inApp: "kakaotalk",
+        country: "KR",
         isHost: true,
         endReason: "finished",
         leftAt: row!.endedAt,
         finalRank: 1,
         score: 2,
       }),
-      // User-Agent 없는 연결은 unknown
+      // User-Agent·request.cf 없는 연결은 unknown·XX
       expect.objectContaining({
         playerRef: "g_bob",
         nickname: "밥",
         device: "unknown",
         inApp: "",
+        country: "XX",
         isHost: false,
         endReason: "finished",
         finalRank: 1,
@@ -485,14 +497,14 @@ describe("경기 중 입장", () => {
     ]);
   });
 
-  it("D1 판 기록: 기다리다 들어온 사람도 다음 판에 접속 기기가 남는다 (SPEC M7-21)", async () => {
+  it("D1 판 기록: 기다리다 들어온 사람도 다음 판에 접속 기기·나라가 남는다 (SPEC M7-21·M7-22)", async () => {
     const ANDROID_PHONE =
       "Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
     const { code, roomId, alice, bob } = await roomWithAliceAndBob(["gugudan"]);
     alice.send({ t: "start" });
     await everyone([alice, bob]);
     await expectPhase([alice, bob], "countdown", countdownOf("gugudan"));
-    const carol = await join(code, roomId, CAROL, ANDROID_PHONE);
+    const carol = await join(code, roomId, CAROL, ANDROID_PHONE, "TW");
     expect(await carol.next()).toEqual({ t: "waiting", reason: "matchInProgress" });
 
     await elapse(roomId); // playing
@@ -512,9 +524,21 @@ describe("경기 중 입장", () => {
     alice.send({ t: "start" });
     await vi.waitFor(() => expect(log.start).toHaveBeenCalledTimes(1));
     expect(log.start.mock.calls[0]![0].players).toEqual([
-      { ref: ALICE.playerId, nickname: "앨리스", client: { device: "unknown", inApp: "" } },
-      { ref: BOB.playerId, nickname: "밥", client: { device: "unknown", inApp: "" } },
-      { ref: CAROL.playerId, nickname: "캐럴", client: { device: "mobile", inApp: "" } },
+      {
+        ref: ALICE.playerId,
+        nickname: "앨리스",
+        client: { device: "unknown", inApp: "", country: "XX" },
+      },
+      {
+        ref: BOB.playerId,
+        nickname: "밥",
+        client: { device: "unknown", inApp: "", country: "XX" },
+      },
+      {
+        ref: CAROL.playerId,
+        nickname: "캐럴",
+        client: { device: "mobile", inApp: "", country: "TW" },
+      },
     ]);
   });
 

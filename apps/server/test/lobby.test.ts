@@ -270,7 +270,7 @@ describe("끊김·재접속·중복 접속", () => {
     });
   });
 
-  it("다른 기기로 다시 들어오면 판 기록용 기기 정보(clients)가 새 접속 것으로 바뀐다 (SPEC M7-21)", async () => {
+  it("다른 기기·나라로 다시 들어오면 판 기록용 접속 정보(clients)가 새 접속 것으로 바뀐다 (SPEC M7-21·M7-22)", async () => {
     const PC =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     const IPHONE_KAKAO =
@@ -278,7 +278,7 @@ describe("끊김·재접속·중복 접속", () => {
     const { code, roomId } = await newRoom();
     const alice = await join(code, roomId, guest("g_alice", "앨리스"));
     await alice.next();
-    const bob = await join(code, roomId, guest("g_bob", "밥"), PC);
+    const bob = await join(code, roomId, guest("g_bob", "밥"), PC, "KR");
     await bob.next();
     await alice.next();
     const clients = () =>
@@ -286,13 +286,24 @@ describe("끊김·재접속·중복 접속", () => {
         roomStub(roomId),
         (room: GameRoom) => (room as unknown as { state: RoomState }).state.clients,
       );
-    expect((await clients()).g_bob).toEqual({ device: "pc", inApp: "" });
+    expect((await clients()).g_bob).toEqual({ device: "pc", inApp: "", country: "KR" });
 
     bob.close();
     await alice.next();
-    const again = await join(code, roomId, guest("g_bob", "밥"), IPHONE_KAKAO);
+    const again = await join(code, roomId, guest("g_bob", "밥"), IPHONE_KAKAO, "JP");
     await again.next();
-    expect((await clients()).g_bob).toEqual({ device: "mobile", inApp: "kakaotalk" });
+    expect((await clients()).g_bob).toEqual({
+      device: "mobile",
+      inApp: "kakaotalk",
+      country: "JP",
+    });
+  });
+
+  it("나라가 없던 저장분(M7-22 배포 전)의 clients는 복구할 때 country가 XX가 된다", () => {
+    const stored = { ...initialState(), clients: { g_bob: { device: "pc", inApp: "" } } };
+    expect(RoomStateSchema.parse(stored).clients).toEqual({
+      g_bob: { device: "pc", inApp: "", country: "XX" },
+    });
   });
 
   it("같은 참가자가 다른 창에서 들어오면 이전 연결은 replaced 후 종료되고, 자리는 연결된 상태로 남는다 (Q38)", async () => {

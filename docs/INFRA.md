@@ -281,7 +281,7 @@ curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine
 pnpm --filter @hocade/server exec wrangler d1 execute hocade-prod --remote --env prod --command "<SQL>"
 ```
 
-시각은 ms 정수(UTC)라 `/1000`과 `'unixepoch'`로 바꾸고, 한국 날짜로 보려면 `'+9 hours'`를 더한다.
+시각은 ms 정수(UTC)라 `/1000`과 `'unixepoch'`로 바꾸고, 한국 날짜로 보려면 `'+9 hours'`를 더한다. 아래는 자주 보는 것만 줄였고, 하루 참가자 목록·방별 연속 판·게임별 지정·무작위 비율 같은 집계 샘플은 [QUERIES.md](QUERIES.md)에 있다.
 
 | 보고 싶은 것 | SQL |
 |---|---|
@@ -290,6 +290,7 @@ pnpm --filter @hocade/server exec wrangler d1 execute hocade-prod --remote --env
 | 사람별 게임 (라운드 수) | `SELECT p.player_ref, r.game_id, COUNT(*) AS rounds FROM match_players p JOIN match_rounds r ON r.match_id = p.match_id GROUP BY p.player_ref, r.game_id ORDER BY p.player_ref, rounds DESC` |
 | 판 상태 (끝나지 않은 판 구분) | `SELECT CASE WHEN status = 'playing' AND started_at < (unixepoch() - 3600) * 1000 THEN 'unfinished' ELSE status END AS state, COUNT(*) FROM matches GROUP BY state` |
 | 기기·앱 안 브라우저 | `SELECT device, in_app, COUNT(*) AS n FROM match_players GROUP BY device, in_app` |
+| 나라별 이용자·참가 수 (`XX`는 나라를 모름, M7-22 전 행 포함) | `SELECT country, COUNT(DISTINCT player_ref) AS players, COUNT(*) AS entries FROM match_players GROUP BY country ORDER BY players DESC` |
 | 끝까지 한 비율 | `SELECT end_reason, COUNT(*) FROM match_players GROUP BY end_reason` |
 | 많이 뺀 게임 | `SELECT game_id, COUNT(*) AS n FROM match_excluded GROUP BY game_id ORDER BY n DESC` |
 | 직접 지정·무작위 게임 | `SELECT game_id, source, COUNT(*) AS n FROM match_rounds GROUP BY game_id, source ORDER BY n DESC` |

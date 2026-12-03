@@ -1,0 +1,1 @@
+ALTER TABLE `match_players` ADD `country` text DEFAULT 'XX' NOT NULL;
