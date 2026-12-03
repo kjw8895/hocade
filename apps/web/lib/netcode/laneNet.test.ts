@@ -9,8 +9,9 @@ import {
   type LaneSnapshot,
 } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { createLaneNet } from "./laneNet";
-import { INTERP_TICKS, type SnapIn } from "./realtimeNet";
+import { LANE_DRAW, createLaneNet } from "./laneNet";
+import fixture from "./fixtures/lane-jitter-2026-12-03.json";
+import { type SnapIn } from "./realtimeNet";
 
 // 더미: 1차원 오르기. move.y < 0(위)이면 걸음마다 1 오른다. 높이 GOAL이면 끝
 interface Body {
@@ -242,50 +243,214 @@ describe("그리기 (frame)", () => {
       expect(drawn).toBeCloseTo(clock.ms / STEP - 1, 6);
     }
   });
+});
 
-  // SPEC M5-52 실기기 진단: 서버 타이머가 50ms 대신 약 52ms마다 불렸다. 번호를 보낸 횟수로 매기면 번호가 시간보다
-  // 계속 밀려, 상대를 그릴 시점이 받은 스냅샷을 앞질러 가장 최근 스냅샷에 붙은 채 건너뛰었다 (59초에 멈춤 프레임 96%)
-  const stallRatio = (numbering: "count" | "time") => {
-    const { net, clock, frame } = setup();
-    const SERVER_MS = 52;
-    let count = 0;
-    let stalled = 0;
-    let frames = 0;
-    let nextSnap = 0;
-    for (let ms = 0; ms <= 30_000; ms += 1000 / 60) {
-      clock.ms = ms;
-      while (nextSnap <= ms) {
-        const tick = numbering === "count" ? count : Math.floor(nextSnap / T.snapMs);
-        net.receive(snap(tick, { me: { y: 0, n: 0 }, you: { y: tick, n: tick } }, { me: 0 }));
-        count += 1;
-        nextSnap += SERVER_MS;
-      }
-      const past = frame().past;
-      if (ms < 1000 || !past) continue; // 처음 1초는 빼고
-      frames += 1;
-      if (past.from === past.to) stalled += 1;
-    }
-    return stalled / frames;
+// SPEC M5-76 (ADR-46): 상대는 스냅샷 보낸 시각(tick)이 아니라 **걸음 번호(ack) 축**에서 그린다. 스냅샷의 상대 몸은 그 시각의
+// 몸이 아니라 서버가 그때까지 받은 걸음의 몸이라, tick 축으로 보간하면 상대 업로드 흔들림이 0걸음·6걸음으로 그림에 섞였다
+describe("상대 그리기 (걸음 번호 축)", () => {
+  /** frame()이 그린 상대 위치 (걸음 단위. 더미 몸은 y = 걸음) */
+  const drawnOther = (f: LaneFrame | undefined, id = "you"): number | undefined => {
+    const o = f?.others?.[id];
+    if (!o) return undefined;
+    const a = (o.prev as Body).y;
+    return a + ((o.curr as Body).y - a) * o.alpha;
   };
 
-  it("서버 타이머가 늦게 돌아도 번호가 흐른 시간이면 상대가 멈추지 않는다 (번호가 횟수면 멈춘다)", () => {
-    expect(stallRatio("count")).toBeGreaterThan(0.5);
-    expect(stallRatio("time")).toBeLessThan(0.05);
+  /** 프레임마다 그린 상대 이동 (걸음). 고르면 프레임(16.7ms)마다 1걸음 */
+  interface Motion {
+    stall: number;
+    burst: number;
+  }
+  const motion = (deltas: number[]): Motion => ({
+    stall: deltas.filter((d) => d < 0.25).length / deltas.length,
+    burst: deltas.filter((d) => d > 2).length / deltas.length,
   });
 
-  it("상대는 걸음 시계로 잰 INTERP_TICKS 스냅샷 전 시점을 앞뒤 스냅샷으로 보간한다", () => {
+  /**
+   * 받은 스냅샷 [도착 ms, tick, 상대 ack]를 그대로 넣고 60fps로 그린다. 처음 skipMs는 빼고 잰다.
+   * 끝낸 뒤(ack가 더 늘지 않음)는 빼야 하므로 마지막으로 늘어난 스냅샷까지만 받는다
+   */
+  const replay = (snaps: [number, number, number][], skipMs = 3000): Motion => {
     const { net, clock, frame } = setup();
-    for (let t = 0; t <= 20; t++) {
-      clock.ms = t * T.snapMs;
-      net.receive(snap(t, { me: { y: 0, n: 0 }, you: { y: t, n: t } }, { me: 0 }));
+    const fin = snaps.at(-1)![2];
+    const last = snaps.findIndex((s) => s[2] === fin);
+    const used = snaps.slice(0, Math.max(2, last + 1));
+    const end = used.at(-1)![0];
+    const deltas: number[] = [];
+    let i = 0;
+    let prev: number | undefined;
+    for (let ms = 0; ms <= end; ms += 1000 / 60) {
+      clock.ms = ms;
+      while (i < used.length && used[i]![0] <= ms) {
+        const [, tick, ack] = used[i++]!;
+        net.receive(
+          snap(tick, { me: { y: 0, n: 0 }, you: { y: ack, n: ack } }, { me: 0, you: ack }),
+        );
+      }
+      const y = drawnOther(frame());
+      if (y === undefined) continue;
+      if (ms > skipMs && prev !== undefined) deltas.push(y - prev);
+      prev = y;
     }
-    for (const half of [0, 0.25, 0.5]) {
-      clock.ms = (20 + half) * T.snapMs;
-      const past = frame().past!;
-      const a = (past.from.bodies.you as Body).y;
-      const b = (past.to.bodies.you as Body).y;
-      expect(a + (b - a) * past.alpha).toBeCloseTo(20 + half - INTERP_TICKS, 6);
+    return motion(deltas);
+  };
+
+  /** 결정적 난수 (0~1) */
+  const lcg = (seed: number) => {
+    let x = seed >>> 0;
+    return () => {
+      x = (x * 1664525 + 1013904223) >>> 0;
+      return x / 2 ** 32;
+    };
+  };
+
+  /**
+   * 상대는 자기 걸음 시계로 걸음마다 1씩 고르게 오르고 3걸음씩 50ms마다 보낸다. 서버는 받는 즉시 적용하고
+   * 52ms마다(실측) tick = floor(흐른 시간 / 50)으로 스냅샷을 보낸다. 지연은 기본 40ms + 흔들림, 순서는 지킨다(WebSocket)
+   */
+  const simulate = (upJitter: number, downJitter: number, seed = 7) => {
+    const rnd = lcg(seed);
+    const END = 30_000;
+    const ups: [number, number][] = [];
+    let lastUp = 0;
+    for (let m = 1; m * T.snapMs < END; m++) {
+      lastUp = Math.max(lastUp, m * T.snapMs + 20 + 40 + rnd() * upJitter);
+      ups.push([lastUp, m * 3]);
     }
+    const snaps: [number, number, number][] = [];
+    let ui = 0;
+    let ack = 0;
+    let lastDown = 0;
+    let lastTick = -1;
+    for (let t = 0; t < END; t += 52) {
+      while (ui < ups.length && ups[ui]![0] <= t) ack = ups[ui++]![1];
+      lastTick = Math.max(lastTick + 1, Math.floor(t / T.snapMs));
+      lastDown = Math.max(lastDown, t + 40 + rnd() * downJitter);
+      snaps.push([lastDown, lastTick, ack]);
+    }
+    return snaps;
+  };
+
+  it("상대 업로드·다운로드가 흔들려도(0~60ms, 서버 타이머 52ms) 상대가 멈췄다 튀지 않는다", () => {
+    for (const seed of [1, 2, 3]) {
+      const m = replay(simulate(60, 60, seed));
+      expect(m.stall).toBeLessThan(0.02);
+      expect(m.burst).toBeLessThan(0.02);
+    }
+  });
+
+  // 2026-12-03 staging 실측 기록 재생 (fixtures). before는 M5-76 전 laneNet(tick 축 보간)으로 같은 기록을 잰 멈춤 비율.
+  // 상대(사람)는 1/3 이하로, 원래 고르게 오던 경우(측정봇)도 0.5%p 넘게 나빠지지 않아야 한다
+  const BEFORE: Record<string, { person: number; bot: number }> = {
+    "PC 라운드 1 (maze)": { person: 0.071, bot: 0.117 },
+    "PC 라운드 2 (patience-stairs)": { person: 0.039, bot: 0.014 },
+    "모바일 라운드 1 (maze)": { person: 0.097, bot: 0.066 },
+    "모바일 라운드 2 (patience-stairs)": { person: 0.139, bot: 0.031 },
+    "모바일 라운드 3 (patience-stairs)": { person: 0.066, bot: 0.016 },
+  };
+  /** [도착 ms, tick, 상대 ack, 측정봇 ack] */
+  const rounds = fixture.rounds as { name: string; snaps: [number, number, number, number][] }[];
+  for (const r of rounds) {
+    it(`실측 재생 ${r.name}: 상대 멈춤이 이전의 1/3 이하, 고르게 오던 경우도 나빠지지 않는다`, () => {
+      const before = BEFORE[r.name]!;
+      const person = replay(r.snaps.map(([at, tick, ack]) => [at + 500, tick, ack]));
+      const bot = replay(r.snaps.map(([at, tick, , ack]) => [at + 500, tick, ack]));
+      expect(person.stall).toBeLessThanOrEqual(before.person / 3);
+      expect(bot.stall).toBeLessThanOrEqual(before.bot + 0.005);
+    });
+  }
+
+  /** 상대가 걸음마다 1씩 오르고 스냅샷이 50ms마다 고르게 온다 (지연 0). 스냅샷 사이에는 60fps로 그린다 */
+  const steady = (untilMs: number) => {
+    const t = setup();
+    for (let tick = 0; tick * T.snapMs <= untilMs; tick++) {
+      t.clock.ms = tick * T.snapMs;
+      const ack = tick * 3;
+      t.net.receive(
+        snap(tick, { me: { y: 0, n: 0 }, you: { y: ack, n: ack } }, { me: 0, you: ack }),
+      );
+      for (let ms = t.clock.ms; ms < Math.min((tick + 1) * T.snapMs, untilMs); ms += 1000 / 60) {
+        t.clock.ms = ms;
+        t.frame();
+      }
+    }
+    t.clock.ms = untilMs;
+    return t;
+  };
+
+  it("재생 걸음 = 걸음 시계 − D, 앞뒤 기록 사이를 걸음 번호 비율로 보간한다", () => {
+    const { net, frame, clock } = steady(10_000);
+    const f = frame();
+    const o = f.others!.you!;
+    const d = net.delays().you!;
+    const at = clock.ms / STEP - d / STEP;
+    expect(drawnOther(f)).toBeCloseTo(at, 3);
+    // 기록은 3걸음 간격 → 앞뒤 몸은 3걸음 차이, 비율은 재생 걸음의 위치
+    expect((o.curr as Body).y - (o.prev as Body).y).toBe(3);
+  });
+
+  it(`흔들림이 없으면 D는 하한(${LANE_DRAW.minMs}ms) 근처로 줄어든다`, () => {
+    const { net, frame } = steady(20_000);
+    frame();
+    const d = net.delays().you!;
+    expect(d).toBeGreaterThanOrEqual(LANE_DRAW.minMs);
+    expect(d).toBeLessThan(LANE_DRAW.startMs);
+  });
+
+  it("받은 최신 걸음을 넘으면 그 몸에서 멈춘다 (외삽하지 않는다)", () => {
+    const { frame, clock } = steady(5000);
+    clock.ms += 3000; // 3초 동안 스냅샷이 안 옴
+    const o = frame().others!.you!;
+    expect(o.prev).toEqual(o.curr);
+    expect((o.curr as Body).y).toBe(Math.floor(5000 / T.snapMs) * 3);
+  });
+
+  it(`D는 재생 속도로만 바뀌고(늘릴 때 ${1 - LANE_DRAW.rateUp}배, 줄일 때 ${1 + LANE_DRAW.rateDown}배까지) 상한(1초)을 넘지 않는다`, () => {
+    const { net, frame, clock } = steady(5000);
+    frame();
+    let d = net.delays().you!;
+    let at = clock.ms;
+    let most = d;
+    // 스냅샷이 2초 멈췄다가 몰려 온 뒤 다시 고르게 온다 → D가 늘었다가 다시 줄어든다
+    let sent = Math.floor(5000 / T.snapMs);
+    for (let k = 0; k < 1200; k++) {
+      clock.ms += 1000 / 60;
+      if (k >= 120) {
+        for (; (sent + 1) * T.snapMs <= clock.ms; sent++) {
+          const ack = (sent + 1) * 3;
+          net.receive(
+            snap(sent + 1, { me: { y: 0, n: 0 }, you: { y: ack, n: ack } }, { me: 0, you: ack }),
+          );
+        }
+      }
+      frame();
+      const next = net.delays().you!;
+      const dt = clock.ms - at;
+      expect(next - d).toBeLessThanOrEqual(dt * LANE_DRAW.rateUp + 1e-9);
+      expect(d - next).toBeLessThanOrEqual(dt * LANE_DRAW.rateDown + 1e-9);
+      expect(next).toBeLessThanOrEqual(T.behindSteps * STEP + 1e-9);
+      d = next;
+      at = clock.ms;
+      most = Math.max(most, d);
+    }
+    // 멈춘 2초 동안 늘었다가(재생 0.9배로 약 200ms) 다시 줄어든다
+    expect(most).toBeGreaterThan(300);
+    expect(d).toBeLessThan(most);
+  });
+
+  it("결승 표시는 재생 걸음이 결승 걸음을 지난 뒤에 켠다", () => {
+    const { net, frame, clock } = steady(5000);
+    const tick = Math.floor(5000 / T.snapMs) + 1;
+    const fin = tick * 3;
+    clock.ms = tick * T.snapMs;
+    net.receive({
+      tick,
+      s: { bodies: { me: { y: 0, n: 0 }, you: { y: fin, n: fin } }, done: { you: fin } },
+      ack: { me: 0, you: fin },
+    });
+    expect(frame().others!.you!.done).toBe(false);
+    clock.ms += 1500;
+    expect(frame().others!.you!.done).toBe(true);
   });
 });
 

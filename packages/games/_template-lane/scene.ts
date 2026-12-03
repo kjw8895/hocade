@@ -1,7 +1,7 @@
 // template-lane 씬. 서버(또는 혼자 플레이 로컬 루프)가 보내는 LaneSnapshot을 그리고, 입력은 바뀔 때만 보낸다.
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10). 프레임마다 바뀌는 값은 React state에 넣지 않는다.
 //
-// 나는 snapshot(예측, 서버와 어긋나지 않는다 — ADR-31)으로, 상대는 past(조금 과거의 서버 상태)로 그린다.
+// 나는 snapshot(예측, 서버와 어긋나지 않는다, ADR-31)으로, 상대는 그 사람의 걸음 번호 축에서 조금 과거(ADR-46)로 그린다.
 // 매 프레임 ctx.net.frame()을 불러 걸음을 진행하고, 돌려받은 LaneFrame의 비율로 걸음 사이를 보간해 그린다 —
 // 걸음 타이머가 흔들려도 끊겨 보이지 않는다 (SPEC M5-52, ADR-35). frame이 없으면 onSnapshot으로 받은 상태를 그린다.
 // 무대는 스냅샷에 없다: 라운드 시드로 서버와 같은 world를 만든다
@@ -97,11 +97,10 @@ export const scene: GameScene = {
           return { ...to, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
         };
         if (f?.me) this.mine = lerp(f.me.prev, f.me.curr, f.me.alpha);
-        if (f?.past) {
+        if (f?.others) {
           this.others.clear();
-          for (const [id, b] of Object.entries(f.past.to.bodies)) {
-            if (id === ctx.me) continue;
-            this.others.set(id, lerp(f.past.from.bodies[id] ?? b, b, f.past.alpha));
+          for (const [id, o] of Object.entries(f.others)) {
+            if (id !== ctx.me) this.others.set(id, lerp(o.prev, o.curr, o.alpha));
           }
         }
       }
