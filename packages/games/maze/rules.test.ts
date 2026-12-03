@@ -145,13 +145,122 @@ describe("움직임 (SPEC Q79)", () => {
     expect(b.y).toBe(1);
   });
 
-  it("상대 이동은 방향 4개로 양자화: 대각선이면 가로가 이긴다, 마지막 방향을 기억한다", () => {
+  it("바라보는 방향은 상하좌우 하나: 더 많이 움직인(민) 쪽, 같으면 가로, 마지막 방향을 기억한다", () => {
     const b = rules.step(w, body({ x: 2, y: 1 }), move(0.7, 0.7), STEP);
     expect([b.fx, b.fy, b.facing]).toEqual([1, 0, 1]);
     const c = rules.step(w, b, move(-0.2, -0.9), STEP);
     expect([c.fx, c.fy, c.facing]).toEqual([0, -1, 1]);
     const d = rules.step(w, c, undefined, STEP);
     expect([d.fx, d.fy, d.moving]).toEqual([0, -1, false]);
+  });
+
+  // M5-80: 대각선의 작은 쪽 성분을 버려서, 위로 가다 11시로 밀어도 왼쪽으로 꺾지 않았다 (2026-12-03 사용자 보고).
+  // 대각선이면 비스듬히 가고, 막힌 축은 벽을 따라 미끄러진다 (봄버맨처럼)
+  describe("대각선으로 밀면 벽을 따라 미끄러지다 비스듬히 꺾어 들어간다 (M5-80)", () => {
+    /** 11시: 위가 크고 왼쪽이 작다. 10시: 왼쪽이 크고 위가 작다 */
+    const at11 = move(-0.5, -0.866);
+    const at10 = move(-0.866, -0.5);
+    /** 세로 통로 아래 (3, y)에서 위로 가는 중 */
+    const goingUp = (y: number) => body({ x: 3, y, fx: 0, fy: -1, moving: true });
+    /** 하위 걸음 하나 (60Hz 0.075칸의 절반) */
+    const SUB = (4.5 * STEP) / 1000 / 2;
+    /** 벽 면 face(칸 경계 ± 반지름 0.3)에 닿아 멈췄다. 하위 걸음 하나 안쪽에서 멈춘다 */
+    const atFace = (v: number, face: number) => {
+      expect(v).toBeGreaterThanOrEqual(face - 1e-9);
+      expect(v).toBeLessThanOrEqual(face + SUB);
+    };
+    /** 걸음마다 몸 기록 */
+    const trail = (world: MazeWorld, from: MazeBody, input: StandardInput, n: number) => {
+      const out = [from];
+      for (let i = 0; i < n; i++) out.push(rules.step(world, out.at(-1)!, input, STEP));
+      return out;
+    };
+    /** 비스듬히 움직인 걸음이 있다 (두 축 모두 0.01칸 넘게) */
+    const slanted = (bs: MazeBody[]) =>
+      bs.some(
+        (b, i) =>
+          i > 0 && Math.abs(b.x - bs[i - 1]!.x) > 0.01 && Math.abs(b.y - bs[i - 1]!.y) > 0.01,
+      );
+
+    it("ㄱ자 코너: 위로 가다 11시로 밀면 모서리를 비스듬히 돌아 왼쪽 끝까지 간다", () => {
+      const bs = trail(w, goingUp(3), at11, 60);
+      const b = bs.at(-1)!;
+      atFace(b.x, 0.8);
+      atFace(b.y, 0.8); // 위쪽 성분이 남아 위 벽에 붙어 미끄러진다
+      expect([b.fx, b.fy]).toEqual([-1, 0]);
+      expect(slanted(bs)).toBe(true);
+    });
+
+    // 위도 열린 갈림길: (3, 2)에서 왼쪽 길이 갈라지고 위로도 이어진다
+    const tee = draw([
+      "#######", //
+      "###.###",
+      "#...###",
+      "###.###",
+      "###.###",
+      "#######",
+    ]);
+
+    for (const [name, input] of [
+      ["11시", at11],
+      ["10시", at10],
+    ] as const) {
+      it(`위도 열린 갈림길: ${name}로 밀고 올라가면 왼쪽 벽을 따라 오르다 비스듬히 왼쪽 길로 들어간다`, () => {
+        const bs = trail(tee, goingUp(4), input, 90);
+        // 갈림길 전: 왼쪽 벽(면 2.8)에 붙어 위로 미끄러진다 (왼쪽 성분이 막혀도 멈추지 않는다)
+        const before = bs.find((b) => b.y < 3 && b.y > 2.6)!;
+        atFace(before.x, 2.8);
+        expect([before.fx, before.fy]).toEqual([0, -1]);
+        const b = bs.at(-1)!;
+        atFace(b.x, 0.8);
+        atFace(b.y, 1.8); // 왼쪽 길 위 벽에 붙어 있다
+        expect(slanted(bs)).toBe(true);
+      });
+    }
+
+    it("네 갈래 교차로: 되돌아가거나 떨지 않고 왼쪽·위로만 움직인다", () => {
+      const cross = draw([
+        "#######", //
+        "###.###",
+        "#.....#",
+        "###.###",
+        "###.###",
+        "#######",
+      ]);
+      const bs = trail(cross, goingUp(4), at11, 90);
+      bs.forEach((b, i) => {
+        if (i === 0) return;
+        expect(b.x).toBeLessThanOrEqual(bs[i - 1]!.x + 1e-9);
+        expect(b.y).toBeLessThanOrEqual(bs[i - 1]!.y + 1e-9);
+      });
+      atFace(bs.at(-1)!.x, 0.8);
+    });
+
+    // 움직이던 중이 아니면 벽에 붙어 있지 않으므로, 두 길이 다 열려 있으면 더 많이 민 쪽 길로 들어간다
+    it("멈춰 있던 갈림길 가운데에서는 더 많이 민 쪽 길로 들어간다 (11시 위, 10시 왼쪽)", () => {
+      const still = body({ x: 3, y: 2, fx: 0, fy: -1, moving: false });
+      const up = walk(tee, still, at11, 60);
+      expect(up.x).toBeGreaterThan(2.5);
+      atFace(up.y, 0.8);
+      const left = walk(tee, still, at10, 60);
+      atFace(left.x, 0.8);
+      atFace(left.y, 1.8);
+    });
+
+    it("막히지 않으면 민 방향 그대로 비스듬히, 속도는 초당 4.5칸 그대로", () => {
+      const room = draw(["#######", "#.....#", "#.....#", "#.....#", "#.....#", "#######"]);
+      const a = body({ x: 2, y: 4 });
+      const b = rules.step(room, a, at11, STEP);
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo((4.5 * STEP) / 1000, 9);
+      expect((a.x - b.x) / (a.y - b.y)).toBeCloseTo(0.5 / 0.866, 6);
+      expect([b.fx, b.fy, b.facing]).toEqual([0, -1, -1]);
+    });
+
+    it("22.5°보다 덜 기울이면 대각선이 아니다: 위로만 가서 갈림길을 지나친다", () => {
+      const b = walk(tee, goingUp(4), move(-0.3, -0.954), 90);
+      expect(b.x).toBeCloseTo(3, 9);
+      atFace(b.y, 0.8);
+    });
   });
 
   it("모서리 보정: 통로 가운데에서 조금 비껴 있어도 꺾어 들어간다", () => {

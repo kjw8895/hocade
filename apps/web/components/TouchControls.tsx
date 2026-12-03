@@ -81,6 +81,9 @@ export function TouchControls({
   /** 버튼마다 지금 누르고 있는 터치(손가락 번호)와 마우스·펜 */
   const heldTouches = useRef({ action1: new Set<number>(), action2: new Set<number>() });
   const heldPointer = useRef({ action1: false, action2: false });
+  /** 그려진 버튼 목록이 바뀌면 터치 막기를 다시 건다 */
+  const buttonKey = layout.buttons.join();
+  const buttonEls = useRef<Partial<Record<"action1" | "action2", HTMLButtonElement | null>>>({});
 
   /**
    * 버튼 누름. 터치는 포인터 이벤트가 아니라 터치 이벤트로 받는다: iOS(WebKit)는 다른 손가락으로 조이스틱을
@@ -121,6 +124,27 @@ export function TouchControls({
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
   }, [state, layout.buttons.length]);
+
+  /*
+   * 조이스틱·버튼에서 시작한 터치는 브라우저 기본 동작을 막는다 (SPEC M5-79). iOS는 user-select·touch-action을 꺼도
+   * 손가락을 멈춘 채 오래 누르면 확대경(loupe)을 띄웠다. React의 onTouchStart는 passive라 preventDefault가 듣지 않으므로
+   * 직접 건다. 포인터 이벤트는 터치 이벤트보다 먼저 오므로 조이스틱(포인터)과 버튼(터치) 입력은 그대로 들어온다
+   */
+  useEffect(() => {
+    const block = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    const all: (HTMLElement | null | undefined)[] = [
+      ring.current,
+      buttonEls.current.action1,
+      buttonEls.current.action2,
+    ];
+    const els = all.filter((el): el is HTMLElement => el != null);
+    for (const el of els) el.addEventListener("touchstart", block, { passive: false });
+    return () => {
+      for (const el of els) el.removeEventListener("touchstart", block);
+    };
+  }, [layout.joystick, buttonKey]);
 
   /** 달리는 중에는 노브를 달리기 경계까지 밀어내고 링을 밝혀 지금 달린다는 걸 보여 준다 */
   const setKnob = (x: number, y: number, run: boolean) => {
@@ -186,6 +210,9 @@ export function TouchControls({
         {layout.buttons.map((action) => (
           <button
             key={action}
+            ref={(el) => {
+              buttonEls.current[action] = el;
+            }}
             type="button"
             data-testid={`touch-${action}`}
             aria-label={labels[action] ?? t(action === "action1" ? "touchA" : "touchB")}
