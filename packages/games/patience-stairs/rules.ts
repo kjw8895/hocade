@@ -1,7 +1,7 @@
 // 인내의 계단 규칙 (docs/GAMES.md "인내의 계단", SPEC Q72). 결정적 순수 함수: 난수는 world의 Rng만, 시간은 dtMs만 쓴다.
 // Math.random·Date.now·crypto 금지, Phaser·DOM import 금지 (ARCHITECTURE §4).
 //
-// 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31): 서버는 사람마다 그 사람 입력 순서대로 step을 한 걸음씩 적용하고,
+// 각자 진행형 (ARCHITECTURE §5.3b, ADR-31): 서버는 사람마다 그 사람 입력 순서대로 step을 한 걸음씩 적용하고,
 // 브라우저도 같은 step으로 내 몸을 예측한다 — 같은 입력 순서 → 같은 몸이라 내 화면이 고쳐지지 않는다.
 // 좌표는 무대 칸(1칸 = 120px, art.ts), x는 가운데 0·오른쪽 +, y는 바닥 0·위 + (높이).
 import {

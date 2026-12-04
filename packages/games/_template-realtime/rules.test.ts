@@ -7,7 +7,7 @@ import { CONFIGS, rules } from "./rules";
 const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, index: i }));
 
 describe("template-realtime 계약", () => {
-  it("B형 계약 테스트를 통과한다", () => {
+  it("한 무대형 계약 테스트를 통과한다", () => {
     expect(checkRealtimeContract(manifest, rules)).toEqual([]);
   });
 });

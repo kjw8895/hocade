@@ -8,7 +8,7 @@ const cfg = CONFIGS.normal;
 const board = rules.board(createRng(1), cfg);
 
 describe("template-board 계약", () => {
-  it("A형 판형 계약 테스트를 통과한다", () => {
+  it("판형 계약 테스트를 통과한다", () => {
     expect(
       checkBoardContract(manifest, rules, {
         randomMove: (_b, rng) => ({

@@ -32,7 +32,7 @@ describe("unique-pick 계약", () => {
     expect(manifest.input.touchButtons).toBe(false);
   });
 
-  it("A형 판형 계약 테스트를 통과한다", () => {
+  it("판형 계약 테스트를 통과한다", () => {
     expect(
       checkBoardContract(manifest, rules, { randomMove: (_b, rng) => rng.int(0, 13) }),
     ).toEqual([]);

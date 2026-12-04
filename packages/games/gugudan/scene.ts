@@ -19,7 +19,7 @@ const W = 720;
 const MAX_DIGITS = 3;
 
 const COLORS = {
-  // 밝은 모래색 무대 (M5-26). A형 게임은 모두 같은 바탕을 쓴다 — docs/ART.md §2
+  // 밝은 모래색 무대 (M5-26). 문제 풀이형 게임은 모두 같은 바탕을 쓴다 — docs/ART.md §2
   bg: SCENE_UI.bg[manifest.stage],
 };
 

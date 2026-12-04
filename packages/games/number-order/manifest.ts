@@ -6,7 +6,7 @@ export const manifest = {
   // 규칙(타일 수·배점·숫자가 나오는 방식)이 바뀌면 올린다
   version: 2,
   kind: "board",
-  // A형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
+  // 문제 풀이형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
   // 난이도 없음: 방 설정과 상관없이 고정 (SPEC Q3)
   difficulties: ["normal"],

@@ -1,4 +1,4 @@
-// A형 판형 라운드 (ARCHITECTURE §5.2b·§7, ADR-21): 라운드에 판 하나를 모두가 같은 시드로 받고,
+// 판형 라운드 (ARCHITECTURE §5.2b·§7, ADR-21): 라운드에 판 하나를 모두가 같은 시드로 받고,
 // 각자 수(move)를 answer 메시지로 순서대로 보낸다. 서버는 참가자별 play를 들고 같은 rules.move로 반영하고,
 // 제한시간(endsAt)에 rules.result(또는 모두를 한꺼번에 보는 settle)로 순위를 낸다. 시드는 match가 카운트다운 시작 때 round로 보낸다 (SPEC Q44)
 import {

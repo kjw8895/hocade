@@ -1,4 +1,4 @@
-// M5-17: A형 판형 라운드 — 모두 같은 판, 수는 순서대로 한 번씩(Q46), 받을지는 게임 move가 정함,
+// M5-17: 판형 라운드 — 모두 같은 판, 수는 순서대로 한 번씩(Q46), 받을지는 게임 move가 정함,
 // earliest 동점은 result.atMs, Storage 왕복에도 play 유지, 2초 묶음 저장(Q48)
 import {
   createRng,

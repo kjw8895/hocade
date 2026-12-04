@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
-import { COUNT_FROM_MS, previewsStage, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
+import { COUNT_FROM_MS, gameGroup, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
 import type { SnapIn } from "../../lib/netcode";
 import { useBackgroundMusic } from "../../lib/music";
@@ -20,7 +20,7 @@ import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
 // 카운트다운 → 플레이 → 라운드 결과 6초 → (다음 라운드 | 최종 결과 30초) — SPEC Q43.
-// 카운트다운은 **게임 설명 10초**이고, 실시간 게임(B형·사람마다 진행)은 그 뒤에 **준비 3초**가 따로 붙는다
+// 카운트다운은 **게임 설명 10초**이고, 실시간형 게임(한 무대형·각자 진행형)은 그 뒤에 **준비 3초**가 따로 붙는다
 // (SPEC M5-35·M5-37·M5-42). 길이는 서버가 정하고(room/match.ts countdownMs) 화면은 남은 시간으로 가른다:
 //   설명 화면 — 큰 숫자는 마지막 COUNT_FROM_MS(5초)부터. 그 전에는 설명을 읽는 시간이라 숫자가 없다
 //   준비 화면(실시간만) — 마지막 STAGE_READY_MS(3초). 게임 화면을 띄우고 3·2·1을 겹쳐 다같이 준비한다.
@@ -38,13 +38,13 @@ export function MatchScreen({
   view: RoomView;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
-  /** B형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
+  /** 한 무대형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
   snapSink: RefObject<((snap: SnapIn) => void) | null>;
 }) {
   const t = useTranslations("match");
   const me = useRoomStore((s) => s.me);
   const round = useRoomStore((s) => s.round);
-  // B형을 가로 창에서 할 때는 가로 캔버스로, 화면 폭 제한(max-w-md)도 푼다. 라운드마다 한 번 정한다 (SPEC Q57)
+  // 한 무대형을 가로 창에서 할 때는 가로 캔버스로, 화면 폭 제한(max-w-md)도 푼다. 라운드마다 한 번 정한다 (SPEC Q57)
   const gameId = round?.gameId;
   const roundNo = round?.round;
   const wide = useMemo(() => (gameId ? wideStage(gameId) : false), [gameId, roundNo]);
@@ -56,7 +56,7 @@ export function MatchScreen({
   // 경기 중에는 배경음악을 끄고 최종 결과에서만 튼다 (SPEC M10-24, Q93)
   useBackgroundMusic(view.phase === "final");
   const gameManifest = games[gameId as keyof typeof games]?.manifest as GameManifest | undefined;
-  const preview = previewsStage(gameManifest);
+  const preview = gameGroup(gameManifest) === "live";
   const countdownMs = useRemainingMs(view.phase === "countdown" ? view.endsAt : null, serverNow);
   // 게임 화면을 띄우는 때: playing, 실시간 게임은 카운트다운 마지막 3·2·1부터
   const ready = preview && view.phase === "countdown" && countdownMs <= STAGE_READY_MS;
@@ -73,7 +73,7 @@ export function MatchScreen({
   const staged = view.phase === "playing" || ready || revealing;
   const wideNow = wide && staged;
 
-  // 여백은 노치·홈 인디케이터만큼 넓힌다 (viewport-fit=cover, SPEC M5-23). 가로로 넓게 그리는 B형(Q57)은
+  // 여백은 노치·홈 인디케이터만큼 넓힌다 (viewport-fit=cover, SPEC M5-23). 가로로 넓게 그리는 한 무대형(Q57)은
   // max-w-none이라 화면 끝까지 가므로 가로 노치에 무대가 가리지 않게 좌우도 넓힌다.
   // 글자 선택·길게 누르기 메뉴는 막는다: 조작부 틀은 터치가 통과하므로(pointer-events-none) 엄지가 조이스틱·버튼 원 밖에
   // 닿으면 경기 화면에 떨어지고, iOS가 그걸 길게 누르기로 보고 방 코드·남은 시간 글자를 선택했다 (SPEC M5-77)

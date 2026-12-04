@@ -78,7 +78,7 @@ export const RoomStateSchema = z.object({
     })
     .nullable()
     .default(null),
-  /** 진행 중인 A형 라운드 (room/parallelRound.ts). 그 밖에는 null */
+  /** 진행 중인 문제열형 라운드 (room/parallelRound.ts). 그 밖에는 null */
   parallel: z
     .object({
       /** 이 상태를 만든 라운드 번호 (match.round와 같을 때만 쓴다) */
@@ -105,7 +105,7 @@ export const RoomStateSchema = z.object({
     })
     .nullable()
     .default(null),
-  /** 진행 중인 A형 판형 라운드 (room/boardRound.ts). 그 밖에는 null */
+  /** 진행 중인 판형 라운드 (room/boardRound.ts). 그 밖에는 null */
   board: z
     .object({
       /** 이 상태를 만든 라운드 번호 (match.round와 같을 때만 쓴다) */

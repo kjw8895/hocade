@@ -85,7 +85,7 @@ describe("keysToInput", () => {
     expect(dirsOf(["Space", "Digit7"])).toEqual([]);
   });
 
-  it("dirs는 에지라 누르고 있어도 한 번만 들어온다 (A형 공통 규칙)", () => {
+  it("dirs는 에지라 누르고 있어도 한 번만 들어온다 (문제 풀이형 공통 규칙)", () => {
     // pressed에 방향키가 들어 있어도 downs(새로 눌린 키)가 비면 dirs도 빈다
     expect(keysToInput(["ArrowLeft"], ["direction"], DEFAULT_BINDINGS, []).dirs).toEqual([]);
   });

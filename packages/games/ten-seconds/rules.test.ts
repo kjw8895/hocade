@@ -15,7 +15,7 @@ const stop = (value: number | undefined, atMs = value ?? 0): AnswerResult[] => [
 ];
 
 describe("ten-seconds 계약", () => {
-  it("A형 계약 테스트를 통과한다", () => {
+  it("문제열형 계약 테스트를 통과한다", () => {
     expect(checkParallelContract(manifest, rules, { solve: () => 10_000 })).toEqual([]);
   });
 

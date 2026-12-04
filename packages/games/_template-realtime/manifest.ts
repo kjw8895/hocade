@@ -1,4 +1,4 @@
-// template-realtime — `pnpm new:game --kind realtime`이 만든 B형 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
+// template-realtime — `pnpm new:game --kind realtime`이 만든 한 무대형 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
 import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {

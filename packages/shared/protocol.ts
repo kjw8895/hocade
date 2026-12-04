@@ -67,7 +67,7 @@ export type RoomSettings = z.infer<typeof RoomSettingsSchema>;
 
 /**
  * input 메시지 하나에 실을 수 있는 틱(걸음) 수. lane은 평소 걸음 tickRate / snapshotRate개(인내의 계단 3개)를 묶고,
- * 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다. B형은 4개를 넘겨 보내지 않는다 (SPEC M5-52에서 4 → 12)
+ * 밀린 걸음을 따라잡을 때 이만큼씩 나눠 보낸다. 한 무대형은 4개를 넘겨 보내지 않는다 (SPEC M5-52에서 4 → 12)
  */
 export const INPUT_MAX_PER_MESSAGE = 12;
 

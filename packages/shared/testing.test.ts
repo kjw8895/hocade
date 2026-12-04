@@ -18,7 +18,7 @@ import {
   checkRealtimeContract,
 } from "./testing";
 
-// ── 더미 B형: 1차원 위치를 움직이고, 0 미만으로 가면 탈락 ──────────────
+// ── 더미 한 무대형: 1차원 위치를 움직이고, 0 미만으로 가면 탈락 ──────────────
 
 interface DotState {
   t: number;
@@ -75,7 +75,7 @@ const goodRealtime: RealtimeRules<DotCfg, DotState, StandardInput> = {
   decode: (data) => JSON.parse(JSON.stringify(data)) as DotState,
 };
 
-// ── 더미 A형: 덧셈 문제 ───────────────────────────────────
+// ── 더미 문제열형: 덧셈 문제 ───────────────────────────────────
 
 const parallelManifest: GameManifest = {
   ...realtimeManifest,
@@ -433,7 +433,7 @@ describe("checkManifest", () => {
 
   it("parallel 게임의 tickRate는 거부", () => {
     expect(checkManifest({ ...parallelManifest, tickRate: 20 })).toEqual([
-      { check: "manifest", message: "tickRate는 realtime·lane 전용" },
+      { check: "manifest", message: "tickRate는 실시간형(realtime·lane) 전용" },
     ]);
   });
 
@@ -482,7 +482,7 @@ describe("roundResultMs (라운드 결과 페이즈 길이, SPEC M5-62)", () => 
   });
 });
 
-// ── 더미 사람마다 진행: 위로 오르기 (M5-30) ─────────────────
+// ── 더미 각자 진행형: 위로 오르기 (M5-30) ─────────────────
 
 const laneManifest: GameManifest = { ...realtimeManifest, id: "dummy-climb", kind: "lane" };
 interface Climb {

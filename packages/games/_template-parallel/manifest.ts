@@ -1,4 +1,4 @@
-// template-parallel — `pnpm new:game`이 만든 A형 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
+// template-parallel — `pnpm new:game`이 만든 문제열형 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
 import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
@@ -6,9 +6,9 @@ export const manifest = {
   // 규칙이 바뀌면 올린다
   version: 1,
   kind: "parallel",
-  // A형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
+  // 문제 풀이형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
-  // A형 공통: 보통·어려움 2단계
+  // 문제 풀이형 공통: 보통·어려움 2단계
   difficulties: ["normal", "hard"],
   defaultDifficulty: "normal",
   durationSec: 20,

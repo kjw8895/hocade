@@ -6,7 +6,7 @@ import type { GameManifest, RealtimeRules } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import { INTERP_TICKS, MAX_AHEAD_TICKS, createRealtimeNet, type SnapIn } from "./realtimeNet";
 
-// 더미 B형 게임: 사람마다 move.x만큼 움직이는 1차원 말. auto는 입력 없이 틱마다 STEP씩 가는 사물(예: 혼자 할 때 세워 두는 상대)
+// 더미 한 무대형 게임: 사람마다 move.x만큼 움직이는 1차원 말. auto는 입력 없이 틱마다 STEP씩 가는 사물(예: 혼자 할 때 세워 두는 상대)
 interface State {
   pos: Record<string, number>;
   auto?: number;

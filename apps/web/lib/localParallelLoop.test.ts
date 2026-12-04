@@ -1,4 +1,4 @@
-// A형 로컬 루프: 서버 room/parallelRound.ts와 같은 문제열·같은 수락 규칙인지 고정한다.
+// 문제열형 로컬 루프: 서버 room/parallelRound.ts와 같은 문제열·같은 수락 규칙인지 고정한다.
 import type { GameManifest, ParallelRules, RankEntry } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import { games } from "@hocade/games";

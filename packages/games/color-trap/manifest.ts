@@ -6,7 +6,7 @@ export const manifest = {
   // 규칙(색 수·일치 비율·배점)이 바뀌면 올린다
   version: 1,
   kind: "parallel",
-  // A형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
+  // 문제 풀이형 공통: 1~12명. 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
   // 보통 2색(빨강·파랑), 어려움 3색(+노랑). 색 수 = 버튼 수 (docs/GAMES.md)
   difficulties: ["normal", "hard"],

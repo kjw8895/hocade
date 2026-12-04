@@ -67,7 +67,7 @@ function walk(w: MazeWorld, b: MazeBody, input: StandardInput | undefined, n: nu
 const cell = (w: MazeWorld, x: number, y: number) => y * w.width + x;
 
 describe("미로탈출 계약", () => {
-  it("사람마다 진행 계약 테스트를 통과한다 (공유 사건 포함)", () => {
+  it("각자 진행형 계약 테스트를 통과한다 (공유 사건 포함)", () => {
     expect(checkLaneContract(manifest, rules)).toEqual([]);
   });
 });

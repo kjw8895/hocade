@@ -1,4 +1,4 @@
-// 혼자 플레이용 A형 판형 로컬 루프. 브라우저 안에서 서버(room/boardRound.ts) 역할을 한다:
+// 혼자 플레이용 판형 로컬 루프. 브라우저 안에서 서버(room/boardRound.ts) 역할을 한다:
 // 같은 시드로 같은 판을 만들고, 받은 수를 같은 rules.move로 반영해 제한시간에 서버와 같은 boardEntries
 // (settle이 있으면 그것, 없으면 rules.result)로 채점한다. 게임에 done 훅과 allDoneEndSec가 있으면 서버처럼
 // 끝난 뒤 그 초 뒤에 채점한다 (혼자라 "모두 끝남" = 내가 끝남, SPEC M5-69).

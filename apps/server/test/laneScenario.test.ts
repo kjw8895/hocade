@@ -1,4 +1,4 @@
-// M5-30·M5-31: 사람마다 진행(lane) DO 시나리오 — 실제 GameRoom에서 인내의 계단 한 라운드.
+// M5-30·M5-31: 각자 진행형(lane) DO 시나리오 — 실제 GameRoom에서 인내의 계단 한 라운드.
 // 늦게 몰아 보낸 입력도 브라우저 예측과 같은 몸이 되고, 실제 시간보다 앞선 걸음은 버리고, 입력이 끊긴 사람은
 // 서버가 입력 없음으로 채우고, 못 오른 사람은 공동 꼴찌·기록 없음으로 끝난다 (ADR-31, SPEC Q70·Q71)
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
@@ -62,7 +62,7 @@ async function playing() {
   return { ...room, alice, bob, seed: round.seed, start };
 }
 
-describe("사람마다 진행 DO 시나리오 (인내의 계단)", () => {
+describe("각자 진행형 DO 시나리오 (인내의 계단)", () => {
   it("시작 스냅샷: 두 사람의 시작 몸과 걸음 0", async () => {
     const { start, seed } = await playing();
     const world = rules.world(createRng(seed), rules.config("normal"));

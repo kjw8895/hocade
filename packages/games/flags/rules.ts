@@ -1,4 +1,4 @@
-// 만국기 규칙 (docs/GAMES.md). A형 판형 (ARCHITECTURE §5.2b): 판 하나를 모두 같이 받고 각자 카드를 고른다.
+// 만국기 규칙 (docs/GAMES.md). 판형 (ARCHITECTURE §5.2b): 판 하나를 모두 같이 받고 각자 카드를 고른다.
 // 결정적 순수 함수: 난수는 넘겨받은 Rng만, 시간은 넘겨받은 atMs만 쓴다. Phaser·DOM import 금지.
 import type { BoardResult, BoardRules, Rng } from "@hocade/shared";
 import { COUNTRIES, GROUPS } from "./data";

@@ -12,7 +12,7 @@ declare global {
       leftRight?: () => unknown;
       /** 10초세기 데모: 로컬 루프 진행 + 씬이 알린 일(멈춤·숫자 가림) */
       tenSeconds?: () => unknown;
-      /** B형 라운드에서 마지막으로 씬에 넘긴 스냅샷 (M4-5). 라운드가 끝나면 지워진다 */
+      /** 한 무대형 라운드에서 마지막으로 씬에 넘긴 스냅샷 (M4-5). 라운드가 끝나면 지워진다 */
       lastSnap?: () => unknown;
       flags?: () => unknown;
       numberOrder?: () => unknown;

@@ -1,4 +1,4 @@
-// 블록 굴리기 규칙 (docs/GAMES.md "블록 굴리기", SPEC Q104). A형 판형 (ARCHITECTURE §5.2b).
+// 블록 굴리기 규칙 (docs/GAMES.md "블록 굴리기", SPEC Q104). 판형 (ARCHITECTURE §5.2b).
 // 결정적 순수 함수: 난수는 넘겨받은 Rng만, 시간은 넘겨받은 atMs만 쓴다. Phaser·DOM import 금지.
 // 판 생성은 정수 연산만 쓴다: 다시 뽑는 횟수(= rng 소비)가 서버·브라우저에서 같아야 한다 (ADR-20).
 //

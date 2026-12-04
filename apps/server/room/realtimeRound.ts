@@ -1,4 +1,4 @@
-// B형 라운드 (ARCHITECTURE §6.1, §7): playing 동안만 틱 루프를 돌려 rules.step으로 상태를 진행하고
+// 한 무대형 라운드 (ARCHITECTURE §6.1, §7): playing 동안만 틱 루프를 돌려 rules.step으로 상태를 진행하고
 // 틱마다 스냅샷을 모두에게 보낸다.
 //
 // 입력 흐름 (ADR-23·ADR-27): 브라우저는 틱마다 입력 하나를 만들어 번호(seq)를 붙여 보낸다 (INPUT_BATCH개씩, 지금은 틱마다).

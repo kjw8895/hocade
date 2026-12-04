@@ -8,7 +8,8 @@ export type { Rng } from "./rng";
 export type * from "./game";
 // game.ts는 타입이 대부분이라 type 재내보내기를 쓴다. 값은 따로 (서버·웹이 같은 카운트다운·결과 길이를 본다)
 export {
-  previewsStage,
+  GAME_GROUP,
+  gameGroup,
   STAGE_READY_MS,
   COUNT_FROM_MS,
   ROUND_RESULT_MS,

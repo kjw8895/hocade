@@ -7,18 +7,34 @@ import type { Rng } from "./rng";
 export type PlayerId = string;
 
 /**
- * A형(parallel): 같은 문제열을 각자 푼다 · A형 판형(board): 라운드에 판 하나를 모두 같이 받고 각자 수를 둔다 ·
- * B형(realtime): 한 무대에서 실시간으로 겨룬다 ·
- * 사람마다 진행(lane): 같은 무대를 실시간으로 달리지만 서로 부딪히지 않아, 서버가 사람마다 자기 입력 순서대로 진행한다
+ * 게임 형태 (ARCHITECTURE §5, ADR-47). 큰 묶음 둘 아래 세부 형태가 둘씩 있다 (GameGroup).
+ * - 문제 풀이형(solve): 문제열형(parallel) 같은 문제열을 각자 푼다 · 판형(board) 라운드에 판 하나를 모두 같이 받고 각자 수를 둔다
+ * - 실시간형(live): 한 무대형(realtime) 한 무대에서 실시간으로 겨룬다 ·
+ *   각자 진행형(lane) 같은 무대를 실시간으로 달리지만 서로 부딪히지 않아, 서버가 사람마다 자기 입력 순서대로 진행한다
  */
 export type GameKind = "parallel" | "board" | "realtime" | "lane";
 
 /**
- * 카운트다운 끝에 게임 화면을 먼저 보여 주는 형태인가 (실시간으로 겨루는 둘). 무대와 모두의 시작 위치를 보여 주고
- * 3·2·1을 겹쳐 다같이 준비하게 한다 (SPEC M5-35·M5-37). 문제 풀이형은 첫 문제가 미리 보여서 하지 않는다
+ * 게임 형태의 큰 묶음 (SPEC M5-84).
+ * solve(문제 풀이형): answer 메시지로 답·수를 보내고, 라운드 상태를 DO Storage에 저장한다. 틱이 없다.
+ * live(실시간형): input 메시지와 틱 스냅샷으로 진행하고, 라운드 상태는 메모리에만 둔다.
+ * 묶음으로 갈리는 판단은 gameGroup으로 하고, 세부 형태마다 다른 것(runner, net, allDoneEndSec 등)은 kind로 가른다
  */
-export const previewsStage = (manifest: GameManifest | undefined) =>
-  manifest?.kind === "realtime" || manifest?.kind === "lane";
+export type GameGroup = "solve" | "live";
+
+export const GAME_GROUP: Readonly<Record<GameKind, GameGroup>> = {
+  parallel: "solve",
+  board: "solve",
+  realtime: "live",
+  lane: "live",
+};
+
+/**
+ * 게임의 큰 묶음. 실시간형(live)은 카운트다운 끝에 게임 화면을 먼저 보여 주고 3·2·1을 겹쳐 다같이 준비하게 한다
+ * (SPEC M5-35·M5-37). 문제 풀이형은 첫 문제가 미리 보여서 하지 않는다
+ */
+export const gameGroup = (manifest: GameManifest | undefined): GameGroup | undefined =>
+  manifest ? GAME_GROUP[manifest.kind] : undefined;
 
 /**
  * 설명이 끝난 뒤 **따로** 그 게임의 화면을 띄우고 3·2·1만 겹치는 시간 (SPEC Q43, M5-42: 설명 10초 + 준비 3초).
@@ -64,7 +80,7 @@ export interface StandardInput {
   action2?: boolean;
   /**
    * 지난 read() 이후 누른 방향을 **누른 순서 그대로** (에지).
-   * move와 달리 누르고 있어도 한 번만 들어온다 — A형 공통 규칙 (docs/GAMES.md "A형 공통 규칙 › 조작")
+   * move와 달리 누르고 있어도 한 번만 들어온다 — 문제 풀이형 공통 규칙 (docs/GAMES.md "문제 풀이형 공통 규칙 › 조작")
    */
   dirs?: readonly Dir[];
   /** 지금 눌려 있는 숫자 키 중 마지막 것(상태). 여러 자리 입력에는 keys를 쓴다 */
@@ -112,7 +128,7 @@ export interface RankEntry {
   eliminated?: true;
 }
 
-/** A형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
+/** 문제열형 답안 채점 결과 한 건. atMs는 라운드 시작 기준 제출 시각 */
 export interface AnswerResult {
   q: number;
   correct: boolean;
@@ -167,7 +183,7 @@ export interface GameManifest<D extends string = string> {
   /**
    * 참가자가 **모두 끝나면** 이 초 뒤에 플레이를 끝낸다 (정수 ≥ 0, SPEC M5-69). 그 시각이 제한시간보다 늦으면 제한시간에 끝난다.
    * 판형은 게임 `done` 훅이 있어야 쓴다 (블록 굴리기 5). lane은 없으면 0(바로 종료, 미로탈출·인내의 계단)이고,
-   * A형·B형은 쓰지 않는다. 마감은 `match.finishRoundAfter` 한 곳에서 당긴다
+   * 문제열형·한 무대형은 쓰지 않는다. 마감은 `match.finishRoundAfter` 한 곳에서 당긴다
    */
   allDoneEndSec?: number;
   platforms: { keyboard: boolean; touch: boolean };
@@ -185,7 +201,7 @@ export interface GameManifest<D extends string = string> {
   status: "stable" | "beta" | "hidden";
 }
 
-// ── 5.2 규칙 — A형 ─────────────────────────────────────
+// ── 5.2 규칙 — 문제열형 ─────────────────────────────────────
 
 export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown> {
   config(difficulty: string): Cfg;
@@ -208,7 +224,7 @@ export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown
   eliminated?(results: readonly AnswerResult[], cfg: Cfg): boolean;
 }
 
-// ── 5.2b 규칙 — A형 판형 ────────────────────────────────
+// ── 5.2b 규칙 — 판형 ────────────────────────────────
 
 /** 판형 채점 결과. value는 manifest.scoring.metric 값 */
 export interface BoardResult {
@@ -231,9 +247,9 @@ export interface BoardResult {
 }
 
 /**
- * A형 판형 (ARCHITECTURE §5.2b, ADR-21): 라운드에 판 하나를 모두 같이 받고, 각자 수(move)를 순서대로 보낸다.
+ * 판형 (ARCHITECTURE §5.2b, ADR-21): 라운드에 판 하나를 모두 같이 받고, 각자 수(move)를 순서대로 보낸다.
  * 선택을 바꾸고 제출하는 게임(만국기), 카드를 뒤집어 짝을 맞추는 게임(카드 짝맞추기)이 쓴다.
- * 수는 A형과 같은 answer 메시지로 오고(q = 그 사람이 보낸 수의 순번), 서버는 참가자별 Play를 저장한다
+ * 수는 문제열형과 같은 answer 메시지로 오고(q = 그 사람이 보낸 수의 순번), 서버는 참가자별 Play를 저장한다
  */
 export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
   config(difficulty: string): Cfg;
@@ -266,7 +282,7 @@ export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
   done?(board: Board, play: Play, cfg: Cfg): boolean;
 }
 
-// ── 5.3 규칙 — B형 ─────────────────────────────────────
+// ── 5.3 규칙 — 한 무대형 ─────────────────────────────────────
 
 export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> {
   config(difficulty: string): Cfg;
@@ -293,7 +309,7 @@ export interface RealtimeRules<Cfg = unknown, State = unknown, Input = unknown> 
   decode(data: unknown): State;
 }
 
-// ── 5.3b 규칙 — 사람마다 진행 ────────────────────────────
+// ── 5.3b 규칙 — 각자 진행형 ────────────────────────────
 
 /** 순위를 매길 때 사람마다 넘기는 것. finishedStep은 끝난(finished가 처음 참이 된) 걸음 수, 못 끝냈으면 없다 */
 export interface LaneEntry<Body = unknown> {
@@ -303,9 +319,9 @@ export interface LaneEntry<Body = unknown> {
 }
 
 /**
- * 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대(world)를 받고, 몸(body)끼리는 부딪히지 않는다.
+ * 각자 진행형 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대(world)를 받고, 몸(body)끼리는 부딪히지 않는다.
  * 그래서 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음(dtMs)씩 진행한다. 네트워크가 늦어도
- * 같은 입력 순서 → 같은 결과라 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (B형은 줄이 비면 서버가 입력 없음으로
+ * 같은 입력 순서 → 같은 결과라 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (한 무대형은 줄이 비면 서버가 입력 없음으로
  * 진행해 어긋난다). 시간은 서버 시계가 아니라 그 사람의 걸음 수로 센다
  */
 export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input = unknown> {
@@ -349,7 +365,7 @@ export interface LaneEvent {
 }
 
 /**
- * 사람마다 진행의 스냅샷 (서버 snap의 s, 씬이 받는 snapshot·confirmed·past 모두 이 모양).
+ * 각자 진행형의 스냅샷 (서버 snap의 s, 씬이 받는 snapshot·confirmed·past 모두 이 모양).
  * bodies는 사람마다 encode한 몸, done은 끝낸 사람의 걸음 수. 무대는 싣지 않는다 (씬이 시드로 world를 만든다).
  * events는 지금까지의 공유 사건 전부 (적용 순서대로, 없으면 뺀다). 사건은 사람당 몇 개뿐이라 매번 전부 싣는다 —
  * 스냅샷을 놓치거나 다시 접속해도 따로 맞출 필요가 없다. 씬은 시드 world에 이것을 차례로 apply해 그린다
@@ -410,7 +426,7 @@ export interface GameSceneContext {
   difficulty: string;
   /**
    * 이번 라운드 시드 (서버 round 메시지, ARCHITECTURE §7).
-   * A형 씬은 이것으로 createRng(seed)를 만들어 서버와 같은 문제를 같은 순서로 생성한다
+   * 문제 풀이형 씬은 이것으로 createRng(seed)를 만들어 서버와 같은 문제를 같은 순서로 생성한다
    */
   seed: number;
   /**
@@ -425,7 +441,7 @@ export interface GameSceneContext {
     send(input: unknown): void;
     /**
      * 구독 해제 함수를 돌려준다.
-     * - `snapshot`: 그릴 상태. 멀티 B형에서는 서버 상태에서 지금 시점까지 진행한 예측이다 (ARCHITECTURE §7)
+     * - `snapshot`: 그릴 상태. 멀티 한 무대형에서는 서버 상태에서 지금 시점까지 진행한 예측이다 (ARCHITECTURE §7)
      * - `confirmed`: 서버가 확인한 마지막 상태 (encode 형태). 예측은 틀릴 수 있으므로 낙사처럼 **되돌릴 수 없는
      *   연출**은 이것으로 판단한다 (SPEC M4-19)
      * - `past`: **상대**를 그릴 서버 상태 (encode 형태). 받은 스냅샷을 조금 늦게 한 틱씩 따라간다 — 상대 입력은 미리 알 수

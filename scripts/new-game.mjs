@@ -1,9 +1,9 @@
 // 게임 추가 뼈대 만들기 (M5-8, ARCHITECTURE §5.6).
 //
-//   pnpm new:game rock-paper-scissors                 # A형 (기본)
-//   pnpm new:game sumo --kind realtime                # B형
-//   pnpm new:game flags --kind board                  # A형 판형 (판 하나에 수를 둔다)
-//   pnpm new:game stairs --kind lane                  # 사람마다 진행 (부딪히지 않는 실시간)
+//   pnpm new:game rock-paper-scissors                 # 문제열형 (기본)
+//   pnpm new:game sumo --kind realtime                # 한 무대형
+//   pnpm new:game flags --kind board                  # 판형 (판 하나에 수를 둔다)
+//   pnpm new:game stairs --kind lane                  # 각자 진행형 (부딪히지 않는 실시간)
 //   pnpm new:game rock-paper-scissors --dry-run       # 만들 파일·바꿀 곳만 출력
 //
 // 하는 일:
@@ -56,10 +56,10 @@ const ABOUT_PLACEHOLDER = {
 const ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const KINDS = {
-  parallel: { template: "template-parallel", title: "A형" },
-  board: { template: "template-board", title: "A형 판형" },
-  realtime: { template: "template-realtime", title: "B형" },
-  lane: { template: "template-lane", title: "사람마다 진행" },
+  parallel: { template: "template-parallel", title: "문제열형" },
+  board: { template: "template-board", title: "판형" },
+  realtime: { template: "template-realtime", title: "한 무대형" },
+  lane: { template: "template-lane", title: "각자 진행형" },
 };
 
 function fail(message) {
@@ -346,7 +346,7 @@ function boardDemo(id) {
     )
     .replace("loop: LocalParallelLoop;", "loop: LocalBoardLoop;")
     .replace("createLocalParallelLoop({", "createLocalBoardLoop({")
-    .replace("경기 중에는 점수·정오를 보여 주지 않는다.", "판형(A형): 판 하나에 수를 둔다.")
+    .replace("경기 중에는 점수·정오를 보여 주지 않는다.", "판형(문제 풀이형): 판 하나에 수를 둔다.")
     .replace(
       "/** E2E가 같은 시드로 정답을 계산할 수 있게 고정한다 (라운드마다 +1) */",
       "/** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1) */",
@@ -590,7 +590,7 @@ test("${id} 혼자 플레이: 방향키로 움직인다", async ({ page }, info)
 `;
 }
 
-/** 사람마다 진행 데모: realtimeDemo와 같고 루프만 createLocalLaneLoop */
+/** 각자 진행형 데모: realtimeDemo와 같고 루프만 createLocalLaneLoop */
 function laneDemo(id) {
   return (
     realtimeDemo(id)

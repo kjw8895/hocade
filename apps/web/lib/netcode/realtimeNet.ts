@@ -1,4 +1,4 @@
-// B형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4·M4-16·M4-21, ADR-23·ADR-26·ADR-27).
+// 한 무대형 멀티플레이 연결 (ARCHITECTURE §7, M4-2·M4-3·M4-4·M4-16·M4-21, ADR-23·ADR-26·ADR-27).
 // 씬은 GameSceneContext.net만 본다 — 혼자 플레이의 로컬 루프(lib/localLoop.ts)와 모양이 같아 씬 코드는 그대로다.
 //   서버 snap → ① 예측: 가장 최근 것에서 내 입력(ack 이후)으로 지금 시점까지 rules.step. 나와 입력 없는 사물을 그린다
 //              ② 확인: 받은 그대로 (되돌릴 수 없는 연출, M4-19)

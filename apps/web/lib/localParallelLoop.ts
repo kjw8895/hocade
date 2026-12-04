@@ -1,8 +1,8 @@
-// 혼자 플레이용 A형 로컬 루프. 브라우저 안에서 서버(room/parallelRound.ts) 역할을 한다:
+// 혼자 플레이용 문제열형 로컬 루프. 브라우저 안에서 서버(room/parallelRound.ts) 역할을 한다:
 // 같은 시드로 같은 문제를 만들고, 받은 답을 같은 규칙으로 채점한다. 씬은 GameSceneContext.net으로만
 // 만나므로 멀티(M3-6)에서 서버 연결로 바꿔도 씬 코드는 그대로다.
 //
-// B형 localLoop.ts와 달리 틱이 없다. 라운드는 제한시간 타이머 하나로 끝난다.
+// 한 무대형 localLoop.ts와 달리 틱이 없다. 라운드는 제한시간 타이머 하나로 끝난다.
 import type {
   AnswerResult,
   GameManifest,

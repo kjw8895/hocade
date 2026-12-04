@@ -7,7 +7,7 @@
 //     "마지막 입력을 계속 누른다"고 외삽하면 상대가 입력을 바꿀 때마다 튀었다 (ADR-24 → ADR-26)
 //   - 되감기(M4-22, ADR-28): 서버처럼 사람마다 lag틱 과거 상태를 step의 views로 넘긴다. 내 lag는 그 틱 − 내 입력에 실은 view,
 //     상대 lag는 스냅샷의 lag. 그래서 내 찌르기가 내 화면에서 맞으면 서버에서도 맞고, 상대 찌르기에 내가 맞는지도 서버와 같다
-// B형 step은 넘겨받은 rng를 쓰지 않는다 (게임 계약, ARCHITECTURE §5.3) — 브라우저는 서버의 rng 상태를 모른다
+// 한 무대형 step은 넘겨받은 rng를 쓰지 않는다 (게임 계약, ARCHITECTURE §5.3) — 브라우저는 서버의 rng 상태를 모른다
 import { createRng, rewindLag, type RealtimeRules } from "@hocade/shared";
 
 /** 틱 하나의 내 입력 */
@@ -30,7 +30,7 @@ export interface Rewind {
   at(tick: number): unknown;
 }
 
-/** step에 넘기는 rng. B형 step은 쓰지 않는다 (계약 테스트가 확인한다) */
+/** step에 넘기는 rng. 한 무대형 step은 쓰지 않는다 (계약 테스트가 확인한다) */
 const UNUSED_RNG = createRng(0);
 
 /**

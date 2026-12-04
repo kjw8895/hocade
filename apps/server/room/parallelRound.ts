@@ -1,4 +1,4 @@
-// A형 라운드 (ARCHITECTURE §6.1, §7): 모두 같은 시드로 같은 문제를 순서대로 풀고, 서버가 같은 generate·check로 채점한다.
+// 문제열형 라운드 (ARCHITECTURE §6.1, §7): 모두 같은 시드로 같은 문제를 순서대로 풀고, 서버가 같은 generate·check로 채점한다.
 // 시드는 match가 카운트다운 시작 때 round 메시지로 보낸다 (SPEC Q44). 라운드는 제한시간(endsAt)에 끝난다
 import {
   createRng,
@@ -161,7 +161,7 @@ export const parallelRound: RoundRunner = {
    * 답을 하나도 내지 않은 참가자는 atMs가 없어 가장 뒤가 된다.
    * 게임에 record 훅이 있으면 순위표에 기록을 함께 싣는다 (10초세기: value 오차, record 기록).
    * eliminated 훅이 true인 사람은 공동 꼴찌, 0점이다 (10초세기, SPEC Q94).
-   * B형은 rules.ranking()이 순위를 직접 내므로 이 경로를 타지 않는다.
+   * 한 무대형은 rules.ranking()이 순위를 직접 내므로 이 경로를 타지 않는다.
    * 방 상태 저장은 match가 이어서 한다
    */
   end(ctx, game) {

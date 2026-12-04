@@ -12,7 +12,7 @@ import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 
-// 블록 굴리기 데모: 서버 없이 혼자 플레이 (SPEC M5-68). 판형(A형): 굴리기 한 번이 수 하나.
+// 블록 굴리기 데모: 서버 없이 혼자 플레이 (SPEC M5-68). 판형(문제 풀이형): 굴리기 한 번이 수 하나.
 // 도착하면 로컬 루프도 서버처럼 5초 뒤 채점한다 (allDoneEndSec, SPEC M5-69)
 const { manifest, rules } = games["block-roll"];
 const ME = "p0";

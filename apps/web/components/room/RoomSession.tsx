@@ -24,7 +24,7 @@ export function RoomSession({
   const tCommon = useTranslations("common");
   const conn = useRef<RoomConnection | null>(null);
   /**
-   * B형 틱 스냅샷(snap)을 받을 곳. 틱마다 오는 값이라 Zustand store(React state)에 넣지 않고
+   * 한 무대형 틱 스냅샷(snap)을 받을 곳. 틱마다 오는 값이라 Zustand store(React state)에 넣지 않고
    * GameStage가 등록한 함수로 바로 넘긴다 (ARCHITECTURE §11.2)
    */
   const snapSink = useRef<((snap: SnapIn) => void) | null>(null);
