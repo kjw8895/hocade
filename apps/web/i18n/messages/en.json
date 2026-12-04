@@ -19,9 +19,9 @@
     "turnstileFailed": "Bot check failed. Please refresh.",
     "joinLabel": "Join with a room code",
     "join": "Join",
-    "badCode": "Codes are 4 characters. (0, O, 1, I and L are never used)",
+    "badCode": "Room codes have 4 characters and never use 0, O, 1, I, or L.",
     "tagline": "Quick mini games to play with friends from a single link",
-    "intro": "No install, no login. Play 1–5 rounds and see who wins. You can play solo too.",
+    "intro": "No install, no sign-up. Play 1–5 rounds and see who wins. You can play solo too.",
     "howTitle": "How it works",
     "step1": "Create a room and share the link",
     "step2": "Friends open the link and join right away",
@@ -40,7 +40,7 @@
   },
   "notFound": {
     "title": "This page doesn't exist",
-    "home": "Go to start"
+    "home": "Back to home"
   },
   "shell": {
     "checking": "Looking for the room…",
@@ -53,7 +53,7 @@
     "submit": "Join",
     "empty": "Please enter a nickname.",
     "tooLong": "Use {max} characters or fewer.",
-    "invalidChars": "That contains characters you can't use.",
+    "invalidChars": "Some of those characters aren't allowed.",
     "banned": "Please pick a different nickname."
   },
   "session": {
@@ -100,7 +100,7 @@
     "excludedCount": "{n}",
     "excludedHelp": "Checked games never come up at random. Rounds you picked yourself stay as they are.",
     "excludedPool": "Picking from {n} games",
-    "excludedNotFit": "Can't come up with {count} players",
+    "excludedNotFit": "Not available with {count} players",
     "selectAll": "Select all",
     "clearAll": "Clear all",
     "done": "Done",
@@ -121,7 +121,7 @@
       "capacity": "The room size can't be smaller than the number of players.",
       "rounds": "That game can't be chosen. Please refresh and try again.",
       "difficulty": "That difficulty can't be chosen. Please refresh and try again.",
-      "excluded": "That game can't be excluded. Refresh and try again.",
+      "excluded": "That game can't be excluded. Please refresh and try again.",
       "unknown": "Those settings can't be used right now."
     }
   },
@@ -153,7 +153,7 @@
     "imageDone": "Saved",
     "text": "Copy results",
     "textDone": "Copied",
-    "subtitle": "{rounds} rounds"
+    "subtitle": "{rounds, plural, one {# round} other {# rounds}}"
   },
   "reactions": {
     "bar": "Send a reaction",
@@ -184,7 +184,7 @@
   },
   "games": {
     "title": "Games",
-    "subtitle": "Mini games you join from a single link and play right away. No install, no login",
+    "subtitle": "Mini games you join from a single link and play right away. No install, no sign-up",
     "all": "See all games",
     "playersLabel": "Players",
     "players": "{min}–{max}",
@@ -196,7 +196,7 @@
     "kindLabel": "Format",
     "kind": {
       "parallel": "Same puzzles, everyone at once",
-      "board": "One board to pick from",
+      "board": "Everyone picks from one board",
       "realtime": "Live head-to-head",
       "lane": "Live race, no bumping"
     },
@@ -210,7 +210,7 @@
       "rules": [
         "Everyone gets the same problems in the same order",
         "Right or wrong, answering moves you to the next problem",
-        "On Normal tables go up to 9×9, on Hard up to 15×15",
+        "Tables go up to 9×9 on Normal and 15×15 on Hard",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
@@ -220,15 +220,15 @@
         "The stack keeps spinning. You can't rotate or zoom it",
         "Cubes are stacked from the floor up. None float and none are hollow",
         "Every column comes into view at least once per spin",
-        "On Normal 4–9 cubes on a 3×3 grid, on Hard 10–18 on a 4×4 grid",
+        "Normal has 4–9 cubes on a 3×3 grid. Hard has 10–18 on a 4×4 grid",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
     "left-right": {
       "summary": "Send each character to its own side, one by one.",
       "rules": [
-        "Each side has its own colour and pose. An example of each stands at the screen edges",
-        "On Normal there's one side on each edge, on Hard two (four in all)",
+        "Each side has its own color and pose. An example of each stands at the screen edges",
+        "On Normal, there's one side on each edge. On Hard, two (four in all)",
         "Right or wrong, the front character leaves and the next steps up",
         "The sides are reshuffled every round",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
@@ -239,7 +239,7 @@
       "rules": [
         "You get one try. Once you stop, that's it",
         "The closer to 10 seconds, the higher you rank",
-        "On Hard, the digits hide from 3 seconds",
+        "On Hard, the timer disappears after 3 seconds",
         "Go over 10 seconds or never stop and you're out. Everyone who's out ties for last with 0 points",
         "Equal gaps share a rank"
       ]
@@ -272,7 +272,7 @@
         "You can jump up through platforms from below",
         "Rolling stones and rising pillars knock you back",
         "Falling never sends you back to the start",
-        "Hold jump to bounce again every time you land",
+        "Hold jump to keep jumping each time you land",
         "Rank follows the order you reach the top. Anyone who runs out of time ties for last",
         "Players pass through each other without bumping"
       ]
@@ -282,7 +282,7 @@
       "rules": [
         "A tie or a loss counts as wrong",
         "Right or wrong, the front hand leaves and the next steps up",
-        "On Normal each hand has its own ring colour. On Hard they're all white, so only the shape tells them apart",
+        "On Normal each hand has its own ring color. On Hard they're all white, so only the shape tells them apart",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
@@ -290,7 +290,7 @@
       "summary": "Find your way and be the first to escape the maze.\nYou can break only one wall.",
       "rules": [
         "The whole maze fits on one screen",
-        "You can break one wall per round: the wall right in front of where you're facing",
+        "You can break one wall per round: the one directly in front of you",
         "The outer border can't be broken",
         "A broken wall opens up for everyone",
         "Rank follows the order you escape. Anyone who runs out of time ties for last",
@@ -307,11 +307,11 @@
       ]
     },
     "color-trap": {
-      "summary": "Don't read the word. Pick the colour it's painted in.",
+      "summary": "Don't read the word. Pick the color it's painted in.",
       "rules": [
-        "A colour name like \"RED\" appears painted in another colour",
-        "Normal uses red and blue, Hard adds yellow for three colours",
-        "Sometimes the word and its colour match. Just pick the painted colour",
+        "A color name like \"RED\" appears painted in another color",
+        "Normal uses red and blue, Hard adds yellow for three colors",
+        "Sometimes the word and its color match. Just pick the painted color",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
       ]
     },
@@ -321,7 +321,7 @@
         "Pick one number from 1 up to the number of players",
         "Change it as often as you like within 10 seconds, and use Hide to cover your screen",
         "The biggest number picked by only one player wins",
-        "Matching someone else or not picking puts you joint last with 0 points",
+        "Matching someone else or not picking means you tie for last with 0 points",
         "When time is up, picks are revealed one by one from the smallest",
         "Needs 3 or more players. Solo practice picks from 1 to 3"
       ]
@@ -331,7 +331,7 @@
       "rules": [
         "The block rolls 90 degrees at a time, in four directions",
         "It goes in only when it stands upright on the hole. Lying across it just passes over",
-        "If even one cell goes off the board, you fall and restart from the start",
+        "If any part goes off the board, you fall and go back to the start",
         "Same time? Fewer falls wins",
         "60 seconds. Once everyone is in, the round ends 5 seconds later"
       ]
@@ -345,10 +345,10 @@
     "notesTitle": "Good to know",
     "who-pays": {
       "label": "Who pays?",
-      "title": "Who Pays? Settle Coffee Runs with a Quick Mini Game",
-      "description": "Decide who buys coffee or does the dishes with a quick game of skill instead of a random wheel spinner. Up to 12 players join from one link. Free, no install or login.",
+      "title": "Who Buys Coffee? A Quick Game to Decide Who Pays",
+      "description": "Decide who buys coffee or does the dishes with a quick game of skill instead of a random wheel spinner. Up to 12 players join from one link. Free, no install or sign-up.",
       "heading": "Who pays? Settle it with one quick game",
-      "intro": "Deciding who buys the coffee or does the dishes? Instead of spinning a wheel or drawing straws, settle it with skill, not a random draw. Play a short mini game together and let last place pick up the tab. Everyone accepts the result, and it's fun to watch.",
+      "intro": "Deciding who buys the coffee or does the dishes? Instead of spinning a wheel or drawing straws, settle it with skill. Play a short mini game together and let last place pick up the tab. Everyone accepts the result, and it's fun to watch.",
       "points": [
         {
           "title": "Skill, not a random draw.",
@@ -356,7 +356,7 @@
         },
         {
           "title": "One link to start.",
-          "body": "No install, no login. Friends join from a room link or QR code."
+          "body": "No install, no sign-up. Friends join from a room link or QR code."
         },
         {
           "title": "About a minute per game.",
@@ -394,7 +394,7 @@
       "points": [
         {
           "title": "Nothing to prepare.",
-          "body": "Everyone taps the room link or scans the QR code on their phone. No install, no login."
+          "body": "Everyone taps the room link or scans the QR code on their phone. No install, no sign-up."
         },
         {
           "title": "1 to 5 rounds.",
@@ -459,19 +459,19 @@
       "notes": [
         "A room holds up to 12 players. For a full class, make one room per group.",
         "Each student needs a device. Any tablet, Chromebook, or phone with a browser works.",
-        "Nicknames are filtered for inappropriate words, and the host (you) can remove players."
+        "The host (you) can remove any player from the room."
       ]
     },
     "video-call": {
       "label": "Zoom icebreakers",
-      "title": "Games to Play on Zoom · Quick Virtual Icebreakers",
-      "description": "Quick icebreaker games for Zoom, Microsoft Teams, and Google Meet. Paste one link in the meeting chat and up to 12 people play together. No install, no login, done in five minutes.",
+      "title": "5-Minute Games to Play on Zoom · Quick Virtual Icebreakers",
+      "description": "Quick icebreaker games for Zoom, Microsoft Teams, and Google Meet. Paste one link in the meeting chat and up to 12 people play together. No install, no sign-up, done in five minutes.",
       "heading": "Virtual icebreakers from one link",
       "intro": "Video calls often start with an awkward silence. Paste a hocade room link in the meeting chat, and everyone joins from their own screen to compete in short mini games. No screen sharing needed, and the mood lightens in minutes.",
       "points": [
         {
           "title": "One link in the chat.",
-          "body": "Just paste it in the meeting chat. No install, no login."
+          "body": "Just paste it in the meeting chat. No install, no sign-up."
         },
         {
           "title": "No screen sharing.",
@@ -498,6 +498,48 @@
         "A room holds up to 12 players. For bigger meetings, make one room per breakout room.",
         "Korean and English are supported, and each participant can choose their own language.",
         "If sounds clash with the meeting audio, turn off effects and music in the settings at the top of the screen."
+      ]
+    },
+    "coworkers": {
+      "label": "Games with coworkers",
+      "title": "Games to Play with Coworkers · No Sign-up, 5 Minutes",
+      "description": "Quick mini games to play with coworkers on a break, after lunch, or before a meeting. Share one link and up to 12 people play on their own laptop or phone. No install, no sign-up, done in five minutes.",
+      "heading": "5-minute games for you and your coworkers",
+      "intro": "A few minutes before the next meeting, or feeling sleepy after lunch? Post a hocade room link in your team chat and everyone joins from their desk or phone to compete in short mini games. Nobody has to create an account, and there's nothing to install on work computers.",
+      "points": [
+        {
+          "title": "No sign-up for anyone.",
+          "body": "Everyone enters only a nickname. No accounts, emails, or downloads."
+        },
+        {
+          "title": "Runs in the browser.",
+          "body": "Laptop or phone, it opens right in the browser."
+        },
+        {
+          "title": "Done in five minutes.",
+          "body": "Each round takes about a minute, so even three rounds fit in a short break."
+        },
+        {
+          "title": "Skill, not who's loudest.",
+          "body": "Quick reflexes and a good eye decide it, so quiet teammates can win too."
+        }
+      ],
+      "games": {
+        "ten-seconds": "Stop the stopwatch at exactly 10 seconds. Fifteen seconds of quiet focus, then laughs at the results.",
+        "color-trap": "Pick the ink color, not the word. Harder than it sounds, and a quick wake-up after lunch.",
+        "odd-tile": "Spot the one tile with a slightly different shade. Thirty seconds of sharp eyes.",
+        "unique-pick": "Pick the biggest number nobody else picks. A ten-second mind game for 3 or more players."
+      },
+      "steps": [
+        "Tap Create room.",
+        "Copy the room link from the lobby and paste it in your team chat, like Slack or Teams.",
+        "Everyone joins from their own laptop or phone and enters a nickname.",
+        "Start when everyone is in. Three rounds take under five minutes."
+      ],
+      "notes": [
+        "A room holds up to 12 players. For bigger teams, make one room per group.",
+        "Korean and English are supported, and each person can choose their own language.",
+        "In a quiet office, turn off effects and music in the settings at the top of the screen."
       ]
     }
   },
