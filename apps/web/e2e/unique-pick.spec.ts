@@ -70,11 +70,10 @@ test("3명 눈치 숫자: 공개 동안 게임 화면이 남아 카드를 뒤집
   }
   // 씬이 다 뜬 뒤 누른다 (아틀라스 preload)
   await host.waitForTimeout(500);
-  // 방장 3 (혼자), 밥·캐럴 2 (겹침). 밥은 1을 골랐다가 2로 바꾼다
-  await tapNumber(host, 3);
-  await tapNumber(others[0]!, 1);
-  await tapNumber(others[0]!, 2);
-  await tapNumber(others[1]!, 2);
+  // 방장 3 (혼자), 밥·캐럴 2 (겹침). 고르기 10초 안에 끝나도록 세 화면을 동시에 누른다.
+  // CI에서는 화면 3개가 CPU를 나눠 써 차례로 누르면 한 번에 1.7초씩 걸려 시간을 넘겼다 (prod CI 47310701322).
+  // 고른 숫자 바꾸기는 dev-unique-pick이 본다
+  await Promise.all([tapNumber(host, 3), tapNumber(others[0]!, 2), tapNumber(others[1]!, 2)]);
   await host.screenshot({ path: info.outputPath("1-pick.png") });
 
   await waitPhase(all, "roundResult");
