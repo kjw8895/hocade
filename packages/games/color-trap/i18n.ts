@@ -12,7 +12,7 @@ export const i18n = {
   en: {
     name: "Color Trap",
     howTo:
-      "Ignore what the word says and press the button for its ink colour\nKeyboard: Normal ← →, Hard ← ↓ →\nTouch: on-screen buttons",
+      "Ignore what the word says and press the button for its ink color\nKeyboard: Normal ← →, Hard ← ↓ →\nTouch: on-screen buttons",
     red: "RED",
     blue: "BLUE",
     yellow: "YELLOW",

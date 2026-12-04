@@ -19,7 +19,7 @@ export const i18n = {
   en: {
     name: "Block Roll",
     howTo:
-      "Roll the block and stand it up in the hole. First one in wins\nRoll off the edge and you fall back to the start\nKeyboard: arrow keys. Touch: arrow pad at the bottom",
+      "Roll the block and stand it up in the hole. First one in wins\nRoll off the edge and you go back to the start\nKeyboard: arrow keys\nTouch: arrow pad at the bottom",
     noPlayLabel: "Didn't make it",
     falls: "Falls {n}",
     arrived: "In!",
