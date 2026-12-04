@@ -7,7 +7,7 @@ import { CONFIGS, rules } from "./rules";
 const up = { move: { x: 0, y: -1 } };
 
 describe("template-lane 계약", () => {
-  it("사람마다 진행 계약 테스트를 통과한다", () => {
+  it("각자 진행형 계약 테스트를 통과한다", () => {
     expect(checkLaneContract(manifest, rules)).toEqual([]);
   });
 });

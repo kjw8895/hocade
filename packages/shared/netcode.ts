@@ -31,11 +31,11 @@ export function emitLaneEvent<World, Body>(
   return rules.emit(world, before, after);
 }
 
-/** 매니페스트에 tickRate가 없는 B형 게임의 기본 틱 (ARCHITECTURE §7) */
+/** 매니페스트에 tickRate가 없는 실시간형 게임의 기본 틱 (ARCHITECTURE §7) */
 export const DEFAULT_TICK_RATE = 20;
 
 /**
- * B형 입력 흐름 (ARCHITECTURE §7, ADR-23·ADR-27, SPEC Q65).
+ * 한 무대형 입력 흐름 (ARCHITECTURE §7, ADR-23·ADR-27, SPEC Q65).
  * 브라우저는 틱마다 입력 하나를 만들어 INPUT_BATCH개씩 묶어 보낸다(1이면 틱마다, 20Hz 틱이면 초당 20회).
  * 서버는 사람마다 줄에 쌓아 틱마다 하나씩 쓰고, 줄이 마르면 JITTER_TARGET개가 쌓일 때까지 기다렸다 다시 쓴다
  * (1이면 오는 대로 바로 쓴다. 네트워크가 흔들려 한 번 마르면 그만큼 줄에 여유가 생겨 다음 흔들림을 흡수한다).
@@ -59,7 +59,7 @@ export const MAX_REWIND_TICKS = 8;
 export const DEFAULT_SNAPSHOT_RATE = 20;
 
 /**
- * 사람마다 진행(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 걸음마다 만든다.
+ * 각자 진행형(lane) 입력 한도 (SPEC Q71 임시값, ADR-31). 입력 하나 = 그 사람의 한 걸음이고, 가만히 있어도 걸음마다 만든다.
  * 걸음 주기와 상관없이 같은 뜻이 되도록 **시간**으로 둔다 (SPEC M5-52 — 처음에는 20Hz 기준 걸음 10·20이었다).
  * - LANE_MAX_AHEAD_MS: 실제 흐른 시간보다 이만큼 넘게 앞선 걸음은 버린다 (속도 조작 방지)
  * - LANE_MAX_BEHIND_MS: 이만큼 넘게 뒤처지면 서버가 입력 없음으로 채운다 (끊긴 사람).

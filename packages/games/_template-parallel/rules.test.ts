@@ -16,7 +16,7 @@ const answers = (correct: boolean[]): AnswerResult[] =>
   correct.map((c, q) => ({ q, correct: c, atMs: q * 100 }));
 
 describe("template-parallel 계약", () => {
-  it("A형 계약 테스트를 통과한다", () => {
+  it("문제열형 계약 테스트를 통과한다", () => {
     expect(checkParallelContract(manifest, rules, { solve: (p) => p.n, puzzles: 50 })).toEqual([]);
   });
 });

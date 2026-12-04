@@ -1,4 +1,4 @@
-// A형 판형 로컬 루프: 서버 room/boardRound.ts와 같은 판·같은 수락 규칙인지 고정한다 (M5-17)
+// 판형 로컬 루프: 서버 room/boardRound.ts와 같은 판·같은 수락 규칙인지 고정한다 (M5-17)
 import type { BoardRules, GameManifest, RankEntry } from "@hocade/shared";
 import { createRng } from "@hocade/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

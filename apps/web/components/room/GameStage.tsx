@@ -1,7 +1,7 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import { previewsStage } from "@hocade/shared";
+import { gameGroup } from "@hocade/shared";
 import type {
   GameManifest,
   GameModule,
@@ -37,17 +37,17 @@ import { TouchControls } from "../TouchControls";
 
 // 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
 // 세로 720×1280 기준으로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다.
-// 단 B형(몸끼리 부딪히는 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
+// 다만 한 무대형(몸끼리 부딪히는 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
 // 세로 캔버스를 가로 창에 넣으면 높이에 맞춰 폭이 좁아져 무대가 작게 보이기 때문이다. 씬은 this.scale로 크기를 읽는다
 
-/** 세로 캔버스 (A형 전부, 세로 창의 B형) */
+/** 세로 캔버스 (가로 창의 한 무대형 말고 전부) */
 const PORTRAIT = { w: 720, h: 1280 };
-/** 가로 캔버스 (가로 창의 B형) */
+/** 가로 캔버스 (가로 창의 한 무대형) */
 const LANDSCAPE = { w: 1280, h: 720 };
 
 /**
  * 이 라운드 게임의 씬 코드와 Phaser를 미리 받는다 (SPEC M10-3). MatchScreen이 라운드 정보를 받는 카운트다운 시작에
- * 부른다 — A형은 GameStage가 playing에서야 마운트되므로, 그때 받기 시작하면 제한시간이 흐르는 동안 화면이 비어 있었다
+ * 부른다 — 문제 풀이형은 GameStage가 playing에서야 마운트되므로, 그때 받기 시작하면 제한시간이 흐르는 동안 화면이 비어 있었다
  * (느린 4G에서 약 2.8초). 같은 동적 import는 한 번만 받으므로 GameStage·GameCanvas가 나중에 부르면 바로 끝난다.
  * 실패해도 그대로 둔다: GameStage가 다시 부르며 그때 다시 받는다
  */
@@ -57,11 +57,11 @@ export function prefetchStage(gameId: string): void {
 }
 
 /**
- * 이 게임을 가로로 그릴지. B형이고 창이 가로로 길 때. 라운드 중에 캔버스를 다시 만들지 않도록
+ * 이 게임을 가로로 그릴지. 한 무대형이고 창이 가로로 길 때. 라운드 중에 캔버스를 다시 만들지 않도록
  * 라운드 시작 때 한 번 정한다 (MatchScreen이 정해 넘긴다)
  */
 export function wideStage(gameId: string): boolean {
-  // 등록 목록이 아니라 GameManifest로 본다: 지금 등록된 B형 게임이 없어도 B형 분기는 남긴다
+  // 등록 목록이 아니라 GameManifest로 본다: 지금 등록된 한 무대형 게임이 없어도 한 무대형 분기는 남긴다
   const manifest: GameManifest | undefined = games[gameId as keyof typeof games]?.manifest;
   if (manifest?.kind !== "realtime" || typeof window === "undefined") return false;
   return window.matchMedia("(orientation: landscape)").matches;
@@ -84,7 +84,7 @@ export function GameStage({
   me: string;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
-  /** B형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
+  /** 한 무대형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
   snapSink: RefObject<((snap: SnapIn) => void) | null>;
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
@@ -138,8 +138,8 @@ export function GameStage({
     if (!game) return;
     // 키보드 + 터치 + 달리기(2연타)를 한 번에 묶는다. 데모 페이지와 같은 경로다
     const input = createGameInput(game.manifest.input.actions, touch);
-    // B형·사람마다 진행: 카운트다운 동안은 시작 상태만 보여 주고 입력은 버린다. playing이 되면 아래 효과가 진짜 연결을 잇는다
-    const stage = previewsStage(game.manifest) ? createStageNet() : null;
+    // 실시간형: 카운트다운 동안은 시작 상태만 보여 주고 입력은 버린다. playing이 되면 아래 효과가 진짜 연결을 잇는다
+    const stage = gameGroup(game.manifest) === "live" ? createStageNet() : null;
     stageNet.current = stage;
     stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
     const sceneEvents = new Map<string, unknown>();
@@ -170,7 +170,7 @@ export function GameStage({
         ? stage.net
         : {
             /**
-             * A형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
+             * 문제 풀이형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
              * 만들어 채점한다 (ARCHITECTURE §7)
              */
             send: (payload) => {
@@ -178,7 +178,7 @@ export function GameStage({
               if (typeof m?.q !== "number") return;
               latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
             },
-            /** A형은 서버가 스냅샷을 보내지 않는다 */
+            /** 문제 풀이형은 서버가 스냅샷을 보내지 않는다 */
             onSnapshot: () => () => {},
           },
       // 씬 알림은 화면에 쓰지 않는다. 마지막 값만 E2E 디버그 훅(sceneEvent)에 남긴다 (눈치 숫자 공개 진행, M5-63)

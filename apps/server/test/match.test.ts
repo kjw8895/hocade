@@ -3,7 +3,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { games } from "@hocade/games";
 import {
   difficultyFor,
-  previewsStage,
+  gameGroup,
   RANDOM_GAME,
   ROUND_RESULT_MS,
   STAGE_READY_MS,
@@ -23,11 +23,12 @@ const BOB = guest("g_bob", "밥");
 const CAROL = guest("g_carol", "캐럴");
 /** 기본으로 지정하는 게임: 아무도 답하지 않으면 둘 다 0점·공동 1위로 끝난다 */
 const GUGUDAN = games.gugudan.manifest;
-/** 라운드 상태를 메모리에만 두는 게임 (사람마다 진행, SPEC Q53) — DO 재시작 테스트용 */
+/** 라운드 상태를 메모리에만 두는 게임 (각자 진행형, SPEC Q53) — DO 재시작 테스트용 */
 const STAIRS = games["patience-stairs"].manifest;
 /** 카운트다운 길이: 실시간 게임은 설명 5초 뒤에 게임 화면 3·2·1이 붙어 8초다 (SPEC M5-37, room/match.ts countdownMs) */
 const countdownOf = (id: string) =>
-  COUNTDOWN_MS + (previewsStage(games[id as keyof typeof games]?.manifest) ? STAGE_READY_MS : 0);
+  COUNTDOWN_MS +
+  (gameGroup(games[id as keyof typeof games]?.manifest) === "live" ? STAGE_READY_MS : 0);
 
 type Row = { at: number; kind: string; data: string };
 
@@ -92,7 +93,7 @@ async function roomWithAliceAndBob(
 }
 
 /**
- * B형 라운드의 틱 스냅샷(snap)을 지나치고 다음 방 메시지를 읽는다.
+ * 한 무대형 라운드의 틱 스냅샷(snap)을 지나치고 다음 방 메시지를 읽는다.
  * 스냅샷은 틱마다 오므로 페이즈 메시지 사이에 몇 개가 끼는지 정해져 있지 않다 (M4-1)
  */
 async function nextRoomMsg(c: Client) {
@@ -812,7 +813,7 @@ describe("무작위에서 뺄 게임 (M5-74)·경기 중 인원 변동 (Q19)", (
 
 describe("점수·최종 순위 (M3-3)", () => {
   it("라운드 결과에 이번 라운드 점수, 최종 결과에 총점과 동점 처리한 최종 순위를 보낸다", async () => {
-    // A형 runner가 낼 순위를 대신 정한다: 총점 2:2, 1위 횟수 2:2 → 마지막 라운드 1위인 밥이 앞 (Q45)
+    // 문제열형 runner가 낼 순위를 대신 정한다: 총점 2:2, 1위 횟수 2:2 → 마지막 라운드 1위인 밥이 앞 (Q45)
     const rankings = [
       [entry("g_alice", 1), entry("g_bob", 2)],
       [entry("g_alice", 1), entry("g_bob", 1)],
@@ -821,7 +822,7 @@ describe("점수·최종 순위 (M3-3)", () => {
     const end = vi.spyOn(runners.parallel, "end");
     for (const r of rankings) end.mockReturnValueOnce(r);
     try {
-      // parallel runner를 스파이하므로 세 라운드 모두 A형(구구단)으로 지정한다
+      // parallel runner를 스파이하므로 세 라운드 모두 문제열형(구구단)으로 지정한다
       const { roomId, alice, bob } = await roomWithAliceAndBob(["gugudan", "gugudan", "gugudan"]);
       const clients = [alice, bob];
       alice.send({ t: "start" });
@@ -876,7 +877,7 @@ describe("예약", () => {
     });
     await runDurableObjectAlarm(roomStub(roomId));
     alice.send({ t: "ping", c: 1 });
-    // 틱 스냅샷 말고는 아무 메시지도 오지 않았다 (B형 라운드면 snap은 계속 온다, M4-1)
+    // 틱 스냅샷 말고는 아무 메시지도 오지 않았다 (한 무대형 라운드면 snap은 계속 온다, M4-1)
     expect(await nextRoomMsg(alice)).toMatchObject({ t: "pong" });
     expect(await events(roomId)).toEqual([scheduled]);
   });

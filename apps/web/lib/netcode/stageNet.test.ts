@@ -9,7 +9,7 @@ import {
   type Rng,
 } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
-import { previewsStage } from "@hocade/shared";
+import { gameGroup } from "@hocade/shared";
 import { createStageNet, previewSnapshot } from "./stageNet";
 
 const players = [
@@ -76,7 +76,7 @@ describe("stageNet", () => {
 });
 
 /**
- * 실시간 대결(B형) 흉내: 지금 등록된 B형 게임이 없어 테스트 안에서 만든다.
+ * 한 무대형 흉내: 지금 등록된 한 무대형 게임이 없어 테스트 안에서 만든다.
  * init이 시드 난수로 자리를 정해, 같은 시드면 서버(realtimeRound.start)와 같은 시작 상태인지 볼 수 있다
  */
 const realtimeRules = {
@@ -98,15 +98,15 @@ const realtime = {
 describe("previewSnapshot", () => {
   const stairs = games["patience-stairs"] as GameModule;
 
-  it("실시간 대결·사람마다 진행만 화면을 먼저 보여 준다", () => {
-    expect(previewsStage(stairs.manifest)).toBe(true);
-    expect(previewsStage(realtime.manifest)).toBe(true);
-    expect(previewsStage(games.gugudan.manifest)).toBe(false);
-    expect(previewsStage(games.flags.manifest)).toBe(false);
+  it("실시간형(한 무대형·각자 진행형)만 화면을 먼저 보여 준다", () => {
+    expect(gameGroup(stairs.manifest)).toBe("live");
+    expect(gameGroup(realtime.manifest)).toBe("live");
+    expect(gameGroup(games.gugudan.manifest)).toBe("solve");
+    expect(gameGroup(games.flags.manifest)).toBe("solve");
     expect(previewSnapshot(games.gugudan as GameModule, 1, "normal", players)).toBeUndefined();
   });
 
-  it("사람마다 진행: 서버(laneRound.start)와 같은 시작 몸 — 모두 바닥", () => {
+  it("각자 진행형: 서버(laneRound.start)와 같은 시작 몸 — 모두 바닥", () => {
     const rules = games["patience-stairs"].rules;
     const cfg = rules.config("normal");
     const world = rules.world(createRng(5), cfg);

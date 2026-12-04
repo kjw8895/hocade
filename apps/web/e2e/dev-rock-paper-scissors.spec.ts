@@ -116,7 +116,7 @@ test("가위바위보: ↑는 아무 일도 하지 않는다", async ({ page }) 
   await expect.poll(async () => (await state(page))?.q).toBe(1);
 });
 
-test("가위바위보: 누르고 있어도 한 번만 들어간다 (A형 공통 규칙)", async ({ page }) => {
+test("가위바위보: 누르고 있어도 한 번만 들어간다 (문제 풀이형 공통 규칙)", async ({ page }) => {
   await ready(page);
   await page.keyboard.down("ArrowRight");
   await expect.poll(async () => (await state(page))?.q).toBe(1);

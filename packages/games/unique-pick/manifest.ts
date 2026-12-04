@@ -1,4 +1,4 @@
-// 눈치 숫자 (unique-pick) — A형 판형. 규칙: docs/GAMES.md "눈치 숫자" (SPEC M5-63, Q97)
+// 눈치 숫자 (unique-pick) — 판형. 규칙: docs/GAMES.md "눈치 숫자" (SPEC M5-63, Q97)
 import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {

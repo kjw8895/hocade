@@ -60,7 +60,7 @@ function run(world: PatienceStairsWorld, body: PatienceStairsBody, input: unknow
 }
 
 describe("patience-stairs 계약", () => {
-  it("사람마다 진행 계약 테스트를 통과한다", () => {
+  it("각자 진행형 계약 테스트를 통과한다", () => {
     expect(checkLaneContract(manifest, rules)).toEqual([]);
   });
 });

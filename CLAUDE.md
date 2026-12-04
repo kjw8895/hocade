@@ -30,7 +30,7 @@
 - 게임 하나 = `packages/games/<id>/` 폴더 하나 (`manifest.ts`, `rules.ts`, `scene.ts`, `i18n.ts`). 게임 추가 시 방 로직은 수정하지 않는다
 - 새 게임은 **1명·2명으로도 정상 진행돼야 한다.** 경기 중 인원이 줄어도 라운드를 바꾸지 않고 시작한 게임 그대로 하기 때문이다 (SPEC Q19, 2026-12-02 사용자 결정). 로비에서 그 인원을 막는 게임이어도(`players.min`, `players.solo`) 규칙·씬·결과 연출이 1명·2명에서 깨지지 않게 만들고, 규칙 테스트와 데모 E2E(`?players=2` 등)로 확인한다. 예: 눈치 숫자는 2명이면 수 싸움이 거의 없어 로비에서는 3명부터지만, 2명이 되면 숫자 1~3으로 그대로 진행한다
 - 게임 규칙은 결정적 순수 함수. `packages/shared`와 게임 `rules.ts`·`manifest.ts`에서 Phaser·React·Cloudflare·DOM import 금지
-- 서버 방 로직은 `apps/server/room/` 모듈로 분리 (`GameRoom.ts`는 분배만, `lobby`·`match`·`parallelRound`·`boardRound`·`realtimeRound`·`laneRound`). 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 `match.ts`의 runner 선택 한 곳에만
+- 서버 방 로직은 `apps/server/room/` 모듈로 분리 (`GameRoom.ts`는 분배만, `lobby`·`match`·`parallelRound`·`boardRound`·`realtimeRound`·`laneRound`). 게임 형태 분기는 `match.ts`의 runner 선택 한 곳에만. 형태 이름과 묶음은 [game-kinds.md](.claude/rules/game-kinds.md)
 - 서버 권위: 판정·점수는 서버가 한다. 클라이언트 값은 표시용
 - 프레임마다 바뀌는 값은 React state에 넣지 않는다
 - 로비 등 `playing`이 아닌 페이즈에서 틱 타이머를 돌리지 않는다 (DO 과금)
@@ -60,6 +60,7 @@
 |---|---|
 | [review-checklist.md](.claude/rules/review-checklist.md) | 로직을 짜거나 고칠 때: 수정 절차, 게임 규칙·방 진행·프로토콜 체크리스트 |
 | [spec-conventions.md](.claude/rules/spec-conventions.md) | SPEC에 작업을 추가하거나 끝난 작업을 처리할 때 |
+| [game-kinds.md](.claude/rules/game-kinds.md) | 게임 형태(문제 풀이형·실시간형)를 고르거나 형태에 따라 갈리는 코드·문서를 고칠 때 |
 | [cloudflare-safety.md](.claude/rules/cloudflare-safety.md) | `wrangler`로 원격 리소스를 건드리거나 배포할 때 |
 
 ## 기술 스택

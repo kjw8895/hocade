@@ -70,7 +70,7 @@ const BTN_LABEL_DY = 170;
 const FLASH_MS = 90;
 
 const COLORS = {
-  /** 밝은 바탕 (docs/ART.md "무대 색": A형은 모두 같은 모래색, manifest.stage로 고른다) */
+  /** 밝은 바탕 (docs/ART.md "무대 색": 문제 풀이형은 모두 같은 모래색, manifest.stage로 고른다) */
   bg: SCENE_UI.bg[manifest.stage],
   /** 버튼은 앱 UI와 같은 어두운 톤이라 밝은 바탕에서 또렷하다 (SPEC Q50) */
   panel: SCENE_UI.button.panel,

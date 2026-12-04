@@ -15,7 +15,7 @@ const groupOf = (code: string) => GROUPS.findIndex((g) => g.includes(code));
 const answerSlots = (b: FlagsBoard) => b.answers.map((code) => b.cards.indexOf(code));
 
 describe("flags 계약", () => {
-  it("A형 판형 계약 테스트를 통과한다", () => {
+  it("판형 계약 테스트를 통과한다", () => {
     expect(
       checkBoardContract(manifest, rules, {
         randomMove: (_b, rng) => ({

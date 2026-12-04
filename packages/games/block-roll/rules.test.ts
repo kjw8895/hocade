@@ -35,7 +35,7 @@ const line: BlockRollBoard = {
 };
 
 describe("block-roll 계약", () => {
-  it("A형 판형 계약 테스트를 통과한다 (done 훅·allDoneEndSec 포함)", () => {
+  it("판형 계약 테스트를 통과한다 (done 훅·allDoneEndSec 포함)", () => {
     expect(
       checkBoardContract(manifest, rules, {
         randomMove: (_b, rng) => DIRS[rng.int(0, DIRS.length - 1)],

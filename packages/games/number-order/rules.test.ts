@@ -19,7 +19,7 @@ const hitTimes = (n: number, from = rules.start()) => {
 };
 
 describe("number-order 계약", () => {
-  it("A형 판형 계약 테스트를 통과한다", () => {
+  it("판형 계약 테스트를 통과한다", () => {
     expect(
       checkBoardContract(manifest, rules, {
         randomMove: (_b, rng) => rng.int(0, cfg.tiles - 1),

@@ -16,7 +16,7 @@ const solve = (n: number, at = 0, from = rules.start()) => {
 };
 
 describe("odd-tile 계약", () => {
-  it("A형 판형 계약 테스트를 통과한다", () => {
+  it("판형 계약 테스트를 통과한다", () => {
     expect(
       checkBoardContract(manifest, rules, {
         // 8×8 범위 안의 칸. 앞 판에서는 범위 밖도 섞인다

@@ -8,7 +8,7 @@ import {
   finalRanking,
   pickRoundGame,
   RANDOM_GAME,
-  previewsStage,
+  gameGroup,
   STAGE_READY_MS,
   roundResultMs,
   roundScores,
@@ -34,11 +34,11 @@ import { realtimeRound } from "./realtimeRound";
  */
 export const COUNTDOWN_MS = 10_000;
 /**
- * 실시간 게임(B형·사람마다 진행)은 설명이 끝나면 **따로** 게임 화면을 띄우고 3·2·1을 더 센다
+ * 실시간형 게임(한 무대형·각자 진행형)은 설명이 끝나면 **따로** 게임 화면을 띄우고 3·2·1을 더 센다
  * (STAGE_READY_MS, SPEC M5-37·M5-42 사용자 결정: 설명 10초 + 준비 3초). 다같이 준비할 시간이다
  */
 const countdownMs = (game: GameModule) =>
-  COUNTDOWN_MS + (previewsStage(game.manifest) ? STAGE_READY_MS : 0);
+  COUNTDOWN_MS + (gameGroup(game.manifest) === "live" ? STAGE_READY_MS : 0);
 /** 최종 결과에서 방장이 다시하기를 누르지 않으면 이 시간 뒤 로비로 돌아간다 (SPEC Q43) */
 export const FINAL_MS = 30_000;
 
@@ -63,7 +63,7 @@ export interface RoundRunner {
   end(ctx: RoomContext, game: GameModule): RankEntry[];
 }
 
-/** 게임 형태(A형·A형 판형·B형·사람마다 진행) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
+/** 게임 형태(문제 풀이형: 문제열형·판형 / 실시간형: 한 무대형·각자 진행형) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
 export const runners: Record<GameKind, RoundRunner> = {
   parallel: parallelRound,
   board: boardRound,
@@ -198,7 +198,7 @@ export function resendRound(ctx: RoomContext, player: Player): void {
 }
 
 /**
- * B형 라운드가 제한시간 전에 끝났다 (마지막 한 명이 남음). 마감 예약(phaseEnd)을 지금으로 당겨
+ * 한 무대형 라운드가 제한시간 전에 끝났다 (마지막 한 명이 남음). 마감 예약(phaseEnd)을 지금으로 당겨
  * 다음 알람에서 평소와 같은 길(enterRoundResult)로 넘어가게 한다 — 상태 머신은 한 곳에만 둔다.
  * 지금 그 라운드가 playing일 때만 당긴다 (늦게 도착한 틱 무시).
  * realtimeRound가 이 함수를 부르고 이 파일이 realtimeRound를 import하므로 순환이지만,

@@ -1,4 +1,4 @@
-// template-lane — `pnpm new:game --kind lane`이 만든 사람마다 진행 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
+// template-lane — `pnpm new:game --kind lane`이 만든 각자 진행형 게임 뼈대 (docs/GAMES.md에 규칙 절을 먼저 쓴다)
 import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {

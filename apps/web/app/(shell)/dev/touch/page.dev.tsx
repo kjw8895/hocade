@@ -11,7 +11,7 @@ import { clearTouchEdges, createTouchState, touchToInput } from "../../../../lib
 const PRESETS: Record<string, InputAction[]> = {
   "move + action1 + action2": ["move", "action1", "action2"],
   "move + action1": ["move", "action1"],
-  // 실시간 대결(B형)이 쓰는 조합. run은 버튼이 아니라 조이스틱을 바깥까지 밀면 켜진다 (M4-17)
+  // 한 무대형이 쓰는 조합. run은 버튼이 아니라 조이스틱을 바깥까지 밀면 켜진다 (M4-17)
   "move + action1 + run": ["move", "action1", "run"],
   number만: ["number"],
 };

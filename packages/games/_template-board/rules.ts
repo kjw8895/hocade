@@ -1,4 +1,4 @@
-// template-board 규칙 (docs/GAMES.md). A형 판형 (ARCHITECTURE §5.2b): 판 하나를 모두 같이 받고 각자 수를 둔다.
+// template-board 규칙 (docs/GAMES.md). 판형 (ARCHITECTURE §5.2b): 판 하나를 모두 같이 받고 각자 수를 둔다.
 // 결정적 순수 함수: 난수는 넘겨받은 Rng만, 시간은 넘겨받은 atMs만 쓴다. Phaser·DOM import 금지.
 //
 // 뼈대 규칙: 외우기 동안 정답 숫자를 보여 주고, 고르기에서 숫자 카드 중 정답을 골라 제출한다.

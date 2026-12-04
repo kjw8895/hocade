@@ -12,6 +12,7 @@ import type {
   RealtimeRules,
   StandardInput,
 } from "./game";
+import { gameGroup } from "./game";
 import { emitLaneEvent } from "./netcode";
 import { createRng, type Rng } from "./rng";
 
@@ -75,8 +76,8 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   }
   if (manifest.input.actions.length === 0) bad("input.actions가 비어 있음");
   if (manifest.tickRate !== undefined) {
-    if (manifest.kind !== "realtime" && manifest.kind !== "lane") {
-      bad("tickRate는 realtime·lane 전용");
+    if (gameGroup(manifest) !== "live") {
+      bad("tickRate는 실시간형(realtime·lane) 전용");
     } else if (!(manifest.tickRate > 0)) bad(`tickRate(${manifest.tickRate}) ≤ 0`);
   }
   if (manifest.snapshotRate !== undefined) {
@@ -89,7 +90,7 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   return issues;
 }
 
-// ── B형 ────────────────────────────────────────────────
+// ── 한 무대형 ────────────────────────────────────────────────
 
 export interface RealtimeContractOptions<Input> {
   /** 무작위 입력 생성기. 없으면 manifest.input.actions로 StandardInput을 만든다 */
@@ -232,7 +233,7 @@ function checkRoundtrip<Cfg, State, Input>(
 }
 
 /**
- * B형 step은 넘겨받은 rng를 쓰지 않는다: 브라우저는 서버의 rng 상태를 모르고 같은 step으로 판 전체를 미리 계산한다 (ADR-24).
+ * 한 무대형 step은 넘겨받은 rng를 쓰지 않는다: 브라우저는 서버의 rng 상태를 모르고 같은 step으로 판 전체를 미리 계산한다 (ADR-24).
  * 난수가 필요하면 시드를 상태에 담는다 (예: 무대 배치 시드)
  */
 function checkStepIgnoresRng<Cfg, State, Input>(
@@ -245,7 +246,7 @@ function checkStepIgnoresRng<Cfg, State, Input>(
     const a = rules.step(run.mid.state, inputs, dtMs, createRng(1));
     const b = rules.step(run.mid.state, inputs, dtMs, createRng(987654321));
     if (JSON.stringify(rules.encode(a)) !== JSON.stringify(rules.encode(b))) {
-      return "rng가 다르면 step 결과가 다름 (B형 step은 rng를 쓰지 않는다, 시드는 상태에 담는다)";
+      return "rng가 다르면 step 결과가 다름 (한 무대형 step은 rng를 쓰지 않는다, 시드는 상태에 담는다)";
     }
   } catch (e) {
     return `step 중 오류: ${errorMessage(e)}`;
@@ -254,7 +255,7 @@ function checkStepIgnoresRng<Cfg, State, Input>(
 }
 
 /**
- * B형 step은 받은 상태를 바꾸지 않고 새 상태를 돌려준다: 서버는 지난 상태를 그대로 들고 있다가 되감기 판정에 쓰고(M4-22),
+ * 한 무대형 step은 받은 상태를 바꾸지 않고 새 상태를 돌려준다: 서버는 지난 상태를 그대로 들고 있다가 되감기 판정에 쓰고(M4-22),
  * 브라우저도 받은 스냅샷을 과거 상태로 그리며 그 위에서 예측한다
  */
 function checkStepPure<Cfg, State, Input>(
@@ -297,7 +298,7 @@ function checkRanking<Cfg, State, Input>(
   return undefined;
 }
 
-// ── 사람마다 진행 ──────────────────────────────────────
+// ── 각자 진행형 ──────────────────────────────────────
 
 export interface LaneContractOptions<Input> {
   /** 무작위 입력 생성기. 없으면 manifest.input.actions로 StandardInput을 만든다 */
@@ -307,7 +308,7 @@ export interface LaneContractOptions<Input> {
 }
 
 /**
- * 사람마다 진행 계약 (ADR-31): 매니페스트, 난이도별 world 결정성·금지 API, 자리마다 start,
+ * 각자 진행형 계약 (ADR-31): 매니페스트, 난이도별 world 결정성·금지 API, 자리마다 start,
  * 같은 입력열 → 같은 몸(결정성), 몸 encode → decode 왕복 뒤 이어 가도 같음, step이 받은 몸을 바꾸지 않음,
  * 이상한 입력(null·문자열 등)에 던지지 않음, ranking에 참가자가 한 번씩·rank는 1 이상.
  * 공유 사건(emit·apply, SPEC M5-50)이 있으면: 둘 다 있는지, 이상한 사건에 던지지 않는지, apply가 받은 world를 바꾸지 않는지,
@@ -486,7 +487,7 @@ export function checkLaneContract<Cfg, World, Body, Input>(
   return issues;
 }
 
-// ── A형 ────────────────────────────────────────────────
+// ── 문제열형 ────────────────────────────────────────────────
 
 export interface ParallelContractOptions<Puzzle, Answer> {
   /** 정답 생성기. 주면 check(puzzle, 정답) === true 를 확인한다 */
@@ -593,7 +594,7 @@ export function checkParallelContract<Cfg, Puzzle, Answer>(
   return issues;
 }
 
-// ── A형 판형 ───────────────────────────────────────────
+// ── 판형 ───────────────────────────────────────────
 
 export interface BoardContractOptions<Board> {
   /** 판에 맞는 수 하나를 만든다 (선택·제출 등). 주면 무작위 수열을 두어 보고 result를 확인한다 */
@@ -603,7 +604,7 @@ export interface BoardContractOptions<Board> {
 }
 
 /**
- * A형 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API, 이상한 수에 던지지 않음,
+ * 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API, 이상한 수에 던지지 않음,
  * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수, settle(있으면)이 결정적이고 참가자마다 유한한 결과 (SPEC M5-61)
  */
 export function checkBoardContract<Cfg, Board, Play>(

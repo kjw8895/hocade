@@ -1,4 +1,4 @@
-// M4-1: B형 라운드 — playing에서만 틱이 돌고(INFRA §5), 최신 입력으로 step, 틱마다 스냅샷,
+// M4-1: 한 무대형 라운드 — playing에서만 틱이 돌고(INFRA §5), 최신 입력으로 step, 틱마다 스냅샷,
 // isOver면 제한시간 전에 마감을 당긴다 (SPEC Q53: 라운드 상태는 메모리에만)
 import {
   JITTER_TARGET,
@@ -16,7 +16,7 @@ import { initialState } from "../room/lobby";
 import { DEFAULT_TICK_RATE, peekRound, realtimeRound } from "../room/realtimeRound";
 import { NOOP_MATCH_LOG } from "../matchLog";
 
-// ── 더미 B형 게임: 1차원 말. move.x만큼 움직이고, action1을 누른 횟수를 센다 ──
+// ── 더미 한 무대형 게임: 1차원 말. move.x만큼 움직이고, action1을 누른 횟수를 센다 ──
 
 interface DummyState {
   t: number;
@@ -293,7 +293,7 @@ describe("입력 줄 (ADR-23)", () => {
     expect(lastState(sent).pos).toEqual({ g_alice: 0 });
   });
 
-  it("answer 메시지는 B형 라운드가 받지 않는다", async () => {
+  it("answer 메시지는 한 무대형 라운드가 받지 않는다", async () => {
     const { ctx, sent } = started(["g_alice"]);
     realtimeRound.onMessage(ctx, GAME, as("g_alice"), { t: "answer", round: 1, q: 0, a: 1 });
     await ticks(1);

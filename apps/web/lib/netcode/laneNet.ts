@@ -1,4 +1,4 @@
-// 사람마다 진행 연결 (ARCHITECTURE §7.1, M5-30, ADR-31·ADR-35). 씬은 GameSceneContext.net만 본다 (realtimeNet·로컬 루프와 같은 모양).
+// 각자 진행형 연결 (ARCHITECTURE §7.1, M5-30, ADR-31·ADR-35). 씬은 GameSceneContext.net만 본다 (realtimeNet·로컬 루프와 같은 모양).
 //   걸음 진행 → **걸음 시계**(걸음 0의 시각 + n × stepMs)를 기준으로, 씬이 매 프레임 부르는 frame()에서 밀린 걸음만큼
 //              진행한다. 걸음마다 입력 하나를 만들어(가만히 있어도, SPEC Q71) 번호(seq = 내 걸음)를 붙이고 내 몸에 바로
 //              적용한다(예측). 메시지는 걸음 stepsPerMessage개(= tickRate / snapshotRate, 인내의 계단 3개)를 묶어 보낸다.

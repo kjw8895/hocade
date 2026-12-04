@@ -1,7 +1,7 @@
 // 미로탈출 규칙 (docs/GAMES.md "미로탈출", SPEC Q79). 결정적 순수 함수: 난수는 world의 Rng만, 시간은 dtMs만 쓴다.
 // Math.random·Date.now·crypto 금지, Phaser·DOM import 금지 (ARCHITECTURE §4).
 //
-// 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31) + 공유 사건 (SPEC M5-50, ADR-36): 벽 부수기는 부순 사람의 step이 몸에
+// 각자 진행형 (ARCHITECTURE §5.3b, ADR-31) + 공유 사건 (SPEC M5-50, ADR-36): 벽 부수기는 부순 사람의 step이 몸에
 // broke(칸 번호)만 남기고, emit이 그것을 사건으로 내면 서버가 모두의 무대에 apply한다. step은 무대를 바꾸지 않는다.
 //
 // 좌표: 미로 칸 단위. **칸 가운데가 정수 좌표**이고 x는 오른쪽 +, y는 **아래쪽 +**다 (인내의 계단과 반대 — 화면·표준 입력과 같다).

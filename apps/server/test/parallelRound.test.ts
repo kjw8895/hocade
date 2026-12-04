@@ -1,4 +1,4 @@
-// M3-4: A형 라운드 — 서버 채점 결과 = 클라이언트 generate() 결과, 문제당 한 번·순서대로(Q46), 공동 순위(Q47), 2초 묶음 저장(Q48)
+// M3-4: 문제열형 라운드 — 서버 채점 결과 = 클라이언트 generate() 결과, 문제당 한 번·순서대로(Q46), 공동 순위(Q47), 2초 묶음 저장(Q48)
 import {
   createRng,
   type GameManifest,
@@ -14,7 +14,7 @@ import { ANSWER_SAVE_DELAY_MS } from "../room/answerSave";
 import { parallelRound } from "../room/parallelRound";
 import { NOOP_MATCH_LOG } from "../matchLog";
 
-// ── 더미 A형 게임: 덧셈. 정답 수가 점수 ───────────────────
+// ── 더미 문제열형 게임: 덧셈. 정답 수가 점수 ───────────────────
 
 type Puzzle = { a: number; b: number };
 const rules: ParallelRules<{ max: number }, Puzzle, number> = {

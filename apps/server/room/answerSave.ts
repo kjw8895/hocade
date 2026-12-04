@@ -1,4 +1,4 @@
-// A형 답안 묶음 저장 (SPEC Q48, ADR-13). parallelRound·boardRound가 같이 쓴다.
+// 문제 풀이형 답안 묶음 저장 (SPEC Q48, ADR-13). parallelRound·boardRound가 같이 쓴다.
 // 답안은 메모리에 바로 반영하고 Storage에는 이 간격으로 묶어 저장한다. 저장을 기다리는 타이머가 있는 동안
 // DO는 Hibernation에 들지 않으므로, 잃을 수 있는 것은 배포·장애로 끊긴 순간의 이 시간만큼뿐이다
 import type { RoomContext } from "./context";

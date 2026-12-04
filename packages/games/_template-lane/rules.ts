@@ -1,7 +1,7 @@
 // template-lane 규칙 (docs/GAMES.md). 결정적 순수 함수: 난수는 world의 Rng만, 시간은 dtMs만 쓴다.
 // Math.random·Date.now·crypto 금지, Phaser·DOM import 금지 (ARCHITECTURE §4).
 //
-// 사람마다 진행 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대를 받고 몸끼리 부딪히지 않는다.
+// 각자 진행형 (ARCHITECTURE §5.3b, ADR-31): 모두 같은 무대를 받고 몸끼리 부딪히지 않는다.
 // 서버는 사람마다 그 사람 입력 순서대로 step을 한 걸음씩 적용하고, 브라우저도 같은 step으로 내 몸을 예측한다.
 //
 // 뼈대 규칙: 위로 올라가 결승선(시드로 정한 높이)에 먼저 닿는 사람이 이긴다. 좌우는 무대 폭 안으로 자른다.

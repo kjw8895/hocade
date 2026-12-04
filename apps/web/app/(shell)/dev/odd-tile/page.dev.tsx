@@ -12,7 +12,7 @@ import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 
-// 다른 색 한 칸 데모 (M5-59): 서버 없이 혼자 플레이. 판형(A형): 판 12장을 차례로 푼다.
+// 다른 색 한 칸 데모 (M5-59): 서버 없이 혼자 플레이. 판형(문제 풀이형): 판 12장을 차례로 푼다.
 // 결과는 라운드 결과와 같은 글(formatEntry, 혼자): "12점 · 21.34초" (점수 · 그 점수에 닿은 시각)
 const { manifest, rules } = games["odd-tile"];
 const ME = "p0";
