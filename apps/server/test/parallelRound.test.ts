@@ -389,15 +389,15 @@ describe("10초세기 (M5-11): 브라우저 기록을 쓰고, 받은 시각과 2
     parallelRound.onMessage(ctx, TEN, as("g_alice"), answer(1, 10_000)); // 기회는 한 번
     nowSpy.mockRestore();
 
-    // 보통도 10초 초과·안 멈춤은 탈락이다 (M5-73). 받은 시각으로 대신한 기록(13.00초)도 같은 기준
+    // 탈락은 없다 (M5-92). 받은 시각으로 대신한 기록(13.00초)도 오차 3초, 안 멈춤은 오차 10초로 맨 뒤
     expect(parallelRound.end(ctx, TEN)).toEqual([
       { playerId: "g_alice", rank: 1, value: 10, record: 9_990 },
-      { playerId: "g_bob", rank: 3, value: 3_000, record: 13_000, eliminated: true },
-      { playerId: "g_carol", rank: 3, value: 10_000, eliminated: true },
+      { playerId: "g_bob", rank: 2, value: 3_000, record: 13_000 },
+      { playerId: "g_carol", rank: 3, value: 10_000 },
     ]);
   });
 
-  it("어려움 (M10-26): 10초를 넘긴 사람과 멈추지 않은 사람은 탈락, 공동 꼴찌", async () => {
+  it("어려움도 탈락 없이 오차로만 순위 (M5-92): 10초를 넘겨도 오차가 작으면 높은 순위", async () => {
     const { ctx, state } = fakeRoom(["g_alice", "g_bob", "g_carol"], "hard");
     state.endsAt = Date.now() + TEN.manifest.durationSec * 1000;
     await parallelRound.start(ctx, TEN, SEED);
@@ -410,9 +410,9 @@ describe("10초세기 (M5-11): 브라우저 기록을 쓰고, 받은 시각과 2
     nowSpy.mockRestore();
 
     expect(parallelRound.end(ctx, TEN)).toEqual([
-      { playerId: "g_alice", rank: 1, value: 1_000, record: 9_000 },
-      { playerId: "g_bob", rank: 3, value: 50, record: 10_050, eliminated: true },
-      { playerId: "g_carol", rank: 3, value: 10_000, eliminated: true },
+      { playerId: "g_bob", rank: 1, value: 50, record: 10_050 },
+      { playerId: "g_alice", rank: 2, value: 1_000, record: 9_000 },
+      { playerId: "g_carol", rank: 3, value: 10_000 },
     ]);
   });
 });

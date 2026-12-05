@@ -202,15 +202,27 @@ describe("gameT (씬 문구)", () => {
 });
 
 describe("gameIntro (라운드 설명, M10-26)", () => {
-  it("10초세기는 두 난이도 모두 탈락 안내(note)가 붙고, 없는 게임에는 붙지 않는다 (M5-73)", () => {
+  it("note.<난이도>가 있으면 그 난이도에만 붙는다", () => {
+    // 지금 note를 쓰는 게임이 없어(10초세기 탈락 안내 삭제, M5-92) 구구단 문구에 잠깐 넣어 본다
+    const ko = texts.gugudan.ko as Record<string, string>;
+    ko["note.hard"] = "어려움 안내";
+    try {
+      expect(gameIntro("gugudan", "ko", "hard")).toEqual({
+        howTo: texts.gugudan.ko.howTo,
+        note: "어려움 안내",
+      });
+      expect(gameIntro("gugudan", "ko", "normal")).toEqual({ howTo: texts.gugudan.ko.howTo });
+    } finally {
+      delete ko["note.hard"];
+    }
+  });
+
+  it("note가 없는 게임에는 붙지 않는다. 10초세기도 탈락 안내가 없다 (M5-92)", () => {
     expect(gameIntro("ten-seconds", "ko", "hard")).toEqual({
       howTo: texts["ten-seconds"].ko.howTo,
-      note: texts["ten-seconds"].ko["note.hard"],
     });
-    expect(gameIntro("ten-seconds", "en", "hard")?.note).toBe(texts["ten-seconds"].en["note.hard"]);
     expect(gameIntro("ten-seconds", "ko", "normal")).toEqual({
       howTo: texts["ten-seconds"].ko.howTo,
-      note: texts["ten-seconds"].ko["note.normal"],
     });
     expect(gameIntro("gugudan", "ko", "hard")).toEqual({ howTo: texts.gugudan.ko.howTo });
     expect(gameIntro("random", "ko", "hard")).toBeNull();
