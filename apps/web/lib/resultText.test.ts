@@ -104,6 +104,13 @@ describe("describeEntry (M5-63: 눈치 숫자, metric number + 게임 탈락 문
     expect(formatEntry("unique-pick", out, t, "ko", true)).toBe("고르지 않음");
   });
 
+  it("파이프 연결: 시간 안에 못 이으면 못 이었어요 (게임 문구 noPlayLabel), 이었으면 시간", () => {
+    const out = { value: 0, eliminated: true as const };
+    expect(formatEntry("pipe-connect", out, t)).toBe("못 이었어요");
+    expect(formatEntry("pipe-connect", out, t, "en")).toBe("Not connected");
+    expect(formatEntry("pipe-connect", { value: 23_450 }, t)).toBe("23.45초");
+  });
+
   it("게임 문구가 없는 게임은 그대로 탈락", () => {
     expect(formatEntry("ten-seconds", { value: 1, record: 10_100, eliminated: true }, t)).toBe(
       "10.10초 · 탈락",

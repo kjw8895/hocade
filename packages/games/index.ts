@@ -42,6 +42,9 @@ import { rules as blockRollRules } from "./block-roll/rules";
 import { i18n as tileGrabI18n } from "./tile-grab/i18n";
 import { manifest as tileGrabManifest } from "./tile-grab/manifest";
 import { rules as tileGrabRules } from "./tile-grab/rules";
+import { i18n as pipeConnectI18n } from "./pipe-connect/i18n";
+import { manifest as pipeConnectManifest } from "./pipe-connect/manifest";
+import { rules as pipeConnectRules } from "./pipe-connect/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -58,6 +61,7 @@ export const games = {
   "unique-pick": { manifest: uniquePickManifest, rules: uniquePickRules },
   "block-roll": { manifest: blockRollManifest, rules: blockRollRules },
   "tile-grab": { manifest: tileGrabManifest, rules: tileGrabRules },
+  "pipe-connect": { manifest: pipeConnectManifest, rules: pipeConnectRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -80,6 +84,7 @@ export const texts = {
   "unique-pick": uniquePickI18n,
   "block-roll": blockRollI18n,
   "tile-grab": tileGrabI18n,
+  "pipe-connect": pipeConnectI18n,
 } satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -98,4 +103,5 @@ export const scenes = {
   "unique-pick": () => import("./unique-pick/scene"),
   "block-roll": () => import("./block-roll/scene"),
   "tile-grab": () => import("./tile-grab/scene"),
+  "pipe-connect": () => import("./pipe-connect/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

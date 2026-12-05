@@ -34,7 +34,7 @@ test.skip(!process.env.HOCADE_SCREENSHOTS, "스크린샷 생성은 따로 돌린
 
 // 세로 캔버스(720×1280)를 큼직하게 담는 창
 test.use({ viewport: { width: 900, height: 1600 } });
-// 언어마다 게임 14개 × 2.5~19초
+// 언어마다 공개 게임 수(publicGameIds) × 2.5~19초
 test.setTimeout(360_000);
 
 test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록을 쓴다", async ({ page }) => {

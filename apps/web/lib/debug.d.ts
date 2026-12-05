@@ -29,6 +29,7 @@ declare global {
       sceneEvent?: (type: string) => unknown;
       blockRoll?: () => unknown;
       tileGrab?: () => unknown;
+      pipeConnect?: () => unknown;
     };
   }
 }

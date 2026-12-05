@@ -344,6 +344,16 @@
         "The board is 6×6, 7×7 or 8×8 depending on the number of players",
         "Equal tile counts share the rank"
       ]
+    },
+    "pipe-connect": {
+      "summary": "Tap tiles to turn them and link the start pipe to the end pipe.\nThe first to connect wins.",
+      "rules": [
+        "Each tap turns a tile 90° clockwise",
+        "Pipes linked to the start fill with water and turn green",
+        "Everyone solves the same board on their own. Normal is 5×5, Hard is 6×6",
+        "You have 60 seconds. Once everyone connects, the round ends 5 seconds later",
+        "Equal times share the rank. Anyone who doesn't connect in time ties for last"
+      ]
     }
   },
   "useCases": {
