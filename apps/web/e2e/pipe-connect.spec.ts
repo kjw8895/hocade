@@ -37,26 +37,35 @@ async function waitPhase(pages: Page[], phase: string, timeout = 40_000) {
     await expect(match(page)).toHaveAttribute("data-phase", phase, { timeout });
 }
 
-/** 한 칸을 눌러 수가 하나 보내질 때까지 (q가 하나 는다) */
-async function tapAndWait(page: Page, n: number, cell: number) {
+/**
+ * 정답대로 눌러 잇는다. 이을 때까지 필요한 수만 미리 계산해 연달아 누르고, 마지막에 한 번만 확인한다.
+ * 칸마다 확인하면 CI(소프트웨어 렌더링)에서 한 칸에 3.5초쯤 걸려 60초 안에 못 잇는 판이 나온다
+ */
+async function connect(page: Page, board: PipeConnectBoard, extra: number[] = []) {
+  const taps = tapsToConnect(board, [...extra, ...solution(board, cellsAfter(board, extra))]);
   const before = (await moved(page))?.q ?? 0;
   const box = (await canvas(page).boundingBox())!;
   const scale = box.width / W;
+  const n = board.n;
   const size = Math.floor(BOARD.maxSize / n);
   const left = Math.round((W - size * n) / 2);
-  const x = left + ((cell % n) + 0.5) * size;
-  const y = BOARD.top + (Math.floor(cell / n) + 0.5) * size;
-  await page.mouse.click(box.x + x * scale, box.y + y * scale);
-  await expect.poll(async () => (await moved(page))?.q ?? 0).toBe(before + 1);
+  for (const cell of taps) {
+    const x = left + ((cell % n) + 0.5) * size;
+    const y = BOARD.top + (Math.floor(cell / n) + 0.5) * size;
+    await page.mouse.click(box.x + x * scale, box.y + y * scale);
+  }
+  await expect.poll(async () => (await moved(page))?.q ?? 0).toBe(before + taps.length);
+  await expect.poll(async () => (await moved(page))?.play.doneAt ?? null).not.toBeNull();
 }
 
-/** 정답대로 눌러 잇는다. 다른 길로 먼저 이어지면 남은 수는 누르지 않는다 */
-async function connect(page: Page, board: PipeConnectBoard, extra: number[] = []) {
-  for (const cell of [...extra, ...solution(board, cellsAfter(board, extra))]) {
-    if ((await moved(page))?.play.doneAt != null) break;
-    await tapAndWait(page, board.n, cell);
+/** 처음 판에서 cells를 차례로 누를 때 이어지는 수까지만 (이은 뒤 누른 칸은 씬이 보내지 않는다) */
+function tapsToConnect(board: PipeConnectBoard, cells: number[]) {
+  let play = rules.start(board) as PipeConnectPlay;
+  for (let i = 0; i < cells.length; i++) {
+    play = rules.move(board, play, { cell: cells[i]! }, 0) as PipeConnectPlay;
+    if (play.doneAt != null) return cells.slice(0, i + 1);
   }
-  await expect.poll(async () => (await moved(page))?.play.doneAt ?? null).not.toBeNull();
+  throw new Error("정답대로 눌러도 이어지지 않는다");
 }
 
 /** 처음 판에서 extra를 누른 뒤의 타일 (해답을 그 상태에서 다시 계산한다) */
