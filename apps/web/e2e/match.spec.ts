@@ -200,25 +200,6 @@ function chunksAfterPlaying(page: Page): Promise<string[]> {
   });
 }
 
-// M10-26: 10초세기 라운드의 설명에 탈락 안내가 빨간 글씨로 붙는다 (보통도 같은 문구 M5-73, 안내 없는 게임은 위 테스트)
-test("10초세기 어려움 설명에 탈락 안내", async ({ browser }, info) => {
-  const page = await newPage(browser);
-  await createRoomInUI(page);
-  await enter(page, "혼자");
-
-  await page.getByLabel("라운드 수").selectOption("1");
-  await pickRoundGame(page, 1, "ten-seconds");
-  await page.getByLabel("난이도").selectOption("hard");
-  await page.getByTestId("start").click();
-
-  await waitPhase([page], "countdown");
-  const note = page.getByTestId("game-intro-note");
-  await expect(note).toHaveText(texts["ten-seconds"].ko["note.hard"]);
-  // 빨간 글씨 (--color-coral)
-  await expect(note).toHaveCSS("color", "rgb(255, 90, 95)");
-  await page.screenshot({ path: info.outputPath("ten-seconds-hard-intro.png") });
-});
-
 test("혼자서도 경기를 끝내고 순위 대신 내 기록을 본다", async ({ browser }, info) => {
   const page = await newPage(browser);
   await markPlaying(page);

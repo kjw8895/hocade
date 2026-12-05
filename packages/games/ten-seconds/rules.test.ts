@@ -3,7 +3,7 @@ import { rankByValue } from "@hocade/shared";
 import { checkParallelContract } from "@hocade/shared/testing";
 import { describe, expect, it } from "vitest";
 import { manifest } from "./manifest";
-import { CONFIGS, isOver, rules, stopRecord } from "./rules";
+import { CONFIGS, rules, stopRecord } from "./rules";
 
 const cfg = rules.config("normal");
 /** 기록으로 받을 수 있는 상한 = 제한시간 */
@@ -27,18 +27,16 @@ describe("ten-seconds 계약", () => {
 });
 
 describe("ten-seconds config", () => {
-  it("어려움만 3초부터 가리고 10초 초과 탈락은 둘 다. 목표 10초·허용 2초는 같다 (M5-73)", () => {
+  it("어려움만 3초부터 가린다. 목표 10초·허용 2초는 같다 (M5-73, M5-92)", () => {
     expect(rules.config("normal")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
       hideAfterMs: null,
-      eliminateOver: true,
     });
     expect(rules.config("hard")).toEqual({
       targetMs: 10_000,
       toleranceMs: 2_000,
       hideAfterMs: 3_000,
-      eliminateOver: true,
     });
   });
 
@@ -143,58 +141,43 @@ describe("ten-seconds 순위 (rankByValue, asc·shared)", () => {
   });
 });
 
-describe("ten-seconds 탈락 (M10-26·M5-73, SPEC Q94)", () => {
+describe("ten-seconds 탈락 없음 (M5-92, SPEC Q94)", () => {
   const hard = rules.config("hard");
-
-  it("반올림한 기록이 10.00초까지는 통과, 10.01초부터 탈락", () => {
-    expect(rules.eliminated(stop(10_000), hard)).toBe(false);
-    expect(rules.eliminated(stop(10_004), hard)).toBe(false); // 반올림 10.00
-    expect(rules.eliminated(stop(10_005), hard)).toBe(true); // 반올림 10.01
-    expect(rules.eliminated(stop(10_010), hard)).toBe(true);
-    expect(rules.eliminated(stop(0), hard)).toBe(false); // 빨라도 탈락은 아니다 (오차 10초)
+  const entry = (playerId: string, results: AnswerResult[], c = cfg) => ({
+    playerId,
+    value: rules.score(results, c),
+    record: rules.record(results, c),
   });
 
-  it("멈추지 않으면 탈락", () => {
-    expect(rules.eliminated([], hard)).toBe(true);
+  it("탈락 훅이 없다", () => {
+    expect("eliminated" in rules).toBe(false);
   });
 
-  it("받은 시각으로 대신한 기록도 같은 기준이다", () => {
-    expect(rules.eliminated(stop(9_000, 12_001), hard)).toBe(true); // 기록 무시 → 12.00초
+  it("두 난이도 모두 10초를 넘겨도 오차로만 순위: 10.01초와 9.99초는 공동 순위", () => {
+    for (const c of [cfg, hard]) {
+      const ranking = rankByValue(
+        [entry("a", stop(9_990), c), entry("b", stop(10_010), c), entry("c", stop(10_050), c)],
+        manifest.scoring.order,
+        manifest.scoring.tieBreak,
+      );
+      expect(ranking).toEqual([
+        { playerId: "a", rank: 1, value: 10, record: 9_990 },
+        { playerId: "b", rank: 1, value: 10, record: 10_010 },
+        { playerId: "c", rank: 3, value: 50, record: 10_050 },
+      ]);
+    }
   });
 
-  it("보통도 같은 기준으로 탈락한다 (M5-73)", () => {
-    expect(rules.eliminated(stop(10_004), cfg)).toBe(false);
-    expect(rules.eliminated(stop(10_005), cfg)).toBe(true);
-    expect(rules.eliminated(stop(10_230), cfg)).toBe(true);
-    expect(rules.eliminated([], cfg)).toBe(true);
-  });
-
-  it("isOver(씬의 빨간 숫자)는 탈락과 같은 경계다", () => {
-    expect(isOver(10_000, cfg)).toBe(false);
-    expect(isOver(10_004, cfg)).toBe(false); // 반올림 10.00
-    expect(isOver(10_005, cfg)).toBe(true); // 반올림 10.01
-    expect(isOver(10_005, hard)).toBe(true);
-    expect(isOver(9_000, hard)).toBe(false);
-    expect(isOver(10_230, { ...cfg, eliminateOver: false })).toBe(false);
-  });
-
-  it("탈락자는 공동 꼴찌(rank = 인원 수), 오차·기록은 그대로 싣는다", () => {
-    const entry = (playerId: string, results: AnswerResult[]) => ({
-      playerId,
-      value: rules.score(results, hard),
-      record: rules.record(results, hard),
-      ...(rules.eliminated(results, hard) ? { eliminated: true as const } : {}),
-    });
+  it("제한시간 끝(15.00초)에 멈춰도 오차 5초라 멈추지 않은 사람(오차 10초)보다 높은 순위", () => {
+    expect(rules.score(stop(DURATION_MS), cfg)).toBe(5_000);
     const ranking = rankByValue(
-      [entry("a", stop(9_770)), entry("b", stop(10_050)), entry("c", stop(500)), entry("d", [])],
+      [entry("late", stop(DURATION_MS)), entry("none", [])],
       manifest.scoring.order,
       manifest.scoring.tieBreak,
     );
     expect(ranking).toEqual([
-      { playerId: "a", rank: 1, value: 230, record: 9_770 },
-      { playerId: "c", rank: 2, value: 9_500, record: 500 },
-      { playerId: "b", rank: 4, value: 50, record: 10_050, eliminated: true },
-      { playerId: "d", rank: 4, value: 10_000, eliminated: true },
+      { playerId: "late", rank: 1, value: 5_000, record: DURATION_MS },
+      { playerId: "none", rank: 2, value: 10_000 },
     ]);
   });
 });

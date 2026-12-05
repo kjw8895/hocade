@@ -238,9 +238,9 @@
       "summary": "Stop the stopwatch at exactly 10 seconds.",
       "rules": [
         "You get one try. Once you stop, that's it",
-        "The closer to 10 seconds, the higher you rank",
+        "The closer to 10 seconds, the higher you rank. Early or late, only the gap counts",
         "On Hard, the timer disappears after 3 seconds",
-        "Go over 10 seconds or never stop and you're out. Everyone who's out ties for last with 0 points",
+        "Never stopping counts as 10 seconds off",
         "Equal gaps share a rank"
       ]
     },

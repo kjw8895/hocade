@@ -122,7 +122,7 @@ export interface RankEntry {
    */
   noRecord?: true;
   /**
-   * 탈락 (10초세기: 10초 초과·안 멈춤, SPEC Q94). rank는 인원 수(공동 꼴찌)라 0점이다.
+   * 탈락 (SPEC Q94, ADR-38. 판형: 눈치 숫자의 겹침·미선택 등). rank는 인원 수(공동 꼴찌)라 0점이다.
    * value·record는 보여 주기만 한다
    */
   eliminated?: true;
@@ -230,7 +230,7 @@ export interface ParallelRules<Cfg = unknown, Puzzle = unknown, Answer = unknown
   record?(results: readonly AnswerResult[], cfg: Cfg): number | undefined;
   /**
    * 선택: 탈락인지 (RankEntry.eliminated). 탈락자는 공동 꼴찌, 0점이다.
-   * 10초세기가 10초 초과·안 멈춤을 탈락으로 쓴다 (SPEC Q94)
+   * 처음 쓴 10초세기의 탈락은 M5-92에서 없앴고, 지금 이 훅을 쓰는 문제열형 게임은 없다 (ADR-38)
    */
   eliminated?(results: readonly AnswerResult[], cfg: Cfg): boolean;
 }

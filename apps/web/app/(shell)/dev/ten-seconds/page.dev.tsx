@@ -26,8 +26,6 @@ const SEED = 5000;
 /** 씬이 events.emit으로 알린 일 (E2E가 캔버스 글자 대신 이걸 본다) */
 interface SceneEvents {
   stopped: number | null;
-  /** 멈춘 숫자가 10초를 넘어 빨갛게 보이는지 (M5-73). 멈추기 전에는 null */
-  stoppedOver: boolean | null;
   hidden: boolean;
   /** 씬이 낸 소리 (M10-20: 멈춤 "stop") */
   sounds: string[];
@@ -69,7 +67,6 @@ export default function TenSecondsDemoPage() {
     });
     const events: SceneEvents = {
       stopped: null,
-      stoppedOver: null,
       hidden: false,
       sounds: [],
       bed: null,
@@ -92,9 +89,8 @@ export default function TenSecondsDemoPage() {
       events: {
         emit: (type, payload) => {
           if (type === "stopped") {
-            const { record, over } = payload as { record: number; over: boolean };
+            const { record } = payload as { record: number };
             events.stopped = record;
-            events.stoppedOver = over;
           }
           if (type === "hidden") events.hidden = true;
         },
@@ -137,7 +133,7 @@ export default function TenSecondsDemoPage() {
       <h1 className="mb-2 text-xl font-bold">10초세기 혼자 플레이</h1>
       <p className="mb-2 text-sm text-slate-600">
         스톱워치가 10.00초가 되는 순간 스페이스(터치는 A 버튼)를 누르세요. 기회는 한 번입니다.
-        어려움은 3초부터 숫자가 가려지고, 10초를 넘기면 탈락입니다.
+        어려움은 3초부터 숫자가 가려집니다. 빠르든 늦든 10초와의 차이로 순위를 매깁니다.
       </p>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span

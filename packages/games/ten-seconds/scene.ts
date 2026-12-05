@@ -12,7 +12,7 @@ import type { GameScene, GameSceneContext } from "@hocade/shared";
 import { SCENE_UI } from "@hocade/shared";
 import Phaser from "phaser";
 import { manifest } from "./manifest";
-import { isOver, rules } from "./rules";
+import { rules } from "./rules";
 
 /** 세로 기준 디자인 해상도. GameCanvas가 Scale.FIT으로 기기 크기에 맞춘다 */
 const W = 720;
@@ -49,8 +49,6 @@ const COLORS = {
 const TEXT = {
   digits: "#1f2433",
   stopped: "#b5831a",
-  /** 멈춘 숫자가 10.00초를 넘으면 (탈락, M5-73). 밝은 무대의 오답 색 (color-trap·odd-tile과 같은 값) */
-  over: "#d94a4f",
   hidden: "#ffffff",
   dim: "#5b6272",
 };
@@ -178,16 +176,15 @@ export const scene: GameScene = {
       private stop(ms: number) {
         if (ms < 0 || ms > durationMs) return;
         const record = Math.round(ms);
-        const over = isOver(record, this.cfg);
         this.stopped = record;
         ctx.net.send({ q: 0, a: record });
-        ctx.events.emit("stopped", { record, over });
+        ctx.events.emit("stopped", { record });
 
         this.playStopEffect();
 
         // 가려졌어도 멈추면 숫자를 보여 준다
         this.hide(false);
-        this.digits.setText(format(record)).setColor(over ? TEXT.over : TEXT.stopped);
+        this.digits.setText(format(record)).setColor(TEXT.stopped);
         this.drawTicks(record);
         this.tweens.add({
           targets: this.digits,
@@ -200,7 +197,7 @@ export const scene: GameScene = {
 
       /**
        * 멈춤 손맛 (M10-20): 두근두근을 그치고 "찰칵" 소리, 꼭지가 눌렸다 올라오고, 테두리가 금색으로 번쩍이며, 화면이 살짝 흔들린다.
-       * 오차는 알려 주지 않는다 (멈춘 숫자만 보이고, 오차는 라운드 결과에서). 10초를 넘었으면 숫자가 빨갛다 (stop)
+       * 오차는 알려 주지 않는다 (멈춘 숫자만 보이고, 오차는 라운드 결과에서). 10초를 넘었어도 같은 금색이다 (M5-92)
        */
       private playStopEffect() {
         this.endBed();

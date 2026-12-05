@@ -147,7 +147,7 @@ export function gameT(
 
 /**
  * 라운드 시작 전 설명의 조작법 (M3-10)과 그 난이도에만 붙는 안내(게임 i18n의 선택 키 `note.<난이도>`,
- * 10초세기의 탈락 안내, M10-26·M5-73). 무작위·미등록 id면 null.
+ * M10-26. 지금은 쓰는 게임이 없다, M5-92). 무작위·미등록 id면 null.
  * 한 줄 소개는 소개 페이지와 같은 `gameAbout.<id>.summary`를 화면이 붙인다 (M6-16)
  */
 export function gameIntro(

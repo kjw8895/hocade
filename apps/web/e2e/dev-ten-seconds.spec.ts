@@ -13,8 +13,6 @@ interface Progress {
   over: boolean;
   /** 씬이 보낸 기록(ms). 멈추기 전에는 null */
   stopped: number | null;
-  /** 멈춘 숫자가 10초를 넘어 빨갛게 보이는지 (M5-73). 멈추기 전에는 null */
-  stoppedOver: boolean | null;
   /** 숫자가 가려졌는지 (어려움 3초, 보통은 가리지 않음) */
   hidden: boolean;
   /** 씬이 낸 소리 */
@@ -113,8 +111,6 @@ test("10초세기: 보통은 숫자를 가리지 않고, 멈추면 기록을 보
   await expect.poll(async () => (await state(page))?.q).toBe(1);
   expect((await state(page))!.results[0]!.value).toBeGreaterThanOrEqual(6_000);
   expect((await state(page))!.stopped).toBe((await state(page))!.results[0]!.value);
-  // 10초 전에 멈췄으므로 빨갛지 않다
-  expect((await state(page))!.stoppedOver).toBe(false);
   expect((await state(page))!.hidden).toBe(false);
 });
 
@@ -150,46 +146,31 @@ test("10초세기: 제한시간이 끝나면 결과에 기록과 오차를 함�
   await page.screenshot({ path: info.outputPath("result.png") });
 });
 
-// M10-26: 어려움은 10초를 넘겨 멈추면 탈락. 결과는 기록 옆에 "탈락" (오차 대신)
-test("10초세기: 어려움에서 10초를 넘겨 멈추면 결과에 탈락을 보여 준다", async ({ page }, info) => {
-  test.setTimeout(60_000);
-  await ready(page);
-  await page.getByTestId("difficulty-hard").click();
-  await expect.poll(async () => (await state(page))?.q).toBe(0);
-  await elapsedAtLeast(page, 10_500);
-  await page.keyboard.press("Space");
-  await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
-  const record = (await state(page))!.stopped!;
-  expect(record).toBeGreaterThan(10_000);
-  // M5-73: 플레이 화면에서도 멈춘 숫자가 빨갛다
-  expect((await state(page))!.stoppedOver).toBe(true);
+// M5-92: 탈락은 없다. 두 난이도 모두 10초를 넘겨 멈춰도 결과는 기록과 오차 (늦은 만큼이 오차)
+for (const difficulty of ["normal", "hard"] as const) {
+  test(`10초세기: ${difficulty}에서 10초를 넘겨 멈추면 결과에 기록과 오차를 보여 준다`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    await ready(page);
+    if (difficulty === "hard") {
+      await page.getByTestId("difficulty-hard").click();
+      await expect.poll(async () => (await state(page))?.q).toBe(0);
+    }
+    await elapsedAtLeast(page, 10_500);
+    await page.keyboard.press("Space");
+    await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
+    const record = (await state(page))!.stopped!;
+    expect(record).toBeGreaterThan(10_000);
+    await page.screenshot({ path: info.outputPath(`${difficulty}-late.png`) });
 
-  const shown = page.getByTestId("result-value");
-  await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
-  const rounded = Math.round(record / 10) * 10;
-  await expect(shown).toHaveText(`${(rounded / 1000).toFixed(2)}초 · 탈락`);
-  await page.screenshot({ path: info.outputPath("hard-out.png") });
-});
-
-// M5-73: 보통(기본 난이도)도 10초를 넘겨 멈추면 빨간 숫자, 결과는 탈락
-test("10초세기: 보통에서 10초를 넘겨 멈추면 빨간 숫자, 결과에 탈락을 보여 준다", async ({
-  page,
-}, info) => {
-  test.setTimeout(60_000);
-  await ready(page);
-  await elapsedAtLeast(page, 10_500);
-  await page.keyboard.press("Space");
-  await expect.poll(async () => (await state(page))?.stopped).not.toBeNull();
-  const record = (await state(page))!.stopped!;
-  expect(record).toBeGreaterThan(10_000);
-  expect((await state(page))!.stoppedOver).toBe(true);
-  await page.screenshot({ path: info.outputPath("normal-over.png") });
-
-  const shown = page.getByTestId("result-value");
-  await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
-  const rounded = Math.round(record / 10) * 10;
-  await expect(shown).toHaveText(`${(rounded / 1000).toFixed(2)}초 · 탈락`);
-});
+    const shown = page.getByTestId("result-value");
+    await expect(shown).toBeVisible({ timeout: DURATION_MS + 10_000 });
+    const rounded = Math.round(record / 10) * 10;
+    const sec = (ms: number) => (ms / 1000).toFixed(2);
+    await expect(shown).toHaveText(`${sec(rounded)}초 · 오차 ${sec(rounded - 10_000)}초`);
+  });
+}
 
 // M5-22: 10초세기 무대는 밝은 모래색(SCENE_UI.bg.light)이라, 어두운 바탕을 전제로 한
 // 반투명 흰 버튼이 바탕에 묻혔다 (흰 글자 대비 1.2:1). 버튼은 불투명이어야 한다
