@@ -55,7 +55,7 @@ const manifest: GameManifest = {
 const GAME = { manifest, rules } as unknown as GameModule;
 const SEED = 20261127;
 const answersOf = (difficulty = "normal") =>
-  rules.board(createRng(SEED), rules.config(difficulty)).answers;
+  rules.board(createRng(SEED), rules.config(difficulty), 1).answers;
 
 // ── 가짜 RoomContext (parallelRound.test.ts와 같은 모양) ─────────────────
 
@@ -483,5 +483,179 @@ describe("모두 끝나면 allDoneEndSec 뒤 종료 (M5-69)", () => {
     expect(boardRound.end(ctx, DONE_GAME)).toEqual([
       { playerId: "g_alice", rank: 1, value: answersOf().includes(1) ? 1 : 0 },
     ]);
+  });
+});
+
+// ── M5-85: 공유 판 ─────────────────────────────────────────────────
+// 칸 주인 판(땅따먹기 같은 더미). 판 크기 = 경기 시작 인원 + 2, 수 = 칸 번호, 누르면 그 사람 자리 번호로 덮어쓴다.
+// settle은 끝난 공유 판에서 칸 수를 센다
+
+type Cells = number[];
+const sharedRules: BoardRules<object, { size: number }, null, Cells> = {
+  config: () => ({}),
+  board: (_rng, _cfg, players) => ({ size: players + 2 }),
+  start: () => null,
+  move: (_b, play) => play,
+  result: () => ({ value: 0 }),
+  shared: (b) => Array.from({ length: b.size }, () => -1),
+  share(b, cells, who, m) {
+    const cell = (m as { cell?: unknown } | null)?.cell;
+    if (typeof cell !== "number" || !Number.isInteger(cell) || cell < 0 || cell >= b.size) {
+      return cells;
+    }
+    const next = [...cells];
+    next[cell] = who.index;
+    return next;
+  },
+  settle(_b, plays, _cfg, _endMs, cells) {
+    return Object.fromEntries(
+      Object.keys(plays).map((id, i) => [
+        id,
+        { value: (cells ?? []).filter((o) => o === i).length },
+      ]),
+    );
+  },
+};
+const sharedManifest: GameManifest = {
+  ...manifest,
+  id: "dummy-shared",
+  scoring: { metric: "points", order: "desc", tieBreak: "shared" },
+  lateMs: 300,
+};
+const SHARED = { manifest: sharedManifest, rules: sharedRules } as unknown as GameModule;
+const tap = (q: number, cell: unknown) => answer(q, { cell });
+
+async function sharedStarted(players: string[], playerCount?: number) {
+  const room = fakeRoom(players);
+  if (playerCount !== undefined) room.state.match!.playerCount = playerCount;
+  await boardRound.start(room.ctx, SHARED, SEED);
+  return room;
+}
+const boards = (sent: ServerMsg[]) =>
+  sent.filter((m): m is Extract<ServerMsg, { t: "board" }> => m.t === "board");
+
+describe("공유 판 (M5-85)", () => {
+  it("판은 경기 시작 인원으로 만들고, 처음 공유 판은 보내지 않는다 (브라우저도 시드·인원으로 만든다)", async () => {
+    const { state, ctx } = await sharedStarted(["g_a", "g_b"], 5);
+    expect(state.board!.shared).toEqual([-1, -1, -1, -1, -1, -1, -1]);
+    const sent: ServerMsg[] = [];
+    ctx.broadcast = (m) => sent.push(m);
+    vi.advanceTimersByTime(1_000);
+    expect(boards(sent)).toEqual([]);
+  });
+
+  it("playerCount가 없던 저장분은 지금 인원으로 판을 만든다", async () => {
+    const { state } = await sharedStarted(["g_a", "g_b", "g_c"]);
+    expect(state.board!.shared).toHaveLength(5);
+  });
+
+  it("받은 순서대로 반영하고, 바뀐 판은 모아서 50ms 뒤 한 번만 보낸다 (ack = 사람마다 받은 수)", async () => {
+    const { state, ctx } = await sharedStarted(["g_a", "g_b"], 2);
+    state.phase = "playing";
+    const sent: ServerMsg[] = [];
+    ctx.broadcast = (m) => sent.push(m);
+    at(state, 1_000);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(0, 1));
+    boardRound.onMessage(ctx, SHARED, as("g_b"), tap(0, 1)); // 같은 칸: 늦게 받은 g_b가 주인
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(1, 2));
+    vi.advanceTimersByTime(49);
+    expect(boards(sent)).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(boards(sent)).toEqual([
+      { t: "board", round: 1, s: [-1, 1, 0, -1], ack: { g_a: 2, g_b: 1 } },
+    ]);
+    vi.advanceTimersByTime(1_000);
+    expect(boards(sent)).toHaveLength(1);
+  });
+
+  it("판이 그대로인 수(이상한 칸)도 ack가 늘었으니 보낸다", async () => {
+    const { state, ctx } = await sharedStarted(["g_a"], 1);
+    state.phase = "playing";
+    const sent: ServerMsg[] = [];
+    ctx.broadcast = (m) => sent.push(m);
+    at(state, 1_000);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(0, 99));
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(1, "x"));
+    vi.advanceTimersByTime(50);
+    expect(boards(sent)).toEqual([{ t: "board", round: 1, s: [-1, -1, -1], ack: { g_a: 2 } }]);
+  });
+
+  it("마감 뒤 lateMs 안에 도착한 수는 받고, 그 뒤는 받지 않는다 (Q122)", async () => {
+    const { state, ctx } = await sharedStarted(["g_a"], 1);
+    const end = sharedManifest.durationSec * 1000;
+    at(state, end + 299);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(0, 0));
+    at(state, end + 300);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(1, 1));
+    expect(state.board!.shared).toEqual([0, -1, -1]);
+    expect(state.board!.moves).toEqual({ g_a: 1 });
+  });
+
+  it("lateMs가 없는 게임은 마감 그 순간부터 받지 않는다 (지금 판형 그대로)", async () => {
+    const { state, ctx } = await started(["g_alice"]);
+    at(state, manifest.durationSec * 1000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    expect(state.board!.moves).toEqual({});
+  });
+
+  it("채점은 끝난 공유 판으로 하고, 기다리던 전송이 있으면 결과 전에 마지막 판을 보낸다", async () => {
+    const { state, ctx } = await sharedStarted(["g_a", "g_b"], 2);
+    state.phase = "playing";
+    const sent: ServerMsg[] = [];
+    ctx.broadcast = (m) => sent.push(m);
+    at(state, 1_000);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(0, 0));
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(1, 1));
+    boardRound.onMessage(ctx, SHARED, as("g_b"), tap(0, 2));
+    const ranking = boardRound.end(ctx, SHARED);
+    expect(boards(sent)).toEqual([
+      { t: "board", round: 1, s: [0, 0, 1, -1], ack: { g_a: 2, g_b: 1 } },
+    ]);
+    expect(ranking.map((r) => [r.playerId, r.rank, r.value])).toEqual([
+      ["g_a", 1, 2],
+      ["g_b", 2, 1],
+    ]);
+    vi.advanceTimersByTime(1_000);
+    expect(boards(sent)).toHaveLength(1);
+  });
+
+  it("재접속하면 지금 공유 판을 그 사람에게만 바로 보낸다 (playing일 때만)", async () => {
+    const { state, ctx } = await sharedStarted(["g_a", "g_b"], 2);
+    state.phase = "playing";
+    at(state, 1_000);
+    boardRound.onMessage(ctx, SHARED, as("g_a"), tap(0, 3));
+    const sent: [string, ServerMsg][] = [];
+    ctx.send = (to, m) => sent.push([to, m]);
+    boardRound.resend!(ctx, SHARED, as("g_b"));
+    expect(sent).toEqual([["g_b", { t: "board", round: 1, s: [-1, -1, -1, 0], ack: { g_a: 1 } }]]);
+    state.phase = "roundResult";
+    boardRound.resend!(ctx, SHARED, as("g_b"));
+    expect(sent).toHaveLength(1);
+  });
+
+  it("공유 판이 없는 게임은 board 메시지를 보내지 않고 재접속에도 보내지 않는다", async () => {
+    const { state, ctx } = await started(["g_alice"]);
+    state.phase = "playing";
+    const sent: ServerMsg[] = [];
+    ctx.broadcast = (m) => sent.push(m);
+    ctx.send = (_to, m) => sent.push(m);
+    at(state, 5_000);
+    boardRound.onMessage(ctx, GAME, as("g_alice"), answer(0, { cards: [1] }));
+    vi.advanceTimersByTime(1_000);
+    boardRound.resend!(ctx, GAME, as("g_alice"));
+    expect(boards(sent)).toEqual([]);
+    expect(state.board).not.toHaveProperty("shared");
+  });
+
+  it("Storage에서 다시 읽어도(RoomStateSchema) 공유 판이 남는다 (배포로 DO가 다시 시작)", async () => {
+    const first = await sharedStarted(["g_a"], 1);
+    at(first.state, 1_000);
+    boardRound.onMessage(first.ctx, SHARED, as("g_a"), tap(0, 2));
+    const again = fakeRoom(["g_a"]);
+    Object.assign(again.state, RoomStateSchema.parse(JSON.parse(JSON.stringify(first.state))));
+    expect(again.state.board!.shared).toEqual([-1, -1, 0]);
+    boardRound.onMessage(again.ctx, SHARED, as("g_a"), tap(1, 0));
+    expect(again.state.board!.shared).toEqual([0, -1, 0]);
+    expect(boardRound.end(again.ctx, SHARED)[0]!.value).toBe(2);
   });
 });

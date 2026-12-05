@@ -2,12 +2,12 @@
 
 import type { GameManifest, RoomView } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Locale } from "../../lib/i18n/locale";
 import { games } from "@hocade/games";
 import { COUNT_FROM_MS, gameGroup, ROUND_RESULT_MS, STAGE_READY_MS } from "@hocade/shared";
 import { gameIntro, gameName } from "../../lib/lobby";
-import type { SnapIn } from "../../lib/netcode";
+import type { StageSink } from "../../lib/netcode";
 import { useBackgroundMusic } from "../../lib/music";
 import { useRoomStore } from "../../lib/room-store";
 import { playSound } from "../../lib/sound";
@@ -33,13 +33,13 @@ export function MatchScreen({
   view,
   send,
   serverNow,
-  snapSink,
+  sink,
 }: {
   view: RoomView;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
   /** 한 무대형 스냅샷을 받을 자리. GameStage가 라운드 동안 자기 넷코드를 꽂는다 (M4-5) */
-  snapSink: RefObject<((snap: SnapIn) => void) | null>;
+  sink: StageSink;
 }) {
   const t = useTranslations("match");
   const me = useRoomStore((s) => s.me);
@@ -113,7 +113,7 @@ export function MatchScreen({
               me={me}
               send={send}
               serverNow={serverNow}
-              snapSink={snapSink}
+              sink={sink}
               wide={wide}
               live={view.phase === "playing"}
               revealing={revealing}

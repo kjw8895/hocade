@@ -37,7 +37,7 @@ const manifest: GameManifest = {
 };
 const SEED = 99;
 const ME = "p0";
-const answers = rules.board(createRng(SEED), {}).answers;
+const answers = rules.board(createRng(SEED), {}, 1).answers;
 
 function setup() {
   const ended: RankEntry[][] = [];
@@ -173,6 +173,111 @@ describe("createLocalBoardLoop", () => {
     expect(ended).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 2 }]]);
+  });
+
+  it("공유 판이 있으면 같은 shareMove로 쌓아 snapshot으로 넘기고, 그 판으로 채점한다 (M5-85)", () => {
+    type Cells = number[];
+    const shared: BoardRules<object, { size: number }, null, Cells> = {
+      config: () => ({}),
+      board: (_rng, _cfg, players) => ({ size: players + 2 }),
+      start: () => null,
+      move: (_b, play) => play,
+      result: () => ({ value: 0 }),
+      shared: (b) => Array.from({ length: b.size }, () => -1),
+      share(b, cells, who, m) {
+        const cell = (m as { cell?: unknown } | null)?.cell;
+        if (typeof cell !== "number" || cell < 0 || cell >= b.size) return cells;
+        const next = [...cells];
+        next[cell] = who.index;
+        return next;
+      },
+      settle: (_b, _plays, _cfg, _endMs, cells) => ({
+        [ME]: { value: (cells ?? []).filter((o) => o === 2).length },
+      }),
+    };
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest,
+      rules: shared,
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      playerCount: 3,
+      myIndex: 2,
+      onEnd: (r) => ended.push(r),
+    });
+    const seen: unknown[] = [];
+    loop.net.onSnapshot((s) => seen.push(s));
+    expect(seen).toEqual([[-1, -1, -1, -1, -1]]); // 칸 수 = 인원 3 + 2
+    loop.start();
+    loop.net.send({ q: 0, a: { cell: 1 } });
+    loop.net.send({ q: 1, a: { cell: 9 } }); // 판 밖: 공유 판 그대로
+    loop.net.send({ q: 2, a: { cell: 4 } });
+    expect(seen.at(-1)).toEqual([-1, 2, -1, -1, 2]);
+    expect(loop.peek()).toMatchObject({ q: 3, shared: [-1, 2, -1, -1, 2] });
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 2 }]]);
+  });
+
+  it("봇(others)은 act로 공유 판에만 수를 두고 함께 채점된다. 시작 전·끝난 뒤 수는 받지 않는다 (M5-86 데모)", () => {
+    type Cells = (string | null)[];
+    const byId: BoardRules<object, null, null, Cells> = {
+      config: () => ({}),
+      board: () => null,
+      start: () => null,
+      move: (_b, play) => play,
+      result: () => ({ value: 0 }),
+      shared: () => [null, null, null],
+      share(_b, cells, who, m) {
+        const next = [...cells];
+        next[(m as { cell: number }).cell] = who.id;
+        return next;
+      },
+      settle: (_b, plays, _cfg, _endMs, cells) =>
+        Object.fromEntries(
+          Object.keys(plays).map((id) => [
+            id,
+            { value: (cells ?? []).filter((o) => o === id).length },
+          ]),
+        ),
+    };
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest: { ...manifest, scoring: { ...manifest.scoring, tieBreak: "shared" } },
+      rules: byId,
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      others: ["b1"],
+      onEnd: (r) => ended.push(r),
+    });
+    const bot = { id: "b1", index: 1 };
+    loop.act(bot, { cell: 0 }); // 시작 전
+    expect(loop.peek().shared).toEqual([null, null, null]);
+    loop.start();
+    loop.act(bot, { cell: 0 });
+    loop.act(bot, { cell: 1 });
+    loop.net.send({ q: 0, a: { cell: 1 } });
+    expect(loop.peek().shared).toEqual(["b1", ME, null]);
+    vi.advanceTimersByTime(manifest.durationSec * 1000);
+    loop.act(bot, { cell: 2 }); // 끝난 뒤
+    expect(loop.peek().shared).toEqual(["b1", ME, null]);
+    expect(ended).toEqual([
+      [
+        { playerId: ME, rank: 1, value: 1 },
+        { playerId: "b1", rank: 1, value: 1 },
+      ],
+    ]);
+  });
+
+  it("공유 판이 없는 게임은 snapshot이 지금까지 보낸 수다", () => {
+    const { loop } = setup();
+    const seen: unknown[] = [];
+    loop.net.onSnapshot((s) => seen.push(s));
+    loop.start();
+    loop.net.send({ q: 0, a: { cards: [1] } });
+    expect(seen).toEqual([{ q: 0 }, { q: 1 }]);
+    expect(loop.peek()).not.toHaveProperty("shared");
   });
 
   it("stop하면 제한시간 타이머가 돌지 않는다", () => {

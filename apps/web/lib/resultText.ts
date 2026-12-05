@@ -15,7 +15,7 @@ export interface ValueText {
 
 /**
  * 순위표 한 줄을 게임에 맞는 글로 바꾼다. main은 큰 글씨, sub는 곁들이는 글.
- * - manifest.scoring.metric이 points면 점수, number면 숫자 그대로(눈치 숫자가 고른 숫자),
+ * - manifest.scoring.metric이 points면 점수(게임 문구 pointsLabel이 있으면 그 단위, 땅따먹기 "12칸"), number면 숫자 그대로(눈치 숫자가 고른 숫자),
  *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기).
  *   points에 record가 있으면 그 점수에 닿은 시각을 1/100초로 sub에 붙인다 (다른 색 한 칸 "12점 · 21.34초")
  * - record(순위와 함께 보여 줄 기록)가 있으면 기록이 main, 순위를 정한 value가 sub다.
@@ -32,10 +32,11 @@ export function describeValue(
   const sec = (ms: number, digits = metric === "time" ? 2 : 1) =>
     t.seconds((ms / 1000).toFixed(digits));
   if (metric === "points" || metric === undefined) {
+    // 게임 문구 pointsLabel이 있으면 "점" 대신 그 단위로 (땅따먹기: "12칸", SPEC M5-86)
+    const unit = gameText(gameId, lang)?.pointsLabel;
+    const main = unit ? unit.replace("{value}", String(value)) : t.points(value);
     // 점수에 기록(그 점수에 닿은 시각)이 붙으면 sub로 보인다 (다른 색 한 칸: "12점 · 21.34초", SPEC M5-65)
-    return record === undefined
-      ? { main: t.points(value) }
-      : { main: t.points(value), sub: sec(record, 2) };
+    return record === undefined ? { main } : { main, sub: sec(record, 2) };
   }
   if (metric === "number") return { main: String(record ?? value) };
   const label = gameText(gameId, lang)?.valueLabel;

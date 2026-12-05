@@ -2,7 +2,9 @@
 // 남은 시간·게임 설명·라운드 결과는 React가 그린다 (M3-6, M3-10).
 //
 // 판은 서버가 보내 주지 않는다. 같은 시드로 같은 판을 만드는 쪽이 클라이언트다 (ARCHITECTURE §5.2b):
-// rules.board(createRng(ctx.seed), cfg). 수는 바뀔 때마다 { q, a }로 보낸다 (q = 보낸 수의 순번)
+// rules.board(createRng(ctx.seed), cfg). 판이 인원에 따라 달라지면 세 번째 인자로 ctx.playerCount(경기 시작 인원)를 넘긴다.
+// 수는 바뀔 때마다 { q, a }로 보낸다 (q = 보낸 수의 순번).
+// 남의 수가 내 화면에도 보여야 하면 rules에 shared·share를 두고 ctx.net.onSnapshot으로 공유 판을 받아 그린다 (§5.2b, §7.2)
 import type { GameScene, GameSceneContext } from "@hocade/shared";
 import { SCENE_UI, createRng } from "@hocade/shared";
 import Phaser from "phaser";

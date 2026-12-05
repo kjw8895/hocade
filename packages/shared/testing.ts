@@ -74,6 +74,21 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
       bad(`allDoneEndSec(${manifest.allDoneEndSec})는 0 이상 정수`);
     }
   }
+  // 마감 뒤 받는 시간 (SPEC Q122): 판형만 서버가 받은 시각으로 마감을 본다
+  if (manifest.lateMs !== undefined) {
+    if (manifest.kind !== "board") bad("lateMs는 board 전용");
+    else if (!(
+      Number.isInteger(manifest.lateMs) &&
+      manifest.lateMs >= 0 &&
+      manifest.lateMs <= 1000
+    )) {
+      bad(`lateMs(${manifest.lateMs})는 0~1000 정수`);
+    }
+  }
+  // 세로 캔버스 비율 (ADR-49): 웹 GameStage가 아는 값만
+  if (manifest.stageAspect !== undefined && !["9:16", "3:4"].includes(manifest.stageAspect)) {
+    bad(`stageAspect(${String(manifest.stageAspect)})는 "9:16" 또는 "3:4"`);
+  }
   if (manifest.input.actions.length === 0) bad("input.actions가 비어 있음");
   if (manifest.tickRate !== undefined) {
     if (gameGroup(manifest) !== "live") {
@@ -604,12 +619,13 @@ export interface BoardContractOptions<Board> {
 }
 
 /**
- * 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API, 이상한 수에 던지지 않음,
- * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수, settle(있으면)이 결정적이고 참가자마다 유한한 결과 (SPEC M5-61)
+ * 판형 계약 (ADR-21): 매니페스트, 난이도별 board 결정성·금지 API(인원 1명·최대 인원), 이상한 수에 던지지 않음,
+ * play가 JSON으로 왕복해도 같음(DO Storage에 그대로 저장), result가 유한한 수, settle(있으면)이 결정적이고 참가자마다 유한한 결과 (SPEC M5-61).
+ * 공유 판(shared·share, SPEC M5-85)이 있으면: 둘 다 있는지, JSON 값인지, share가 받은 판을 바꾸지 않고 결정적인지, 이상한 수에 던지지 않는지
  */
-export function checkBoardContract<Cfg, Board, Play>(
+export function checkBoardContract<Cfg, Board, Play, Shared = unknown>(
   manifest: GameManifest,
-  rules: BoardRules<Cfg, Board, Play>,
+  rules: BoardRules<Cfg, Board, Play, Shared>,
   options: BoardContractOptions<Board> = {},
 ): ContractIssue[] {
   const issues = checkManifest(manifest);
@@ -620,6 +636,10 @@ export function checkBoardContract<Cfg, Board, Play>(
   if (manifest.allDoneEndSec !== undefined && !rules.done) {
     issues.push({ check: "manifest", message: "allDoneEndSec가 있으면 done 훅이 필요함" });
   }
+  // 공유 판 훅은 짝이다: 처음 판만 있거나 반영만 있으면 서버와 브라우저가 판을 맞출 수 없다 (SPEC M5-85)
+  if ((typeof rules.shared === "function") !== (typeof rules.share === "function")) {
+    issues.push({ check: "manifest", message: "shared와 share는 둘 다 두거나 둘 다 두지 않음" });
+  }
   if (issues.length > 0) return issues;
   const endMs = manifest.durationSec * 1000;
 
@@ -628,20 +648,32 @@ export function checkBoardContract<Cfg, Board, Play>(
     const cfg = guard(issues, "config", `config("${difficulty}")`, () => rules.config(difficulty));
     if (cfg === FAILED) continue;
 
-    let a: Board;
-    let b: Board;
-    try {
-      a = withForbiddenApis(() => rules.board(createRng(SEED), cfg));
-      b = withForbiddenApis(() => rules.board(createRng(SEED), cfg));
-    } catch (e) {
-      const check: ContractCheck = e instanceof ForbiddenApiError ? "forbidden-api" : "generate";
-      issues.push({ check, message: `${label}: board: ${errorMessage(e)}` });
-      continue;
+    // 판은 경기 시작 인원도 받는다 (SPEC M5-85): 인원 경계(1명·최대)마다 같은 시드면 같은 판이어야 한다
+    let a!: Board;
+    let boardOk = true;
+    for (const count of [manifest.players.max, 1]) {
+      let x: Board;
+      let y: Board;
+      try {
+        x = withForbiddenApis(() => rules.board(createRng(SEED), cfg, count));
+        y = withForbiddenApis(() => rules.board(createRng(SEED), cfg, count));
+      } catch (e) {
+        const check: ContractCheck = e instanceof ForbiddenApiError ? "forbidden-api" : "generate";
+        issues.push({ check, message: `${label}: board(${count}명): ${errorMessage(e)}` });
+        boardOk = false;
+        break;
+      }
+      if (JSON.stringify(x) !== JSON.stringify(y)) {
+        issues.push({
+          check: "determinism",
+          message: `${label}: 같은 시드·인원(${count}명)인데 다른 판이 생성됨`,
+        });
+        boardOk = false;
+        break;
+      }
+      if (count === manifest.players.max) a = x;
     }
-    if (JSON.stringify(a) !== JSON.stringify(b)) {
-      issues.push({ check: "determinism", message: `${label}: 같은 시드인데 다른 판이 생성됨` });
-      continue;
-    }
+    if (!boardOk) continue;
 
     const play = guard(issues, "init", `${label}: start`, () => rules.start(a, cfg));
     if (play === FAILED) continue;
@@ -709,12 +741,49 @@ export function checkBoardContract<Cfg, Board, Play>(
       }
     }
 
+    // 선택 훅 shared·share (SPEC M5-85): JSON 값, 받은 판을 바꾸지 않음, 같은 수열이면 같은 판, 이상한 수에 던지지 않음
+    let finalShared: Shared | undefined;
+    if (rules.shared && rules.share) {
+      const share = rules.share.bind(rules);
+      const first = guard(issues, "init", `${label}: shared`, () =>
+        withForbiddenApis(() => rules.shared!(a, cfg)),
+      );
+      if (first === FAILED) continue;
+      if (!isJsonValue(first)) {
+        issues.push({ check: "roundtrip", message: `${label}: shared가 JSON 값이 아님` });
+        continue;
+      }
+      const run = () => {
+        let sh = first;
+        seq.forEach((m, i) => {
+          const before = JSON.stringify(sh);
+          const who = { id: `p${i % 3}`, index: i % 3 };
+          const next = withForbiddenApis(() =>
+            share(a, sh, who, m, Math.round((endMs * i) / seq.length), cfg),
+          );
+          if (JSON.stringify(sh) !== before) throw new Error(`${i}번째 수가 받은 공유 판을 바꿈`);
+          if (!isJsonValue(next)) throw new Error(`${i}번째 수 뒤 공유 판이 JSON 값이 아님`);
+          sh = JSON.parse(JSON.stringify(next)) as Shared;
+        });
+        return sh;
+      };
+      const s1 = guard(issues, "score", `${label}: share`, run);
+      if (s1 === FAILED) continue;
+      const s2 = guard(issues, "score", `${label}: share`, run);
+      if (s2 === FAILED) continue;
+      if (JSON.stringify(s1) !== JSON.stringify(s2)) {
+        issues.push({ check: "determinism", message: `${label}: 같은 수열인데 공유 판이 다름` });
+        continue;
+      }
+      finalShared = s1;
+    }
+
     // 선택 훅 settle (SPEC M5-61): 참가자 셋(수 없음·수 둔 사람 둘)을 한꺼번에 넘긴다.
     // 같은 입력이면 같은 결과, 참가자마다 유한한 결과가 있어야 한다
     if (rules.settle) {
       const settle = rules.settle.bind(rules);
       const plays: Record<string, Play> = { p0: play, p1: p, p2: p };
-      const once = () => settle(a, plays, cfg, endMs);
+      const once = () => settle(a, plays, cfg, endMs, finalShared);
       const r1 = guard(issues, "score", `${label}: settle`, once);
       const r2 = r1 === FAILED ? FAILED : guard(issues, "score", `${label}: settle`, once);
       if (r1 === FAILED || r2 === FAILED) continue;

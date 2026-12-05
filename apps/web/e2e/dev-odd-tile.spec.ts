@@ -12,7 +12,7 @@ type Play = { solved: number; wrong: number; doneAtMs: number | null; atMs: numb
 const rules = games["odd-tile"].rules as unknown as BoardRules<object, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
 const SEED = 1000;
-const board = rules.board(createRng(SEED), rules.config("normal"));
+const board = rules.board(createRng(SEED), rules.config("normal"), 1);
 
 // 씬의 디자인 해상도와 칸 배치 (packages/games/odd-tile/scene.ts)
 const W = 720;

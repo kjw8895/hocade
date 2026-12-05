@@ -28,6 +28,12 @@ describe("describeValue", () => {
     expect(formatValue("no-such-game", 3, undefined, t)).toBe("3점");
   });
 
+  it("게임 문구 pointsLabel이 있으면 그 단위, 최종 순위(게임 없음)는 점수 그대로 (땅따먹기, SPEC M5-86)", () => {
+    expect(formatValue("tile-grab", 12, undefined, t)).toBe("12칸");
+    expect(formatValue("tile-grab", 0, undefined, t, "en")).toBe("0 tiles");
+    expect(formatValue(null, 12, undefined, t)).toBe("12점");
+  });
+
   it("points에 기록이 있으면 점수가 main, 그 점수에 닿은 시각이 sub (다른 색 한 칸, SPEC M5-65)", () => {
     expect(describeValue("odd-tile", 12, 21_340, t)).toEqual({ main: "12점", sub: "21.34초" });
     expect(formatValue("odd-tile", -2, 2_700, t)).toBe("-2점 · 2.70초");

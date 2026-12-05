@@ -118,6 +118,10 @@ export const RoomStateSchema = z.object({
       plays: z.record(z.string(), z.unknown()),
       /** 참가자별로 받은 수의 개수 = 다음에 받을 q (SPEC Q46) */
       moves: z.record(z.string(), z.number().int().min(0)),
+      /**
+       * 공유 판 (게임 rules.shared·share가 만든 JSON 값, SPEC M5-85). 공유 판이 없는 게임과 이 필드가 없던 저장분은 없다
+       */
+      shared: z.unknown().optional(),
     })
     .nullable()
     .default(null),

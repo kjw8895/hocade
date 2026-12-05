@@ -442,6 +442,28 @@ describe("boardEntries (판형 라운드 끝 채점, M5-61)", () => {
     expect(roundScores(rankByValue(entries, "desc"))).toEqual({ a: 0, b: 0, c: 0 });
   });
 
+  it("공유 판이 있으면 끝난 공유 판을 settle에 넘긴다 (땅따먹기, M5-85)", () => {
+    const byCells: BoardRules<object, null, Play, string[]> = {
+      config: base.config,
+      board: base.board,
+      start: base.start,
+      move: base.move,
+      result: base.result,
+      settle: (_b, plays, _cfg, _endMs, shared) =>
+        Object.fromEntries(
+          Object.keys(plays).map((id) => [
+            id,
+            { value: (shared ?? []).filter((o) => o === id).length },
+          ]),
+        ),
+    };
+    const entries = boardEntries(byCells, null, ["a", "b"], {}, {}, 1, ["a", "b", "b", ""]);
+    expect(entries).toEqual([
+      { playerId: "a", value: 1 },
+      { playerId: "b", value: 2 },
+    ]);
+  });
+
   it("settle이 던지면 모두 value 0, 결과에서 빠진 사람도 value 0", () => {
     const thrower = {
       ...base,

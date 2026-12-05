@@ -335,6 +335,15 @@
         "Same time? Fewer falls wins",
         "60 seconds. Once everyone is in, the round ends 5 seconds later"
       ]
+    },
+    "tile-grab": {
+      "summary": "Tap tiles for 20 seconds to paint the board your color. Whoever owns the most tiles at the end wins.",
+      "rules": [
+        "Everyone paints one shared board, and you see others' tiles change right away",
+        "Tap an empty tile or a rival's tile to make it yours instantly",
+        "The board is 6×6, 7×7 or 8×8 depending on the number of players",
+        "Equal tile counts share the rank"
+      ]
     }
   },
   "useCases": {

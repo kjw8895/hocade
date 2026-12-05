@@ -1,6 +1,7 @@
 // M4-2: 두 스냅샷 사이 위치 계산
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TICK_RATE, isIdle, lerpFactor } from "./netcode";
+import type { BoardRules } from "./game";
+import { DEFAULT_TICK_RATE, hasSharedBoard, isIdle, lerpFactor, shareMove } from "./netcode";
 
 const TICK = 1000 / DEFAULT_TICK_RATE; // 50ms
 
@@ -56,5 +57,38 @@ describe("isIdle (가만히 있으면 입력을 만들지 않는다)", () => {
     ]) {
       expect(isIdle(i)).toBe(false);
     }
+  });
+});
+
+describe("판형 공유 판 (M5-85)", () => {
+  const base: BoardRules<object, null, null, number[]> = {
+    config: () => ({}),
+    board: () => null,
+    start: () => null,
+    move: (_b, p) => p,
+    result: () => ({ value: 0 }),
+  };
+  const rules: BoardRules<object, null, null, number[]> = {
+    ...base,
+    shared: () => [-1, -1],
+    share(_b, sh, who, m) {
+      if (m !== 0 && m !== 1) throw new Error("bad");
+      const next = [...sh];
+      next[m] = who.index;
+      return next;
+    },
+  };
+
+  it("shared·share가 둘 다 있을 때만 공유 판 게임이다", () => {
+    expect(hasSharedBoard(rules)).toBe(true);
+    expect(hasSharedBoard(base)).toBe(false);
+    expect(hasSharedBoard({ ...base, shared: () => [] })).toBe(false);
+  });
+
+  it("shareMove는 수를 반영하고, 게임이 던지면 공유 판을 그대로 둔다", () => {
+    const sh = [-1, -1];
+    expect(shareMove(rules, null, sh, { id: "p", index: 3 }, 1, 0, {})).toEqual([-1, 3]);
+    expect(shareMove(rules, null, sh, { id: "p", index: 3 }, "x", 0, {})).toBe(sh);
+    expect(shareMove(base, null, sh, { id: "p", index: 3 }, 1, 0, {})).toBe(sh);
   });
 });

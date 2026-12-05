@@ -10,7 +10,7 @@ type Play = { next: number; correct: number; wrong: number };
 const rules = games["number-order"].rules as unknown as BoardRules<object, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
 const SEED = 1000;
-const board = rules.board(createRng(SEED), rules.config("normal"));
+const board = rules.board(createRng(SEED), rules.config("normal"), 1);
 /** 숫자 n이 있는 자리 (rules.ts slotOf와 같은 계산) */
 const slotOf = (n: number) => board.layouts[Math.floor((n - 1) / 20)]!.indexOf(((n - 1) % 20) + 1);
 

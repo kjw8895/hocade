@@ -57,7 +57,7 @@ export const rules = {
     return CONFIGS[difficulty as TemplateBoardDifficulty] ?? CONFIGS[manifest.defaultDifficulty];
   },
 
-  /** 판: 1~99에서 서로 다른 숫자를 뽑아 카드로, 그중 몇 장을 정답으로 */
+  /** 판: 1~99에서 서로 다른 숫자를 뽑아 카드로, 그중 몇 장을 정답으로. 인원에 따라 판이 달라지면 세 번째 인자 playerCount(경기 시작 인원)를 받는다 */
   board(rng: Rng, cfg: TemplateBoardConfig): TemplateBoardBoard {
     const numbers = rng.shuffle(Array.from({ length: 99 }, (_, i) => i + 1)).slice(0, cfg.cards);
     const answers = rng
