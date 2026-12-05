@@ -3,6 +3,8 @@
 // 평소 E2E에서는 건너뛴다 (파일을 쓰므로). 다시 찍기: pnpm --filter @hocade/web screenshots
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { games } from "@hocade/games";
+import { SCENE_UI } from "@hocade/shared";
 import { GAME_THUMB_SIZE, gameShotSrc, gameThumbSrc, publicGameIds } from "../lib/gameInfo";
 import { LOCALE_KEY, LOCALES } from "../lib/i18n/locale";
 import { expect, test } from "./helpers";
@@ -13,6 +15,13 @@ const WAIT_MS: Record<string, number> = {
   flags: 19_000,
   // 스톱워치가 돌아가는 중
   "ten-seconds": 3_000,
+  // 봇 셋이 판을 칠하는 중
+  "tile-grab": 6_000,
+};
+
+/** 혼자 화면으로는 게임이 드러나지 않는 데모에 붙일 주소 뒤 (땅따먹기: 봇과 함께 칠한 판) */
+const QUERY: Record<string, string> = {
+  "tile-grab": "?players=4",
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */
@@ -25,7 +34,7 @@ test.skip(!process.env.HOCADE_SCREENSHOTS, "스크린샷 생성은 따로 돌린
 
 // 세로 캔버스(720×1280)를 큼직하게 담는 창
 test.use({ viewport: { width: 900, height: 1600 } });
-// 언어마다 게임 13개 × 2.5~19초
+// 언어마다 게임 14개 × 2.5~19초
 test.setTimeout(360_000);
 
 test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록을 쓴다", async ({ page }) => {
@@ -37,7 +46,7 @@ test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록�
       value: lang,
     });
     for (const id of publicGameIds()) {
-      await page.goto(`/dev/${id}`);
+      await page.goto(`/dev/${id}${QUERY[id] ?? ""}`);
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       const canvas = page.locator("[data-testid=game-canvas]");
       await expect(canvas.locator("canvas")).toHaveCount(1, { timeout: 30_000 });
@@ -61,8 +70,11 @@ test("소개 그림을 줄여 홈에 흐르는 작은 그림을 만든다 (M10-4
   for (const lang of LOCALES) {
     for (const id of publicGameIds()) {
       const png = readFileSync(`public${gameShotSrc(id, lang)}`).toString("base64");
+      // 9:16이 아닌 캔버스(땅따먹기 3:4, ADR-49)는 늘리지 않고 가운데 두고 남는 곳을 무대색으로 채운다
+      const stage = games[id as keyof typeof games].manifest.stage;
+      const bg = `#${SCENE_UI.bg[stage].toString(16).padStart(6, "0")}`;
       const webp = await page.evaluate(
-        async ({ png, width, height }) => {
+        async ({ png, width, height, bg }) => {
           const img = new Image();
           img.src = `data:image/png;base64,${png}`;
           await img.decode();
@@ -71,10 +83,15 @@ test("소개 그림을 줄여 홈에 흐르는 작은 그림을 만든다 (M10-4
           canvas.height = height;
           const g = canvas.getContext("2d")!;
           g.imageSmoothingQuality = "high";
-          g.drawImage(img, 0, 0, width, height);
+          g.fillStyle = bg;
+          g.fillRect(0, 0, width, height);
+          const s = Math.min(width / img.width, height / img.height);
+          const w = img.width * s;
+          const h = img.height * s;
+          g.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
           return canvas.toDataURL("image/webp", 0.8);
         },
-        { png, ...GAME_THUMB_SIZE },
+        { png, bg, ...GAME_THUMB_SIZE },
       );
       expect(webp.startsWith("data:image/webp;")).toBe(true);
       const path = `public${gameThumbSrc(id, lang)}`;

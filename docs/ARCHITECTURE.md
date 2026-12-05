@@ -156,7 +156,7 @@ hocade/
 | 큰 묶음 | 세부 형태 (`kind`) | 하는 것 | 게임 |
 |---|---|---|---|
 | **문제 풀이형** (`solve`) | 문제열형 (`parallel`) | 같은 시드로 만든 문제열을 각자 차례로 푼다 (§5.2) | 구구단, 큐브세기, 편 가르기, 가위바위보, 10초세기, 글자 말고 색깔 |
-| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기 |
+| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기, 땅따먹기(공유 판) |
 | **실시간형** (`live`) | 한 무대형 (`realtime`) | 한 무대에서 몸끼리 부딪히며 겨룬다. 서버가 상태 하나를 틱마다 진행 (§5.3, §7) | 없음 (기반만 유지) |
 | | 각자 진행형 (`lane`) | 같은 무대를 달리지만 몸끼리 부딪히지 않는다. 서버가 사람마다 입력 순서대로 진행 (§5.3b, §7.1) | 인내의 계단, 미로탈출 |
 
@@ -194,8 +194,10 @@ export interface GameManifest<D extends string = string> {
   };
   input: { actions: readonly InputAction[]; touchButtons?: false }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3)
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
+  stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기, §11.2, ADR-49)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
   revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
+  lateMs?: number;                // board 전용: 제한시간 뒤 이 ms까지 온 수를 받는다 (0~1000, 땅따먹기 300). 화면 마감(endsAt)은 그대로 (§7.2, SPEC Q122)
   allDoneEndSec?: number;         // board·lane: 참가자가 모두 끝나면 이 초 뒤 플레이 끝 (제한시간을 넘으면 제한시간). 판형은 done 훅 필요, lane은 없으면 0 = 바로 (§6.2, SPEC M5-69)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime: 서버 틱, lane: 걸음 (기본 20. 인내의 계단 60)
@@ -239,16 +241,20 @@ export interface ParallelRules<Cfg, Puzzle, Answer> {
 라운드에 **판 하나**를 모두 같이 받고, 각자 선택을 바꾸거나 카드를 뒤집거나 타일을 누르는 **수(move)**를 순서대로 둔다 (만국기, 카드 짝맞추기, 순서대로 콕). 문제를 하나씩 푸는 문제열형(`parallel`)과 달리 문제열이 없고, 참가자별 상태(`Play`)가 있다 (ADR-21).
 
 ```ts
-export interface BoardRules<Cfg, Board, Play> {
+export interface BoardRules<Cfg, Board, Play, Shared = unknown> {
   config(difficulty: string): Cfg;
-  board(rng: Rng, cfg: Cfg): Board;                        // 같은 시드 → 같은 판
+  board(rng: Rng, cfg: Cfg, playerCount: number): Board;   // 같은 시드·같은 경기 시작 인원 → 같은 판
   start(board: Board, cfg: Cfg): Play;                     // 참가자별 시작 상태 (JSON 값만)
   move(board: Board, play: Play, move: unknown, atMs: number, cfg: Cfg): Play; // 받을 수 없는 수는 play 그대로
   result(board: Board, play: Play, cfg: Cfg, endMs: number): BoardResult;   // { value, atMs?, record?, noRecord?, eliminated? }
-  settle?(board: Board, plays: Record<PlayerId, Play>, cfg: Cfg, endMs: number): Record<PlayerId, BoardResult>; // 선택
+  settle?(board: Board, plays: Record<PlayerId, Play>, cfg: Cfg, endMs: number, shared?: Shared): Record<PlayerId, BoardResult>; // 선택
   done?(board: Board, play: Play, cfg: Cfg): boolean;    // 선택: 이 사람이 끝났는가 (allDoneEndSec와 함께, SPEC M5-69)
+  shared?(board: Board, cfg: Cfg): Shared;               // 선택: 모두가 같이 바꾸는 판의 처음 값 (share와 짝, SPEC M5-85)
+  share?(board: Board, shared: Shared, who: PlayerSlot, move: unknown, atMs: number, cfg: Cfg): Shared; // 선택: 받은 수 하나를 공유 판에 반영
 }
 ```
+
+- `playerCount`는 **경기 시작 인원**이다 (`match.playerCount`, 경기 중 사람이 빠져도 그대로). 서버가 `round` 메시지의 `players`로 보내 브라우저도 같은 판을 만든다. 인원과 상관없는 게임은 무시하면 된다 (SPEC M5-85)
 
 - 수는 문제열형과 같은 `answer { round, q, a }` 메시지로 보낸다. `q`는 그 사람이 보낸 수의 순번이고 순서대로 한 번씩만 받는다 (SPEC Q46). 프로토콜 모양은 문제열형과 같다
 - 받을지(시간 전, 제출 뒤, 잘못된 카드)는 게임 `move`가 정한다. 던지면 반영하지 않는다
@@ -258,6 +264,7 @@ export interface BoardRules<Cfg, Board, Play> {
 - `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
 - **`done`(선택, SPEC M5-69)**: 그 사람이 더 둘 수가 없으면 참 (블록 굴리기: 구멍에 들어감). 매니페스트 `allDoneEndSec`와 함께 쓰고 `checkBoardContract`가 둘이 짝인지, 불리언·결정적인지, 시작 play가 끝나 있지 않은지 본다. 서버 `boardRound`는 수를 반영할 때마다 참가자 전원이 `done`인지 보고 그렇다면 `match.finishRoundAfter`로 마감을 당긴다 (§6.2). 혼자 플레이 로컬 루프(`localBoardLoop`)도 같은 규칙이다
 - `result.atMs`는 시각이 아닌 **둘째 순위 기준**으로도 쓸 수 있다: `rankByValue`는 value가 같을 때 작은 쪽을 앞에 둘 뿐이다 (블록 굴리기: value = 도착 시간, atMs = 낙하 횟수, SPEC M5-68)
+- **`shared`·`share`(선택, 짝, SPEC M5-85, ADR-48)**: 한 사람의 수가 모두의 판을 바꾸는 게임(땅따먹기: 칸 색)은 공유 판을 둔다. 서버는 받은 수마다 `play`(`move`)와 함께 공유 판(`share`)에도 **받은 순서대로** 반영하고, 그 판을 모두에게 보낸다 (§7.2). `who`는 `{ id, index }`이고 index는 방 참가자 순서의 자리 번호다. 받을 수 없는 수는 공유 판을 그대로 돌려주고, 던지면 반영하지 않는다. 마감 때 마지막 공유 판을 `settle`에 넘긴다. 공유 판도 Storage에 그대로 저장되므로 JSON 값만 담는다 (`checkBoardContract`가 짝·JSON 값·입력을 바꾸지 않음·결정성·이상한 수에 던지지 않음을 본다)
 - `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (M5-59 다른 색 한 칸에서 만들었고, 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — 한 무대형 (realtime)
@@ -518,7 +525,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·10초세기·인내의 계단), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. 문제열형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. 한 무대형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 준다 (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
 - 최종 결과(여럿)는 앞 3명을 시상대(보이는 자리 2·1·3, 받침 색·높이·왕관은 순위 숫자를 따름), 4등부터를 목록으로 그리고, 사람마다 공용 캐릭터를 SVG로 그린다(`lib/podium.ts`·`lib/figure.ts`, 1등은 만세 + 왕관, 나간 사람은 회색). 경기 화면은 높이가 고정이라 순위 부분만 스크롤한다 (SPEC M10-31). 라운드 결과 순위표와 로비 참가자 목록도 색 점 대신 같은 캐릭터(서기)를 쓴다 (M10-33)
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다. 화면은 페이즈가 roundResult로 바뀐 순간 쌓인 그 라운드 기록(`history` 마지막)을 그린다 — 다음 라운드의 `round`·최종 `result`가 페이즈 전환보다 먼저 오므로, 지금 `round`·`result`를 읽으면 그 사이에 다음 게임 단위로 잠깐 다시 그려진다(눈치 숫자 "2" → 구구단 "2점"). 결과 중 재접속해 `history`가 비어 있을 때만 지금 값을 쓴다
 
@@ -588,9 +595,22 @@ stateDiagram-v2
 
 판형(`room/boardRound.ts`)도 같은 시드·같은 `answer` 메시지를 쓴다.
 
-- 판은 `rules.board(createRng(seed), cfg)` 하나다. 서버는 메모리에 두고, 지워지면 저장된 seed로 다시 만든다
+- 판은 `rules.board(createRng(seed), cfg, 경기 시작 인원)` 하나다. 서버는 메모리에 두고, 지워지면 저장된 seed로 다시 만든다
 - 참가자별 `play`와 받은 수의 개수를 방 상태(`state.board`)에 두고 2초 묶음으로 저장한다. `q`가 그 개수와 같을 때만 받고, 받을지는 `rules.move`가 정한다
 - 제한시간이 끝나면 `rules.result`로 값·기준 시각·기록을 받아 순위를 정한다. `earliest`는 `result.atMs`로 가른다
+
+### 7.2 판형 공유 판 (SPEC M5-85, ADR-48)
+
+`shared`·`share` 훅이 있는 판형 게임(땅따먹기)만 쓴다. 없는 판형 게임은 위 흐름 그대로이고 `board` 메시지를 받지 않는다.
+
+| 항목 | 결정 |
+|---|---|
+| 서버 반영 | 수를 받은 순서대로 `share`에 넣는다. 같은 칸을 거의 동시에 누르면 **서버가 나중에 받은 수**가 남는다 (SPEC Q119) |
+| 보내기 | `{ t: "board", round, s: 공유 판, ack: { 사람: 반영된 수 개수 } }`를 **50ms 묶음**(`BOARD_SEND_MS`, SPEC Q123)으로 모두에게 보낸다. 판이 그대로여도(받을 수 없는 수) ack가 바뀌었으므로 보낸다. 처음 판은 보내지 않는다 (브라우저가 시드로 같은 판을 만든다). `playing`일 때만 보내고, 마감 때 남은 묶음을 바로 보낸다 |
+| 늦은 수 | 제한시간 뒤 `manifest.lateMs`(땅따먹기 300ms, SPEC Q122)까지 받는다. `match.enterPhase`가 playing 마감 알람을 `endsAt + lateMs`에 걸고, 화면 마감 `endsAt`은 그대로다 |
+| 브라우저 (`lib/netcode/boardNet.ts`) | 내 수를 보내는 순간 **확인된 판(서버) + ack 뒤의 내 수**를 같은 `shareMove`로 겹쳐 그린다 (`snapshot`, 서버 판은 `confirmed`). 서버도 같은 순서·같은 함수로 반영하므로 남이 같은 칸을 건드리지 않으면 내 화면은 한 번도 고쳐지지 않는다. 남이 같은 칸을 뒤에 누른 경우만 서버 판으로 고쳐진다 |
+| 재접속·DO 재시작 | `match.resendRound`가 `round` 뒤에 runner의 `resend`로 지금 공유 판을 그 사람에게 보낸다. 공유 판은 `state.board.shared`에 play와 같이 2초 묶음으로 저장된다 |
+| 혼자 플레이 (`localBoardLoop`) | 같은 `shareMove`로 공유 판을 쌓아 snapshot으로 넘기고, 그 판으로 채점한다 |
 
 ---
 
@@ -598,7 +618,7 @@ stateDiagram-v2
 
 ```ts
 // packages/shared/protocol.ts
-export const PROTOCOL_VERSION = 9;   // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
+export const PROTOCOL_VERSION = 10;  // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
 
 type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
@@ -624,7 +644,8 @@ type RoomView = {                         // welcome에 전체, state patch에 �
 type ServerMsg =
   | { t: "welcome"; you: PlayerId; state: RoomView; serverTime: number }
   | { t: "state"; patch: Partial<RoomView> }
-  | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44)
+  | { t: "round"; round: number; gameId: string; gameVersion: number; seed: number; difficulty: string; endsAt: number; players?: number } // 카운트다운 시작 때, endsAt = 플레이 종료 (SPEC Q44), players = 경기 시작 인원 (판 크기, SPEC M5-85)
+  | { t: "board"; round: number; s: unknown; ack: Record<PlayerId, number> }  // 판형 공유 판, 50ms 묶음 (§7.2, ADR-48)
   | { t: "snap"; tick: number; s: unknown; ack?: Record<PlayerId, number>; lag?: Record<PlayerId, number> } |  // ack: 참가자별 반영된 마지막 입력 seq (ADR-23), lag: 참가자별 되감는 틱 수 (ADR-28) { t: "result"; ranking: RankEntry[]; scores: Record<PlayerId, number> }
   | { t: "pong"; c: number; s: number } | { t: "error"; code: ErrorCode } | { t: "upgradeRequired"; minBuild: string }
   | { t: "reaction"; from: PlayerId; e: EmojiId }
@@ -832,7 +853,9 @@ apps/web/
 | 상태 | 방 상태(Zustand): 페이즈, 참가자, 점수 | 프레임마다 바뀌는 좌표·애니메이션 |
 | 연결 | `GameCanvas`가 Phaser 인스턴스 생성·파괴 | `GameSceneContext.events`로 점수 변화 등 통지 |
 
-규칙: **프레임마다 바뀌는 값은 React state에 넣지 않는다.**
+**캔버스 크기** (`GameStage.tsx`): 세로 720×1280(9:16)이 기본이고 Scale.FIT이 기기에 맞춘다. 한 무대형은 가로 창에서 1280×720 (SPEC Q57). 매니페스트 `stageAspect: "3:4"`인 게임(땅따먹기)은 720×960으로 그리고, 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춰 3:4를 지킨다(컨테이너 단위 `cqw`·`cqh`). 주소창이 있는 폰처럼 세로가 짧은 화면에서 9:16은 높이에 맞춰 양옆이 비지만 3:4는 너비를 다 써 판이 커진다 (ADR-49). 데모 페이지는 `portraitSize(manifest)`로 같은 크기를 쓴다
+
+규칙: **프레임마다 바뀌는 값은 React state에 넣지 않는다.** 자주 오는 서버 메시지(실시간형 `snap`, 판형 공유 판 `board`)는 Zustand store를 거치지 않고 `RoomSession`이 `StageSink`(`lib/netcode/stageSink.ts`)로 받아 `GameStage`가 꽂은 함수로 바로 넘긴다. `board`는 마지막 것을 들고 있다가 꽂는 순간 넘긴다 (경기 중 재접속하면 `GameStage`가 마운트되기 전에 온다)
 
 모바일 프레임이 낮다는 보고를 받으면 코드보다 먼저 볼 것이 둘 있다 (M5-20).
 
@@ -960,6 +983,9 @@ apps/web/
 | ADR-45 | 회원(M8)보다 먼저 **판 기록용으로 D1을 도입**하고(SPEC M7-21), 스키마·마이그레이션은 **Drizzle**로 쓴다. 이용 통계(Analytics Engine)는 익명 사건 집계로 그대로 둔다 | 플레이어별 기록을 Analytics Engine에 넣기(고칠 수 없어 사람·판 단위 조회가 불편하고 3개월 뒤 사라짐), SQL 파일 + 문자열 쿼리(의존성은 없지만 칼럼 오타를 타입 검사로 못 잡고 M8의 Better Auth가 어차피 Drizzle을 쓴다) | 사람·판 단위 기록과 조회가 필요(2026-12-02 사용자 요청), 나중에 회원 전적으로 그대로 이어진다 |
 | ADR-46 | lane 상대 그리기를 **보낸 쪽 시각(걸음 번호) 축 + 사람별 자동 조절 지연**으로 바꾼다. `LaneFrame.past`(스냅샷 둘과 공통 비율)를 `others`(사람별 앞뒤 몸과 비율)로 바꾸고, 서버·메시지·규칙은 그대로 둔다 (SPEC M5-76) | 보간 여유만 늘리기(고정 지연: 유선에 맞추면 모바일에서 멈춤 52%, 모바일에 맞추면 모두 300ms 늦음), 상대용 시계를 따로 두기(ADR-35의 시계 하나 원칙을 깸), 서버가 입력을 틱마다 쓰기(서버 입력 버퍼 방식, 내 점프가 다시 고쳐짐: ADR-31), 외삽(방향을 바꿀 때마다 순간이동), 전송 주기 변경(비용만 늘거나 증상 모양만 바뀜), UDP(브라우저는 WebRTC·WebTransport뿐이고 DO는 WebSocket만 받는다. Realtime SFU DataChannel은 브라우저끼리만 오가 보여 주기용 경로를 따로 둬야 한다. TCP 묶임은 줄지만 0걸음·6걸음 반복은 그대로라 근본 해결이 아니다) | lane 스냅샷의 상대 몸은 그 시각이 아니라 서버가 받은 걸음까지의 몸인데 보낸 시각 축으로 보간해, 업로드 흔들림이 20Hz 묶음 경계에서 0걸음·6걸음으로 그대로 보였다 (2026-12-03 staging 실측: 모바일 스냅샷의 12~26%, 실측 재생에서 상대 멈춤 프레임 7~14%). 업계 방식(카트라이더의 송신 시각, Unity·Mirror의 보간 지연 자동 조절)과 같다. 실측 재생에서 멈춤 0.7~1.3%, 대가는 상대가 40~90ms 더 늦게 보이는 것 |
 | ADR-47 | 게임 형태를 **큰 묶음 둘**(문제 풀이형 `solve`: 문제열형·판형 / 실시간형 `live`: 한 무대형·각자 진행형)로 정리한다. `GameKind` 네 값은 그대로 두고 `GameGroup`·`gameGroup()`을 더해, 묶음으로 갈리는 판단(카운트다운 준비 화면, `tickRate` 허용)을 한 곳에 모은다. 문서·주석의 "A형·A형 판형·B형·사람마다 진행"은 새 이름으로 바꾸고, SPEC 기록과 이 표의 지난 ADR은 그때 용어로 둔다 (SPEC M5-84) | 네 형태를 평평하게 두기(지금까지), `kind` 값 자체를 `solve-*`·`live-*`로 바꾸기, 화면의 "방식" 문구도 두 묶음으로 줄이기 | 실제 분기는 대부분 두 묶음으로 갈리는데 그 판단이 "realtime 또는 lane" 조건으로 여기저기 흩어져 있었고, "A형 판형"·"사람마다 진행"처럼 기준이 다른 이름이 섞여 판형이 A형 밑인지 같은 높이인지 헷갈렸다. kind 값을 바꾸면 매니페스트·계약 테스트·템플릿·`new:game` 인자가 모두 바뀌는데 얻는 것이 없다. 화면 문구는 플레이 방법을 알려 주는 정보라 네 개를 유지한다 (2026-12-04 사용자 결정) |
+
+| ADR-48 | 한 사람의 수가 모두의 판을 바꾸는 판형 게임(땅따먹기)은 `BoardRules`의 선택 훅 **`shared`·`share`(공유 판)**로 둔다. 서버는 받은 순서대로 반영해 공유 판과 사람별 ack를 50ms 묶음 `board` 메시지로 보내고, 브라우저는 서버 판 위에 ack 뒤의 내 수를 같은 함수로 겹쳐 그린다. 판 크기에 쓰는 경기 시작 인원은 `round.players`로 보내고, 제한시간 뒤 받는 여유는 매니페스트 `lateMs`로 둔다. `PROTOCOL_VERSION` 10 (SPEC M5-85, Q119·Q122·Q123) | 각자 진행형(`lane`) + 공유 사건(ADR-36), 한 무대형(`realtime`), 수마다 바로 보내기, 처음 판도 보내기, 라운드 시작 인원으로 판 만들기 | 칸을 누르는 게임은 몸이 없어 걸음 시계·틱이 필요 없고, 판형은 이미 수를 순서대로 받고 묶어 저장한다. 내 수를 같은 함수로 겹치면 남과 겹치지 않는 한 내 화면은 고쳐지지 않는다 (누르자마자 색이 바뀐다, 사용자 요구). 수마다 보내면 12명이 연타할 때 나가는 메시지가 사람 수의 제곱으로 늘고, 50ms면 화면 반영 지연이 한 프레임 수준이다. 처음 판은 시드로 만들 수 있어 보낼 필요가 없다. 판 크기는 경기 중 사람이 빠져도 시작한 게임 그대로 하는 원칙(SPEC Q19)처럼 경기 동안 그대로 두고, 브라우저가 서버와 같은 인원을 쓰도록 메시지에 싣는다. 대가: 남과 같은 칸을 누르면 최대 왕복 지연 + 50ms 뒤에 내 색이 상대 색으로 고쳐진다 |
+| ADR-49 | 게임 캔버스 비율을 매니페스트 **`stageAspect`**(`"9:16"` 기본, `"3:4"`)로 고를 수 있게 하고, 땅따먹기만 3:4(720×960)로 그린다. 3:4 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춘다. 홈의 작은 그림은 비율을 지켜 넣고 남는 곳을 무대색으로 채운다 (SPEC M5-86, 2026-12-05 사용자 결정, B안) | 판 간격·여백만 줄이기(A안, 칸 +7%), 모든 게임을 3:4로(다른 게임 배치·스크린샷·숫자패드 자리를 다 다시 잡아야 한다) | 폰 실측(2026-12-05)에서 9:16 틀이 높이에 맞춰 화면 너비의 81%만 쓰고 아래 1/4이 비어, 6×6 칸이 약 35pt(8×8 약 26pt)로 누르기 작았다. 3:4는 너비를 다 써 2명 폰 화면 E2E에서 칸 약 55px. 대가: 세로가 긴 화면(주소창이 없는 앱 등)에서는 틀 위아래가 남고, 3:4 게임은 화면 아래 터치 버튼을 둘 자리가 좁다 (땅따먹기는 터치 버튼 없음) |
 
 ---
 

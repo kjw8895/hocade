@@ -1,7 +1,7 @@
 // 넷코드 공용 계산 (ARCHITECTURE §7). 서버 스냅샷을 그리는 쪽이 모두 같은 규칙을 쓰도록 한 곳에 둔다:
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
-import type { GameManifest, LaneEvent, LaneRules } from "./game";
+import type { BoardRules, GameManifest, LaneEvent, LaneRules, PlayerSlot } from "./game";
 
 /**
  * 공유 사건을 차례로 반영한 world (SPEC M5-50). 게임에 apply가 없거나 사건이 없으면 받은 world 그대로다.
@@ -29,6 +29,41 @@ export function emitLaneEvent<World, Body>(
 ): object | undefined {
   if (!rules.emit || !rules.apply) return undefined;
   return rules.emit(world, before, after);
+}
+
+/**
+ * 판형 공유 판 (SPEC M5-85, ADR-48). 서버 boardRound는 공유 판이 바뀌면 모아 두었다가 이 간격으로 모두에게 보낸다
+ * (바뀔 때만, 초당 20회 이하 — SPEC Q123). 보내는 메시지는 요청으로 과금되지 않는다 (INFRA §5)
+ */
+export const BOARD_SEND_MS = 50;
+
+/** 공유 판을 쓰는 판형 규칙인가: shared·share가 둘 다 있을 때만 (둘 중 하나만 있으면 계약 위반, checkBoardContract) */
+export function hasSharedBoard<Cfg, Board, Play, Shared>(
+  rules: BoardRules<Cfg, Board, Play, Shared>,
+): rules is BoardRules<Cfg, Board, Play, Shared> &
+  Required<Pick<BoardRules<Cfg, Board, Play, Shared>, "shared" | "share">> {
+  return typeof rules.shared === "function" && typeof rules.share === "function";
+}
+
+/**
+ * 수 하나를 공유 판에 반영한다. 서버(boardRound)·브라우저 예측(boardNet)·혼자 플레이(localBoardLoop)가 같은 함수를 쓴다.
+ * 게임 share가 던지면(모양을 믿을 수 없는 수) 공유 판을 그대로 둔다
+ */
+export function shareMove<Cfg, Board, Play, Shared>(
+  rules: BoardRules<Cfg, Board, Play, Shared>,
+  board: Board,
+  shared: Shared,
+  who: PlayerSlot,
+  move: unknown,
+  atMs: number,
+  cfg: Cfg,
+): Shared {
+  if (!rules.share) return shared;
+  try {
+    return rules.share(board, shared, who, move, atMs, cfg);
+  } catch {
+    return shared;
+  }
 }
 
 /** 매니페스트에 tickRate가 없는 실시간형 게임의 기본 틱 (ARCHITECTURE §7) */

@@ -402,6 +402,118 @@ describe("checkBoardContract", () => {
     expect(checkBoardContract(boardManifest, random)[0]?.check).toBe("forbidden-api");
   });
 
+  // M5-85: 판은 경기 시작 인원도 받는다. 인원마다 같은 시드면 같은 판이어야 한다
+  it("인원으로 크기가 바뀌는 판도 통과하고, 인원 경계(1명·최대)마다 결정성을 본다", () => {
+    const seen: number[] = [];
+    const sized = {
+      ...goodBoard,
+      board: (rng: { shuffle<T>(a: T[]): T[] }, _cfg: object, count: number) => {
+        seen.push(count);
+        return {
+          cards: rng.shuffle([1, 2, 3, 4, 5, 6]).slice(0, count > 4 ? 6 : 4),
+          answers: [0, 1],
+        };
+      },
+    };
+    expect(checkBoardContract(boardManifest, sized, { randomMove })).toEqual([]);
+    expect(new Set(seen)).toEqual(new Set([1, boardManifest.players.max]));
+    let calls = 0;
+    const flaky = {
+      ...goodBoard,
+      board: (_rng: unknown, _cfg: object, count: number) => ({
+        cards: count === 1 ? [(calls += 1)] : [1],
+        answers: [],
+      }),
+    };
+    expect(checkBoardContract(boardManifest, flaky)[0]?.message).toMatch(/인원\(1명\)인데 다른 판/);
+  });
+
+  // M5-85: 공유 판. 칸 6개의 주인(자리 번호, 빈 칸 -1). 수 = 칸 번호, 누르면 내 칸
+  type DShared = number[];
+  const cellOf = (m: unknown) =>
+    typeof m === "object" && m !== null && Number.isInteger((m as { cell?: unknown }).cell)
+      ? (m as { cell: number }).cell
+      : -1;
+  const withShared: BoardRules<object, DBoard, DPlay, DShared> = {
+    ...goodBoard,
+    shared: () => [-1, -1, -1, -1, -1, -1],
+    share(_b, sh, who, m) {
+      const cell = cellOf(m);
+      if (cell < 0 || cell >= sh.length) return sh;
+      const next = [...sh];
+      next[cell] = who.index;
+      return next;
+    },
+    settle: (_b, plays, _cfg, _endMs, sh) =>
+      Object.fromEntries(
+        Object.keys(plays).map((id, i) => [
+          id,
+          { value: (sh ?? []).filter((o) => o === i).length },
+        ]),
+      ),
+  };
+  const cellMove = (_b: DBoard, rng: { int(a: number, b: number): number }) => ({
+    cell: rng.int(0, 5),
+  });
+
+  it("공유 판(shared·share)이 있는 판형도 통과하고, settle은 끝난 공유 판을 받는다", () => {
+    let got: DShared | undefined;
+    const rules = {
+      ...withShared,
+      settle: (
+        b: DBoard,
+        plays: Record<string, DPlay>,
+        cfg: object,
+        endMs: number,
+        sh?: DShared,
+      ) => {
+        got = sh;
+        return withShared.settle!(b, plays, cfg, endMs, sh);
+      },
+    };
+    expect(checkBoardContract(boardManifest, rules, { randomMove: cellMove })).toEqual([]);
+    expect(got?.some((o) => o >= 0)).toBe(true);
+  });
+
+  it("shared·share 중 하나만 있으면 거부", () => {
+    const only = { ...goodBoard, shared: () => [-1] };
+    expect(checkBoardContract(boardManifest, only)).toEqual([
+      { check: "manifest", message: "shared와 share는 둘 다 두거나 둘 다 두지 않음" },
+    ]);
+  });
+
+  it("share가 받은 공유 판을 바꾸거나, JSON 값이 아니거나, 결정적이지 않거나, 이상한 수에 던지면 잡는다", () => {
+    const mutate = {
+      ...withShared,
+      share: (_b: DBoard, sh: DShared, who: { index: number }) => {
+        sh[0] = who.index;
+        return sh;
+      },
+    };
+    expect(checkBoardContract(boardManifest, mutate)[0]?.message).toMatch(/받은 공유 판을 바꿈/);
+    const notJson = { ...withShared, shared: () => [Number.NaN] };
+    expect(checkBoardContract(boardManifest, notJson)[0]?.check).toBe("roundtrip");
+    let calls = 0;
+    const flaky = {
+      ...withShared,
+      share: (_b: DBoard, sh: DShared) => [...sh, (calls += 1)],
+    };
+    expect(checkBoardContract(boardManifest, flaky)[0]?.check).toBe("determinism");
+    const throws = {
+      ...withShared,
+      share: (_b: DBoard, sh: DShared, _w: unknown, m: unknown) => {
+        if (cellOf(m) < 0) throw new Error("bad");
+        return sh;
+      },
+    };
+    expect(checkBoardContract(boardManifest, throws)[0]?.check).toBe("score");
+    const random = {
+      ...withShared,
+      share: (_b: DBoard, sh: DShared) => (Math.random() > 2 ? [] : sh),
+    };
+    expect(checkBoardContract(boardManifest, random)[0]?.check).toBe("forbidden-api");
+  });
+
   it("settle의 Date.now 사용을 잡는다", () => {
     const rules = {
       ...goodBoard,
@@ -444,6 +556,27 @@ describe("checkManifest", () => {
         { check: "manifest", message: `revealSec(${bad})는 양의 정수` },
       ]);
     }
+  });
+
+  it("lateMs는 board에서 0~1000 정수만 (SPEC Q122)", () => {
+    expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 300 })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 0 })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, lateMs: 300 })).toEqual([
+      { check: "manifest", message: "lateMs는 board 전용" },
+    ]);
+    for (const bad of [-1, 1001, 0.5]) {
+      expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: bad })).toEqual([
+        { check: "manifest", message: `lateMs(${bad})는 0~1000 정수` },
+      ]);
+    }
+  });
+
+  it("stageAspect는 9:16·3:4만 (ADR-49)", () => {
+    expect(checkManifest({ ...parallelManifest, stageAspect: "3:4" })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, stageAspect: "9:16" })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, stageAspect: "1:1" as unknown as "3:4" })).toEqual([
+      { check: "manifest", message: 'stageAspect(1:1)는 "9:16" 또는 "3:4"' },
+    ]);
   });
 
   it("allDoneEndSec는 board·lane에서 0 이상 정수만 (SPEC M5-69)", () => {

@@ -1,8 +1,9 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import { gameGroup } from "@hocade/shared";
+import { gameGroup, hasSharedBoard } from "@hocade/shared";
 import type {
+  BoardRules,
   GameManifest,
   GameModule,
   GameScene,
@@ -13,18 +14,19 @@ import type {
   RoomView,
 } from "@hocade/shared";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createGameInput } from "../../lib/input/game";
 import { createTouchState } from "../../lib/input/touch";
 import {
+  createBoardNet,
   createLaneNet,
   createRealtimeNet,
   createStageNet,
   previewSnapshot,
   type LaneNet,
   type RealtimeNet,
-  type SnapIn,
   type StageNet,
+  type StageSink,
 } from "../../lib/netcode";
 import type { Locale } from "../../lib/i18n/locale";
 import { gameT, touchLabels } from "../../lib/lobby";
@@ -38,12 +40,21 @@ import { TouchControls } from "../TouchControls";
 // 플레이 화면: 남은 시간 바(React) + 게임 캔버스(Phaser). 캔버스 안은 게임이 그린다 (SPEC Q49).
 // 세로 720×1280 기준으로 그리고 Scale.FIT이 기기에 맞춘다 — 웹과 앱이 같은 화면이다.
 // 다만 한 무대형(몸끼리 부딪히는 무대 게임)은 가로가 긴 창(데스크톱·가로로 든 폰)에서 가로 1280×720으로 그린다 (SPEC Q57).
-// 세로 캔버스를 가로 창에 넣으면 높이에 맞춰 폭이 좁아져 무대가 작게 보이기 때문이다. 씬은 this.scale로 크기를 읽는다
+// 세로 캔버스를 가로 창에 넣으면 높이에 맞춰 폭이 좁아져 무대가 작게 보이기 때문이다. 씬은 this.scale로 크기를 읽는다.
+// 매니페스트 stageAspect가 "3:4"인 게임(땅따먹기)은 세로가 짧은 720×960으로 그린다: 브라우저 주소창이 있는 폰에서
+// 9:16은 높이에 맞춰 양옆이 비지만, 3:4는 너비에 맞춰 판이 더 커진다 (ADR-49)
 
 /** 세로 캔버스 (가로 창의 한 무대형 말고 전부) */
 const PORTRAIT = { w: 720, h: 1280 };
+/** 짧은 세로 캔버스 (manifest.stageAspect "3:4", ADR-49) */
+const PORTRAIT_SHORT = { w: 720, h: 960 };
 /** 가로 캔버스 (가로 창의 한 무대형) */
 const LANDSCAPE = { w: 1280, h: 720 };
+
+/** 이 게임의 세로 캔버스 크기 (데모 페이지도 쓴다) */
+export function portraitSize(manifest: GameManifest | undefined): { w: number; h: number } {
+  return manifest?.stageAspect === "3:4" ? PORTRAIT_SHORT : PORTRAIT;
+}
 
 /**
  * 이 라운드 게임의 씬 코드와 Phaser를 미리 받는다 (SPEC M10-3). MatchScreen이 라운드 정보를 받는 카운트다운 시작에
@@ -73,7 +84,7 @@ export function GameStage({
   me,
   send,
   serverNow,
-  snapSink,
+  sink,
   wide = false,
   live = true,
   revealing = false,
@@ -84,8 +95,8 @@ export function GameStage({
   me: string;
   send: (msg: AppMsg) => boolean;
   serverNow: () => number;
-  /** 한 무대형 스냅샷을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5) */
-  snapSink: RefObject<((snap: SnapIn) => void) | null>;
+  /** 실시간형 스냅샷·판형 공유 판을 받을 자리 (RoomSession). 라운드 동안만 꽂는다 (M4-5, M5-85) */
+  sink: StageSink;
   /** 가로 캔버스로 그린다 (wideStage) */
   wide?: boolean;
   /**
@@ -101,7 +112,8 @@ export function GameStage({
   const lang = useLocale() as Locale;
   // 넓은 타입으로 받는다: 아직 등록된 게임이 없는 형태(lane)도 분기에서 좁힐 수 있게
   const game = games[round.gameId as keyof typeof games] as GameModule | undefined;
-  const size = wide ? LANDSCAPE : PORTRAIT;
+  const size = wide ? LANDSCAPE : portraitSize(game?.manifest);
+  const short = !wide && size.h === PORTRAIT_SHORT.h;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [ctx, setCtx] = useState<GameSceneContext | null>(null);
   const touch = useMemo(createTouchState, []);
@@ -144,20 +156,44 @@ export function GameStage({
     stage?.show(previewSnapshot(game, round.seed, round.difficulty, latest.current.players));
     const sceneEvents = new Map<string, unknown>();
     window.__hocade = { ...window.__hocade, sceneEvent: (type) => sceneEvents.get(type) };
+    const players = latest.current.players;
+    // 경기 시작 인원 (SPEC Q19). 이전 서버는 round에 싣지 않아 지금 인원으로 대신한다
+    const playerCount = round.players ?? Math.max(1, players.length);
+    const playStart = round.endsAt - game.manifest.durationSec * 1000;
+    // 판형 공유 판 (SPEC M5-85): 카운트다운부터 연결을 만들어 둔다. 재접속하면 서버가 round 바로 뒤에 지금 판을 보낸다
+    const boardRules = game.manifest.kind === "board" ? (game.rules as BoardRules) : null;
+    const board =
+      boardRules && hasSharedBoard(boardRules)
+        ? createBoardNet({
+            rules: boardRules,
+            me: { id: me, index: players.find((p) => p.id === me)?.index ?? 0 },
+            round: round.round,
+            seed: round.seed,
+            difficulty: round.difficulty,
+            playerCount,
+            send: (msg) => latest.current.send(msg),
+            nowMs: () => latest.current.serverNow() - playStart,
+          })
+        : null;
+    const unlisten = board
+      ? sink.listen((msg) => {
+          if (msg.t === "board") board.receive(msg);
+        })
+      : null;
+    if (board) window.__hocade = { ...window.__hocade, lastBoard: () => board.peek() };
     setCtx({
       me,
-      players: latest.current.players.map((p) => ({
+      players: players.map((p) => ({
         id: p.id,
         index: p.index,
         nickname: p.nickname,
       })),
+      playerCount,
       difficulty: round.difficulty,
       seed: round.seed,
       // 플레이 시작(서버 endsAt − 제한시간)을 이 브라우저의 performance.now 기준으로 바꾼다.
       // 씬이 늦게 떠도 모두 같은 순간부터 잰다 (10초세기, 시간 동기화 오프셋은 serverNow가 반영)
-      startedAt:
-        performance.now() -
-        (latest.current.serverNow() - (round.endsAt - game.manifest.durationSec * 1000)),
+      startedAt: performance.now() - (latest.current.serverNow() - playStart),
       input: { read: () => input.read() },
       hud: {
         // 손가락이 주 입력인 기기 → 터치 버튼에 쿨타임 표시, 아니면 씬이 직접 그린다
@@ -168,19 +204,21 @@ export function GameStage({
       },
       net: stage
         ? stage.net
-        : {
-            /**
-             * 문제 풀이형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
-             * 만들어 채점한다 (ARCHITECTURE §7)
-             */
-            send: (payload) => {
-              const m = payload as { q?: unknown; a?: unknown };
-              if (typeof m?.q !== "number") return;
-              latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
+        : board
+          ? board.net
+          : {
+              /**
+               * 문제 풀이형: 씬이 보낸 {q, a}를 answer 메시지로 올린다. 서버가 같은 시드로 같은 문제를
+               * 만들어 채점한다 (ARCHITECTURE §7)
+               */
+              send: (payload) => {
+                const m = payload as { q?: unknown; a?: unknown };
+                if (typeof m?.q !== "number") return;
+                latest.current.send({ t: "answer", round: round.round, q: m.q, a: m.a });
+              },
+              /** 문제 풀이형은 서버가 스냅샷을 보내지 않는다 */
+              onSnapshot: () => () => {},
             },
-            /** 문제 풀이형은 서버가 스냅샷을 보내지 않는다 */
-            onSnapshot: () => () => {},
-          },
       // 씬 알림은 화면에 쓰지 않는다. 마지막 값만 E2E 디버그 훅(sceneEvent)에 남긴다 (눈치 숫자 공개 진행, M5-63)
       events: { emit: (type, payload) => sceneEvents.set(type, payload) },
       // 정답·오답 소리 (SPEC M10-5)와 배경 소리 (M10-21). 꺼져 있으면 아무것도 하지 않는다
@@ -205,10 +243,23 @@ export function GameStage({
       input.dispose();
       stage?.detach();
       stageNet.current = null;
+      unlisten?.();
+      board?.dispose();
       setCtx(null);
-      window.__hocade = { ...window.__hocade, sceneEvent: undefined };
+      window.__hocade = { ...window.__hocade, sceneEvent: undefined, lastBoard: undefined };
     };
-  }, [game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, lang]);
+  }, [
+    game,
+    me,
+    round.round,
+    round.seed,
+    round.difficulty,
+    round.endsAt,
+    round.players,
+    touch,
+    lang,
+    sink,
+  ]);
 
   // playing에서만: 서버 스냅샷 ↔ 입력을 잇는다. snap은 React state를 거치지 않고 여기로 바로 온다 (M4-5).
   // 카운트다운에 만들면 서버가 쓰지 않는 입력이 브라우저 예측에만 쌓인다
@@ -235,29 +286,20 @@ export function GameStage({
     }
     if (!realtime) return;
     const net = realtime;
-    snapSink.current = (snap) => net.receive(snap);
+    const unlisten = sink.listen((msg) => {
+      if (msg.t === "snap") net.receive(msg);
+    });
     // E2E가 들여다보는 디버그 훅 (app/dev/*와 같은 방식)
     window.__hocade = { ...window.__hocade, lastSnap: () => net.lastSnapshot() };
     stage.attach(net.net);
     return () => {
       stage.detach();
       net.dispose();
-      snapSink.current = null;
+      unlisten();
       window.__hocade = { ...window.__hocade, lastSnap: undefined };
     };
     // ctx(stageNet)를 만든 효과와 같은 라운드 값에 묶는다
-  }, [
-    live,
-    game,
-    me,
-    round.round,
-    round.seed,
-    round.difficulty,
-    round.endsAt,
-    touch,
-    lang,
-    snapSink,
-  ]);
+  }, [live, game, me, round.round, round.seed, round.difficulty, round.endsAt, touch, lang, sink]);
 
   if (!game) {
     return <Notice>{t("sceneFailed")}</Notice>;
@@ -280,15 +322,24 @@ export function GameStage({
         />
       )}
       {/* 남는 세로 공간에 맞춘다: 너비를 기준으로 하면 세로 캔버스가 화면 아래로 넘쳐 숫자패드가 잘린다 */}
-      <div className="flex min-h-0 flex-1 items-center justify-center">
+      {/* 3:4 틀은 너비가 먼저 차는 폰이 주 대상이라 남는 공간(컨테이너 단위)의 너비·높이 중 작은 쪽에 맞춰 3:4를 지킨다 (ADR-49) */}
+      <div
+        className={`flex min-h-0 flex-1 items-center justify-center ${short ? "[container-type:size]" : ""}`}
+      >
         {/* 가로 캔버스는 남는 공간을 다 쓰고 Scale.FIT이 16:9로 맞춘다 */}
         <div
-          className={wide ? "relative h-full w-full" : "relative aspect-[9/16] h-full max-w-full"}
-          data-stage={wide ? "landscape" : "portrait"}
+          className={
+            wide
+              ? "relative h-full w-full"
+              : short
+                ? "relative aspect-[3/4] w-[min(100cqw,75cqh)]"
+                : "relative aspect-[9/16] h-full max-w-full"
+          }
+          data-stage={wide ? "landscape" : short ? "portrait-short" : "portrait"}
         >
           {scene && ctx && (
             <GameCanvas
-              key={`${ctx.seed}-${ctx.difficulty}-${size.w}`}
+              key={`${ctx.seed}-${ctx.difficulty}-${size.w}x${size.h}`}
               width={size.w}
               height={size.h}
               className="h-full w-full overflow-hidden rounded-2xl"

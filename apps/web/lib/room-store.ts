@@ -39,6 +39,8 @@ export interface RoundInfo {
   difficulty: string;
   /** 플레이 종료 서버 시각 */
   endsAt: number;
+  /** 경기 시작 인원 (SPEC Q19·M5-85). 판 크기를 인원으로 정하는 판형 게임이 쓴다. 이전 서버는 보내지 않는다 */
+  players?: number;
 }
 
 /**
@@ -140,6 +142,7 @@ function nextRound(
       seed: msg.seed,
       difficulty: msg.difficulty,
       endsAt: msg.endsAt,
+      ...(msg.players !== undefined ? { players: msg.players } : {}),
     };
   }
   // welcome에는 round가 없다. 경기 중 재접속이면 서버가 round를 뒤이어 다시 보낸다 (room/match.ts resendRound)

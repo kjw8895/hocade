@@ -5,8 +5,9 @@ import { z } from "zod";
  * 메시지 모양이나 의미가 바뀌면 올린다 (review-checklist 2-4).
  * 8: 로비 나가기 `leave` (SPEC M5-56) — 이전 서버는 모르는 메시지라 badMessage로 거부한다
  * 9: 설정 `excluded`(무작위에서 뺄 게임, SPEC M5-74)
+ * 10: 판형 공유 판 `board`, round `players`(경기 시작 인원) (SPEC M5-85, ADR-48)
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -184,6 +185,21 @@ export const ServerMsgSchema = z.discriminatedUnion("t", [
     seed: z.number().int(),
     difficulty: DifficultySchema,
     endsAt: z.number(),
+    /**
+     * 경기 시작 인원 (SPEC Q19). 판 크기를 인원으로 정하는 판형 게임(땅따먹기)이 서버와 같은 판을 만드는 데 쓴다
+     * (`BoardRules.board`의 playerCount, SPEC M5-85). 없으면(이전 서버) 지금 인원으로 대신한다
+     */
+    players: z.number().int().min(1).max(MAX_PLAYERS).optional(),
+  }),
+  /**
+   * 판형 공유 판 (SPEC M5-85, ADR-48). 공유 판이 있는 게임만, 판이 바뀌면 모아서 BOARD_SEND_MS마다 모두에게 보낸다.
+   * ack는 참가자별로 이 판에 반영된 수의 개수 = 다음에 받을 q. 브라우저는 이보다 뒤의 내 수만 판 위에 겹쳐 그린다
+   */
+  z.object({
+    t: z.literal("board"),
+    round: RoundNoSchema,
+    s: z.unknown(),
+    ack: z.record(PlayerIdSchema, z.number().int().min(0)),
   }),
   z.object({
     t: z.literal("snap"),

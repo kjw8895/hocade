@@ -14,6 +14,8 @@ declare global {
       tenSeconds?: () => unknown;
       /** 한 무대형 라운드에서 마지막으로 씬에 넘긴 스냅샷 (M4-5). 라운드가 끝나면 지워진다 */
       lastSnap?: () => unknown;
+      /** 판형 공유 판 연결의 서버 판·그릴 판·ack 전 내 수 (SPEC M5-85, GameStage) */
+      lastBoard?: () => unknown;
       flags?: () => unknown;
       numberOrder?: () => unknown;
       patienceStairs?: () => unknown;
@@ -26,6 +28,7 @@ declare global {
       /** 방 화면: 이번 라운드 씬이 마지막으로 알린 값 (type별, 눈치 숫자 "reveal"). 라운드가 바뀌면 지워진다 */
       sceneEvent?: (type: string) => unknown;
       blockRoll?: () => unknown;
+      tileGrab?: () => unknown;
     };
   }
 }

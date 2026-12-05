@@ -61,6 +61,11 @@ export interface RoundRunner {
   ): void | Promise<void>;
   onDisconnect(ctx: RoomContext, player: Player): void | Promise<void>;
   end(ctx: RoomContext, game: GameModule): RankEntry[];
+  /**
+   * 선택: 경기 중 재접속한 참가자에게 round(와 result) 뒤로 runner가 들고 있는 지금 상태를 보낸다.
+   * 판형 공유 판(SPEC M5-85)이 쓴다. 실시간형은 다음 틱 스냅샷이 곧 오므로 두지 않는다
+   */
+  resend?(ctx: RoomContext, game: GameModule, player: Player): void;
 }
 
 /** 게임 형태(문제 풀이형: 문제열형·판형 / 실시간형: 한 무대형·각자 진행형) 분기는 이 한 곳뿐이다. 팀전·턴제가 생기면 runner 파일을 더한다 */
@@ -106,6 +111,14 @@ export function newMatchId(now = Date.now()): string {
 function currentGame(ctx: RoomContext): GameModule | undefined {
   const id = ctx.state.match?.gameId;
   return id === undefined ? undefined : registered[id];
+}
+
+/**
+ * 경기 시작 인원 (SPEC Q19). 라운드 게임을 고르고, round 메시지의 players로 보내 판 크기를 인원으로 정하는 판형 게임
+ * (땅따먹기, SPEC M5-85)이 서버와 브라우저에서 같은 판을 만든다. 이 필드가 없던 저장분은 지금 인원으로 대신한다
+ */
+export function matchPlayerCount(ctx: RoomContext): number {
+  return ctx.state.match?.playerCount ?? Math.max(1, ctx.state.players.length);
 }
 
 function isSeated(ctx: RoomContext, player: Player): boolean {
@@ -190,11 +203,13 @@ export function resendRound(ctx: RoomContext, player: Player): void {
       state.board?.difficulty ??
       difficultyFor(game, state.settings.difficulty),
     endsAt: playEndsAt,
+    players: matchPlayerCount(ctx),
   });
   if (phase === "roundResult") {
     const ranking = state.match.ranking;
     ctx.send(player.playerId, { t: "result", ranking, scores: roundScores(ranking) });
   }
+  runners[game.manifest.kind].resend?.(ctx, game, player);
 }
 
 /**
@@ -313,6 +328,7 @@ async function enterCountdown(
     seed,
     difficulty: difficultyFor(game, state.settings.difficulty),
     endsAt: endsAt + game.manifest.durationSec * 1000,
+    players: playerCount,
   });
 }
 
@@ -406,14 +422,18 @@ async function backToLobby(ctx: RoomContext): Promise<void> {
   await admitWaiting(ctx);
 }
 
-/** 바뀐 페이즈를 저장하고 마감을 예약한 뒤, data(있으면)와 페이즈 patch를 보낸다 */
+/**
+ * 바뀐 페이즈를 저장하고 마감을 예약한 뒤, data(있으면)와 페이즈 patch를 보낸다.
+ * playing은 게임 lateMs만큼 늦게 끝낸다 (SPEC Q122): 마감 직전에 둔 판형 수가 도착할 시간이다. 화면에 보내는 endsAt은 그대로다
+ */
 async function enterPhase(
   ctx: RoomContext,
   data?: Parameters<RoomContext["broadcast"]>[0],
 ): Promise<void> {
   const { phase, endsAt, match } = ctx.state;
+  const late = phase === "playing" ? (currentGame(ctx)?.manifest.lateMs ?? 0) : 0;
   await ctx.save();
-  await ctx.schedule(endsAt!, { kind: PHASE_EVENT, data: { phase, round: match!.round } });
+  await ctx.schedule(endsAt! + late, { kind: PHASE_EVENT, data: { phase, round: match!.round } });
   if (data) ctx.broadcast(data);
   ctx.broadcast({ t: "state", patch: { phase, endsAt } });
 }

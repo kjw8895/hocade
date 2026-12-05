@@ -15,7 +15,7 @@ const rules = games.flags.rules as unknown as BoardRules<Cfg, Board, Play>;
 /** 데모 페이지의 BASE_SEED + round(0) */
 const SEED = 1000;
 const DURATION_MS = manifest.durationSec * 1000;
-const boardOf = (difficulty: string) => rules.board(createRng(SEED), rules.config(difficulty));
+const boardOf = (difficulty: string) => rules.board(createRng(SEED), rules.config(difficulty), 1);
 const answerSlots = (b: Board) => b.answers.map((code) => b.cards.indexOf(code));
 
 // 씬의 디자인 해상도와 카드·제출 버튼 배치 (packages/games/flags/scene.ts)

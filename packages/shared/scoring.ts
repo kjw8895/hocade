@@ -136,25 +136,27 @@ export interface BoardEntry {
 /**
  * 판형 라운드 끝: 참가자마다 결과를 받아 rankByValue에 넣을 줄로 만든다. 서버(boardRound)와 혼자 플레이 로컬 루프가
  * 같은 함수를 써서 채점이 어긋나지 않는다 (ARCHITECTURE §5.2b).
- * - 게임에 `settle`이 있으면 모두의 play를 한꺼번에 넘기고, 없으면 사람마다 `result`를 부른다 (SPEC M5-61)
+ * - 게임에 `settle`이 있으면 모두의 play를 한꺼번에 넘기고, 없으면 사람마다 `result`를 부른다 (SPEC M5-61).
+ *   공유 판이 있는 게임은 끝난 공유 판(`shared`)도 settle에 넘긴다 (SPEC M5-85)
  * - play가 없는 참가자(수를 두지 않음)는 `start`의 play로 채운다
  * - 훅이 던지면 그 결과는 value 0이다 (`settle`은 한 번 부르므로 모두 0). 결과에서 빠진 사람도 value 0
  * - 유한하지 않은 수는 버린다 (value는 0, atMs·record는 뺀다)
  */
-export function boardEntries<Cfg, Board, Play>(
-  rules: BoardRules<Cfg, Board, Play>,
+export function boardEntries<Cfg, Board, Play, Shared = unknown>(
+  rules: BoardRules<Cfg, Board, Play, Shared>,
   board: Board,
   participants: readonly PlayerId[],
   plays: Readonly<Record<PlayerId, Play | undefined>>,
   cfg: Cfg,
   endMs: number,
+  shared?: Shared,
 ): BoardEntry[] {
   const full: Record<PlayerId, Play> = {};
   for (const id of participants) full[id] = plays[id] ?? rules.start(board, cfg);
   let results: Readonly<Record<PlayerId, BoardResult | undefined>>;
   if (rules.settle) {
     try {
-      results = rules.settle(board, full, cfg, endMs);
+      results = rules.settle(board, full, cfg, endMs, shared);
     } catch {
       results = {};
     }

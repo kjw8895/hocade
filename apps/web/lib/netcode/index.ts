@@ -7,3 +7,7 @@ export { createLaneNet } from "./laneNet";
 export type { LaneNet, LaneNetOptions } from "./laneNet";
 export { createStageNet, previewSnapshot } from "./stageNet";
 export type { StageNet } from "./stageNet";
+export { createBoardNet } from "./boardNet";
+export type { BoardIn, BoardNet, BoardNetOptions } from "./boardNet";
+export { createStageSink } from "./stageSink";
+export type { StageMsg, StageSink } from "./stageSink";

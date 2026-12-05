@@ -171,6 +171,11 @@ export interface GameManifest<D extends string = string> {
    */
   stage: "light" | "dark";
   /**
+   * 세로 캔버스 비율. 없으면 9:16(720×1280). "3:4"면 720×960으로 그려, 세로가 짧은 화면(브라우저 주소창이 있는 폰)에서
+   * 높이 대신 너비에 맞춰 더 크게 보인다. 판을 꽉 채워 누르는 게임용 (땅따먹기, ADR-49). 가로 캔버스(한 무대형)는 그대로다
+   */
+  stageAspect?: "9:16" | "3:4";
+  /**
    * 상단 남은 시간을 게이지만 보여 주고 숫자는 감춘다. 남은 초가 곧 답이 되는 게임용 —
    * 10초세기는 제한시간 15초라 남은 5초가 경과 10.00초다 (어려움의 숫자 가림도 무력해진다)
    */
@@ -186,6 +191,12 @@ export interface GameManifest<D extends string = string> {
    * 문제열형·한 무대형은 쓰지 않는다. 마감은 `match.finishRoundAfter` 한 곳에서 당긴다
    */
   allDoneEndSec?: number;
+  /**
+   * 판형 전용, 0~1000 정수 ms. 플레이 마감(endsAt) 뒤 이만큼 안에 서버에 **도착한** 수도 받는다 (SPEC Q122).
+   * 판형은 서버가 받은 시각으로 마감을 보므로, 마감 직전에 누른 수가 지연 때문에 버려져 화면에서 되돌아가는 것을 줄인다.
+   * 화면의 남은 시간(endsAt)은 그대로이고, 채점(플레이 끝 알람)만 이만큼 늦는다 (`match.enterPhase`). 없으면 0
+   */
+  lateMs?: number;
   platforms: { keyboard: boolean; touch: boolean };
   /**
    * realtime·lane 전용, 기본 20. realtime은 서버 틱(진행·스냅샷), lane은 **게임 걸음** 주기다 —
@@ -251,10 +262,13 @@ export interface BoardResult {
  * 선택을 바꾸고 제출하는 게임(만국기), 카드를 뒤집어 짝을 맞추는 게임(카드 짝맞추기)이 쓴다.
  * 수는 문제열형과 같은 answer 메시지로 오고(q = 그 사람이 보낸 수의 순번), 서버는 참가자별 Play를 저장한다
  */
-export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
+export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown, Shared = unknown> {
   config(difficulty: string): Cfg;
-  /** 같은 시드 → 같은 판 */
-  board(rng: Rng, cfg: Cfg): Board;
+  /**
+   * 같은 시드·같은 인원 → 같은 판. playerCount는 **경기 시작 인원**(SPEC Q19, round 메시지의 players)이라 서버와
+   * 브라우저가 같은 값을 넘긴다. 판 크기를 인원으로 정하는 게임만 쓰고(땅따먹기, SPEC M5-85), 나머지는 무시한다
+   */
+  board(rng: Rng, cfg: Cfg, playerCount: number): Board;
   /** 참가자별 시작 상태. DO Storage에 그대로 저장하므로 JSON으로 왕복해도 같아야 한다 */
   start(board: Board, cfg: Cfg): Play;
   /**
@@ -267,19 +281,40 @@ export interface BoardRules<Cfg = unknown, Board = unknown, Play = unknown> {
   /**
    * 선택: 남의 play에 따라 결과가 갈리는 게임(눈치 숫자: 겹쳤는지, SPEC M5-61)은 제한시간이 끝날 때
    * **모든 참가자의 play를 한꺼번에** 받아 사람마다 결과를 낸다. 있으면 `result` 대신 이것으로 순위를 정한다.
-   * plays에는 참가자 전원이 들어 있다 (수를 두지 않은 사람은 `start`의 play). 빠진 사람은 value 0이다
+   * plays에는 참가자 전원이 들어 있다 (수를 두지 않은 사람은 `start`의 play). 빠진 사람은 value 0이다.
+   * 공유 판이 있는 게임은 끝난 공유 판(`shared`)을 함께 받는다 (땅따먹기: 칸 수, SPEC M5-85)
    */
   settle?(
     board: Board,
     plays: Readonly<Record<PlayerId, Play>>,
     cfg: Cfg,
     endMs: number,
+    shared?: Shared,
   ): Readonly<Record<PlayerId, BoardResult>>;
   /**
    * 선택: 이 사람이 끝났는가 (더 둘 수가 없다. 블록 굴리기: 구멍에 들어감). 한 번 참이면 계속 참이어야 한다.
    * 매니페스트 `allDoneEndSec`와 함께 쓴다: 참가자가 모두 끝나면 그 초 뒤에 라운드가 끝난다 (SPEC M5-69)
    */
   done?(board: Board, play: Play, cfg: Cfg): boolean;
+  /**
+   * 공유 판 (선택, `share`와 둘 다 두거나 둘 다 두지 않는다 — SPEC M5-85, ADR-48).
+   * 남이 둔 수가 라운드 중에 모두의 화면에 보여야 하는 게임(땅따먹기: 칸 주인)이 쓴다. 라운드 시작의 공유 판이다.
+   * DO Storage에 저장하고 그대로 모두에게 보내므로 작은 JSON 값으로 둔다 (칸마다 자리 번호처럼)
+   */
+  shared?(board: Board, cfg: Cfg): Shared;
+  /**
+   * 수 하나를 공유 판에 반영한 새 공유 판. 서버는 **받은 순서대로** 부르고, 브라우저는 서버 판 위에 아직 확인되지 않은
+   * 내 수를 같은 함수로 겹쳐 그린다. 받은 공유 판을 바꾸지 않고, 모양이 이상한 수는 공유 판을 그대로 돌려준다.
+   * who는 수를 둔 사람(자리 번호 포함), atMs는 `move`와 같은 기준. 사람별 상태는 지금처럼 `move`가 바꾼다
+   */
+  share?(
+    board: Board,
+    shared: Shared,
+    who: PlayerSlot,
+    move: unknown,
+    atMs: number,
+    cfg: Cfg,
+  ): Shared;
 }
 
 // ── 5.3 규칙 — 한 무대형 ─────────────────────────────────────
@@ -430,6 +465,11 @@ export interface GameSceneContext {
    */
   seed: number;
   /**
+   * 경기 시작 인원 (round 메시지의 players, SPEC Q19). 판 크기를 인원으로 정하는 판형 씬이 `rules.board`에 넘긴다
+   * (땅따먹기, SPEC M5-85). 없으면(데모 일부) players.length를 쓴다
+   */
+  playerCount?: number;
+  /**
    * 플레이 시작 시각(서버 endsAt − 제한시간)을 이 브라우저의 `performance.now()` 기준으로 바꾼 값.
    * 씬 로딩이 늦어도 모두 같은 순간부터 잴 수 있다 (10초세기). 없으면 씬이 만들어진 시각을 쓴다
    */
@@ -448,6 +488,9 @@ export interface GameSceneContext {
      *   없으므로 실제로 있던 자리만 그려야 튀지 않는다 (SPEC M4-21, ADR-26). 나와 입력 없는 사물은 `snapshot`으로 그린다
      *
      * 로컬 루프처럼 그 자체가 판정인 곳에서는 `confirmed`·`past`가 없다 → `snapshot`이 확인된 상태다
+     *
+     * 공유 판이 있는 판형 게임(`BoardRules.shared`, SPEC M5-85)은 `snapshot`이 그릴 공유 판(서버 판 + 아직 확인되지 않은
+     * 내 수), `confirmed`가 서버가 보낸 공유 판이다. 공유 판이 없는 판형·문제열형은 서버가 보내는 것이 없다
      */
     onSnapshot(cb: (snapshot: unknown, confirmed?: unknown, past?: unknown) => void): () => void;
     /**
