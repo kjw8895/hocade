@@ -309,6 +309,13 @@ test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) =
     await expect(
       guest.locator('[data-testid=scoreboard] [data-player="앨리스"] [data-reaction="clap"]'),
     ).toBeVisible();
+    // 보낸 사람 화면에도 자기 줄에 뜬다
+    const own = host.locator(
+      '[data-testid=scoreboard] [data-player="앨리스"] [data-reaction="clap"]',
+    );
+    await expect(own).toBeVisible();
+    // 튀어나오는 움직임(reaction-pop)이 끝난 뒤 찍는다
+    await own.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await host.screenshot({ path: info.outputPath("mobile-round-result-reaction.png") });
 
     // 최종 결과: 시상대 줄 옆에도 뜬다

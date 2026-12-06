@@ -29,6 +29,14 @@ test.describe("이모지 반응", () => {
     await expect(onBob).toBeVisible();
     await expect(onBob.getByRole("img", { name: "박수" })).toBeVisible();
     await expect(alice.locator('[data-player="앨리스"] [data-reaction="clap"]')).toBeVisible();
+    // 닉네임을 가리지 않고 오른쪽에 뜬다 (2026-12-06 사용자 요청)
+    const name = await bob
+      .locator('[data-player="앨리스"]')
+      .getByText("앨리스", { exact: true })
+      .boundingBox();
+    const bubble = await onBob.boundingBox();
+    expect(bubble!.x).toBeGreaterThanOrEqual(name!.x + name!.width);
+    await bob.screenshot({ path: test.info().outputPath("lobby-reaction.png") });
     // 로비에서는 화면 위쪽 표시를 쓰지 않는다
     await expect(bob.locator("[data-reactions]")).toHaveCount(0);
 
