@@ -196,18 +196,18 @@ function Players({
         {view.players.map((p) => (
           <li
             key={p.id}
-            className="bg-ground-up relative flex items-center gap-3 rounded-2xl px-3 py-1"
+            className="bg-ground-up flex items-center gap-3 rounded-2xl px-3 py-1"
             data-player={p.nickname}
             data-connected={p.connected}
           >
             <Figure pose="idle" colorIndex={p.index} height={36} dim={!p.connected} />
-            <ReactionBubble playerId={p.id} />
             <span className={p.connected ? "" : "text-chalk-faint"}>{p.nickname}</span>
             {p.id === view.hostId && (
               <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">{t("host")}</span>
             )}
             {p.id === me && <span className="text-chalk-dim text-xs">{t("me")}</span>}
             {!p.connected && <span className="text-chalk-faint text-xs">{t("disconnected")}</span>}
+            <ReactionBubble playerId={p.id} />
             {isHost && p.id !== me && (
               <Button
                 small

@@ -9,7 +9,7 @@ import type { AppMsg } from "../../lib/ws";
 import { IconButton } from "../ui/Button";
 
 // 이모지 반응 (SPEC Q8·Q30). 정해진 8종 그림만 보낸다. 로비·라운드 결과·최종 결과에서만 쓴다 (M7-14, REACTION_PHASES).
-// 받은 반응은 보낸 사람 자리 줄(로비 참가자, 결과표) 옆에 ReactionBubble로 잠깐 띄운다.
+// 받은 반응은 보낸 사람 자리 줄(로비 참가자, 결과표)의 닉네임 오른쪽에 ReactionBubble로 잠깐 띄운다.
 // 자리 줄이 없는 화면(라운드 결과 앞 공개 구간, 1인 결과)에서만 ReactionOverlay로 화면 위쪽에 띄운다.
 // FEATURES.reactions가 꺼져 있으면 모두 그리지 않는다 (M2-18). 호출부는 그대로 두어 다시 켜면 돌아온다
 
@@ -20,17 +20,18 @@ function useReactionsOpen(): boolean {
 }
 
 /**
- * 자리 줄 옆 반응: 그 참가자가 보낸 반응 중 가장 최근 것 하나를 캐릭터 머리 위쪽에 띄운다.
- * 부모 줄은 relative여야 한다. 누르는 것을 막지 않게 pointer-events-none.
- * 같은 그림을 연달아 보내도 key가 바뀌어 다시 튀어나온다
+ * 자리 줄 반응: 그 참가자가 보낸 반응 중 가장 최근 것 하나를 줄 안의 한 칸으로 그린다.
+ * 가로 줄은 닉네임과 뒤 표시(방장·나) 다음, ml-auto 요소(기록·강퇴) 앞에 둔다. 겹쳐 띄우면 닉네임을 가린다.
+ * 줄 높이(캐릭터 36px) 안에 들어가는 36px라 줄 높이가 바뀌지 않는다. 오른쪽 끝 요소는 ml-auto라 움직이지 않는다.
+ * floating이면 겹쳐 띄운다(부모는 relative): 세로로 쌓는 시상대는 닉네임이 캐릭터 아래라 캐릭터 오른쪽 위에 둔다.
+ * 누르는 것을 막지 않게 pointer-events-none. 같은 그림을 연달아 보내도 key가 바뀌어 다시 튀어나온다
  */
 export function ReactionBubble({
   playerId,
-  place = "-top-3 left-8",
+  floating = false,
 }: {
   playerId: string;
-  /** 줄 안 위치 (Tailwind 클래스). 기본은 가로 줄의 캐릭터 머리 오른쪽 위 */
-  place?: string;
+  floating?: boolean;
 }) {
   const t = useTranslations("reactions");
   const open = useReactionsOpen();
@@ -39,10 +40,17 @@ export function ReactionBubble({
   return (
     <span
       key={latest.key}
-      className={`reaction-pop pointer-events-none absolute ${place} z-10 size-12 drop-shadow-[0_3px_0_rgba(0,0,0,0.35)]`}
+      className={`reaction-pop pointer-events-none drop-shadow-[0_3px_0_rgba(0,0,0,0.35)] ${
+        floating ? "absolute top-0 right-0 z-10 size-12" : "size-9 shrink-0"
+      }`}
       data-reaction={latest.e}
     >
-      <Image src={REACTION_IMAGE[latest.e]} alt={t(latest.e)} width={48} height={48} />
+      <Image
+        src={REACTION_IMAGE[latest.e]}
+        alt={t(latest.e)}
+        width={floating ? 48 : 36}
+        height={floating ? 48 : 36}
+      />
     </span>
   );
 }

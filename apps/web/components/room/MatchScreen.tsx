@@ -96,7 +96,7 @@ export function MatchScreen({
       {/*
         반응 보내기는 라운드 결과(공개 구간 포함)·최종 결과에서만 머리말 아래에 나온다 (SPEC Q30, M7-14).
         카운트다운·플레이 중에는 ReactionBar가 스스로 그리지 않아 게임 화면 높이가 그대로다.
-        받은 반응은 결과표 줄 옆(ReactionBubble)에 뜨고, 줄이 없는 공개 구간·1인 결과에서만 위쪽(ReactionOverlay)에 뜬다
+        받은 반응은 결과표 줄의 닉네임 오른쪽(ReactionBubble)에 뜨고, 줄이 없는 공개 구간·1인 결과에서만 위쪽(ReactionOverlay)에 뜬다
       */}
       <ReactionBar send={send} />
       {(revealing || view.players.length === 1) && <ReactionOverlay />}
