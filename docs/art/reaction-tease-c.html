@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>hocade 메롱 시안 (C안 낙서 손그림)</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #1e2130;
+        color: #fff;
+        font-family: "Gowun Dodum", system-ui, sans-serif;
+      }
+      main {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 40px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      h1 {
+        margin: 0;
+        font-family: Jua, sans-serif;
+        font-weight: 400;
+        font-size: 40px;
+      }
+      .sub {
+        margin: 6px 0 0;
+        color: #a8aec4;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .card {
+        background: #262a3a;
+        border-radius: 20px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .card.old {
+        opacity: 0.6;
+      }
+      .name {
+        font-family: Jua, sans-serif;
+        font-size: 22px;
+      }
+      .desc {
+        font-size: 14px;
+        color: #a8aec4;
+        text-align: center;
+        line-height: 1.5;
+        min-height: 42px;
+      }
+      .mini {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: #343a52;
+        border-radius: 14px;
+        padding: 6px 12px;
+        width: 100%;
+        box-sizing: border-box;
+        position: relative;
+      }
+      .dot {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #ff5a5f;
+        border: 3px solid #1b1e2a;
+      }
+      .mini svg {
+        position: absolute;
+        right: 10px;
+        top: -10px;
+      }
+      .btn {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #3f4860;
+        border: 3px solid #1b1e2a;
+        border-radius: 12px;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .tag {
+        font-size: 12px;
+        color: #ffc93c;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="h" viewBox="-8 -8 136 136">
+          <path
+            d="M60 12 C90 10 108 34 106 62 C104 94 84 110 58 108 C28 108 12 88 14 60 C16 32 34 14 60 12 Z"
+            fill="#fffdf6"
+            stroke="#111"
+            stroke-width="3.5"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M58 16 C86 13 104 36 103 64 C100 92 82 106 60 105 C32 106 16 88 18 58"
+            fill="none"
+            stroke="#111"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+          <path
+            d="M46 14 q4 -10 10 -2 q4 -10 10 0"
+            fill="none"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+        </symbol>
+
+        <!-- 기존 -->
+        <symbol id="m0" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <path
+            d="M30 46 L48 50 M30 54 L46 52"
+            stroke="#111"
+            stroke-width="3.5"
+            stroke-linecap="round"
+          />
+          <circle cx="80" cy="50" r="12" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="84" cy="44" r="4" fill="#111" />
+          <path d="M36 72 Q60 66 86 74 Q84 92 62 94 Q40 92 36 72 Z" fill="#111" />
+          <path
+            d="M58 84 Q72 82 80 90 L86 116 Q78 124 70 118 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M22 70 l6 -6 M26 76 l6 -6 M92 64 l6 -6 M96 70 l6 -6"
+            stroke="#ff5a5f"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+        </symbol>
+
+        <!-- 1 늘어진 혀 -->
+        <symbol id="m1" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <circle cx="40" cy="46" r="15" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="50" cy="50" r="5" fill="#111" />
+          <circle cx="84" cy="42" r="6" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="80" cy="44" r="2.5" fill="#111" />
+          <path
+            d="M26 30 L50 36 M76 30 Q86 24 94 30"
+            fill="none"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+          <ellipse cx="60" cy="76" rx="20" ry="10" fill="#111" />
+          <path
+            d="M48 80 Q44 104 50 118 Q58 130 70 120 Q80 106 72 80 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M60 86 Q58 102 62 116"
+            fill="none"
+            stroke="#111"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <path
+            d="M74 122 q-3 6 0 9 q4 -3 0 -9 Z"
+            fill="#4aa3ff"
+            stroke="#111"
+            stroke-width="1.5"
+          />
+          <path
+            d="M28 70 l6 -6 M32 76 l6 -6 M88 66 l6 -6 M92 72 l6 -6"
+            stroke="#ff5a5f"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+        </symbol>
+
+        <!-- 2 흰자 콧물 -->
+        <symbol id="m2" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <circle cx="42" cy="46" r="12" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="80" cy="46" r="13" fill="#fff" stroke="#111" stroke-width="3" />
+          <path
+            d="M36 36 Q42 33 48 36 M73 35 Q80 32 87 35"
+            fill="none"
+            stroke="#111"
+            stroke-width="3.5"
+            stroke-linecap="round"
+          />
+          <circle cx="56" cy="62" r="2.2" fill="#111" />
+          <circle cx="65" cy="62" r="2.2" fill="#111" />
+          <path
+            d="M56 64 Q53 70 56 76"
+            fill="none"
+            stroke="#4aa3ff"
+            stroke-width="3.5"
+            stroke-linecap="round"
+          />
+          <circle cx="72" cy="70" r="9" fill="#d7ecff" stroke="#4aa3ff" stroke-width="2.5" />
+          <path
+            d="M68 66 q2 -2 4 -1"
+            fill="none"
+            stroke="#fff"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <path d="M30 82 Q60 76 90 84 Q82 98 60 98 Q40 98 30 82 Z" fill="#111" />
+          <path
+            d="M40 86 Q24 86 12 98 Q8 108 18 106 Q30 96 46 92 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M36 90 Q26 94 18 102"
+            fill="none"
+            stroke="#111"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </symbol>
+
+        <!-- 3 아캄베 (눈 밑 당기기) -->
+        <symbol id="m3" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <circle cx="40" cy="44" r="11" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="40" cy="42" r="4" fill="#111" />
+          <path
+            d="M29 52 Q40 70 51 52 Q40 58 29 52 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M10 104 L30 62 Q37 54 43 62 L24 108 Z"
+            fill="#fffdf6"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M32 62 Q37 58 41 63"
+            fill="none"
+            stroke="#111"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <path
+            d="M74 40 L90 46 L74 52"
+            fill="none"
+            stroke="#111"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M50 76 Q63 70 78 78 Q74 90 62 90 Q53 88 50 76 Z" fill="#111" />
+          <path
+            d="M56 82 Q67 80 76 85 L74 108 Q65 118 58 107 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path d="M66 86 V104" stroke="#111" stroke-width="2" stroke-linecap="round" />
+        </symbol>
+
+        <!-- 4 돼지코 -->
+        <symbol id="m4" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <circle cx="40" cy="42" r="10" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="46" cy="46" r="3.5" fill="#111" />
+          <circle cx="80" cy="42" r="10" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="74" cy="46" r="3.5" fill="#111" />
+          <ellipse cx="60" cy="62" rx="15" ry="11" fill="#ffd2d2" stroke="#111" stroke-width="3" />
+          <ellipse cx="54" cy="62" rx="3" ry="5.5" fill="#111" />
+          <ellipse cx="66" cy="62" rx="3" ry="5.5" fill="#111" />
+          <path
+            d="M52 128 L54 76 Q60 68 66 76 L68 128 Z"
+            fill="#fffdf6"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M55 78 Q60 74 65 78"
+            fill="none"
+            stroke="#111"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <path d="M70 82 Q84 78 96 86 Q90 98 78 96 Z" fill="#111" />
+          <path
+            d="M80 90 Q94 92 102 104 Q100 114 90 108 Q86 100 76 95 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M24 60 l6 -6 M28 66 l6 -6"
+            stroke="#ff5a5f"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+        </symbol>
+
+        <!-- 5 흔들 혀 + 침 -->
+        <symbol id="m5" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <path
+            d="M30 38 L46 44 L30 50 M90 38 L74 44 L90 50"
+            fill="none"
+            stroke="#111"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M34 62 Q60 56 86 62 Q82 84 60 84 Q38 84 34 62 Z" fill="#111" />
+          <path
+            d="M50 78 Q42 90 52 98 Q62 104 54 114 Q50 124 62 126 Q76 124 70 110 Q66 100 74 92 Q82 84 72 78 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M62 84 Q56 94 62 102 Q66 110 62 118"
+            fill="none"
+            stroke="#111"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <path
+            d="M38 100 l-9 2 M40 112 l-9 5 M84 98 l9 0 M82 110 l9 5"
+            stroke="#111"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+          <path
+            d="M34 80 q-4 8 0 12 q5 -4 0 -12 Z M88 80 q-4 8 0 12 q5 -4 0 -12 Z"
+            fill="#4aa3ff"
+            stroke="#111"
+            stroke-width="1.5"
+          />
+        </symbol>
+
+        <!-- 6 눈알 따로 놀기 (선택) -->
+        <symbol id="m6" viewBox="-8 -8 136 136">
+          <use href="#h" />
+          <circle cx="42" cy="44" r="12" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="36" cy="38" r="4" fill="#111" />
+          <circle cx="78" cy="44" r="12" fill="#fff" stroke="#111" stroke-width="3" />
+          <circle cx="86" cy="50" r="4" fill="#111" />
+          <path d="M32 66 Q60 60 88 66 Q84 90 60 90 Q36 90 32 66 Z" fill="#111" />
+          <path
+            d="M48 78 Q60 74 72 78 L72 106 Q66 118 60 118 Q52 118 48 106 Z"
+            fill="#ff5a5f"
+            stroke="#111"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <path d="M60 82 V108" stroke="#111" stroke-width="2" stroke-linecap="round" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <main>
+      <header>
+        <p class="tag">C안 낙서 손그림 · 메롱 시안</p>
+        <h1>더 기괴하고 웃긴 메롱 6종</h1>
+        <p class="sub">
+          카드마다 큰 그림, 결과표 줄 옆(48px), 보내기 버튼(38px) 크기를 같이 보여 줍니다. 맨 앞은
+          비교용 기존 메롱.
+        </p>
+      </header>
+
+      <div class="grid">
+        <div class="card old">
+          <svg width="140" height="140" viewBox="-8 -8 136 136" role="img" aria-label="기존 메롱">
+            <use href="#m0" /></svg
+          ><span class="name">0 · 기존</span
+          ><span class="desc">비교용. 한쪽 눈 감고 혀 내밀기</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m0" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m0" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg width="140" height="140" viewBox="-8 -8 136 136" role="img" aria-label="늘어진 혀">
+            <use href="#m1" /></svg
+          ><span class="name">1 · 늘어진 혀</span
+          ><span class="desc">짝짝이 사시 눈에 턱 아래까지 늘어진 혀, 침 한 방울</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m1" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m1" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg width="140" height="140" viewBox="-8 -8 136 136" role="img" aria-label="흰자 콧물">
+            <use href="#m2" /></svg
+          ><span class="name">2 · 흰자 콧물</span
+          ><span class="desc">눈알 뒤집혀 흰자만, 콧물 풍선, 옆으로 삐져나온 혀</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m2" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m2" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg
+            width="140"
+            height="140"
+            viewBox="-8 -8 136 136"
+            role="img"
+            aria-label="눈 밑 당기기"
+          >
+            <use href="#m3" /></svg
+          ><span class="name">3 · 눈 밑 당기기</span
+          ><span class="desc">손가락으로 아래 눈꺼풀 까뒤집고 윙크</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m3" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m3" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg width="140" height="140" viewBox="-8 -8 136 136" role="img" aria-label="돼지코">
+            <use href="#m4" /></svg
+          ><span class="name">4 · 돼지코</span
+          ><span class="desc">손가락으로 코 들어 올린 돼지코, 콧구멍 크게, 혀는 옆으로</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m4" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m4" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg width="140" height="140" viewBox="-8 -8 136 136" role="img" aria-label="흔들 혀">
+            <use href="#m5" /></svg
+          ><span class="name">5 · 흔들 혀</span
+          ><span class="desc">눈 질끈 감고 혀를 꼬불꼬불 흔들며 침 튀기기</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m5" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m5" /></svg
+            ></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <svg
+            width="140"
+            height="140"
+            viewBox="-8 -8 136 136"
+            role="img"
+            aria-label="눈알 따로 놀기"
+          >
+            <use href="#m6" /></svg
+          ><span class="name">6 · 눈알 따로 놀기 (선택)</span
+          ><span class="desc">손은 빼고 얼굴만. 눈알은 따로 놀고 혀는 쭉</span>
+          <div class="row">
+            <div class="mini">
+              <span class="dot"></span>앨리스<svg
+                width="48"
+                height="48"
+                viewBox="-8 -8 136 136"
+                aria-hidden="true"
+              >
+                <use href="#m6" />
+              </svg>
+            </div>
+            <span class="btn"
+              ><svg width="38" height="38" viewBox="-8 -8 136 136" aria-hidden="true">
+                <use href="#m6" /></svg
+            ></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

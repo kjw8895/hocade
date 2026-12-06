@@ -8,7 +8,6 @@ import { useRoomStore } from "../../lib/room-store";
 import { connectRoom, type AppMsg, type RoomConnection } from "../../lib/ws";
 import { Lobby } from "./Lobby";
 import { MatchScreen } from "./MatchScreen";
-import { ReactionOverlay } from "./Reactions";
 
 /** 방 연결을 열고 페이즈에 맞는 화면을 그린다 (로비 ↔ 경기, ARCHITECTURE §6.2) */
 export function RoomSession({
@@ -118,7 +117,6 @@ export function RoomSession({
           {t("reconnecting")}
         </div>
       )}
-      <ReactionOverlay />
       {view.phase === "lobby" ? (
         <Lobby view={view} send={send} />
       ) : (

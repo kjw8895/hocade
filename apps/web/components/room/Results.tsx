@@ -12,6 +12,7 @@ import { rankingRows, type ShareRow } from "../../lib/shareCard";
 import type { AppMsg } from "../../lib/ws";
 import { Button } from "../ui/Button";
 import { Figure } from "./Figure";
+import { ReactionBubble } from "./Reactions";
 import { ShareButtons } from "./ShareButtons";
 
 // 라운드 결과와 최종 결과 (SPEC Q17·Q18·Q43).
@@ -56,7 +57,7 @@ export function Scoreboard({
           data-rank={e.rank}
           data-player={nicknameOf(view, e.playerId, t("leftPlayer"))}
           className={[
-            "flex items-center gap-3 rounded-2xl px-3 py-1",
+            "relative flex items-center gap-3 rounded-2xl px-3 py-1",
             e.rank === 1
               ? "bg-gold text-ink border-ink border-[3px] font-bold shadow-[0_3px_0_var(--color-gold-deep)]"
               : "bg-ground-up",
@@ -64,6 +65,7 @@ export function Scoreboard({
         >
           <span className="w-6 shrink-0 text-center text-lg font-bold tabular-nums">{e.rank}</span>
           <Figure pose="idle" colorIndex={indexOf(view, e.playerId)} height={36} />
+          <ReactionBubble playerId={e.playerId} place="-top-3 left-14" />
           <span className="truncate">{nicknameOf(view, e.playerId, t("leftPlayer"))}</span>
           {e.playerId === me && <span className="shrink-0 text-xs opacity-70">{t("me")}</span>}
           <span className="ml-auto shrink-0 font-bold tabular-nums">
@@ -253,9 +255,10 @@ function FinalBoard({
             key={e.playerId}
             data-rank={e.rank}
             data-player={name(e.playerId)}
-            className="flex max-w-28 min-w-0 flex-1 flex-col items-center"
+            className="relative flex max-w-28 min-w-0 flex-1 flex-col items-center"
             style={{ order }}
           >
+            <ReactionBubble playerId={e.playerId} place="top-0 right-0" />
             <Figure
               pose={crowned ? "cheer" : "idle"}
               colorIndex={indexOf(view, e.playerId)}
@@ -285,12 +288,13 @@ function FinalBoard({
               key={e.playerId}
               data-rank={e.rank}
               data-player={name(e.playerId)}
-              className="bg-ground-up flex items-center gap-2 rounded-2xl px-3 py-1"
+              className="bg-ground-up relative flex items-center gap-2 rounded-2xl px-3 py-1"
             >
               <span className="w-6 shrink-0 text-center text-lg font-bold tabular-nums">
                 {e.rank}
               </span>
               <Figure pose="idle" colorIndex={indexOf(view, e.playerId)} height={36} />
+              <ReactionBubble playerId={e.playerId} place="-top-3 left-14" />
               <span className="truncate">{name(e.playerId)}</span>
               {mine(e.playerId)}
               <span className="ml-auto shrink-0 font-bold tabular-nums">{score(e)}</span>

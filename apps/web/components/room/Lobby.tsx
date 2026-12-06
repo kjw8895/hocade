@@ -28,7 +28,7 @@ import { SettingsMenu } from "../SettingsMenu";
 import { Button } from "../ui/Button";
 import { Figure } from "./Figure";
 import { ExcludedGames, RoundGames } from "./GamePicker";
-import { ReactionBar } from "./Reactions";
+import { ReactionBar, ReactionBubble } from "./Reactions";
 import { Input } from "../ui/Input";
 
 // 로비 (ARCHITECTURE §11.1): 참가자 목록, 방장 설정(정원·라운드 수·라운드별 게임·난이도), 친구 초대·링크·QR·코드 공유.
@@ -196,11 +196,12 @@ function Players({
         {view.players.map((p) => (
           <li
             key={p.id}
-            className="bg-ground-up flex items-center gap-3 rounded-2xl px-3 py-1"
+            className="bg-ground-up relative flex items-center gap-3 rounded-2xl px-3 py-1"
             data-player={p.nickname}
             data-connected={p.connected}
           >
             <Figure pose="idle" colorIndex={p.index} height={36} dim={!p.connected} />
+            <ReactionBubble playerId={p.id} />
             <span className={p.connected ? "" : "text-chalk-faint"}>{p.nickname}</span>
             {p.id === view.hostId && (
               <span className="bg-gold text-ink rounded px-1.5 text-xs font-bold">{t("host")}</span>

@@ -109,7 +109,7 @@ hocade/
    │  ├ netcode.ts            보간 계수·예측 보정 시간·기본 틱·입력 줄 값·isIdle (씬·웹 넷코드·서버가 같이 쓴다)
    │  ├ scoring.ts           라운드 점수·최종 순위 계산, 순위 도우미(rankByValue·rankByFinish)
    │  ├ selection.ts         게임 선택, 인원 필터, 시작 가능 여부
-   │  ├ features.ts          기능 on/off 플래그 (서버·웹이 같은 값을 읽는다. 지금은 이모지 반응만)
+   │  ├ features.ts          기능 on/off 플래그 (서버·웹이 같은 값을 읽는다. 이모지 반응만 있고 켜져 있다)
    │  └ testing.ts           게임 계약 테스트 하네스
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
@@ -377,7 +377,7 @@ export const scenes = {
 | `room/context.ts` | 모든 방 모듈이 받는 `RoomContext` 타입 |
 | `room/schedule.ts` | 예약 목록. 예약을 데이터(`kind`, `key`, `data`)로 SQLite에 두고 DO alarm 하나를 가장 이른 예약에 맞춘다 |
 | `room/handshake.ts` | hello 전 연결의 거부 규칙. GameRoom과 Worker(없는 방 코드)가 같이 써서 응답으로 코드 존재가 드러나지 않게 한다 |
-| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 페이즈와 상관없이 받아 저장 없이 모두에게 알리고, 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다. **이모지 반응은 현재 `FEATURES.reactions`로 꺼 두었다 (M2-18)** — GameRoom이 `react`를 받는 자리에서 바로 버리므로 `lobby.react`까지 오지 않는다 |
+| `room/lobby.ts` | 입장·퇴장·강퇴·설정(정원 포함), 방장 위임, 재접속 유예, 정원·경기 중 대기, 이모지 반응. 반응은 로비·라운드 결과·최종 결과(`REACTION_PHASES`)에서만 받아 저장 없이 모두에게 알리고, 카운트다운·플레이 중에는 에러 없이 버린다 (SPEC M7-14). 횟수 제한(연결당 초당 3회, 넘으면 무시)은 연결 단위라 GameRoom이 `ReactionLimiter`로 먼저 거른다. `FEATURES.reactions`를 끄면 GameRoom이 `react`를 받는 자리에서 바로 버린다 (M2-18, ADR-25) |
 | `room/match.ts` | 상태 머신, 경기 시작·다시하기(`start`·`rematch`, 방장만), 라운드 시작·종료, 게임 선택 호출, 점수 집계, 라운드 형태별 runner 선택 |
 | `room/parallelRound.ts` | 문제열형 라운드: 답안 채점(문제당 한 번, 순서대로), 2초 묶음 저장, 시간 종료 시 순위. 시드는 match가 `round`로 보낸다 |
 | `room/boardRound.ts` | 판형 라운드: 시드로 판을 만들고, 참가자별 `play`에 수를 반영(`rules.move`), 2초 묶음 저장, 시간 종료(`allDoneEndSec`가 있으면 모두 `done` 뒤 그만큼 당김, §6.2) 시 `rules.result`로 순위 (§5.2b) |
@@ -618,7 +618,7 @@ stateDiagram-v2
 
 ```ts
 // packages/shared/protocol.ts
-export const PROTOCOL_VERSION = 10;  // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
+export const PROTOCOL_VERSION = 11;  // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
 
 type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
@@ -627,7 +627,7 @@ type ClientMsg =
   | { t: "input"; seq: number; i: unknown[]; view?: number }  // 틱(lane은 걸음)마다 하나씩, 최대 12개. seq = i[0]의 번호 (ADR-23·ADR-27), view = 화면에 상대를 그리던 서버 틱 (ADR-28)
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
   | { t: "leave" }                                   // 로비에서 직접 나가기, 자리를 유예 없이 뺀다 (§6.5, SPEC Q80)
-  | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음
+  | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음. REACTION_PHASES에서만 전달
 
 type RoomSettings = {
   capacity: number;                       // 2~12
@@ -808,7 +808,7 @@ apps/web/
 │  │                              방 만들기 버튼은 처음부터 누를 수 있고, 토큰 전에 누르면 "확인 중…" 뒤 이어서 만든다 (Home.tsx)
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼. 공유 영역: 공유 창을 열 수 있으면 "친구 초대"(`navigator.share`, 문구 다음 줄에 방 주소를 한 글로, M10-29), 링크 복사, QR은 모바일 폭에서 접어 둔다, M10-13), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침. 카운트다운 시작에 `prefetchStage`로 씬 청크·Phaser를 미리 받는다 — 문제 풀이형은 GameStage가 playing에서야 마운트되므로, M10-3). 카운트다운 숫자·시작·라운드 끝·최종 1위 소리도 여기서 낸다(M10-5), GameStage(남은 시간 바 + 캔버스 + answer 전송),
-│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(받은 반응은 모든 페이즈에서 화면 위쪽에 2.5초, 보내기 버튼 8개 — 현재 꺼 둠)
+│  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(로비·라운드 결과·최종 결과에서만. 받은 반응은 보낸 사람 자리 줄 옆에 2.5초, 줄이 없는 공개 구간·1인 결과만 화면 위쪽. 보내기 버튼 8개)
 │  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·정책 링크·문의 이메일·언어 전환
 │  ├ ClientIntlProvider.tsx       언어 없는 화면의 문구 (§11.4). 설정 창이 그 자리에서 언어를 바꾸는 `LocaleSetterContext`
 │  ├ SettingsMenu.tsx             설정 창 ⚙️ (M10-25): 언어, 효과음·배경음악 음소거 + 음량. 홈·로비·경기 화면 위쪽 (§5 소리)
@@ -838,7 +838,7 @@ apps/web/
    ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(숨김 제외)과 매니페스트 요약 (M6-4)
    ├ seo.ts                       색인 페이지 메타데이터(pageMetadata: canonical·hreflang·OG·Twitter), sitemap 항목, 아이콘, 검색 등록 소유확인 태그, 방 초대·`/` 미리보기 문구 (M6-6·M10-1·M10-2·M6-18)
    ├ policy.ts                    정책 페이지 이메일·시행일, 본문 링크 조각 (M6-5)
-   ├ reactions.ts                 이모지 반응 글자·이름, 표시 시간·최대 개수 (현재 꺼 둠 → FEATURES.reactions)
+   ├ reactions.ts                 이모지 반응 그림 경로(public/reactions), 표시 시간·최대 개수
    └ i18n/
 ```
 
@@ -986,6 +986,7 @@ apps/web/
 
 | ADR-48 | 한 사람의 수가 모두의 판을 바꾸는 판형 게임(땅따먹기)은 `BoardRules`의 선택 훅 **`shared`·`share`(공유 판)**로 둔다. 서버는 받은 순서대로 반영해 공유 판과 사람별 ack를 50ms 묶음 `board` 메시지로 보내고, 브라우저는 서버 판 위에 ack 뒤의 내 수를 같은 함수로 겹쳐 그린다. 판 크기에 쓰는 경기 시작 인원은 `round.players`로 보내고, 제한시간 뒤 받는 여유는 매니페스트 `lateMs`로 둔다. `PROTOCOL_VERSION` 10 (SPEC M5-85, Q119·Q122·Q123) | 각자 진행형(`lane`) + 공유 사건(ADR-36), 한 무대형(`realtime`), 수마다 바로 보내기, 처음 판도 보내기, 라운드 시작 인원으로 판 만들기 | 칸을 누르는 게임은 몸이 없어 걸음 시계·틱이 필요 없고, 판형은 이미 수를 순서대로 받고 묶어 저장한다. 내 수를 같은 함수로 겹치면 남과 겹치지 않는 한 내 화면은 고쳐지지 않는다 (누르자마자 색이 바뀐다, 사용자 요구). 수마다 보내면 12명이 연타할 때 나가는 메시지가 사람 수의 제곱으로 늘고, 50ms면 화면 반영 지연이 한 프레임 수준이다. 처음 판은 시드로 만들 수 있어 보낼 필요가 없다. 판 크기는 경기 중 사람이 빠져도 시작한 게임 그대로 하는 원칙(SPEC Q19)처럼 경기 동안 그대로 두고, 브라우저가 서버와 같은 인원을 쓰도록 메시지에 싣는다. 대가: 남과 같은 칸을 누르면 최대 왕복 지연 + 50ms 뒤에 내 색이 상대 색으로 고쳐진다 |
 | ADR-49 | 게임 캔버스 비율을 매니페스트 **`stageAspect`**(`"9:16"` 기본, `"3:4"`)로 고를 수 있게 하고, 땅따먹기만 3:4(720×960)로 그린다 (뒤에 파이프 연결도 3:4, SPEC M5-90). 3:4 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춘다. 홈의 작은 그림은 비율을 지켜 넣고 남는 곳을 무대색으로 채운다 (SPEC M5-86, 2026-12-05 사용자 결정, B안) | 판 간격·여백만 줄이기(A안, 칸 +7%), 모든 게임을 3:4로(다른 게임 배치·스크린샷·숫자패드 자리를 다 다시 잡아야 한다) | 폰 실측(2026-12-05)에서 9:16 틀이 높이에 맞춰 화면 너비의 81%만 쓰고 아래 1/4이 비어, 6×6 칸이 약 35pt(8×8 약 26pt)로 누르기 작았다. 3:4는 너비를 다 써 2명 폰 화면 E2E에서 칸 약 55px. 대가: 세로가 긴 화면(주소창이 없는 앱 등)에서는 틀 위아래가 남고, 3:4 게임은 화면 아래 터치 버튼을 둘 자리가 좁다 (땅따먹기는 터치 버튼 없음) |
+| ADR-50 | 이모지 반응은 **로비·라운드 결과(공개 구간 포함)·최종 결과에서만** 주고받고(`REACTION_PHASES`, 서버가 판정), 받은 반응은 **보낸 사람 자리 줄(로비 참가자, 결과표) 옆**에 띄운다. 그림은 유니코드 대신 제작 그림 8종(시안 C 낙서 손그림), id `like`·`clown`은 `tease`·`smirk`로 바꾸고 `PROTOCOL_VERSION` 11 (SPEC M7-14, Q30, 2026-12-06 사용자 결정) | 경기 네 페이즈 모두 허용(M3-11), 웹에서만 바를 숨기기, 화면 위쪽 알약 표시 유지, id는 그대로 두고 그림만 바꾸기 | 플레이 중 반응은 게임 화면을 가리고 집중을 깨며 DO 메시지만 늘린다. 웹에서만 숨기면 직접 보내는 클라이언트에는 그대로 퍼진다. 누가 보냈는지 자리에서 바로 보여야 놀리는 맛이 난다. 공개 구간은 게임 화면이 떠 있어 줄이 없으므로 그때와 1인 결과만 위쪽에 띄운다. id를 그대로 두면 이름과 그림 뜻이 어긋난다. 대가: 구버전 클라이언트는 `upgradeRequired`로 새로고침해야 한다 |
 
 ---
 

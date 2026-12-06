@@ -107,6 +107,29 @@ html.locale-pending body {
   }
 }
 
+/* 받은 이모지 반응이 튀어나오는 움직임 (SPEC Q30, components/room/Reactions.tsx).
+   움직임 줄이기를 켠 사람에게는 움직이지 않고 그냥 보인다 */
+.reaction-pop {
+  animation: reaction-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes reaction-pop {
+  from {
+    transform: scale(0.2) rotate(-20deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-pop {
+    animation: none;
+  }
+}
+
 /* 모달(로비 게임 고르기 시트 등)이 열려 있으면 뒤 화면이 스크롤되지 않게 한다 */
 html:has(dialog[open]) {
   overflow: hidden;
