@@ -5,6 +5,7 @@ import {
   MAX_PLAYERS,
   RANDOM_GAME,
   REACTION_LIMIT,
+  reactionsOpen,
   type ClientMsg,
   type EmojiId,
   type GameRegistry,
@@ -312,10 +313,12 @@ export const events: Record<string, EventHandler> = {
 };
 
 /**
- * 이모지 반응: 자리가 있는 참가자의 반응을 보낸 사람 포함 모두에게 알린다. 로비·경기 중 모두 받는다 (SPEC Q8·Q30).
+ * 이모지 반응: 자리가 있는 참가자의 반응을 보낸 사람 포함 모두에게 알린다 (SPEC Q8·Q30).
+ * 로비·라운드 결과·최종 결과(REACTION_PHASES)에서만 받고, 카운트다운·플레이 중에는 에러 없이 버린다 (M7-14).
  * 저장하지 않는다. 횟수 제한은 연결 단위라 GameRoom이 {@link ReactionLimiter}로 먼저 거른다
  */
 export function react(ctx: RoomContext, player: Player, e: EmojiId): void {
+  if (!reactionsOpen(ctx.state.phase)) return;
   if (!ctx.state.players.some((p) => p.id === player.playerId)) return;
   ctx.broadcast({ t: "reaction", from: player.playerId, e });
 }

@@ -3,6 +3,6 @@
 // 타입 검사와 린트가 다시 켤 코드를 죽은 코드로 보기 때문이다
 
 export const FEATURES: { readonly reactions: boolean } = {
-  /** 이모지 반응 (SPEC Q8·Q30). M2-18에서 껐고, 다시 켤지는 M7-14에서 정한다 */
-  reactions: false,
+  /** 이모지 반응 (SPEC Q8·Q30). M2-18에서 껐다가 M7-14에서 다시 켰다 */
+  reactions: true,
 };

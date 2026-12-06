@@ -15,7 +15,7 @@ import { useRemainingMs } from "../../lib/useRemaining";
 import type { AppMsg } from "../../lib/ws";
 import { SettingsMenu } from "../SettingsMenu";
 import { GameStage, prefetchStage, wideStage } from "./GameStage";
-import { ReactionBar } from "./Reactions";
+import { ReactionBar, ReactionOverlay } from "./Reactions";
 import { FinalResult, RoundResult } from "./Results";
 
 // 경기 화면 (ARCHITECTURE §6.2). 페이즈는 서버가 정하고 화면은 거기에 맞춰 바꾸기만 한다.
@@ -94,11 +94,12 @@ export function MatchScreen({
       </header>
 
       {/*
-        반응 보내기는 경기 네 페이즈 모두 같은 자리(화면 위쪽)에 둔다 (M3-11).
-        아래쪽은 TouchControls가 화면 너비 전체를 fixed로 쓰므로 거기 두면 조작과 겹친다.
-        받은 반응(ReactionOverlay)도 위쪽에 뜬다 (SPEC Q30)
+        반응 보내기는 라운드 결과(공개 구간 포함)·최종 결과에서만 머리말 아래에 나온다 (SPEC Q30, M7-14).
+        카운트다운·플레이 중에는 ReactionBar가 스스로 그리지 않아 게임 화면 높이가 그대로다.
+        받은 반응은 결과표 줄 옆(ReactionBubble)에 뜨고, 줄이 없는 공개 구간·1인 결과에서만 위쪽(ReactionOverlay)에 뜬다
       */}
       <ReactionBar send={send} />
+      {(revealing || view.players.length === 1) && <ReactionOverlay />}
 
       {view.phase === "countdown" && !ready && (
         <Countdown view={view} endsAt={introEndsAt} serverNow={serverNow} />

@@ -1,7 +1,8 @@
-// M2-13: 이모지 반응 (정해진 목록만, 연결당 초당 3회, 로비·경기 중 모두)
+// M2-13: 이모지 반응 (정해진 목록만, 연결당 초당 3회)
+// M7-14: 로비·라운드 결과·최종 결과에서만 받는다 (REACTION_PHASES). 카운트다운·플레이 중에는 아무에게도 알리지 않는다
 // M2-18: FEATURES.reactions가 꺼져 있으면 아래 "이모지 반응"은 건너뛰고 "비활성화"만 돈다. 다시 켜면 그대로 돌아온다
 import { runInDurableObject } from "cloudflare:test";
-import { FEATURES, REACTION_LIMIT } from "@hocade/shared";
+import { FEATURES, REACTION_LIMIT, type RoomPhase } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import type { RoomState } from "../room/context";
 import type { GameRoom } from "../room/GameRoom";
@@ -44,13 +45,39 @@ describe.skipIf(!FEATURES.reactions)("이모지 반응", () => {
     expect(await alice.next()).toEqual({ t: "reaction", from: "g_alice", e: "clap" });
   });
 
-  it("경기 중에도 받는다", async () => {
-    const { roomId, alice, bob } = await roomWithAliceAndBob();
+  async function setPhase(roomId: string, phase: RoomPhase) {
     await runInDurableObject(roomStub(roomId), (instance: GameRoom) => {
-      (instance as unknown as { state: RoomState }).state.phase = "playing";
+      (instance as unknown as { state: RoomState }).state.phase = phase;
     });
+  }
+
+  it.each(["roundResult", "final"] as const)("%s에서도 받는다", async (phase) => {
+    const { roomId, alice, bob } = await roomWithAliceAndBob();
+    await setPhase(roomId, phase);
     bob.send({ t: "react", e: "poop" });
     expect(await alice.next()).toEqual({ t: "reaction", from: "g_bob", e: "poop" });
+  });
+
+  it.each(["countdown", "playing"] as const)(
+    "%s에서는 아무에게도 알리지 않고, 에러 없이 연결은 그대로 산다",
+    async (phase) => {
+      const { roomId, alice, bob } = await roomWithAliceAndBob();
+      await setPhase(roomId, phase);
+      bob.send({ t: "react", e: "tease" });
+      await flush(bob, 1); // pong이 오면 react는 이미 처리(무시)됐다
+      await flush(alice, 2);
+      expect(reactions(alice)).toEqual([]);
+      expect(reactions(bob)).toEqual([]);
+      expect(bob.received.filter((m) => (m as { t: string }).t === "error")).toEqual([]);
+    },
+  );
+
+  it("이전 id(like·clown)는 목록 밖이라 badMessage로 거부한다 (PROTOCOL_VERSION 11)", async () => {
+    const { alice } = await roomWithAliceAndBob();
+    alice.send({ t: "react", e: "like" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badMessage" });
+    alice.send({ t: "react", e: "clown" });
+    expect(await alice.next()).toEqual({ t: "error", code: "badMessage" });
   });
 
   it("목록 밖 이모지·자유 텍스트는 badMessage로 거부하고 아무에게도 알리지 않는다", async () => {

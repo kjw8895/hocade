@@ -266,8 +266,7 @@ test("경기 중에 오면 기다렸다가 로비로 돌아올 때 자동 입장
 });
 
 // M3-10: 카운트다운 동안 이번 게임의 이름·목표·조작법을 보여 준다
-// M3-11: 경기 중에도 반응을 보낼 수 있고, 보내기 바가 터치 조작 영역과 겹치지 않는다
-//        (M2-18로 꺼 두면 바가 아예 없는지만 본다. 다시 켜면 아래 반응 확인이 그대로 돌아온다)
+// M7-14: 이모지 반응은 카운트다운·플레이 중에는 없고, 라운드 결과·최종 결과에서 결과표 줄 옆에 뜬다 (SPEC Q30)
 test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) => {
   // 손가락이 주 입력인 기기로 본다: 이때만 TouchControls가 조이스틱·버튼을 그린다
   const host = await freshPage(browser, { device: devices["Pixel 7"] });
@@ -293,27 +292,33 @@ test("경기 중 게임 설명과 이모지 반응", async ({ browser }, info) =
   await expect(host.getByTestId("game-intro-note")).toHaveCount(0);
   await host.screenshot({ path: info.outputPath("intro.png") });
 
-  // M3-11: 경기 중(플레이)에 보낸 반응이 상대 화면에 뜬다
+  // M7-14: 카운트다운·플레이 중에는 반응 보내기 바가 없다 (SPEC Q30)
+  const bar = (page: Page) => page.getByRole("group", { name: "반응 보내기" });
+  await expect(bar(host)).toHaveCount(0);
   await waitPhase([host, guest], "playing");
   await expect(host.locator("[data-testid=game-canvas] canvas")).toHaveCount(1, {
     timeout: CANVAS_TIMEOUT,
   });
-  if (FEATURES.reactions) {
-    await host
-      .getByRole("group", { name: "반응 보내기" })
-      .getByRole("button", { name: "박수" })
-      .click();
-    await expect(guest.locator('[data-reaction="clap"][data-from="앨리스"]')).toBeVisible();
-
-    // 반응 바가 손가락으로 조작하는 영역과 겹치지 않는다.
-    // 구구단은 number 액션이라 터치 버튼이 따로 없고 숫자패드를 씬이 캔버스 안에 그린다 (ARCHITECTURE §11.3)
-    const bar = await host.getByRole("group", { name: "반응 보내기" }).boundingBox();
-    const canvas = await host.locator("[data-testid=game-canvas] canvas").boundingBox();
-    expect(bar).not.toBeNull();
-    expect(canvas).not.toBeNull();
-    expect(bar!.y + bar!.height).toBeLessThanOrEqual(canvas!.y);
-  } else {
-    await expect(host.getByRole("group", { name: "반응 보내기" })).toHaveCount(0);
-  }
+  await expect(bar(host)).toHaveCount(0);
   await host.screenshot({ path: info.outputPath("mobile-playing.png") });
+
+  // 라운드 결과: 보낸 반응이 상대 화면 결과표의 보낸 사람 줄 옆에 뜬다
+  await waitPhase([host, guest], "roundResult");
+  if (FEATURES.reactions) {
+    await bar(host).getByRole("button", { name: "박수" }).click();
+    await expect(
+      guest.locator('[data-testid=scoreboard] [data-player="앨리스"] [data-reaction="clap"]'),
+    ).toBeVisible();
+    await host.screenshot({ path: info.outputPath("mobile-round-result-reaction.png") });
+
+    // 최종 결과: 시상대 줄 옆에도 뜬다
+    await waitPhase([host, guest], "final");
+    await bar(guest).getByRole("button", { name: "메롱" }).click();
+    await expect(
+      host.locator('[data-testid=podium] [data-player="밥"] [data-reaction="tease"]'),
+    ).toBeVisible();
+    await host.screenshot({ path: info.outputPath("mobile-final-reaction.png") });
+  } else {
+    await expect(bar(host)).toHaveCount(0);
+  }
 });

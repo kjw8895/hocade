@@ -157,14 +157,14 @@
   },
   "reactions": {
     "bar": "Send a reaction",
-    "like": "Nice",
-    "laugh": "Funny",
+    "tease": "Nyah nyah",
+    "laugh": "LOL",
     "scream": "Shocked",
-    "cry": "Crying",
+    "cry": "Sobbing",
     "think": "Hmm",
     "clap": "Clap",
     "poop": "Poop",
-    "clown": "Clown"
+    "smirk": "Smirk"
   },
   "value": {
     "points": "{value} pts",

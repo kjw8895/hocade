@@ -7,6 +7,7 @@ import {
   normalizeRoomCode,
   parseClientMsg,
   parseServerMsg,
+  reactionsOpen,
 } from "./protocol";
 
 const raw = (v: unknown) => JSON.stringify(v);
@@ -128,6 +129,8 @@ describe("parseClientMsg — 거부", () => {
     ["kick: target에 공백", { t: "kick", target: "g abc" }],
     ["react: 자유 텍스트", { t: "react", e: "안녕하세요 여러분" }],
     ["react: 목록 밖 이모지", { t: "react", e: "fire" }],
+    ["react: 이전 id like (11에서 tease로 바뀜)", { t: "react", e: "like" }],
+    ["react: 이전 id clown (11에서 smirk로 바뀜)", { t: "react", e: "clown" }],
   ])("%s", (_name, msg) => {
     expect(parseClientMsg(raw(msg))).toBeNull();
   });
@@ -256,4 +259,16 @@ describe("방 코드", () => {
       expect(normalizeRoomCode(input)).toBeNull();
     },
   );
+});
+
+describe("reactionsOpen (SPEC Q30, M7-14)", () => {
+  it.each([
+    ["lobby", true],
+    ["countdown", false],
+    ["playing", false],
+    ["roundResult", true],
+    ["final", true],
+  ] as const)("%s → %s", (phase, open) => {
+    expect(reactionsOpen(phase)).toBe(open);
+  });
 });

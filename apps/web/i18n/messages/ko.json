@@ -157,14 +157,14 @@
   },
   "reactions": {
     "bar": "반응 보내기",
-    "like": "좋아요",
-    "laugh": "웃겨요",
-    "scream": "깜짝",
-    "cry": "눈물",
-    "think": "고민",
+    "tease": "메롱",
+    "laugh": "빵 터짐",
+    "scream": "경악",
+    "cry": "오열",
+    "think": "갸우뚱",
     "clap": "박수",
     "poop": "똥",
-    "clown": "광대"
+    "smirk": "피식"
   },
   "value": {
     "points": "{value}점",

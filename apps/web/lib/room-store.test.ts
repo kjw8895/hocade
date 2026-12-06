@@ -124,7 +124,7 @@ describe("useRoomStore", () => {
       expect(useRoomStore.getState().reactions).toEqual([]);
 
       for (let i = 0; i < REACTION_MAX_SHOWN + 3; i++) {
-        store.receive({ t: "reaction", from: `g_${i}`, e: "like" });
+        store.receive({ t: "reaction", from: `g_${i}`, e: "tease" });
       }
       const froms = useRoomStore.getState().reactions.map((r) => r.from);
       expect(froms).toHaveLength(REACTION_MAX_SHOWN);

@@ -6,8 +6,9 @@ import { z } from "zod";
  * 8: 로비 나가기 `leave` (SPEC M5-56) — 이전 서버는 모르는 메시지라 badMessage로 거부한다
  * 9: 설정 `excluded`(무작위에서 뺄 게임, SPEC M5-74)
  * 10: 판형 공유 판 `board`, round `players`(경기 시작 인원) (SPEC M5-85, ADR-48)
+ * 11: 이모지 반응 id `like`→`tease`, `clown`→`smirk`, 반응은 로비·라운드 결과·최종 결과에서만 (SPEC M7-14, Q30)
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -20,16 +21,16 @@ export const PlayerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** 게임 id ("gugudan") 또는 "random" */
 const GameIdSchema = z.string().regex(/^[a-z0-9-]{1,32}$/);
 const DifficultySchema = z.string().regex(/^[a-z0-9-]{1,16}$/);
-/** 이모지 반응 8종 (SPEC Q30). 화면에 그릴 글자는 웹 lib/reactions.ts */
+/** 이모지 반응 8종 (SPEC Q30). 화면에 그릴 그림은 웹 lib/reactions.ts */
 export const EMOJI_IDS = [
-  "like",
+  "tease",
   "laugh",
   "scream",
   "cry",
   "think",
   "clap",
   "poop",
-  "clown",
+  "smirk",
 ] as const;
 export const EmojiIdSchema = z.enum(EMOJI_IDS);
 export type EmojiId = z.infer<typeof EmojiIdSchema>;
@@ -115,6 +116,13 @@ export type ClientMsg = z.infer<typeof ClientMsgSchema>;
 
 export const RoomPhaseSchema = z.enum(["lobby", "countdown", "playing", "roundResult", "final"]);
 export type RoomPhase = z.infer<typeof RoomPhaseSchema>;
+
+/**
+ * 이모지 반응을 보내고 받는 페이즈 (SPEC Q30, M7-14). 카운트다운·플레이 중에는 없다.
+ * 라운드 결과는 앞부분 공개 구간(manifest.revealSec)까지 포함한다. 서버 판정과 웹 표시가 같은 목록을 읽는다
+ */
+export const REACTION_PHASES: readonly RoomPhase[] = ["lobby", "roundResult", "final"];
+export const reactionsOpen = (phase: RoomPhase): boolean => REACTION_PHASES.includes(phase);
 
 export const RoomPlayerSchema = z.object({
   id: PlayerIdSchema,
