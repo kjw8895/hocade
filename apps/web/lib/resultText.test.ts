@@ -111,6 +111,13 @@ describe("describeEntry (M5-63: 눈치 숫자, metric number + 게임 탈락 문
     expect(formatEntry("pipe-connect", { value: 23_450 }, t)).toBe("23.45초");
   });
 
+  it("도형 맞추기: 시간 안에 못 채우면 못 채웠어요 (게임 문구 noPlayLabel), 채웠으면 시간", () => {
+    const out = { value: 0, eliminated: true as const };
+    expect(formatEntry("shape-fit", out, t)).toBe("못 채웠어요");
+    expect(formatEntry("shape-fit", out, t, "en")).toBe("Not filled");
+    expect(formatEntry("shape-fit", { value: 23_450 }, t)).toBe("23.45초");
+  });
+
   it("게임 문구가 없는 게임은 그대로 탈락", () => {
     expect(formatEntry("ten-seconds", { value: 1, record: 10_100, eliminated: true }, t)).toBe(
       "10.10초 · 탈락",

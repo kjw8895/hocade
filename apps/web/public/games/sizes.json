@@ -13,5 +13,6 @@
   "unique-pick": [630, 1120],
   "block-roll": [630, 1120],
   "tile-grab": [624, 832],
-  "pipe-connect": [624, 832]
+  "pipe-connect": [624, 832],
+  "shape-fit": [624, 832]
 }

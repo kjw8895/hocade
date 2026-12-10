@@ -19,9 +19,11 @@ const WAIT_MS: Record<string, number> = {
   "tile-grab": 6_000,
 };
 
-/** 혼자 화면으로는 게임이 드러나지 않는 데모에 붙일 주소 뒤 (땅따먹기: 봇과 함께 칠한 판) */
+/** 혼자 화면으로는 게임이 드러나지 않는 데모에 붙일 주소 뒤 (땅따먹기: 봇과 함께 칠한 판, 도형 맞추기: 삼각형 판) */
 const QUERY: Record<string, string> = {
   "tile-grab": "?players=4",
+  // 사진처럼 삼각형 칸이 나오는 시드 (보통 판, 시드 1000은 사각형)
+  "shape-fit": "?seed=1001",
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */

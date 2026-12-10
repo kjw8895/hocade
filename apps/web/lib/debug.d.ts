@@ -30,6 +30,8 @@ declare global {
       blockRoll?: () => unknown;
       tileGrab?: () => unknown;
       pipeConnect?: () => unknown;
+      /** 도형 맞추기 데모: 로컬 루프 진행 + 씬이 알린 보관함 방향 (M5-93) */
+      shapeFit?: () => unknown;
     };
   }
 }
