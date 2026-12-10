@@ -44,7 +44,7 @@ export interface ShapeFitConfig {
   maxTries: number;
 }
 
-// 임시값 (SPEC Q128, M5-94에서 사용자가 판을 보고 확정)
+// 판 생성 값 (SPEC Q128, 2026-12-10 사용자 결정. 판 보기 /dev/shape-fit/boards로 확인, M5-94)
 export const CONFIGS = {
   normal: {
     squareSize: 6,
@@ -427,6 +427,25 @@ function parseMove(
   return { p, pl: [m.r as number, m.x as number, m.y as number] };
 }
 
+/**
+ * rules.board의 본체. 판과 함께 몇 번 만들었는지(tries, 1이면 처음 판이 기준을 채움)와 기준을 채웠는지(ok)를 돌려준다.
+ * 판 보기·측정(데모 /dev/shape-fit/boards, SPEC M5-94)이 다시 만든 비율을 잴 때 쓴다
+ */
+export function buildBoard(
+  rng: Rng,
+  cfg: ShapeFitConfig,
+): { board: ShapeFitBoard; tries: number; ok: boolean } {
+  // 칸 종류는 먼저 한 번 고른다: 다시 만들 때마다 고르면 기준을 맞추기 어려운 쪽(삼각형)이 덜 나온다
+  const kind: GridKind = rng.int(0, 99) < cfg.triPct ? "tri" : "square";
+  let best: Built | null = null;
+  for (let i = 0; i < cfg.maxTries; i++) {
+    const b = buildOnce(rng, cfg, kind);
+    if (b.gap === 0) return { board: b.board, tries: i + 1, ok: true };
+    if (best === null || b.gap < best.gap) best = b;
+  }
+  return { board: best!.board, tries: cfg.maxTries, ok: false };
+}
+
 export const rules = {
   config(difficulty: string): ShapeFitConfig {
     return CONFIGS[difficulty as ShapeFitDifficulty] ?? CONFIGS[manifest.defaultDifficulty];
@@ -437,15 +456,7 @@ export const rules = {
    * 같은 난수를 이어 써서 다시 만든다. maxTries번 안에 못 찾으면 기준에 가장 가까운 판 (같으면 먼저 나온 것)
    */
   board(rng: Rng, cfg: ShapeFitConfig): ShapeFitBoard {
-    // 칸 종류는 먼저 한 번 고른다: 다시 만들 때마다 고르면 기준을 맞추기 어려운 쪽(삼각형)이 덜 나온다
-    const kind: GridKind = rng.int(0, 99) < cfg.triPct ? "tri" : "square";
-    let best: Built | null = null;
-    for (let i = 0; i < cfg.maxTries; i++) {
-      const b = buildOnce(rng, cfg, kind);
-      if (b.gap === 0) return b.board;
-      if (best === null || b.gap < best.gap) best = b;
-    }
-    return best!.board;
+    return buildBoard(rng, cfg).board;
   },
 
   start(board: ShapeFitBoard): ShapeFitPlay {
