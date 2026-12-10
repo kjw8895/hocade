@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalKey, type Cell, isBar, key, shapeKey, square, turn } from "./grid";
 import { manifest } from "./manifest";
 import {
+  buildBoard,
   CONFIGS,
   countSolutions,
   gridOf,
@@ -60,29 +61,38 @@ describe("도형 맞추기 판", () => {
   it.each([
     ["보통", CONFIGS.normal],
     ["어려움", CONFIGS.hard],
-  ] as const)("%s: 정답대로 놓으면 다 차고, 판이 기준을 채운다", (_name, cfg) => {
-    for (const b of boards(cfg, 40)) {
-      const g = gridOf(b);
-      expect(b.target).toHaveLength(cfg.cells);
-      expect(b.pieces.length).toBeGreaterThanOrEqual(cfg.pieces[0]);
-      expect(b.pieces.length).toBeLessThanOrEqual(cfg.pieces[1]);
-      for (const piece of b.pieces) {
-        expect(piece.length).toBeGreaterThanOrEqual(cfg.pieceSize[0]);
-        expect(piece.length).toBeLessThanOrEqual(cfg.pieceSize[1]);
+  ] as const)(
+    "%s: 시드 300개 모두 기준을 채우고(다시 만들기 안에서), 정답대로 놓으면 다 찬다",
+    (_name, cfg) => {
+      for (let seed = 1; seed <= 300; seed++) {
+        const built = buildBoard(createRng(seed), cfg);
+        expect(built.ok, `시드 ${seed}`).toBe(true);
+        expect(built.tries).toBeLessThanOrEqual(cfg.maxTries);
+        // rules.board는 buildBoard의 판 그대로
+        expect(rules.board(createRng(seed), cfg)).toEqual(built.board);
+        const b = built.board;
+        const g = gridOf(b);
+        expect(b.target).toHaveLength(cfg.cells);
+        expect(b.pieces.length).toBeGreaterThanOrEqual(cfg.pieces[0]);
+        expect(b.pieces.length).toBeLessThanOrEqual(cfg.pieces[1]);
+        for (const piece of b.pieces) {
+          expect(piece.length).toBeGreaterThanOrEqual(cfg.pieceSize[0]);
+          expect(piece.length).toBeLessThanOrEqual(cfg.pieceSize[1]);
+        }
+        // 막대 1개 이하, 돌려서 같은 모양 없음
+        expect(b.pieces.filter((p) => isBar(g, p)).length).toBeLessThanOrEqual(1);
+        expect(new Set(b.pieces.map((p) => canonicalKey(g, p))).size).toBe(b.pieces.length);
+        // 풀이 1개 이상 maxSolutions 이하 (정답이 있으므로 0은 없다)
+        expect(b.solutions).toBeGreaterThanOrEqual(1);
+        expect(b.solutions).toBeLessThanOrEqual(cfg.maxSolutions);
+        // 정답 칸이 목표 모양을 빈틈없이 한 번씩 덮는다
+        const covered = b.answer.flatMap((pl, p) => pieceCells(b, p, pl)).map(key);
+        expect(new Set(covered).size).toBe(covered.length);
+        expect([...covered].sort()).toEqual(b.target.map(key).sort());
+        expect(solve(b).doneAt).toBe(1_000);
       }
-      // 막대 1개 이하, 돌려서 같은 모양 없음
-      expect(b.pieces.filter((p) => isBar(g, p)).length).toBeLessThanOrEqual(1);
-      expect(new Set(b.pieces.map((p) => canonicalKey(g, p))).size).toBe(b.pieces.length);
-      // 풀이 1개 이상 maxSolutions 이하 (정답이 있으므로 0은 없다)
-      expect(b.solutions).toBeGreaterThanOrEqual(1);
-      expect(b.solutions).toBeLessThanOrEqual(cfg.maxSolutions);
-      // 정답 칸이 목표 모양을 빈틈없이 한 번씩 덮는다
-      const covered = b.answer.flatMap((pl, p) => pieceCells(b, p, pl)).map(key);
-      expect(new Set(covered).size).toBe(covered.length);
-      expect([...covered].sort()).toEqual(b.target.map(key).sort());
-      expect(solve(b).doneAt).toBe(1_000);
-    }
-  });
+    },
+  );
 
   it("처음 방향은 정답 방향과 다르다 (돌려도 같은 모양인 조각만 빼고)", () => {
     for (const b of boards(CONFIGS.normal, 20)) {

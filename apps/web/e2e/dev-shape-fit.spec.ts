@@ -26,6 +26,7 @@ const boardOf = (seed: number, difficulty = "normal") =>
   rules.board(createRng(seed), rules.config(difficulty)) as ShapeFitBoard;
 
 interface Progress {
+  seed: number;
   q: number;
   play: ShapeFitPlay;
   endsAt: number | null;
@@ -195,4 +196,26 @@ test("어려움·2명(?players=2): 조각이 5~6개이고 다 채우면 시간 �
     timeout: manifest.allDoneEndSec * 1000 + 3_000,
   });
   await expect(page.getByTestId("result-value")).toHaveText(/^\d+\.\d{2}초$/);
+});
+
+test("판 보기(M5-94): 네 묶음 측정 표에 기준 밖 0, 판을 누르면 그 시드·난이도로 플레이 데모가 열린다", async ({
+  page,
+}) => {
+  await page.goto("/dev/shape-fit/boards");
+  await expect(page.getByTestId("shape-fit-stats")).toBeVisible({ timeout: 30_000 });
+  for (const d of ["normal", "hard"])
+    for (const k of ["square", "tri"]) {
+      // 열: 묶음, 판, 생성 ms, 한 번에 성공, 다시 만든 횟수, 기준 밖, …
+      const row = page.getByTestId(`stats-${d}-${k}`);
+      await expect(row.locator("td").nth(5)).toHaveText("0");
+    }
+  // 어려움 사각형 첫 판(시드 1)을 누르면 플레이 데모가 어려움·시드 1로 열린다
+  await page.getByTestId("board-hard-1").click();
+  await expect(page).toHaveURL(/\/dev\/shape-fit\?seed=1&difficulty=hard$/);
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  const board = boardOf(1, "hard");
+  await expect.poll(async () => (await state(page))?.seed).toBe(1);
+  // 어려움 판의 조각 수 (보통 시드 1은 4개라 난이도가 바뀌었는지 가린다)
+  expect(board.pieces.length).not.toBe(boardOf(1).pieces.length);
+  await expect.poll(async () => (await state(page))?.play.at.length).toBe(board.pieces.length);
 });

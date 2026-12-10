@@ -15,7 +15,8 @@ import { formatEntry } from "../../../../lib/resultText";
 
 // 도형 맞추기 데모: 서버 없이 플레이 (SPEC M5-93). 판형(문제 풀이형): 조각 하나를 놓거나 빼는 것이 수 하나.
 // 다 채우면 로컬 루프도 서버처럼 5초 뒤 채점한다 (allDoneEndSec, SPEC M5-69).
-// ?seed=N: 첫 판 시드 (기본 1000, 사각형·삼각형 판을 골라 보는 용도). ?players=N(2~12): 가만히 있는 봇 N-1명과 함께
+// ?seed=N: 첫 판 시드 (기본 1000, 사각형·삼각형 판을 골라 보는 용도). ?difficulty=hard: 처음 난이도 (판 보기 /dev/shape-fit/boards에서 연다).
+// ?players=N(2~12): 가만히 있는 봇 N-1명과 함께
 // (기다리는 글·1명이 아닌 화면 확인용. 봇은 채우지 않으므로 채점은 제한시간에)
 const { manifest, rules } = games["shape-fit"];
 const ME = "p0";
@@ -45,6 +46,8 @@ export default function ShapeFitDemoPage() {
     const q = new URLSearchParams(window.location.search);
     const seed = Number(q.get("seed"));
     const n = Number(q.get("players"));
+    const d = q.get("difficulty");
+    if (d !== null && manifest.difficulties.includes(d as never)) setDifficulty(d);
     setParams({
       seed: q.has("seed") && Number.isInteger(seed) ? seed : BASE_SEED,
       count: Number.isInteger(n) && n >= 2 && n <= manifest.players.max ? n : 1,
