@@ -5,6 +5,7 @@ import {
   MAX_ROUNDS,
   MIN_CAPACITY,
   RANDOM_GAME,
+  roomDifficultiesOf,
   selectableGames,
   type RoomSettings,
 } from "@hocade/shared";
@@ -21,9 +22,9 @@ export const SELECTABLE_GAMES = selectableGames(games, SHOW_HIDDEN_GAMES);
 /** 라운드 게임 선택지 id: 무작위 + 고를 수 있는 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
 export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(SELECTABLE_GAMES)];
 
-/** 난이도 선택지 id: 고를 수 있는 게임들이 가진 값 */
+/** 난이도 선택지 id: 고를 수 있는 게임들이 가진 값 중 방 난이도(보통·어려움, SPEC Q130). 서버 settingsAllowed와 같은 기준 */
 export const DIFFICULTY_IDS: string[] = [
-  ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => g.manifest.difficulties)),
+  ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => roomDifficultiesOf(g.manifest))),
 ];
 
 /** 게임 i18n 한 벌. name·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */
@@ -36,12 +37,13 @@ function textOf(id: string, lang: Locale): GameText | undefined {
 }
 
 /**
- * 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
+ * 방에서 고를 수 있는 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
+ * 오늘의 도전 전용 난이도(매우 어려움, Q130)는 세지 않는다.
  * 무작위 라운드는 어느 게임이 나올지 라운드 시작 때 정해지므로 알 수 없다 → false
  */
 export function isDifficultyFixed(gameId: string): boolean {
   const game = games[gameId as keyof typeof games];
-  return game !== undefined && game.manifest.difficulties.length === 1;
+  return game !== undefined && roomDifficultiesOf(game.manifest).length <= 1;
 }
 
 /**

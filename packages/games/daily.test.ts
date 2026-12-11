@@ -1,4 +1,5 @@
 // 오늘의 도전 정의 (SPEC M10-9)
+import { ROOM_DIFFICULTIES } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import {
   DAILY_DIFFICULTY,
@@ -61,12 +62,12 @@ describe("게임·시드", () => {
     expect(seeds.size).toBe(365 * 3);
   });
 
-  it("어려움·10분", () => {
+  it("매우 어려움·10분 (SPEC M10-47-4)", () => {
     expect(dailyChallenge("2026-12-11", "shape-fit", 7)).toEqual({
       date: "2026-12-11",
       gameId: "shape-fit",
       seed: 7,
-      difficulty: "hard",
+      difficulty: "very-hard",
       durationSec: 600,
     });
     expect(isDailyGame("block-roll")).toBe(true);
@@ -79,15 +80,20 @@ describe("게임·시드", () => {
 });
 
 describe("대상 게임 조건", () => {
-  it.each(DAILY_GAMES)("%s: 판형, 1명 가능, 어려움 있음, 시간 채점, done 훅 있음", (id) => {
+  it.each(DAILY_GAMES)("%s: 판형, 1명 가능, 매우 어려움 있음, 시간 채점, done 훅 있음", (id) => {
     const { manifest } = games[id];
     expect({
       kind: manifest.kind,
       solo: manifest.players.min <= 1,
-      hard: (manifest.difficulties as readonly string[]).includes(DAILY_DIFFICULTY),
+      veryHard: (manifest.difficulties as readonly string[]).includes(DAILY_DIFFICULTY),
       metric: manifest.scoring.metric,
       done: typeof dailyRules(id).done,
-    }).toEqual({ kind: "board", solo: true, hard: true, metric: "time", done: "function" });
+    }).toEqual({ kind: "board", solo: true, veryHard: true, metric: "time", done: "function" });
+  });
+
+  it("오늘의 도전 난이도는 방에서 고를 수 없는 난이도다 (SPEC Q130)", () => {
+    expect(DAILY_DIFFICULTY).toBe("very-hard");
+    expect(ROOM_DIFFICULTIES).not.toContain(DAILY_DIFFICULTY);
   });
 
   it("제한시간은 일반 경기보다 길다", () => {

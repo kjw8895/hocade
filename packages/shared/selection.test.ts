@@ -4,12 +4,14 @@ import type { GameModule } from "./game";
 import { createRng } from "./rng";
 import {
   RANDOM_GAME,
+  ROOM_DIFFICULTIES,
   blockedByExclusion,
   blockedRounds,
   difficultyFor,
   fitsPlayers,
   pickRoundGame,
   randomCandidates,
+  roomDifficultiesOf,
   selectableGames,
   type GameRegistry,
 } from "./selection";
@@ -277,5 +279,20 @@ describe("difficultyFor", () => {
   it("지원하는 난이도는 그대로, 지원하지 않는 난이도는 그 게임의 기본 난이도로 대체한다 (SPEC Q3)", () => {
     expect(difficultyFor(game, "easy")).toBe("easy");
     expect(difficultyFor(game, "hard")).toBe("normal");
+  });
+});
+
+describe("방 난이도 (SPEC Q130)", () => {
+  it("방에서 고를 수 있는 난이도는 보통·어려움뿐이다", () => {
+    expect(ROOM_DIFFICULTIES).toEqual(["normal", "hard"]);
+  });
+
+  it("게임 난이도 중 방 난이도만 manifest 순서대로 남긴다 (매우 어려움은 오늘의 도전 전용)", () => {
+    expect(roomDifficultiesOf({ difficulties: ["normal", "hard", "very-hard"] })).toEqual([
+      "normal",
+      "hard",
+    ]);
+    expect(roomDifficultiesOf({ difficulties: ["normal"] })).toEqual(["normal"]);
+    expect(roomDifficultiesOf({ difficulties: ["very-hard"] })).toEqual([]);
   });
 });

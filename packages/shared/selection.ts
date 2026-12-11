@@ -1,5 +1,5 @@
 // 라운드별 게임 결정과 시작 가능 여부 (ARCHITECTURE §6.3). 서버(match)가 판정하고, 웹은 같은 함수로 시작 버튼을 막는다
-import type { GameModule } from "./game";
+import type { GameManifest, GameModule } from "./game";
 import type { Rng } from "./rng";
 
 /** 무작위 게임 라운드 (SPEC Q14) */
@@ -117,6 +117,17 @@ export function pickRoundGame(
   const times = (id: string) => played.filter((p) => p === id).length;
   const fewest = Math.min(...candidates.map(times));
   return rng.pick(candidates.filter((id) => times(id) === fewest));
+}
+
+/**
+ * 방에서 고를 수 있는 난이도 (SPEC Q130). 게임 manifest에는 이 밖의 난이도가 있을 수 있다:
+ * 매우 어려움(`very-hard`)은 오늘의 도전에서만 쓴다. 방에서 켤 때는 여기에 더한다 (Q132)
+ */
+export const ROOM_DIFFICULTIES: readonly string[] = ["normal", "hard"];
+
+/** 그 게임의 난이도 중 방에서 고를 수 있는 것 (manifest 순서). 로비의 "난이도 고정"·소개 페이지 난이도 칸이 쓴다 */
+export function roomDifficultiesOf(manifest: Pick<GameManifest, "difficulties">): string[] {
+  return manifest.difficulties.filter((d) => ROOM_DIFFICULTIES.includes(d));
 }
 
 /** 게임이 지원하지 않는 난이도는 기본 난이도로 대체한다. 난이도가 하나뿐인 게임은 늘 그 값 (SPEC Q3) */

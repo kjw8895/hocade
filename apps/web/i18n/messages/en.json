@@ -31,7 +31,7 @@
   "daily": {
     "title": "Daily Challenge",
     "pageTitle": "Daily Challenge · hocade",
-    "description": "Solve the same hard puzzle as everyone else each day and race for the fastest time. Only your first try of the day counts.",
+    "description": "Solve the same very hard puzzle as everyone else each day and race for the fastest time. Only your first try of the day counts.",
     "play": "Play",
     "nextIn": "Next challenge in {time}",
     "empty": "No one has finished yet. Be the first.",
@@ -212,7 +212,8 @@
   "difficulty": {
     "easy": "Easy",
     "normal": "Normal",
-    "hard": "Hard"
+    "hard": "Hard",
+    "very-hard": "Very hard"
   },
   "game": {
     "random": "Random",

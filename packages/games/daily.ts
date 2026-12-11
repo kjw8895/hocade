@@ -8,14 +8,15 @@ import { solution, type ShapeFitBoard } from "./shape-fit/rules";
 
 /**
  * 순환 목록. 지난 도전 게임의 다음 게임이 나온다 (nextDailyGame). 게임을 끝에 더하면 순서가 이어진다.
- * 조건: 판형, 1명 가능, 어려움 난이도, 시간 채점 (daily.test.ts가 지킨다)
+ * 조건: 판형, 1명 가능, 매우 어려움 난이도, 시간 채점 (daily.test.ts가 지킨다)
  */
 export const DAILY_GAMES = ["block-roll", "shape-fit"] as const;
 export type DailyGameId = (typeof DAILY_GAMES)[number];
 
 /** 제한시간 10분. 일반 경기의 manifest.durationSec과 별개다 */
 export const DAILY_DURATION_SEC = 600;
-export const DAILY_DIFFICULTY = "hard";
+/** 매우 어려움: 방에서는 고를 수 없고 오늘의 도전에서만 쓴다 (SPEC Q130·M10-47-4, 처음에는 어려움) */
+export const DAILY_DIFFICULTY = "very-hard";
 
 /** 하루가 바뀌는 기준: 한국 시각 00:00 */
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;

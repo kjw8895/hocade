@@ -28,6 +28,17 @@ export interface BlockRollConfig {
 export const CONFIGS = {
   normal: { w: 9, h: 5, walk: 20, fillPct: 45, minMoves: 8, maxMoves: 12, maxTries: 64 },
   hard: { w: 12, h: 7, walk: 34, fillPct: 45, minMoves: 13, maxMoves: Infinity, maxTries: 64 },
+  // 15×9·굴리기 48번·최단 24수 이상 (SPEC Q131. 처음 18수 이상은 플레이해 보니 쉬워 올렸다).
+  // 다시 만들기 256번: 64번이면 시드 300개 중 10판이 24수에 못 미친다
+  "very-hard": {
+    w: 15,
+    h: 9,
+    walk: 48,
+    fillPct: 45,
+    minMoves: 24,
+    maxMoves: Infinity,
+    maxTries: 256,
+  },
 } as const satisfies Record<BlockRollDifficulty, BlockRollConfig>;
 
 export type Dir = "up" | "down" | "left" | "right";

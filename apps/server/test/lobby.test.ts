@@ -143,6 +143,16 @@ describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
     );
   });
 
+  it("매우 어려움은 게임이 가지고 있어도 방에서는 거부한다 (오늘의 도전 전용, SPEC Q130)", () => {
+    expect(games["block-roll"].manifest.difficulties).toContain("very-hard");
+    const veryHard = { ...base, difficulty: "very-hard" };
+    expect(settingsAllowed(open, { ...veryHard, rounds: ["block-roll"] }, 2)).toBe(false);
+    expect(settingsAllowed(open, { ...veryHard, rounds: ["random"] }, 2)).toBe(false);
+    expect(settingsAllowed(open, { ...base, difficulty: "hard", rounds: ["block-roll"] }, 2)).toBe(
+      true,
+    );
+  });
+
   it("뺀 게임: 등록된 게임은 받고, 없는 게임·숨긴 게임·random·중복은 거부한다 (M5-74)", () => {
     const with_ = (excluded: string[]) => ({ ...base, rounds: ["random"], excluded });
     expect(settingsAllowed(open, with_(["maze", "gugudan"]), 2)).toBe(true);

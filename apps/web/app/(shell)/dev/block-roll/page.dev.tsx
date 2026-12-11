@@ -92,7 +92,7 @@ export default function BlockRollDemoPage() {
             className={`rounded px-3 py-1 ${difficulty === d ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-900"}`}
             onClick={() => setDifficulty(d)}
           >
-            {d === "normal" ? "보통" : "어려움"}
+            {d === "normal" ? "보통" : d === "hard" ? "어려움" : "매우 어려움"}
           </button>
         ))}
       </div>

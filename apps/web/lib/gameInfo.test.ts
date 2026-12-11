@@ -52,6 +52,12 @@ describe("gameFacts", () => {
     expect(gameFacts(games["patience-stairs"].manifest).difficulties).toEqual(["normal"]);
     expect(gameFacts(games["patience-stairs"].manifest).kind).toBe("lane");
   });
+
+  it("난이도는 방에서 고를 수 있는 것만 싣는다 (매우 어려움은 오늘의 도전 전용, SPEC Q130)", () => {
+    expect(games["block-roll"].manifest.difficulties).toContain("very-hard");
+    expect(gameFacts(games["block-roll"].manifest).difficulties).toEqual(["normal", "hard"]);
+    expect(gameFacts(games["shape-fit"].manifest).difficulties).toEqual(["normal", "hard"]);
+  });
 });
 
 describe("manifestOf", () => {

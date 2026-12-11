@@ -78,7 +78,7 @@ describe("오늘의 도전 시작", () => {
     expect(typeof first.body.runToken).toBe("string");
     expect(first.body.challenge).toMatchObject({
       date: dailyDateKey(t),
-      difficulty: "hard",
+      difficulty: "very-hard",
       durationSec: 600,
     });
 
