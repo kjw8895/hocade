@@ -268,7 +268,7 @@ function NextIn({ nextAt }: { nextAt: number }) {
   );
 }
 
-/** 결과 (시안 A): 큰 시간 → 순위·완주 인원 → 1~3위(내 줄 강조, 3위 밖이면 4번째 줄에 나) → 연습하기·친구와 방 만들기 */
+/** 결과 (시안 A): 큰 시간 → 순위·완주 인원 → 1~3위(내 줄 강조, 3위 밖이면 4번째 줄에 나) → 연습하기·나가기(홈으로) */
 function Result({
   phase,
   top,
@@ -349,7 +349,7 @@ function Result({
           href={`/${lang}`}
           className="bg-gold text-ink flex min-h-11 flex-1 items-center justify-center rounded-3xl px-4 py-2.5 font-bold shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_2px_0_rgba(255,255,255,0.6),inset_0_-4px_0_var(--color-gold-deep)]"
         >
-          {t("withFriends")}
+          {t("leave")}
         </Link>
       </div>
     </section>
