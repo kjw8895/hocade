@@ -1,4 +1,4 @@
-// M5-68: 블록 굴리기 방 흐름. 2명이 같은 무대(서버 시드)를 각자 풀고, 둘 다 도착하면 제한시간(60초)을 기다리지 않고
+// M5-68: 블록 굴리기 방 흐름. 2명이 같은 무대(서버 시드)를 각자 풀고, 둘 다 도착하면 제한시간(90초)을 기다리지 않고
 // 5초 뒤 라운드가 끝난다 (allDoneEndSec, M5-69). 먼저 넣은 사람이 1등. 진행은 시간이 아니라 상태(보낸 수 q) 도달로 본다
 import type { Page } from "@playwright/test";
 import { games } from "@hocade/games";
@@ -84,7 +84,7 @@ test("2명 블록 굴리기: 둘 다 넣으면 5초 뒤 라운드가 끝나고 �
   await expect.poll(async () => (await moved(guest))?.play.doneAt).not.toBeNull();
   const arrivedAt = Date.now();
 
-  // 둘 다 도착 → 5초 뒤 결과 (제한시간 60초를 기다리지 않는다). 여유를 두되 60초보다 한참 짧게 본다
+  // 둘 다 도착 → 5초 뒤 결과 (제한시간 90초를 기다리지 않는다). 여유를 두되 90초보다 한참 짧게 본다
   await waitPhase(all, "roundResult", manifest.allDoneEndSec * 1000 + 10_000);
   expect(Date.now() - arrivedAt).toBeGreaterThanOrEqual(manifest.allDoneEndSec * 1000 - 1_000);
   const result = host.getByTestId("round-result");

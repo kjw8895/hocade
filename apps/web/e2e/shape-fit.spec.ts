@@ -1,6 +1,6 @@
-// M5-93: 도형 맞추기 방 흐름. 2명이 같은 판(서버 시드)을 각자 채우고, 둘 다 채우면 제한시간(60초)을 기다리지 않고
+// M5-93: 도형 맞추기 방 흐름. 2명이 같은 판(서버 시드)을 각자 채우고, 둘 다 채우면 제한시간(90초)을 기다리지 않고
 // 5초 뒤 라운드가 끝난다 (allDoneEndSec, M5-69). 먼저 채운 사람이 1등이고 결과는 시간으로 보인다.
-// 못 채운 사람의 공동 꼴찌·"못 채웠어요"는 60초를 기다려야 해서 단위 테스트(rules.result, resultText)로 본다.
+// 못 채운 사람의 공동 꼴찌·"못 채웠어요"는 90초를 기다려야 해서 단위 테스트(rules.result, resultText)로 본다.
 // 진행은 시간이 아니라 상태(보낸 수 q, play, 보관함 방향) 도달로 본다
 import type { Page } from "@playwright/test";
 import { games } from "@hocade/games";
@@ -112,7 +112,7 @@ test("2명 도형 맞추기: 둘 다 채우면 5초 뒤 라운드가 끝나고 �
   await fill(guest, board);
   const doneAt = Date.now();
 
-  // 둘 다 채움 → 5초 뒤 결과 (제한시간 60초를 기다리지 않는다). 여유를 두되 60초보다 한참 짧게 본다
+  // 둘 다 채움 → 5초 뒤 결과 (제한시간 90초를 기다리지 않는다). 여유를 두되 90초보다 한참 짧게 본다
   await waitPhase(all, "roundResult", manifest.allDoneEndSec * 1000 + 10_000);
   expect(Date.now() - doneAt).toBeGreaterThanOrEqual(manifest.allDoneEndSec * 1000 - 1_000);
   const result = host.getByTestId("round-result");

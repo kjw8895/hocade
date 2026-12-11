@@ -369,7 +369,7 @@
         "It goes in only when it stands upright on the hole. Lying across it just passes over",
         "If any part goes off the board, you fall and go back to the start",
         "Same time? Fewer falls wins",
-        "60 seconds. Once everyone is in, the round ends 5 seconds later"
+        "90 seconds. Once everyone is in, the round ends 5 seconds later"
       ]
     },
     "tile-grab": {
@@ -398,7 +398,7 @@
         "Drag to place, tap to rotate. Tap a placed piece to remove it",
         "Each round uses either a square grid or a triangle grid",
         "Everyone solves the same board on their own. Hard has a bigger shape and more pieces",
-        "You have 60 seconds. Once everyone finishes, the round ends 5 seconds later",
+        "You have 90 seconds. Once everyone finishes, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't finish in time ties for last"
       ]
     }
