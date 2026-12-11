@@ -15,7 +15,7 @@
 | **Worker (`apps/server`)** | API 라우터, 인증, WebSocket 진입점 | 같은 Worker가 정적 자산과 API 모두 담당 |
 | **Durable Object `RoomHub`** | 짧은 방 코드(K7QM) ↔ GameRoom ID 매핑, 코드 발급 | 코드 첫 글자 기준 샤딩 가능 |
 | **Durable Object `GameRoom`** | 방 1개 = 인스턴스 1개. 상태·틱·WebSocket | WebSocket Hibernation 사용 |
-| **D1** | 판 기록(게스트, M7-21), 이후 회원·소셜 계정·세션·최고 기록·꾸미기·고정 방·랭킹 | Drizzle. 판 기록부터 도입(ADR-45), 회원은 Better Auth(M8) |
+| **D1** | 판 기록(게스트, M7-21), 오늘의 도전 일정·기록(M10-9), 이후 회원·소셜 계정·세션·최고 기록·꾸미기·고정 방·랭킹 | Drizzle. 판 기록부터 도입(ADR-45), 회원은 Better Auth(M8) |
 | **KV** | 원격 설정, 기능 플래그, 최소 클라이언트 빌드 | 읽기 위주, 전역 캐시 |
 | **Turnstile** | 방 생성·가입 봇 방지 | 무료 |
 | **Cron Triggers** | 오래된 게스트 전적 삭제, 집계 | 하루 1회 |
@@ -308,6 +308,23 @@ pnpm --filter @hocade/server exec wrangler d1 execute hocade-prod --remote --env
 - `DELETE FROM match_players WHERE player_ref = '<게스트 ID>'`
 - `UPDATE matches SET host_ref = '' WHERE host_ref = '<게스트 ID>'`
 - 확인: `SELECT (SELECT COUNT(*) FROM match_players WHERE player_ref = '<게스트 ID>') + (SELECT COUNT(*) FROM matches WHERE host_ref = '<게스트 ID>') AS left_rows`가 0
+
+### 오늘의 도전 (D1, SPEC M10-9)
+
+표 `daily_challenges`(날짜 → 게임·시드)·`daily_records`(날짜·게스트별 첫 시작 판)는 ARCHITECTURE §10.1. 마이그레이션 `apps/server/drizzle/0002_daily_challenge.sql`. 표가 없으면 `/api/daily*`가 500이고 홈 섹션은 숨는다 (방·경기는 영향 없음).
+
+- **요청 제한**: `DAILY_LIMITER` 시작·완주 IP당 분당 30회 (SPEC Q129), 네임스페이스 local 1004·staging 2004·prod 3004
+- **조회 캐시**: `GET /api/daily` 응답을 Cache API(`caches.default`)에 60초 둔다. 데이터센터마다 따로이고, 새 기록이 3위 안이면 그 데이터센터 캐시만 지운다. 캐시가 실제로 맞는지는 배포 뒤 같은 주소를 두 번 불러 D1 읽기 행 수(대시보드)로 확인한다
+- **보관**: 기록 90일 (판 기록과 같은 크론). 일정은 지우지 않는다
+
+| 보고 싶은 것 | SQL |
+|---|---|
+| 날짜별 게임·시작·완주 | `SELECT c.date, c.game_id, COUNT(r.player_ref) AS started, COUNT(r.time_ms) AS finished FROM daily_challenges c LEFT JOIN daily_records r ON r.date = c.date GROUP BY c.date ORDER BY c.date DESC` |
+| 그날 순위 | `SELECT nickname, time_ms, finished_at FROM daily_records WHERE date = '<YYYY-MM-DD>' AND time_ms IS NOT NULL ORDER BY time_ms, finished_at LIMIT 20` |
+
+특정 날의 게임·시드를 미리 정하려면 그날 첫 요청 전에 행을 넣는다 (D1 쓰기라 사용자가 실행): `INSERT INTO daily_challenges (date, game_id, seed, created_at) VALUES ('<YYYY-MM-DD>', '<게임 id>', <시드>, <ms>)`. 이미 정해진 날을 바꾸면 그날 먼저 시작한 사람과 판이 달라진다.
+
+**삭제 요청**: 판 기록과 같이 닉네임으로 `SELECT date, player_ref, nickname FROM daily_records WHERE nickname = '<닉네임>'`을 찾고 `DELETE FROM daily_records WHERE player_ref = '<게스트 ID>'` (사용자가 실행).
 
 ---
 

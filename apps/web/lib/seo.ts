@@ -40,12 +40,13 @@ export const ICONS: Metadata["icons"] = {
 
 /**
  * 색인할 페이지의 lang 뒤 경로. "" = 홈.
- * 홈·게임 목록·공개 게임 소개·용도별 소개(M10-18)·정책 페이지 (방·데모·`/`는 넣지 않는다, INFRA §10)
+ * 홈·게임 목록·공개 게임 소개·용도별 소개(M10-18)·오늘의 도전(M10-9)·정책 페이지 (방·데모·`/`는 넣지 않는다, INFRA §10)
  */
 export function indexedPaths(): string[] {
   return [
     "",
     "/games",
+    "/daily",
     ...publicGameIds().map((id) => `/games/${id}`),
     ...USE_CASE_SLUGS.map((slug) => `/for/${slug}`),
     ...POLICY_PAGES.map((page) => `/${page}`),

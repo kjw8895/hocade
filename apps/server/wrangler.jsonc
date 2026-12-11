@@ -59,6 +59,7 @@
   // ROOM_CREATE_LIMITER: 방 생성 IP당 분당 10회 (SPEC Q28)
   // ROOM_LOOKUP_LIMITER: 방 정보 조회·티켓 발급 IP당 분당 60회, 성공·실패 모두 셈 (SPEC Q34)
   // ROOM_SOCKET_LIMITER: /ws 접속 IP당 분당 60회, 조회 제한과 따로 셈 (SPEC Q75)
+  // DAILY_LIMITER: 오늘의 도전 시작·완주 IP당 분당 30회 (SPEC M10-9)
   "ratelimits": [
     {
       "name": "ROOM_CREATE_LIMITER",
@@ -74,6 +75,11 @@
       "name": "ROOM_SOCKET_LIMITER",
       "namespace_id": "1003",
       "simple": { "limit": 60, "period": 60 },
+    },
+    {
+      "name": "DAILY_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 30, "period": 60 },
     },
   ],
 
@@ -118,6 +124,11 @@
           "namespace_id": "2003",
           "simple": { "limit": 60, "period": 60 },
         },
+        {
+          "name": "DAILY_LIMITER",
+          "namespace_id": "2004",
+          "simple": { "limit": 30, "period": 60 },
+        },
       ],
     },
     // Worker 이름 hocade-prod → https://hocade.com (workers.dev 주소 hocade-prod.hocade.workers.dev도 유지)
@@ -158,6 +169,11 @@
           "name": "ROOM_SOCKET_LIMITER",
           "namespace_id": "3003",
           "simple": { "limit": 60, "period": 60 },
+        },
+        {
+          "name": "DAILY_LIMITER",
+          "namespace_id": "3004",
+          "simple": { "limit": 30, "period": 60 },
         },
       ],
     },

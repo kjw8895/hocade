@@ -1,6 +1,7 @@
 // Worker 진입 파일: 핸들러(default)와 DO 클래스만 export한다. 다른 값을 export하면 workerd가 시작하지 못한다
 import { checkNickname, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
+import { handleDailyFinish, handleDailyLookup, handleDailyStart, purgeOldDaily } from "./daily";
 import { purgeOldMatches } from "./matchLog";
 import { writeMetric } from "./metrics";
 import { ROOM_HUB_NAME } from "./RoomHub";
@@ -28,6 +29,15 @@ export default {
     if (url.pathname === "/api/rooms") {
       return handleCreateRoom(request, env);
     }
+    if (url.pathname === "/api/daily") {
+      return handleDailyLookup(request, env);
+    }
+    if (url.pathname === "/api/daily/start") {
+      return handleDailyStart(request, env);
+    }
+    if (url.pathname === "/api/daily/finish") {
+      return handleDailyFinish(request, env);
+    }
     const roomMatch = /^\/api\/rooms\/([^/]+)(\/ticket)?$/.exec(url.pathname);
     if (roomMatch) {
       return roomMatch[2]
@@ -50,10 +60,14 @@ export default {
     return asset.status === 404 ? serveNotFound(request, env) : asset;
   },
 
-  /** 하루 한 번 (wrangler.jsonc triggers): 90일 지난 판 기록 삭제 (SPEC M7-21, 개인정보처리방침 2절) */
+  /**
+   * 하루 한 번 (wrangler.jsonc triggers): 90일 지난 판 기록(SPEC M7-21)과 오늘의 도전 기록(M10-9) 삭제
+   * (개인정보처리방침 2절)
+   */
   async scheduled(controller, env): Promise<void> {
     const removed = await purgeOldMatches(env.DB, controller.scheduledTime);
-    console.log("purgeOldMatches", { removed });
+    const removedDaily = await purgeOldDaily(env.DB, controller.scheduledTime);
+    console.log("purgeOldMatches", { removed, removedDaily });
   },
 } satisfies ExportedHandler<Env>;
 

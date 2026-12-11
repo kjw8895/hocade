@@ -280,6 +280,36 @@ describe("createLocalBoardLoop", () => {
     expect(loop.peek()).not.toHaveProperty("shared");
   });
 
+  it("durationSec·endOnDone: 제한시간을 바꾸고, 끝나면 allDoneEndSec를 기다리지 않고 바로 채점한다 (오늘의 도전, M10-9)", () => {
+    const ended: RankEntry[][] = [];
+    const loop = createLocalBoardLoop({
+      manifest: { ...manifest, allDoneEndSec: 5 },
+      rules: { ...rules, done: (_b: Board, p: Play) => p.submittedAt !== null },
+      difficulty: "normal",
+      seed: SEED,
+      me: ME,
+      durationSec: 600,
+      endOnDone: true,
+      onEnd: (r) => ended.push(r),
+    });
+    loop.start();
+    expect(loop.peek().endsAt! - Date.now()).toBe(600_000);
+    vi.advanceTimersByTime(30_000);
+    loop.net.send({ q: 0, a: { cards: answers, submit: true } });
+    vi.advanceTimersByTime(0);
+    expect(ended).toEqual([[{ playerId: ME, rank: 1, value: 2 }]]);
+  });
+
+  it("moves()는 받은 수만 받은 순서대로 준다 (순번이 틀리거나 시작 전 수는 빠진다)", () => {
+    const { loop } = setup();
+    loop.net.send({ q: 0, a: { cards: [9] } }); // 시작 전
+    loop.start();
+    loop.net.send({ q: 0, a: { cards: [1] } });
+    loop.net.send({ q: 5, a: { cards: [2] } }); // 순번이 틀림
+    loop.net.send({ q: 1, a: { cards: [3] } });
+    expect(loop.moves()).toEqual([{ cards: [1] }, { cards: [3] }]);
+  });
+
   it("stop하면 제한시간 타이머가 돌지 않는다", () => {
     const { loop, ended } = setup();
     loop.start();
