@@ -43,8 +43,10 @@ describe("날짜", () => {
 
 describe("게임·시드", () => {
   it("지난 게임의 다음 게임이 나오고, 목록 끝이면 처음으로", () => {
+    expect(DAILY_GAMES).toEqual(["block-roll", "shape-fit", "one-stroke"]);
     expect(nextDailyGame("2026-12-12", "block-roll")).toBe("shape-fit");
-    expect(nextDailyGame("2026-12-12", "shape-fit")).toBe("block-roll");
+    expect(nextDailyGame("2026-12-12", "shape-fit")).toBe("one-stroke");
+    expect(nextDailyGame("2026-12-12", "one-stroke")).toBe("block-roll");
   });
 
   it("지난 도전이 없거나 목록에 없는 게임이면 날짜로 정한다", () => {
@@ -125,6 +127,24 @@ describe("replayDaily", () => {
     expect(replayDaily(c, [null, 1, "x", { p: -1 }, [1, 2], { p: 999, r: 0, x: 0, y: 0 }])).toBe(
       false,
     );
+  });
+
+  it.each(DAILY_GAMES)("%s: 그 게임 차례의 정답 수 목록으로 완주, 빠지면 미완주 (M10-48)", (id) => {
+    const c = dailyChallenge("2026-12-11", id, dailySeed("2026-12-11"));
+    const moves = dailyAnswer(c);
+    expect(replayDaily(c, moves)).toBe(true);
+    expect(replayDaily(c, moves.slice(0, -1))).toBe(false);
+  });
+
+  it("한붓그리기: 매우 어려움 7×7 판, 정답은 완성한 줄 하나, 줄이 한 칸 빠지면 미완주 (M10-48)", () => {
+    const c = dailyChallenge("2026-12-11", "one-stroke", dailySeed("2026-12-11"));
+    const moves = dailyAnswer(c) as { path: number[] }[];
+    expect(moves).toHaveLength(1);
+    const cells = 7 * 7;
+    const blocked = cells - moves[0]!.path.length;
+    expect(blocked).toBeGreaterThanOrEqual(6);
+    expect(blocked).toBeLessThanOrEqual(10);
+    expect(replayDaily(c, [{ path: moves[0]!.path.slice(0, -1) }])).toBe(false);
   });
 
   it("다른 날짜의 정답으로는 풀리지 않는다", () => {

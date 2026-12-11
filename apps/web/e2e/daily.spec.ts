@@ -1,7 +1,15 @@
 // 오늘의 도전 (SPEC M10-9): 홈 시상대 → 기록 판 완주 → 결과(내 순위) → 연습 판 → 다시 들어오면 연습 판 안내.
 // 판은 서버가 준 게임·시드로 테스트가 직접 정답을 계산해 넣는다. 진행은 시간이 아니라 상태 도달로 본다.
 // 로컬 D1은 실행마다 남으므로 순위 숫자는 단언하지 않고 "내 줄이 있다"만 본다
-import { type DailyChallenge, dailyAnswer } from "@hocade/games/daily";
+import {
+  type DailyChallenge,
+  dailyAnswer,
+  dailyChallenge,
+  dailyRules,
+  dailySeed,
+} from "@hocade/games/daily";
+import { createRng } from "@hocade/shared";
+import type { OneStrokeBoard } from "../../../packages/games/one-stroke/rules";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers";
 
@@ -66,4 +74,52 @@ test("영어 화면", async ({ page }) => {
   await page.goto("/en/daily");
   await expect(page.getByTestId("daily-intro")).toContainText("Only your first try today counts");
   await expect(page.getByRole("button", { name: "Start ranked try" })).toBeVisible();
+});
+
+test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝난다 (연습 판으로 확인)", async ({
+  page,
+}) => {
+  // 로컬 D1의 오늘 게임은 바꿀 수 없으므로 조회·시작 응답만 한붓그리기 연습 판으로 바꾼다. 연습은 브라우저에서만 돈다.
+  // 서버 쪽 한붓그리기 완주 검증은 apps/server/test/daily.test.ts
+  const challenge = {
+    ...dailyChallenge("2026-12-11", "one-stroke", dailySeed("2026-12-11")),
+    nextAt: Date.now() + 3_600_000,
+  };
+  await page.route("**/api/daily", (route) => route.fulfill({ json: { challenge, top: [] } }));
+  await page.route("**/api/daily/start", (route) =>
+    route.fulfill({ json: { mode: "practice", challenge, serverNow: Date.now(), mine: null } }),
+  );
+  await page.goto("/ko/daily");
+  await expect(page.getByTestId("daily-intro")).toContainText("한붓그리기");
+  await page.locator("#nickname").fill("이투이");
+  await page.getByRole("button", { name: "기록 도전 시작" }).click();
+  await page.getByTestId("daily-practice").click();
+  await expect(page.getByTestId("daily-stage")).toHaveAttribute("data-mode", "practice");
+
+  // 정답 줄을 캔버스 위에서 끈다 (씬 판 배치: 720×960 중 위 240, 최대 600, scene.ts BOARD)
+  const board = dailyRules("one-stroke").board(
+    createRng(challenge.seed),
+    dailyRules("one-stroke").config(challenge.difficulty),
+    1,
+  ) as OneStrokeBoard;
+  expect(board.n).toBe(7);
+  const canvas = page.locator("[data-testid=game-canvas] canvas");
+  await expect(canvas).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => typeof window.__hocade?.daily)).toBe("function");
+  const box = (await canvas.boundingBox())!;
+  const scale = box.width / 720;
+  const size = Math.floor(600 / board.n);
+  const left = Math.round((720 - size * board.n) / 2);
+  const at = (k: number) => ({
+    x: box.x + (left + ((k % board.n) + 0.5) * size) * scale,
+    y: box.y + (240 + (Math.floor(k / board.n) + 0.5) * size) * scale,
+  });
+  await page.mouse.move(at(board.path[0]!).x, at(board.path[0]!).y);
+  await page.mouse.down();
+  for (const k of board.path.slice(1)) await page.mouse.move(at(k).x, at(k).y, { steps: 3 });
+  await page.mouse.up();
+
+  const result = page.getByTestId("daily-result");
+  await expect(result).toHaveAttribute("data-outcome", "practiceDone");
+  await expect(page.getByTestId("daily-time")).toHaveText(/^\d+:\d{2}\.\d{2}$/);
 });
