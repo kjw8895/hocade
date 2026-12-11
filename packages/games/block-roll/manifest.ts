@@ -4,14 +4,14 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "block-roll",
   // 규칙(수치 포함)이 바뀌면 올린다
-  version: 2,
+  version: 3,
   kind: "board",
   // 혼자면 순위 대신 도착 시간을 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
   // 보통 9×5, 어려움 12×7 (SPEC Q104·M5-72)
   difficulties: ["normal", "hard"],
   defaultDifficulty: "normal",
-  durationSec: 60,
+  durationSec: 90,
   // 모두 도착하면 5초 뒤 끝 (제한시간을 넘으면 제한시간, SPEC M5-69). 도착은 rules.done
   allDoneEndSec: 5,
   // 도착 시간(ms, 1/100초 단위로 내림)이 빠른 순. 같으면 result.atMs(= 낙하 횟수)가 적은 쪽이 위.

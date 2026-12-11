@@ -4,7 +4,7 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "shape-fit",
   // 규칙(판 생성 값 포함, SPEC Q128)이 바뀌면 올린다
-  version: 1,
+  version: 2,
   kind: "board",
   // 혼자면 순위 대신 채운 시간을 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
@@ -12,7 +12,7 @@ export const manifest = {
   difficulties: ["normal", "hard"],
   defaultDifficulty: "normal",
   // 보통·어려움 모두 60초, 블록 굴리기와 같다 (SPEC Q127)
-  durationSec: 60,
+  durationSec: 90,
   // 모두 채우면 5초 뒤 끝 (제한시간을 넘으면 제한시간, SPEC M5-69). 채웠는지는 rules.done
   allDoneEndSec: 5,
   // 채운 시간(ms, 1/100초 단위로 내림)이 빠른 순. 같으면 공동. 못 채운 사람은 eliminated(공동 꼴찌, 0점)
