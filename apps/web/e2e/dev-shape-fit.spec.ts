@@ -182,11 +182,12 @@ test("판 밖에 놓으면 보내지 않고 보관함으로 돌아간다 (겹침
   expect(s.play.at[1]).toBeNull();
 });
 
-test("어려움·2명(?players=2): 조각이 5~6개이고 다 채우면 시간 결과가 나온다", async ({ page }) => {
+test("어려움·2명(?players=2): 조각이 5개이고 다 채우면 시간 결과가 나온다", async ({ page }) => {
   await ready(page, `?players=2&seed=${SQUARE_SEED}`);
   await page.getByTestId("difficulty-hard").click();
   const board = boardOf(SQUARE_SEED, "hard");
-  expect(board.pieces.length).toBeGreaterThanOrEqual(5);
+  // 어려움은 조각 5개 고정 (SPEC M10-47-5)
+  expect(board.pieces.length).toBe(5);
   await expect.poll(async () => (await state(page))?.play.at.length).toBe(board.pieces.length);
   await expect.poll(async () => (await state(page))?.tray?.rot.length).toBe(board.pieces.length);
   for (let p = 0; p < board.pieces.length; p++) await placeAnswer(page, board, p);

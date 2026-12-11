@@ -62,14 +62,15 @@ export const CONFIGS = {
     triSize: 3,
     triPct: 50,
     cells: 28,
-    pieces: [5, 6],
+    // 5개 고정 (처음 5~6개, 매우 어려움 6~7개와 겹치지 않게 2026-12-11 고정, SPEC M10-47-5)
+    pieces: [5, 5],
     pieceSize: [4, 6],
     maxSolutions: 8,
     maxNodes: 20_000,
     maxTries: 64,
   },
   // 보통과 어려움 사이 차이만큼 더 (SPEC Q131). 풀이 수 상한은 같은 비율(절반)로 줄인다.
-  // 조각은 6~7개 (처음 6~8개는 플레이해 보니 어려워 줄였다)
+  // 조각은 6~7개 (처음 6~8개는 플레이해 보니 어려워 줄였다). 어려움은 5개라 겹치지 않는다 (SPEC M10-47-5)
   "very-hard": {
     squareSize: 8,
     triSize: 3,
