@@ -53,7 +53,7 @@
     "noRecordToday": "No record today. Try again tomorrow.",
     "practiceDone": "Practice time. It doesn't go on the ranking.",
     "submitting": "Checking your record…",
-    "withFriends": "Create a room with friends",
+    "leave": "Leave",
     "me": "(you)",
     "error": {
       "network": "Couldn't reach the server. Please try again shortly.",
