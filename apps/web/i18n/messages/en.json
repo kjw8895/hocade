@@ -402,6 +402,16 @@
         "You have 90 seconds. Once everyone finishes, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't finish in time ties for last"
       ]
+    },
+    "one-stroke": {
+      "summary": "Draw one line from the start through every open cell.\nThe first to finish wins.",
+      "rules": [
+        "Visit every open cell exactly once. The line can end anywhere",
+        "Drag to draw, tap a visited cell to undo back to it. On a keyboard, arrow keys draw one cell at a time",
+        "Everyone solves the same board on their own. Normal is 5×5, Hard is 6×6",
+        "You have 60 seconds. Once everyone finishes, the round ends 5 seconds later",
+        "Equal times share the rank. Anyone who doesn't finish in time ties for last"
+      ]
     }
   },
   "useCases": {
