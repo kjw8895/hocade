@@ -25,7 +25,8 @@ test("홈에 오늘의 도전 시상대와 도전하기가 있다", async ({ pag
   const section = page.locator("[data-section=daily]");
   await expect(section).toBeVisible();
   await expect(section).toContainText("오늘의 도전");
-  await expect(section).toContainText("어려움");
+  // 오늘의 도전은 매우 어려움 (SPEC M10-47-4)
+  await expect(section).toContainText("매우 어려움");
   await expect(section).toContainText(/다음 도전까지 \d+:\d{2}:\d{2}/);
   await section.getByTestId("daily-play").click();
   await expect(page).toHaveURL(/\/ko\/daily$/);
