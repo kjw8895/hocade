@@ -212,7 +212,8 @@
   "difficulty": {
     "easy": "쉬움",
     "normal": "보통",
-    "hard": "어려움"
+    "hard": "어려움",
+    "very-hard": "매우 어려움"
   },
   "game": {
     "random": "무작위",

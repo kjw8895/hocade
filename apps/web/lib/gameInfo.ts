@@ -1,6 +1,6 @@
 // 게임 소개 페이지(M6-4)가 쓰는 계산. 매니페스트에서 읽으므로 게임이 늘면 페이지도 따라 늘어난다
 import { games } from "@hocade/games";
-import { selectableGames, type GameManifest } from "@hocade/shared";
+import { roomDifficultiesOf, selectableGames, type GameManifest } from "@hocade/shared";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
 /**
@@ -44,7 +44,10 @@ export interface GameFacts {
   players: { min: number; max: number };
   /** 한 라운드 길이(초) */
   durationSec: number;
-  /** 고를 수 있는 난이도. 하나뿐이면 방 설정과 상관없이 고정이라 "없음"으로 보여 준다 (SPEC Q3) */
+  /**
+   * 방에서 고를 수 있는 난이도. 하나뿐이면 방 설정과 상관없이 고정이라 "없음"으로 보여 준다 (SPEC Q3).
+   * 오늘의 도전 전용 난이도(매우 어려움)는 넣지 않는다 (SPEC Q130)
+   */
   difficulties: readonly string[];
   kind: GameManifest["kind"];
   /** 혼자서도 할 수 있는가 (SPEC Q17) */
@@ -55,7 +58,7 @@ export function gameFacts(manifest: GameManifest): GameFacts {
   return {
     players: manifest.players,
     durationSec: manifest.durationSec,
-    difficulties: manifest.difficulties,
+    difficulties: roomDifficultiesOf(manifest),
     kind: manifest.kind,
     solo: manifest.players.min === 1 || manifest.players.solo === true,
   };

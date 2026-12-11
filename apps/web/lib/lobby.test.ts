@@ -65,7 +65,9 @@ describe("로비 설정 계산", () => {
     // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
     expect(GAME_OPTION_IDS).toEqual(["random", ...Object.keys(games)]);
     expect(GAME_OPTION_IDS.length).toBeGreaterThan(1);
-    // 게임들의 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다)
+    // 방 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다).
+    // 블록 굴리기·도형 맞추기의 very-hard는 오늘의 도전 전용이라 선택지에 없다 (SPEC Q130)
+    expect(games["block-roll"].manifest.difficulties).toContain("very-hard");
     expect(DIFFICULTY_IDS).toEqual(["normal", "hard"]);
     expect(gameName("patience-stairs", "ko")).toBe(texts["patience-stairs"].ko.name);
     expect(gameName("gugudan", "ko")).toBe(texts.gugudan.ko.name);
@@ -91,10 +93,12 @@ describe("숨긴 게임은 선택지에서 빠진다 (M5-28)", () => {
 });
 
 describe("난이도 고정 표시 (SPEC Q3)", () => {
-  it("난이도가 하나뿐인 게임만 고정이다", () => {
+  it("방 난이도가 하나뿐인 게임만 고정이다", () => {
     // 인내의 계단은 difficulties: ["normal"] 하나, 구구단은 normal·hard 둘
     expect(isDifficultyFixed("patience-stairs")).toBe(true);
     expect(isDifficultyFixed("gugudan")).toBe(false);
+    // 블록 굴리기는 normal·hard·very-hard지만 방에서 고를 수 있는 것은 둘이라 고정이 아니다
+    expect(isDifficultyFixed("block-roll")).toBe(false);
   });
 
   it("무작위·미등록 라운드는 고정이 아니다 (어느 게임이 나올지 라운드 시작 때 정해진다)", () => {
@@ -133,6 +137,8 @@ describe("설정 거부 사유", () => {
 
   it("고를 수 없는 난이도면 난이도", () => {
     expect(badSettingsReason({ ...SETTINGS, difficulty: "nightmare" }, 2)).toBe("difficulty");
+    // 게임이 가진 난이도여도 방 난이도가 아니면 거부 (서버 settingsAllowed와 같음, SPEC Q130)
+    expect(badSettingsReason({ ...SETTINGS, difficulty: "very-hard" }, 2)).toBe("difficulty");
   });
 
   it("정원 → 라운드 게임 → 난이도 순서로 가린다", () => {

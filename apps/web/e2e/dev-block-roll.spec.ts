@@ -114,3 +114,36 @@ test("화면 방향키(아래 가운데)로도 굴린다", async ({ page }) => {
     falls: expected.falls,
   });
 });
+
+test("매우 어려움(오늘의 도전, SPEC M10-47-2): 15×9 무대를 해답대로 굴려 도착한다", async ({
+  page,
+}, info) => {
+  const veryHard = rules.board(createRng(SEED), rules.config("very-hard")) as BlockRollBoard;
+  expect([veryHard.w, veryHard.h]).toEqual([15, 9]);
+  await ready(page);
+  // 난이도를 바꾸면 데모가 같은 시드로 새 루프를 만든다. 새 루프로 바뀐 것은 진행 함수가 바뀐 것으로 본다
+  await page.evaluate(() => {
+    (window as unknown as { __prevPeek: unknown }).__prevPeek = window.__hocade?.blockRoll;
+  });
+  await page.getByTestId("difficulty-very-hard").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.__hocade?.blockRoll !== (window as unknown as { __prevPeek: unknown }).__prevPeek,
+      ),
+    )
+    .toBe(true);
+  await expect.poll(async () => (await state(page))?.endsAt).not.toBeNull();
+  expect((await state(page))!.q).toBe(0);
+
+  const path = solve(veryHard)!;
+  expect(path.length).toBeGreaterThanOrEqual(rules.config("very-hard").minMoves);
+  for (const dir of path) await rollWithKey(page, dir);
+
+  const done = (await state(page))!;
+  expect(done.play).toMatchObject({ x: veryHard.goal.x, y: veryHard.goal.y, o: "S", falls: 0 });
+  expect(done.play.doneAt).not.toBeNull();
+  await page.waitForTimeout(1_000);
+  await page.screenshot({ path: info.outputPath("very-hard-arrived.png") });
+});

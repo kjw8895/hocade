@@ -68,6 +68,19 @@ export const CONFIGS = {
     maxNodes: 20_000,
     maxTries: 64,
   },
+  // 보통과 어려움 사이 차이만큼 더 (SPEC Q131). 풀이 수 상한은 같은 비율(절반)로 줄인다.
+  // 조각은 6~7개 (처음 6~8개는 플레이해 보니 어려워 줄였다)
+  "very-hard": {
+    squareSize: 8,
+    triSize: 3,
+    triPct: 50,
+    cells: 38,
+    pieces: [6, 7],
+    pieceSize: [4, 7],
+    maxSolutions: 4,
+    maxNodes: 20_000,
+    maxTries: 64,
+  },
 } as const satisfies Record<ShapeFitDifficulty, ShapeFitConfig>;
 
 /** 판에 놓인 조각: [방향, 격자 x, 격자 y] */

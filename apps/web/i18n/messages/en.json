@@ -212,7 +212,8 @@
   "difficulty": {
     "easy": "Easy",
     "normal": "Normal",
-    "hard": "Hard"
+    "hard": "Hard",
+    "very-hard": "Very hard"
   },
   "game": {
     "random": "Random",
