@@ -32,6 +32,10 @@ declare global {
       pipeConnect?: () => unknown;
       /** 도형 맞추기 데모: 로컬 루프 진행 + 씬이 알린 보관함 방향 (M5-93) */
       shapeFit?: () => unknown;
+      /** 오늘의 도전: 로컬 루프 진행 + 판 종류(기록·연습) + 받은 수 (SPEC M10-9) */
+      daily?: () => unknown;
+      /** 오늘의 도전: 수 하나 넣기 (E2E가 같은 시드로 계산한 정답을 넣는다) */
+      dailyMove?: (a: unknown) => void;
     };
   }
 }

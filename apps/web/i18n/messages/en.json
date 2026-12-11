@@ -28,6 +28,42 @@
     "step3": "Pick games or go random, then see the rankings",
     "gamesTitle": "Games"
   },
+  "daily": {
+    "title": "Daily Challenge",
+    "pageTitle": "Daily Challenge · hocade",
+    "description": "Solve the same hard puzzle as everyone else each day and race for the fastest time. Only your first try of the day counts.",
+    "play": "Play",
+    "nextIn": "Next challenge in {time}",
+    "empty": "No one has finished yet. Be the first.",
+    "loadFailed": "Couldn't load today's challenge. Please refresh.",
+    "rulesLimit": "Time limit {min} minutes. Faster times rank higher.",
+    "rulesFirst": "Only your first try today counts. Once you start, leaving won't give you another ranked try.",
+    "nicknameLabel": "Nickname shown in the ranking",
+    "startRanked": "Start ranked try",
+    "starting": "Starting…",
+    "practiceBadge": "Practice",
+    "practiceNote": "Your record for today is already in. Practice runs aren't recorded.",
+    "practice": "Practice",
+    "myRecord": "My record",
+    "noRecord": "No record",
+    "solved": "Solved!",
+    "timeOver": "Time's up",
+    "standing": "Rank {rank}",
+    "finishers": "{count} finished",
+    "noRecordToday": "No record today. Try again tomorrow.",
+    "practiceDone": "Practice time. It doesn't go on the ranking.",
+    "submitting": "Checking your record…",
+    "withFriends": "Create a room with friends",
+    "me": "(you)",
+    "error": {
+      "network": "Couldn't reach the server. Please try again shortly.",
+      "rate_limited": "Too many requests. Please try again shortly.",
+      "time_over": "The time limit passed, so the record wasn't saved.",
+      "not_solved": "Couldn't verify your record.",
+      "already_finished": "This try has already been recorded.",
+      "unknown": "Something went wrong. Please try again shortly."
+    }
+  },
   "settings": {
     "open": "Settings",
     "title": "Settings",
@@ -591,7 +627,8 @@
           "Game information: room code, nickname, in-game input, and scores. Used only to run matches and rank players.",
           "Connection information: IP address, browser information, time of access, and requested URL. Used to operate the Service, investigate errors, and prevent abuse such as bots and excessive requests.",
           "Usage statistics: we count room creations, match starts and ends, completed rounds, and players leaving, by game, player count, country, and language. Country is the only part taken from your connection information. Guest IDs, IP addresses, nicknames, and room codes are not included. Used to decide which games to improve and add.",
-          "Match records: for every match that starts, we record your guest ID, nickname, device type (PC, mobile, or tablet, and whether you used an in-app browser such as KakaoTalk), the country you connected from, whether you were the host, the room code and room identifier, start and end times, how you finished the match (played to the end, left, and so on), your final rank and score, the game played in each round, and the games excluded from random picks. Device type is determined from your browser information. Country is taken from your connection information, and your IP address is not stored. Used to analyze how the Service is used and to improve the games."
+          "Match records: for every match that starts, we record your guest ID, nickname, device type (PC, mobile, or tablet, and whether you used an in-app browser such as KakaoTalk), the country you connected from, whether you were the host, the room code and room identifier, start and end times, how you finished the match (played to the end, left, and so on), your final rank and score, the game played in each round, and the games excluded from random picks. Device type is determined from your browser information. Country is taken from your connection information, and your IP address is not stored. Used to analyze how the Service is used and to improve the games.",
+          "Daily Challenge records: when you start the Daily Challenge for the first time that day, we record the date, your guest ID, nickname, start time, solve time, and finish time. The nicknames and solve times of the fastest three players are visible to everyone on the home page and the Daily Challenge page. Used to rank players and show the ranking."
         ]
       },
       {
@@ -602,6 +639,7 @@
           "Server access logs are deleted automatically after 7 days.",
           "Usage statistics are deleted automatically after 3 months.",
           "Match records are deleted automatically 90 days after the match started.",
+          "Daily Challenge records are deleted automatically 90 days after the day of the challenge.",
           "If a law requires us to keep any information, we keep it only for that period."
         ]
       },
@@ -609,7 +647,7 @@
         "heading": "3. Service providers and international transfers",
         "body": [
           "The Service runs on the infrastructure of the companies below. Information is sent over the network while you use the Service and processed in their data centers around the world.",
-          "Cloudflare, Inc. (United States): hosting and storage, access logs, bot checks (Turnstile), and visit statistics (Web Analytics, no cookies), usage statistics (Analytics Engine), and match records (D1). Information: everything in section 1. Retention: as in section 2.",
+          "Cloudflare, Inc. (United States): hosting and storage, access logs, bot checks (Turnstile), and visit statistics (Web Analytics, no cookies), usage statistics (Analytics Engine), match records (D1), and Daily Challenge records (D1). Information: everything in section 1. Retention: as in section 2.",
           "Google LLC (United States): advertising (AdSense). Information: connection information and advertising cookies. Retention: per Google's privacy policy.",
           "We do not share information with anyone else, except when required by law."
         ]

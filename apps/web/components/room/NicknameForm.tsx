@@ -10,7 +10,17 @@ import { Input } from "../ui/Input";
 type Reason = Extract<NicknameCheck, { ok: false }>["reason"];
 
 /** 저장된 닉네임(없으면 무작위)을 채워 두고, 규칙에 맞으면 저장한 뒤 넘긴다 (SPEC Q29·Q36) */
-export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => void }) {
+export function NicknameForm({
+  onSubmit,
+  label,
+  submitLabel,
+}: {
+  onSubmit: (nickname: string) => void;
+  /** 입력 칸 이름. 없으면 "닉네임" */
+  label?: string;
+  /** 버튼 글. 없으면 "입장" (오늘의 도전은 "기록 도전 시작", SPEC M10-9) */
+  submitLabel?: string;
+}) {
   const t = useTranslations("nickname");
   const [value, setValue] = useState("");
   const [error, setError] = useState<Reason | null>(null);
@@ -32,7 +42,7 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
   return (
     <form className="flex w-full flex-col gap-3" onSubmit={submit}>
       <label className="text-chalk-dim text-sm" htmlFor="nickname">
-        {t("label")}
+        {label ?? t("label")}
       </label>
       <Input
         id="nickname"
@@ -50,7 +60,7 @@ export function NicknameForm({ onSubmit }: { onSubmit: (nickname: string) => voi
         </p>
       )}
       <Button type="submit" tone="primary" block>
-        {t("submit")}
+        {submitLabel ?? t("submit")}
       </Button>
     </form>
   );

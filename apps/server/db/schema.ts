@@ -99,3 +99,45 @@ export const matchExcluded = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.matchId, t.gameId] })],
 );
+
+/**
+ * 오늘의 도전 기록 (SPEC M10-9). 게스트 1명의 그날 첫 시작 판 하나. 시작할 때 만들고, 완주하면 시간을 채운다.
+ * 두 번째부터는 연습이라 남기지 않는다. 90일 뒤 크론이 지운다 (index.ts scheduled)
+ */
+export const dailyRecords = sqliteTable(
+  "daily_records",
+  {
+    /** 한국 날짜 YYYY-MM-DD (packages/games/daily.ts dailyDateKey) */
+    date: text("date").notNull(),
+    gameId: text("game_id").notNull(),
+    /** 게스트 ID */
+    playerRef: text("player_ref").notNull(),
+    /** 시작할 때 닉네임. 랭킹에 보인다 */
+    nickname: text("nickname").notNull(),
+    /** 서버가 시작 요청을 받은 시각 */
+    startedAt: integer("started_at").notNull(),
+    /** 서버가 잰 풀이 시간(ms). 못 풀었으면 null */
+    timeMs: integer("time_ms"),
+    /** 완주를 받은 서버 시각. 같은 시간이면 먼저 낸 사람이 높은 순위 */
+    finishedAt: integer("finished_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.date, t.playerRef] }),
+    index("daily_records_rank").on(t.date, t.timeMs, t.finishedAt),
+    index("daily_records_started_at").on(t.startedAt),
+  ],
+);
+
+/**
+ * 오늘의 도전 일정 (SPEC M10-9). 그날 첫 요청 때 서버가 정해 넣고(지난 게임의 다음 게임, 날짜 시드),
+ * 그 뒤로는 이 값을 쓴다. 미리 넣어 둔 행이 있으면 그 값을 쓴다. 개인정보가 없어 지우지 않는다
+ */
+export const dailyChallenges = sqliteTable("daily_challenges", {
+  /** 한국 날짜 YYYY-MM-DD */
+  date: text("date").primaryKey(),
+  /** packages/games/daily.ts DAILY_GAMES 안의 게임 */
+  gameId: text("game_id").notNull(),
+  /** 32비트 부호 없는 정수 */
+  seed: integer("seed").notNull(),
+  createdAt: integer("created_at").notNull(),
+});

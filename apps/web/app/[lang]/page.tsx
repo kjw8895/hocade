@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "../../components/Footer";
 import { GameStrip } from "../../components/GameStrip";
+import { DailyChallenge } from "../../components/DailyChallenge";
 import { CreateRoom, HomeSettings, JoinByCode } from "../../components/Home";
 import { UseCaseLinks } from "../../components/UseCaseLinks";
 import { gameShotSrc, publicGameIds } from "../../lib/gameInfo";
@@ -17,7 +18,7 @@ const LOGO_SIZE = { width: 726, height: 601 };
 
 const STEPS = ["step1", "step2", "step3"] as const;
 
-// 홈 (SPEC M10-10): 한 줄 소개 → 방 만들기·코드로 입장 → 흐르는 게임 그림(M10-40) → 소개 글 → 하는 법 3단계
+// 홈 (SPEC M10-10): 한 줄 소개 → 방 만들기·코드로 입장 → 흐르는 게임 그림(M10-40) → 오늘의 도전(M10-9) → 소개 글 → 하는 법 3단계
 // → 용도별 링크(M10-18) → 게임 카드. 방 만들기 버튼과 게임 그림은 폰 세로·가로 첫 화면에 다 보여야 한다 (M10-40).
 // 처음 온 사람이 무엇을 하는 곳인지 알 수 있게 하고, 검색·광고 심사가 읽을 글도 둔다.
 // 글은 서버(빌드)에서 그리고, 방 만들기·입장만 브라우저 조각(components/Home.tsx)이다
@@ -70,6 +71,8 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
       </div>
 
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-12 px-6 pt-2 pb-10">
+        {/* 방 만들기·게임 그림이 첫 화면에 남도록(M10-40) 게임 그림 줄 아래에 둔다 */}
+        <DailyChallenge />
         <p className="text-chalk-dim mx-auto max-w-sm text-center text-sm">{t("intro")}</p>
 
         <section className="flex flex-col gap-4" data-section="how">

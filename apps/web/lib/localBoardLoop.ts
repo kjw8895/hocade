@@ -39,6 +39,8 @@ export interface LocalBoardLoop {
    * 내 수와 같은 조건(시작 뒤, 마감 전)에만 받는다
    */
   act(who: PlayerSlot, move: unknown): void;
+  /** 지금까지 받은 수 (받은 순서). 오늘의 도전이 완주 확인용으로 서버에 보낸다 (SPEC M10-9) */
+  moves(): unknown[];
 }
 
 export interface LocalBoardLoopOptions<Cfg, Board, Play> {
@@ -53,6 +55,10 @@ export interface LocalBoardLoopOptions<Cfg, Board, Play> {
   myIndex?: number;
   /** 함께 채점할 다른 참가자(데모 봇). play는 시작 상태 그대로라 공유 판으로 채점하는 게임에만 뜻이 있다 */
   others?: readonly PlayerId[];
+  /** 제한시간(초). 없으면 manifest.durationSec. 오늘의 도전은 10분이다 (SPEC M10-9) */
+  durationSec?: number;
+  /** 끝나면(done) allDoneEndSec를 기다리지 않고 바로 채점한다 (오늘의 도전: 완주 시각이 곧 기록) */
+  endOnDone?: boolean;
   onEnd(ranking: RankEntry[]): void;
 }
 
@@ -63,11 +69,12 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
   const cfg = rules.config(opts.difficulty);
   // 서버 boardRound와 같은 규약: 시드로 만든 Rng 하나와 인원으로 판을 만든다
   const board = rules.board(createRng(opts.seed), cfg, opts.playerCount ?? 1);
-  const endMs = manifest.durationSec * 1000;
+  const endMs = (opts.durationSec ?? manifest.durationSec) * 1000;
   let play = rules.start(board, cfg);
   const who = { id: me, index: opts.myIndex ?? 0 };
   let shared: unknown = hasSharedBoard(rules) ? rules.shared(board, cfg) : undefined;
   let q = 0;
+  const accepted: unknown[] = [];
   let startedAt: number | null = null;
   let endsAt: number | null = null;
   let over = false;
@@ -96,7 +103,7 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
 
   /** 서버 match.finishRoundAfter와 같은 규칙: 새 마감 = min(지금 + allDoneEndSec, 지금 마감) */
   const finishSoonIfDone = () => {
-    const after = manifest.allDoneEndSec;
+    const after = opts.endOnDone ? 0 : manifest.allDoneEndSec;
     if (after === undefined || !rules.done || endsAt === null || over) return;
     let done: boolean;
     try {
@@ -128,6 +135,7 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
         const m = msg as { q?: unknown; a?: unknown };
         if (typeof m.q !== "number" || m.q !== q) return;
         q += 1;
+        accepted.push(m.a);
         const atMs = Date.now() - startedAt!;
         try {
           play = rules.move(board, play, m.a, atMs, cfg);
@@ -163,6 +171,8 @@ export function createLocalBoardLoop<Cfg, Board, Play>(
       shared = shareMove(rules, board, shared, other, move, Date.now() - startedAt!, cfg);
       broadcast();
     },
+
+    moves: () => accepted.slice(),
 
     peek: () => ({ q, play, endsAt, over, ...(shared !== undefined ? { shared } : {}) }),
   };

@@ -1,9 +1,9 @@
-// HMAC 서명 토큰 (ARCHITECTURE §9.2·§9.3). 게스트 토큰(M2-2)과 접속 티켓(M2-6)이 같은 키(AUTH_SECRET)를 쓰고,
+// HMAC 서명 토큰 (ARCHITECTURE §9.2·§9.3). 게스트 토큰(M2-2)·접속 티켓(M2-6)·오늘의 도전 판(M10-9)이 같은 키(AUTH_SECRET)를 쓰고,
 // 서명 내용에 용도(p)를 넣어 서로 바꿔 쓸 수 없게 한다. 형식: base64url(JSON) + "." + base64url(HMAC-SHA256)
 import { PlayerIdSchema } from "@hocade/shared";
 import { z } from "zod";
 
-export type TokenPurpose = "guest" | "ticket";
+export type TokenPurpose = "guest" | "ticket" | "daily";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

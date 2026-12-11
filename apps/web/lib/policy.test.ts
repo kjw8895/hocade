@@ -90,4 +90,22 @@ describe("정책 본문", () => {
     ])
       expect(en_).toContain(word);
   });
+
+  it("개인정보처리방침에 오늘의 도전 기록의 항목·공개 범위·보관 기간이 있다 (SPEC M10-9)", () => {
+    const text = (sections: PolicySection[]) => sections.flatMap((s) => s.body).join("\n");
+    for (const word of [
+      "오늘의 도전 기록: 오늘의 도전을 그날 처음 시작하면",
+      "1~3위의 닉네임과 풀이 시간은 홈과 오늘의 도전 화면에서 누구나 볼 수 있어요",
+      "오늘의 도전 기록은 도전한 날부터 90일",
+      "오늘의 도전 기록(D1)",
+    ])
+      expect(text(ko.privacyPage.sections)).toContain(word);
+    for (const word of [
+      "Daily Challenge records: when you start the Daily Challenge for the first time that day",
+      "fastest three players are visible to everyone",
+      "Daily Challenge records are deleted automatically 90 days",
+      "Daily Challenge records (D1)",
+    ])
+      expect(text(en.privacyPage.sections)).toContain(word);
+  });
 });

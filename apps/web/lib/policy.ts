@@ -4,7 +4,7 @@
 export const CONTACT_EMAIL = "kjw4840@gmail.com";
 
 /** 정책 시행일. 본문을 바꾸면 같이 고친다 */
-export const POLICY_EFFECTIVE_DATE = "2026-12-03";
+export const POLICY_EFFECTIVE_DATE = "2026-12-11";
 
 /** 정책 페이지 종류 = 주소(/[lang]/privacy, /[lang]/terms)이자 메시지 묶음 이름의 앞부분 */
 export const POLICY_PAGES = ["privacy", "terms"] as const;
