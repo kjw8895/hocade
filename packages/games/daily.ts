@@ -4,13 +4,14 @@
 import { createRng, type BoardRules } from "@hocade/shared";
 import { solve, type BlockRollBoard } from "./block-roll/rules";
 import { games } from "./index";
+import type { OneStrokeBoard } from "./one-stroke/rules";
 import { solution, type ShapeFitBoard } from "./shape-fit/rules";
 
 /**
  * 순환 목록. 지난 도전 게임의 다음 게임이 나온다 (nextDailyGame). 게임을 끝에 더하면 순서가 이어진다.
  * 조건: 판형, 1명 가능, 매우 어려움 난이도, 시간 채점 (daily.test.ts가 지킨다)
  */
-export const DAILY_GAMES = ["block-roll", "shape-fit"] as const;
+export const DAILY_GAMES = ["block-roll", "shape-fit", "one-stroke"] as const;
 export type DailyGameId = (typeof DAILY_GAMES)[number];
 
 /** 제한시간 10분. 일반 경기의 manifest.durationSec과 별개다 */
@@ -108,6 +109,8 @@ export function dailyAnswer(challenge: DailyChallenge): unknown[] {
   const answers: Record<DailyGameId, () => unknown[]> = {
     "block-roll": () => solve(board as BlockRollBoard) ?? [],
     "shape-fit": () => solution(board as ShapeFitBoard),
+    // 완성한 줄을 한 번에 보낸다 (SPEC Q133)
+    "one-stroke": () => [{ path: (board as OneStrokeBoard).path }],
   };
   return answers[challenge.gameId]();
 }

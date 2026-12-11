@@ -173,3 +173,28 @@ test("매우 어려움(오늘의 도전): 7×7 판을 끌어 완성한다", asyn
   await expect.poll(async () => (await state(page))!.play.doneAt).not.toBeNull();
   await expectResult(page);
 });
+
+test("판 보기(M5-97): 세 난이도 측정 표에 기준 밖 0, 판을 누르면 그 시드·난이도로 플레이 데모가 열린다", async ({
+  page,
+}, info) => {
+  await page.goto("/dev/one-stroke/boards");
+  await expect(page.getByTestId("one-stroke-stats")).toBeVisible({ timeout: 30_000 });
+  for (const d of ["normal", "hard", "very-hard"]) {
+    // 열: 난이도, 판, 생성 ms, 한 번에 성공, 다시 만든 횟수, 기준 밖, …
+    const row = page.getByTestId(`stats-${d}`);
+    await expect(row.locator("td").nth(1)).toHaveText("300");
+    await expect(row.locator("td").nth(5)).toHaveText("0");
+  }
+  await page.getByTestId("show-answer").check();
+  await page.screenshot({ path: info.outputPath("boards.png"), fullPage: true });
+  // 어려움 첫 판(시드 1)을 누르면 플레이 데모가 어려움·시드 1로 열린다
+  await page.getByTestId("board-hard-1").click();
+  await expect(page).toHaveURL(/\/dev\/one-stroke\?seed=1&difficulty=hard$/);
+  await expect(page.locator("[data-testid=game-canvas] canvas")).toHaveCount(1);
+  await expect.poll(async () => (await state(page))?.seed).toBe(1);
+  // 6×6 판을 시드 1의 정답 줄로 완성할 수 있다 (= 어려움 판이 열렸다)
+  const board = boardOf("hard", 1);
+  await expect.poll(async () => (await state(page))?.play.path).toEqual([]);
+  await dragPath(page, board, board.path);
+  await expect.poll(async () => (await state(page))!.play.doneAt).not.toBeNull();
+});
