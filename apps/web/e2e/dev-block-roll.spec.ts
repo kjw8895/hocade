@@ -115,7 +115,7 @@ test("화면 방향키(아래 가운데)로도 굴린다", async ({ page }) => {
   });
 });
 
-test("매우 어려움(오늘의 도전, SPEC M10-47-2): 15×9 무대를 해답대로 굴려 도착한다", async ({
+test("매우 어려움(오늘의 도전, SPEC M10-47-2·6): 15×9 무대를 해답대로 굴려 도착한다", async ({
   page,
 }, info) => {
   const veryHard = rules.board(createRng(SEED), rules.config("very-hard")) as BlockRollBoard;
@@ -138,7 +138,9 @@ test("매우 어려움(오늘의 도전, SPEC M10-47-2): 15×9 무대를 해답�
   expect((await state(page))!.q).toBe(0);
 
   const path = solve(veryHard)!;
+  // 최단 20~35수 (SPEC M10-47-6). 시드 1000은 21수
   expect(path.length).toBeGreaterThanOrEqual(rules.config("very-hard").minMoves);
+  expect(path.length).toBeLessThanOrEqual(rules.config("very-hard").maxMoves);
   for (const dir of path) await rollWithKey(page, dir);
 
   const done = (await state(page))!;
@@ -146,4 +148,13 @@ test("매우 어려움(오늘의 도전, SPEC M10-47-2): 15×9 무대를 해답�
   expect(done.play.doneAt).not.toBeNull();
   await page.waitForTimeout(1_000);
   await page.screenshot({ path: info.outputPath("very-hard-arrived.png") });
+});
+
+test("?seed=·?difficulty= 주소로 그 판을 열고 최단 수를 보여 준다 (시안 확인용, SPEC M10-47-6)", async ({
+  page,
+}) => {
+  const board = rules.board(createRng(13), rules.config("very-hard")) as BlockRollBoard;
+  await page.goto("/dev/block-roll?seed=13&difficulty=very-hard");
+  await expect(page.getByTestId("board-info")).toHaveText(`시드 13 · 최단 ${board.minMoves}수`);
+  await expect(page.getByTestId("difficulty-very-hard")).toHaveClass(/bg-slate-900/);
 });

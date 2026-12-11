@@ -1,7 +1,7 @@
 "use client";
 
 import { games, scenes } from "@hocade/games";
-import type { GameScene, GameSceneContext, RankEntry } from "@hocade/shared";
+import { createRng, type GameScene, type GameSceneContext, type RankEntry } from "@hocade/shared";
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { GameCanvas } from "../../../../components/GameCanvas";
@@ -16,7 +16,7 @@ import { formatEntry } from "../../../../lib/resultText";
 // 도착하면 로컬 루프도 서버처럼 5초 뒤 채점한다 (allDoneEndSec, SPEC M5-69)
 const { manifest, rules } = games["block-roll"];
 const ME = "p0";
-/** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1) */
+/** E2E가 같은 시드로 판을 계산할 수 있게 고정한다 (라운드마다 +1). ?seed=·?difficulty=로 바꿔 열 수 있다 (시안 확인용) */
 const BASE_SEED = 1000;
 
 export default function BlockRollDemoPage() {
@@ -24,6 +24,7 @@ export default function BlockRollDemoPage() {
   const lang = useLocale() as Locale;
   const [scene, setScene] = useState<GameScene | null>(null);
   const [round, setRound] = useState(0);
+  const [baseSeed, setBaseSeed] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState<string>(manifest.defaultDifficulty);
   const [result, setResult] = useState<RankEntry | null>(null);
   const [left, setLeft] = useState<number>(manifest.durationSec);
@@ -31,15 +32,23 @@ export default function BlockRollDemoPage() {
     loop: LocalBoardLoop;
     ctx: GameSceneContext;
     lang: Locale;
+    /** 이 판의 최단 수 (시안 확인용 표시) */
+    minMoves: number;
   } | null>(null);
 
   // 씬 모듈은 Phaser를 포함하므로 브라우저에서만 불러온다
   useEffect(() => {
     void scenes["block-roll"]().then((m) => setScene(m.scene));
+    const q = new URLSearchParams(window.location.search);
+    const seed = Number(q.get("seed"));
+    const d = q.get("difficulty");
+    if (d !== null && manifest.difficulties.includes(d as never)) setDifficulty(d);
+    setBaseSeed(q.has("seed") && Number.isInteger(seed) ? seed : BASE_SEED);
   }, []);
 
   useEffect(() => {
-    const seed = BASE_SEED + round;
+    if (baseSeed === null) return;
+    const seed = baseSeed + round;
     // 방향키는 누를 때 한 번(direction). 화면 방향키는 씬이 그린다
     const keyboard = createKeyboardInput(manifest.input.actions);
     const loop = createLocalBoardLoop({
@@ -63,7 +72,8 @@ export default function BlockRollDemoPage() {
       t: gameT(manifest.id, lang),
     };
     window.__hocade = { ...window.__hocade, blockRoll: loop.peek };
-    setSetup({ loop, ctx, lang });
+    const minMoves = rules.board(createRng(seed), rules.config(difficulty)).minMoves;
+    setSetup({ loop, ctx, lang, minMoves });
     setResult(null);
     setLeft(manifest.durationSec);
 
@@ -77,13 +87,18 @@ export default function BlockRollDemoPage() {
       loop.stop();
       keyboard.dispose();
     };
-  }, [round, difficulty, lang]);
+  }, [round, difficulty, lang, baseSeed]);
 
   return (
     <>
       <h1 className="mb-2 text-xl font-bold">블록 굴리기 혼자 플레이</h1>
       <div className="mb-3 flex items-center gap-3 text-sm">
         <span data-testid="time-left">남은 시간 {left}초</span>
+        {setup && (
+          <span data-testid="board-info" className="text-slate-500">
+            시드 {setup.ctx.seed} · 최단 {setup.minMoves}수
+          </span>
+        )}
         {manifest.difficulties.map((d) => (
           <button
             key={d}

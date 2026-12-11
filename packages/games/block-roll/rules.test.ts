@@ -177,7 +177,7 @@ describe("무대 생성", () => {
     expect([board.w, board.h]).toEqual([9, 5]);
   });
 
-  it("어려움 무대는 보통 변경(M5-72) 전과 같다", () => {
+  it("어려움 무대는 보통 변경(M5-72)·상한 18수(M10-47-6) 전과 같다", () => {
     const hard = rules.board(createRng(1), CONFIGS.hard);
     expect(hard.minMoves).toBe(14);
     expect(hard.start).toEqual({ x: 1, y: 4 });
@@ -213,11 +213,12 @@ describe("무대 생성", () => {
       "11,12,13,21,22,23,24,25,26,27,28,29,43,44,58,59,62,63,74,76,77,78,88,89,91,92,93,102,103,104,106,112,113,114,115,116,117,118,121,122,123,124,125,126,127,128,129,130,131,132,133",
     );
     const vh77 = rules.board(createRng(77), CONFIGS["very-hard"]);
+    // 20~35수로 바꾼 뒤(M10-47-6) 시드 1은 같고(처음 판이 35수), 77은 처음 20수 이상인 판이 23수라 바뀌었다
     expect([vh77.minMoves, vh77.start, vh77.goal, vh77.tiles.length]).toEqual([
-      24,
-      { x: 1, y: 7 },
-      { x: 8, y: 7 },
-      44,
+      23,
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+      53,
     ]);
   });
 
