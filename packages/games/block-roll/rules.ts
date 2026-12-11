@@ -24,20 +24,20 @@ export interface BlockRollConfig {
   maxTries: number;
 }
 
-// 보통 9×5·최단 8~12수 (2026-12-02 변경, 처음 10×6·10수 이상), 어려움 12×7·최단 13수 이상 (SPEC Q104·M5-72)
+// 보통 9×5·최단 8~12수 (2026-12-02 변경, 처음 10×6·10수 이상), 어려움 12×7·최단 13~18수 (SPEC Q104·M5-72·M10-47-6)
 export const CONFIGS = {
   normal: { w: 9, h: 5, walk: 20, fillPct: 45, minMoves: 8, maxMoves: 12, maxTries: 64 },
-  hard: { w: 12, h: 7, walk: 34, fillPct: 45, minMoves: 13, maxMoves: Infinity, maxTries: 64 },
-  // 15×9·굴리기 48번·최단 24수 이상 (SPEC Q131. 처음 18수 이상은 플레이해 보니 쉬워 올렸다).
-  // 다시 만들기 256번: 64번이면 시드 300개 중 10판이 24수에 못 미친다
+  hard: { w: 12, h: 7, walk: 34, fillPct: 45, minMoves: 13, maxMoves: 18, maxTries: 64 },
+  // 15×9·굴리기 48번·최단 20~35수 (SPEC Q131·M10-47-6. 처음 18수 이상, 그다음 24수 이상·다시 만들기 256번이었다가
+  // 시안을 풀어 보고 20~35수로 정했다). 20수 이상은 판 3개 중 1개꼴이라 다시 만들기 64번이면 충분하다
   "very-hard": {
     w: 15,
     h: 9,
     walk: 48,
     fillPct: 45,
-    minMoves: 24,
-    maxMoves: Infinity,
-    maxTries: 256,
+    minMoves: 20,
+    maxMoves: 35,
+    maxTries: 64,
   },
 } as const satisfies Record<BlockRollDifficulty, BlockRollConfig>;
 
