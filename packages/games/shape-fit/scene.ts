@@ -104,6 +104,8 @@ export const scene: GameScene = {
       private play: ShapeFitPlay = rules.start(this.board);
       /** 플레이 시작 (performance.now 기준). 마감 뒤에는 보내지 않는다 */
       private start = ctx.startedAt ?? performance.now();
+      // 오늘의 도전은 manifest와 다른 제한시간을 넘긴다 (GameSceneContext.durationSec)
+      private durationMs = (ctx.durationSec ?? manifest.durationSec) * 1000;
       /** 지금까지 보낸 수 (서버는 q가 이것과 같을 때만 받는다, SPEC Q46) */
       private q = 0;
       /** 보관함에 있는 조각의 방향 (판에 놓인 조각은 play.at의 방향) */
@@ -145,7 +147,7 @@ export const scene: GameScene = {
       /** 마감 전이고 아직 다 채우지 않았나 */
       private canAct(): boolean {
         if (this.play.doneAt !== null) return false;
-        return performance.now() - this.start < manifest.durationSec * 1000;
+        return performance.now() - this.start < this.durationMs;
       }
 
       private rotOf(p: number): number {
@@ -256,7 +258,7 @@ export const scene: GameScene = {
         move: { p: number; r: number; x: number; y: number } | { p: number; out: true },
       ) {
         const atMs = Math.max(0, Math.round(performance.now() - this.start));
-        if (atMs >= manifest.durationSec * 1000) return;
+        if (atMs >= this.durationMs) return;
         // 채운 시각은 서버가 받은 시각으로 정한다. 화면 글에만 쓰는 값이다
         const next = rules.move(this.board, this.play, move, atMs);
         if (next === this.play) return;

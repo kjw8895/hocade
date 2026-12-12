@@ -492,6 +492,11 @@ export interface GameSceneContext {
    * 씬 로딩이 늦어도 모두 같은 순간부터 잴 수 있다 (10초세기). 없으면 씬이 만들어진 시각을 쓴다
    */
   startedAt?: number;
+  /**
+   * 이번 판 제한시간(초). 없으면 manifest.durationSec. 오늘의 도전은 일반 경기와 달리 10분이라 이 값을 넘긴다
+   * (SPEC M10-9). 제한시간으로 입력을 막는 씬은 `ctx.durationSec ?? manifest.durationSec`을 쓴다
+   */
+  durationSec?: number;
   /** 현재 표준 입력 읽기 */
   input: { read(): StandardInput };
   /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */
