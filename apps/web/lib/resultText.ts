@@ -18,7 +18,7 @@ export interface ValueText {
  * 순위표 한 줄을 게임에 맞는 글로 바꾼다. main은 큰 글씨, sub는 곁들이는 글.
  * - manifest.scoring.metric이 points면 점수(게임 문구 pointsLabel이 있으면 그 단위, 땅따먹기 "12칸". scoring.decimals가 있으면
  *   그만큼 소수 자리, 원 그리기 "87.3%"), number면 숫자 그대로(눈치 숫자가 고른 숫자),
- *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기).
+ *   survival이면 ms라 0.1초, time이면 1/100초 (10초세기. scoring.decimals가 있으면 그 자리, 그린라이트 "0.287초").
  *   points에 record가 있으면 그 점수에 닿은 시각을 1/100초로 sub에 붙인다 (다른 색 한 칸 "12점 · 21.34초")
  * - record(순위와 함께 보여 줄 기록)가 있으면 기록이 main, 순위를 정한 value가 sub다.
  *   value 이름은 게임 문구의 valueLabel(10초세기: "오차")을 붙인다
@@ -30,15 +30,16 @@ export function describeValue(
   t: ValueText,
   lang: Locale = DEFAULT_LOCALE,
 ): { main: string; sub?: string } {
-  const metric = gameId ? games[gameId as keyof typeof games]?.manifest.scoring.metric : "points";
-  const sec = (ms: number, digits = metric === "time" ? 2 : 1) =>
+  const scoring: GameManifest["scoring"] | undefined = gameId
+    ? games[gameId as keyof typeof games]?.manifest.scoring
+    : undefined;
+  const metric = gameId ? scoring?.metric : "points";
+  const decimals = scoring?.decimals;
+  // time은 1/100초가 기본, scoring.decimals가 있으면 그 자리 (그린라이트 "0.287초", SPEC Q136)
+  const sec = (ms: number, digits = metric === "time" ? (decimals ?? 2) : 1) =>
     t.seconds((ms / 1000).toFixed(digits));
   if (metric === "points" || metric === undefined) {
     // 소수 자리가 있으면 정수 value를 나눠 보여 준다 (원 그리기: 873 → "87.3", SPEC Q135)
-    const scoring: GameManifest["scoring"] | undefined = gameId
-      ? games[gameId as keyof typeof games]?.manifest.scoring
-      : undefined;
-    const decimals = scoring?.decimals;
     const shown = decimals ? (value / 10 ** decimals).toFixed(decimals) : String(value);
     // 게임 문구 pointsLabel이 있으면 "점" 대신 그 단위로 (땅따먹기: "12칸", SPEC M5-86)
     const unit = gameText(gameId, lang)?.pointsLabel;

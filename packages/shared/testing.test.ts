@@ -557,19 +557,26 @@ describe("checkManifest", () => {
     }
   });
 
-  it("scoring.decimals는 points에서 1·2만 (SPEC Q135)", () => {
+  it("scoring.decimals는 points에서 1·2, time에서 1~3 (SPEC Q135·Q136)", () => {
     const points = { ...parallelManifest.scoring, metric: "points" as const };
     expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 1 } })).toEqual([]);
     expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 2 } })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 3 } })).toEqual([
+      { check: "manifest", message: "scoring.decimals(3)는 points에서 1 또는 2" },
+    ]);
+    const time = { ...points, metric: "time" as const };
+    for (const decimals of [1, 2, 3] as const) {
+      expect(checkManifest({ ...parallelManifest, scoring: { ...time, decimals } })).toEqual([]);
+    }
+    expect(
+      checkManifest({ ...parallelManifest, scoring: { ...time, decimals: 4 as never } }),
+    ).toEqual([{ check: "manifest", message: "scoring.decimals(4)는 time에서 1~3" }]);
     expect(
       checkManifest({
         ...parallelManifest,
-        scoring: { ...points, metric: "time", decimals: 1 },
+        scoring: { ...points, metric: "number", decimals: 1 },
       }),
-    ).toEqual([{ check: "manifest", message: "scoring.decimals는 metric points 전용" }]);
-    expect(
-      checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 3 as never } }),
-    ).toEqual([{ check: "manifest", message: "scoring.decimals(3)는 1 또는 2" }]);
+    ).toEqual([{ check: "manifest", message: "scoring.decimals는 metric points·time 전용" }]);
   });
 
   it("lateMs는 board에서 0~1000 정수만 (SPEC Q122)", () => {

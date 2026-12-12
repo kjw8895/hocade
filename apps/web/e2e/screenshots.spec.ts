@@ -72,6 +72,26 @@ const ACT: Record<string, (page: Page) => Promise<void>> = {
     }
     await page.waitForTimeout(200);
   },
+  // 그린라이트: 꺼진 신호등만으로는 게임이 드러나지 않아 두 문제를 초록 0.2초 뒤에 누르고 세 번째 초록이 켜진 장면.
+  // 신호 상태는 데모 페이지의 window.__hocade.greenLight().lamps (씬 알림)
+  "green-light": async (page) => {
+    const lamps = () =>
+      page.evaluate(
+        () => (window.__hocade?.greenLight?.() as { lamps?: { q: number; green: boolean } })?.lamps,
+      );
+    const fast = { intervals: [20], timeout: 15_000 };
+    for (let q = 0; q < 3; q++) {
+      await expect
+        .poll(async () => {
+          const l = await lamps();
+          return l?.q === q && l.green;
+        }, fast)
+        .toBe(true);
+      if (q === 2) break;
+      await page.waitForTimeout(200);
+      await page.keyboard.press("Space");
+    }
+  },
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */

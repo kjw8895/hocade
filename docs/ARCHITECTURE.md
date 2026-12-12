@@ -189,7 +189,7 @@ export interface GameManifest<D extends string = string> {
   durationSec: number;            // 제한시간
   scoring: {
     metric: "points" | "time" | "survival" | "number";  // number: 숫자 그대로 "7" (눈치 숫자가 고른 숫자)
-    decimals?: 1 | 2;   // points 전용: 정수 value를 10^decimals로 나눠 소수 자리 표시 (원 그리기 873 → "87.3%", SPEC Q135)
+    decimals?: 1 | 2 | 3; // 화면 소수 자리. points(1·2): 정수 value를 10^decimals로 나눠 표시 (원 그리기 873 → "87.3%", SPEC Q135). time(1~3): 초 소수 자리, 없으면 2 (그린라이트 "0.287초", SPEC Q136)
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
@@ -529,7 +529,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·10초세기·인내의 계단), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. 문제열형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. 한 무대형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 주고, 매니페스트 `scoring.decimals`가 있으면 정수 `value`를 그 자리만큼 나눠 소수로 보여 준다(원 그리기 "87.3%", 순위는 정수 `value`로 정한다) (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 주고, 매니페스트 `scoring.decimals`가 있으면 정수 `value`를 그 자리만큼 나눠 소수로 보여 준다(원 그리기 "87.3%", 순위는 정수 `value`로 정한다). 시간 게임(`metric: time`)은 1/100초가 기본이고 `scoring.decimals`가 있으면 그 자리까지 보여 준다(그린라이트 "0.287초") (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
 - 최종 결과(여럿)는 앞 3명을 시상대(보이는 자리 2·1·3, 받침 색·높이·왕관은 순위 숫자를 따름), 4등부터를 목록으로 그리고, 사람마다 공용 캐릭터를 SVG로 그린다(`lib/podium.ts`·`lib/figure.ts`, 1등은 만세 + 왕관, 나간 사람은 회색). 경기 화면은 높이가 고정이라 순위 부분만 스크롤한다 (SPEC M10-31). 라운드 결과 순위표와 로비 참가자 목록도 색 점 대신 같은 캐릭터(서기)를 쓴다 (M10-33)
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다. 화면은 페이즈가 roundResult로 바뀐 순간 쌓인 그 라운드 기록(`history` 마지막)을 그린다 — 다음 라운드의 `round`·최종 `result`가 페이즈 전환보다 먼저 오므로, 지금 `round`·`result`를 읽으면 그 사이에 다음 게임 단위로 잠깐 다시 그려진다(눈치 숫자 "2" → 구구단 "2점"). 결과 중 재접속해 `history`가 비어 있을 때만 지금 값을 쓴다
 

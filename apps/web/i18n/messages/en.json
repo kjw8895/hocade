@@ -424,6 +424,17 @@
         "You have 15 seconds. Once everyone has drawn, the round ends 3 seconds later and everyone's circle is shown one by one",
         "Equal scores share the rank. Anyone who doesn't draw ties for last"
       ]
+    },
+    "green-light": {
+      "summary": "Wait on red and press the moment the bottom light turns green.\nThe fastest average reaction over five tries wins.",
+      "rules": [
+        "Press as soon as the bottom light turns green. Space on a keyboard, or tap anywhere on a touch screen",
+        "Before green you may see fakes: yellow, a red blink, red and yellow together, or a screen flash. Pressing before green is a foul for that try",
+        "Under 0.1 seconds counts as pressing early and is a foul. If you don't press within 1 second of green, it counts as 1 second",
+        "Everyone gets the same signals and plays five tries on their own. Fouls and late presses count as 1 second in the average",
+        "You have 45 seconds. Once everyone finishes, the round ends 2 seconds later",
+        "Averages equal to the millisecond share the rank"
+      ]
     }
   },
   "useCases": {
