@@ -79,6 +79,8 @@ test("영어 화면", async ({ page }) => {
 test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝난다 (연습 판으로 확인)", async ({
   page,
 }) => {
+  // 칸이 많아(최대 43칸) CI에서 끄는 데 오래 걸린다
+  test.setTimeout(60_000);
   // 로컬 D1의 오늘 게임은 바꿀 수 없으므로 조회·시작 응답만 한붓그리기 연습 판으로 바꾼다. 연습은 브라우저에서만 돈다.
   // 서버 쪽 한붓그리기 완주 검증은 apps/server/test/daily.test.ts
   const challenge = {
@@ -116,7 +118,8 @@ test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝
   });
   await page.mouse.move(at(board.path[0]!).x, at(board.path[0]!).y);
   await page.mouse.down();
-  for (const k of board.path.slice(1)) await page.mouse.move(at(k).x, at(k).y, { steps: 3 });
+  // 칸마다 이동 한 번 (씬이 사이를 짚는다. CI에서는 누른 채 이동이 느려 걸음을 나누지 않는다)
+  for (const k of board.path.slice(1)) await page.mouse.move(at(k).x, at(k).y);
   await page.mouse.up();
 
   const result = page.getByTestId("daily-result");

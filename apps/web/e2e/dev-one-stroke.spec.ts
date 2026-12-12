@@ -52,14 +52,18 @@ async function ready(page: Page, query = "") {
   await expect.poll(async () => (await state(page))?.endsAt).not.toBeNull();
 }
 
-/** 줄을 따라 한 번에 끈다 (누른 채 칸 가운데를 차례로 지난다) */
+/**
+ * 줄을 따라 한 번에 끈다 (누른 채 칸 가운데를 차례로 지난다). 칸마다 이동 한 번이다: 씬이 지난 위치와 지금 위치
+ * 사이를 1/4칸 간격으로 짚으므로 이웃 칸 가운데로 바로 옮겨도 칸을 놓치지 않는다. CI에서는 누른 채 이동 한 번이
+ * 0.3초쯤 걸려 걸음을 나누면 제한시간을 넘는다
+ */
 async function dragPath(page: Page, board: OneStrokeBoard, path: readonly number[]) {
   const first = await cellPoint(page, board.n, path[0]!);
   await page.mouse.move(first.x, first.y);
   await page.mouse.down();
   for (const cell of path.slice(1)) {
     const p = await cellPoint(page, board.n, cell);
-    await page.mouse.move(p.x, p.y, { steps: 4 });
+    await page.mouse.move(p.x, p.y);
   }
   await page.mouse.up();
 }
@@ -166,6 +170,8 @@ test("어려움(6×6)·2명(?players=2): 방향키로 완성하면 시간 결과
 });
 
 test("매우 어려움(오늘의 도전): 7×7 판을 끌어 완성한다", async ({ page }) => {
+  // 칸이 가장 많아(최대 43칸) CI에서 끄는 데 오래 걸린다
+  test.setTimeout(60_000);
   await ready(page, "?difficulty=very-hard");
   const board = boardOf("very-hard");
   expect(board.n).toBe(7);
