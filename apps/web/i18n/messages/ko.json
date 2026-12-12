@@ -87,6 +87,7 @@
   "nickname": {
     "label": "닉네임",
     "submit": "입장",
+    "cancel": "취소",
     "empty": "닉네임을 입력해 주세요.",
     "tooLong": "{max}자 이하로 입력해 주세요.",
     "invalidChars": "쓸 수 없는 문자가 있어요.",

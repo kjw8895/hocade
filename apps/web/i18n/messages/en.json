@@ -87,6 +87,7 @@
   "nickname": {
     "label": "Nickname",
     "submit": "Join",
+    "cancel": "Cancel",
     "empty": "Please enter a nickname.",
     "tooLong": "Use {max} characters or fewer.",
     "invalidChars": "Some of those characters aren't allowed.",
