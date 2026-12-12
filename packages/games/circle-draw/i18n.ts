@@ -5,6 +5,8 @@ export const i18n = {
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
     howTo:
       "가운데 X를 감싸게 원 한 번 그리기, 손을 떼면 끝\n시작한 곳으로 돌아와 닫기\n터치: 끌어서 그리기\n마우스: 누른 채 끌기\n가장 동그란 원이 1등",
+    /** 라운드 시작 전 빨간 안내 (lobby gameIntro note, 난이도가 normal 하나라 늘 보인다) */
+    "note.normal": "X보다 작게 그리면 0%",
     /** 라운드 결과 점수 단위 (resultText pointsLabel, value는 소수 한 자리) */
     pointsLabel: "{value}%",
     /** 라운드 결과: 안 그림 (resultText noPlayLabel) */
@@ -34,6 +36,7 @@ export const i18n = {
     name: "Circle Draw",
     howTo:
       "Draw one circle around the X, lifting ends it\nClose it where you started\nTouch: drag to draw\nMouse: hold and drag\nRoundest circle wins",
+    "note.normal": "Drawing smaller than the X scores 0%",
     pointsLabel: "{value}%",
     noPlayLabel: "No circle",
     guide1: "Draw one big circle",
