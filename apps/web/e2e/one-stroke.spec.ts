@@ -1,7 +1,8 @@
 // M5-96: 한붓그리기 방 흐름. 2명이 같은 판(서버 시드)을 각자 긋고, 둘 다 완성하면 제한시간(60초)을 기다리지 않고
 // 5초 뒤 라운드가 끝난다 (allDoneEndSec, M5-69). 먼저 완성한 사람이 1등이고 결과는 시간으로 보인다.
 // 완성한 줄은 한 번만 보낸다 (SPEC Q133). 못 그은 사람의 공동 꼴찌·"못 그었어요"는 60초를 기다려야 해서
-// 단위 테스트(rules.result, resultText)로 본다. 진행은 시간이 아니라 상태(play.doneAt) 도달로 본다
+// 단위 테스트(rules.result, resultText)로 본다. 진행은 시간이 아니라 상태(play.doneAt) 도달로 본다.
+// 방장은 끌어서, 밥은 방향키로 긋는다
 import type { Page } from "@playwright/test";
 import { games } from "@hocade/games";
 import { createRng } from "@hocade/shared";
@@ -33,24 +34,51 @@ async function waitPhase(pages: Page[], phase: string, timeout = 40_000) {
     await expect(match(page)).toHaveAttribute("data-phase", phase, { timeout });
 }
 
-/** 줄을 따라 끈다 (누른 채 칸 가운데를 차례로 지난다). 완성 줄이 보내질 때까지 기다린다 */
-async function draw(page: Page, board: OneStrokeBoard, path: readonly number[]) {
+/** 칸 가운데의 화면 좌표 */
+async function cellPoints(page: Page, board: OneStrokeBoard) {
   const box = (await canvas(page).boundingBox())!;
   const scale = box.width / W;
   const n = board.n;
   const size = Math.floor(BOARD.maxSize / n);
   const left = Math.round((W - size * n) / 2);
-  const at = (k: number) => ({
+  return (k: number) => ({
     x: box.x + (left + ((k % n) + 0.5) * size) * scale,
     y: box.y + (BOARD.top + (Math.floor(k / n) + 0.5) * size) * scale,
   });
-  await page.mouse.move(at(path[0]!).x, at(path[0]!).y);
-  await page.mouse.down();
-  for (const k of path.slice(1)) await page.mouse.move(at(k).x, at(k).y, { steps: 3 });
-  await page.mouse.up();
+}
+
+/** 완성 줄을 보냈는지 기다린다 */
+async function expectSent(page: Page) {
   await expect.poll(async () => (await moved(page))?.play.doneAt ?? null).not.toBeNull();
   // 완성한 줄 하나만 보냈다
   expect((await moved(page))!.q).toBe(1);
+}
+
+/**
+ * 줄을 따라 끈다 (누른 채 칸 가운데를 차례로 지난다). 칸마다 이동 한 번이다: 씬이 지난 위치와 지금 위치 사이를
+ * 1/4칸 간격으로 짚으므로 칸을 놓치지 않는다. CI에서는 누른 채 이동 한 번이 0.3초쯤 걸려, 걸음을 나누면 둘이
+ * 긋는 동안 라운드 60초가 끝난다
+ */
+async function draw(page: Page, board: OneStrokeBoard, path: readonly number[]) {
+  const at = await cellPoints(page, board);
+  await page.mouse.move(at(path[0]!).x, at(path[0]!).y);
+  await page.mouse.down();
+  for (const k of path.slice(1)) await page.mouse.move(at(k).x, at(k).y);
+  await page.mouse.up();
+  await expectSent(page);
+}
+
+/** 방향키로 긋는다. 먼저 시작 칸을 눌러 캔버스에 포커스를 준다 (시작 칸이라 줄은 그대로) */
+async function press(page: Page, board: OneStrokeBoard, path: readonly number[]) {
+  const at = await cellPoints(page, board);
+  await page.mouse.click(at(path[0]!).x, at(path[0]!).y);
+  for (const [i, k] of path.slice(1).entries()) {
+    const d = k - path[i]!;
+    await page.keyboard.press(
+      d === 1 ? "ArrowRight" : d === -1 ? "ArrowLeft" : d === board.n ? "ArrowDown" : "ArrowUp",
+    );
+  }
+  await expectSent(page);
 }
 
 test("2명 한붓그리기: 둘 다 완성하면 5초 뒤 라운드가 끝나고 먼저 완성한 사람이 1등", async ({
@@ -85,8 +113,8 @@ test("2명 한붓그리기: 둘 다 완성하면 5초 뒤 라운드가 끝나고
   await host.screenshot({ path: info.outputPath("1-host-done.png") });
   await expect(match(host)).toHaveAttribute("data-phase", "playing");
 
-  // 밥은 방장 다음에 완성한다
-  await draw(guest, board, board.path);
+  // 밥은 방장 다음에 방향키로 완성한다 (방 경기에서 끌기·방향키를 둘 다 본다)
+  await press(guest, board, board.path);
   const doneAt = Date.now();
 
   // 둘 다 완성 → 5초 뒤 결과 (제한시간 60초를 기다리지 않는다). 여유를 두되 60초보다 한참 짧게 본다
