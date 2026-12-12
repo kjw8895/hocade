@@ -38,6 +38,7 @@ declare global {
       dailyMove?: (a: unknown) => void;
       oneStroke?: () => unknown;
       circleDraw?: () => unknown;
+      greenLight?: () => unknown;
     };
   }
 }

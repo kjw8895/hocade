@@ -74,8 +74,15 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   // 소수 자리 표시 (SPEC Q135): 점수(points)만, 1 또는 2
   const decimals = manifest.scoring.decimals;
   if (decimals !== undefined) {
-    if (manifest.scoring.metric !== "points") bad("scoring.decimals는 metric points 전용");
-    else if (decimals !== 1 && decimals !== 2) bad(`scoring.decimals(${decimals})는 1 또는 2`);
+    const metric = manifest.scoring.metric;
+    if (metric === "points") {
+      if (decimals !== 1 && decimals !== 2)
+        bad(`scoring.decimals(${decimals})는 points에서 1 또는 2`);
+    } else if (metric === "time") {
+      if (decimals !== 1 && decimals !== 2 && decimals !== 3) {
+        bad(`scoring.decimals(${decimals})는 time에서 1~3`);
+      }
+    } else bad("scoring.decimals는 metric points·time 전용");
   }
   if (
     manifest.revealSec !== undefined &&
