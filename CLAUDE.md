@@ -28,7 +28,8 @@
 - 레포: pnpm workspace, `apps/web`, `apps/server`, `packages/shared`, `packages/games` (앱 2개 + 패키지 2개)
 - 쓰지 않는 것: 헥사고날(포트·어댑터), Effect 패턴, Feature-Sliced Design, Turborepo, 패키지 세분화
 - 게임 하나 = `packages/games/<id>/` 폴더 하나 (`manifest.ts`, `rules.ts`, `scene.ts`, `i18n.ts`). 게임 추가 시 방 로직은 수정하지 않는다
-- 새 게임은 **1명·2명으로도 정상 진행돼야 한다.** 경기 중 인원이 줄어도 라운드를 바꾸지 않고 시작한 게임 그대로 하기 때문이다 (SPEC Q19, 2026-12-02 사용자 결정). 로비에서 그 인원을 막는 게임이어도(`players.min`, `players.solo`) 규칙·씬·결과 연출이 1명·2명에서 깨지지 않게 만들고, 규칙 테스트와 데모 E2E(`?players=2` 등)로 확인한다. 예: 눈치 숫자는 2명이면 수 싸움이 거의 없어 로비에서는 3명부터지만, 2명이 되면 숫자 1~3으로 그대로 진행한다
+- 게임을 할 수 있는 곳은 매니페스트 `modes`로 정한다 (없으면 방 경기만, `["room", "daily"]`은 오늘의 도전 순환에도, `["daily"]`은 오늘의 도전 전용, `[]`은 내림. ARCHITECTURE §5.1). 공개 전 숨김 단계는 없다: 테스트를 다 마친 뒤 배포한다
+- 방에 나오는 새 게임은 **1명·2명으로도 정상 진행돼야 한다** (오늘의 도전 전용 게임은 1명만 확인하고, 방에 넣을 때 확인한다). 경기 중 인원이 줄어도 라운드를 바꾸지 않고 시작한 게임 그대로 하기 때문이다 (SPEC Q19, 2026-12-02 사용자 결정). 로비에서 그 인원을 막는 게임이어도(`players.min`, `players.solo`) 규칙·씬·결과 연출이 1명·2명에서 깨지지 않게 만들고, 규칙 테스트와 데모 E2E(`?players=2` 등)로 확인한다. 예: 눈치 숫자는 2명이면 수 싸움이 거의 없어 로비에서는 3명부터지만, 2명이 되면 숫자 1~3으로 그대로 진행한다
 - 게임 규칙은 결정적 순수 함수. `packages/shared`와 게임 `rules.ts`·`manifest.ts`에서 Phaser·React·Cloudflare·DOM import 금지
 - 서버 방 로직은 `apps/server/room/` 모듈로 분리 (`GameRoom.ts`는 분배만, `lobby`·`match`·`parallelRound`·`boardRound`·`realtimeRound`·`laneRound`). 게임 형태 분기는 `match.ts`의 runner 선택 한 곳에만. 형태 이름과 묶음은 [game-kinds.md](.claude/rules/game-kinds.md)
 - 서버 권위: 판정·점수는 서버가 한다. 클라이언트 값은 표시용

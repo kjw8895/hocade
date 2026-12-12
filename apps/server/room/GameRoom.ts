@@ -199,8 +199,8 @@ export class GameRoom extends DurableObject<Env> {
       get state() {
         return currentState();
       },
-      // 숨김 게임은 로비 선택지·무작위 후보에서 뺀다. 로컬 개발·E2E만 "show" (M5-28)
-      games: selectableGames(games, this.env.HIDDEN_GAMES === "show"),
+      // 방 경기에 나오는 게임(modes에 "room")만 로비 선택지·무작위 후보에 넣는다 (SPEC M10-49)
+      games: selectableGames(games),
       send: (to, msg) => {
         for (const { ws, player } of this.players()) if (player.playerId === to) sendMsg(ws, msg);
       },

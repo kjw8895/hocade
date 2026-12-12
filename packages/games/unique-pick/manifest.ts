@@ -22,7 +22,6 @@ export const manifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["party"],
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type UniquePickDifficulty = (typeof manifest.difficulties)[number];

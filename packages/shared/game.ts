@@ -209,8 +209,21 @@ export interface GameManifest<D extends string = string> {
    */
   snapshotRate?: number;
   tags: readonly string[];
-  status: "stable" | "beta" | "hidden";
+  /**
+   * 이 게임을 할 수 있는 곳 (SPEC M10-49, ADR-52). 없으면 `["room"]`. 읽을 때는 `gameModes()`를 쓴다.
+   * - `"room"`: 방 경기의 로비 선택지·무작위 후보·소개 페이지 (`selectableGames`)
+   * - `"daily"`: 오늘의 도전 순환 (`@hocade/games/daily`의 `DAILY_GAMES`가 이 값으로 만들어진다)
+   * - `[]`: 게임을 내린다. 레지스트리에는 남아 진행 중 라운드·지난 결과·데모 페이지는 그대로 읽힌다
+   */
+  modes?: readonly GameMode[];
 }
+
+/** 게임을 할 수 있는 곳 (GameManifest.modes) */
+export type GameMode = "room" | "daily";
+
+/** 매니페스트의 modes. 없으면 방 경기만 (`["room"]`) */
+export const gameModes = (manifest: Pick<GameManifest, "id" | "modes">): readonly GameMode[] =>
+  manifest.modes ?? ["room"];
 
 // ── 5.2 규칙 — 문제열형 ─────────────────────────────────────
 

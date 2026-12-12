@@ -1,6 +1,6 @@
 // M3-2: 라운드별 게임 결정(지정/무작위, Q14), 인원 min/max 필터, 시작 가능 여부(Q15·Q17), 경기 중 인원 감소(Q19)
 import { describe, expect, it } from "vitest";
-import type { GameModule } from "./game";
+import { gameModes, type GameMode, type GameModule } from "./game";
 import { createRng } from "./rng";
 import {
   RANDOM_GAME,
@@ -28,50 +28,54 @@ const GAMES: GameRegistry = {
 };
 const R = RANDOM_GAME;
 
-/** 숨김 여부까지 있는 가짜 게임 (selectableGames는 manifest.status만 본다) */
-function fakeWithStatus(id: string, status: "beta" | "hidden"): GameModule {
+/** 할 수 있는 곳(modes)까지 있는 가짜 게임 (selectableGames는 manifest.modes만 본다). modes가 없으면 방 경기만 */
+function fakeWithModes(id: string, modes?: readonly GameMode[]): GameModule {
   return {
-    manifest: { id, players: { min: 1, max: 12 }, status },
+    manifest: { id, players: { min: 1, max: 12 }, ...(modes ? { modes } : {}) },
     rules: {},
   } as unknown as GameModule;
 }
 
-describe("selectableGames (숨김 게임 제외, M5-28)", () => {
-  const WITH_HIDDEN: GameRegistry = {
-    open: fakeWithStatus("open", "beta"),
-    gone: fakeWithStatus("gone", "hidden"),
-    also: fakeWithStatus("also", "beta"),
+describe("selectableGames (방 경기에 나오는 게임, SPEC M10-49)", () => {
+  const MIXED: GameRegistry = {
+    open: fakeWithModes("open"),
+    daily: fakeWithModes("daily", ["daily"]),
+    both: fakeWithModes("both", ["room", "daily"]),
+    gone: fakeWithModes("gone", []),
   };
 
-  it("includeHidden이 false면 hidden만 빠지고 등록 순서는 그대로다", () => {
-    expect(Object.keys(selectableGames(WITH_HIDDEN, false))).toEqual(["open", "also"]);
+  it("modes가 없거나 room이 있으면 남고, 오늘의 도전 전용·내린 게임은 빠진다. 등록 순서는 그대로", () => {
+    expect(Object.keys(selectableGames(MIXED))).toEqual(["open", "both"]);
   });
 
-  it("includeHidden이 true면 받은 그대로 (로컬 개발·E2E)", () => {
-    expect(selectableGames(WITH_HIDDEN, true)).toBe(WITH_HIDDEN);
+  it("modes가 없으면 방 경기만 (gameModes)", () => {
+    expect(gameModes({ id: "a" })).toEqual(["room"]);
+    expect(gameModes({ id: "a", modes: [] })).toEqual([]);
   });
 
-  it("전부 숨기면 빈 목록", () => {
-    expect(selectableGames({ gone: fakeWithStatus("gone", "hidden") }, false)).toEqual({});
+  it("전부 내리면 빈 목록", () => {
+    expect(selectableGames({ gone: fakeWithModes("gone", []) })).toEqual({});
   });
 
-  it("숨긴 게임을 지정한 라운드는 시작할 수 없다", () => {
-    const open = selectableGames(WITH_HIDDEN, false);
+  it("방에 없는 게임을 지정한 라운드는 시작할 수 없다", () => {
+    const open = selectableGames(MIXED);
     expect(blockedRounds(["gone", "open"], 2, open)).toEqual([0]);
-    expect(blockedRounds(["gone", "open"], 2, WITH_HIDDEN)).toEqual([]);
+    expect(blockedRounds(["daily", "both"], 2, open)).toEqual([0]);
   });
 
-  it("무작위 라운드에서 숨긴 게임은 어떤 시드로도 나오지 않는다", () => {
-    const open = selectableGames(WITH_HIDDEN, false);
+  it("무작위 라운드에서 방에 없는 게임은 어떤 시드로도 나오지 않는다", () => {
+    const open = selectableGames(MIXED);
     const picked = Array.from({ length: 50 }, (_, seed) =>
       pickRoundGame([R], 0, 2, [], open, createRng(seed)),
     );
-    expect(new Set(picked)).toEqual(new Set(["open", "also"]));
+    expect(new Set(picked)).toEqual(new Set(["open", "both"]));
   });
 
-  it("숨긴 게임을 지정해도 무작위로 대체된다 (저장된 옛 방 설정)", () => {
-    const open = selectableGames(WITH_HIDDEN, false);
-    expect(pickRoundGame(["gone"], 0, 2, [], open, createRng(1))).not.toBe("gone");
+  it("내린 게임을 지정해도 무작위로 대체된다 (저장된 옛 방 설정)", () => {
+    const open = selectableGames(MIXED);
+    for (const id of ["gone", "daily"]) {
+      expect(pickRoundGame([id], 0, 2, [], open, createRng(1))).not.toBe(id);
+    }
   });
 });
 

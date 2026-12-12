@@ -4,36 +4,30 @@ import { type GameRegistry, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  SHOW_HIDDEN_GAMES,
-  gameFacts,
-  gameShotSrc,
-  gameThumbSrc,
-  manifestOf,
-  publicGameIds,
-} from "./gameInfo";
+import { gameFacts, gameShotSrc, gameThumbSrc, manifestOf, publicGameIds } from "./gameInfo";
 import { LOCALES } from "./i18n/locale";
 import sizes from "../public/games/sizes.json";
 
-/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
-const withHidden: GameRegistry = {
+/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 (지금 등록된 게임은 모두 방에 나온다) */
+const withOthers: GameRegistry = {
   ...games,
-  "hidden-game": {
+  "daily-only": {
     ...games.gugudan,
-    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+    manifest: { ...games.gugudan.manifest, id: "daily-only", modes: ["daily"] },
+  },
+  retired: {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "retired", modes: [] },
   },
 };
 
 describe("publicGameIds", () => {
-  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돈다 — 배포 빌드만 false다
-  it("플래그가 켜져 있으면 등록된 게임이 모두 실린다", () => {
-    expect(SHOW_HIDDEN_GAMES).toBe(true);
+  it("방 경기에 나오는 게임이 등록 순서대로 실린다 (지금은 등록된 게임 전부)", () => {
     expect(publicGameIds()).toEqual(Object.keys(games));
   });
 
-  it("숨긴 게임은 플래그를 켜면 실리고, 끄면 빠진다 (배포 빌드, M5-28)", () => {
-    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
-    expect(Object.keys(selectableGames(withHidden, false))).toEqual(Object.keys(games));
+  it("오늘의 도전 전용 게임과 내린 게임은 소개 페이지에 싣지 않는다 (SPEC M10-49)", () => {
+    expect(Object.keys(selectableGames(withOthers))).toEqual(Object.keys(games));
   });
 });
 

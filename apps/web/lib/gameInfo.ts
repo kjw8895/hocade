@@ -4,15 +4,11 @@ import { roomDifficultiesOf, selectableGames, type GameManifest } from "@hocade/
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
 /**
- * 숨김 게임(`manifest.status === "hidden"`)을 보여 줄지 (M5-28). 로비 선택지(lib/lobby.ts)와
- * 소개 페이지가 같은 값을 본다. 빌드 때 next.config.ts가 박아 넣고, 배포(staging·prod)만 false다.
- * 배포 없이 KV로 숨기는 원격 설정은 두지 않는다 (ARCHITECTURE ADR-44)
+ * 소개 페이지에 싣는 게임 id (등록 순서). 로비 선택지(lib/lobby.ts)와 같은 기준으로, 방 경기에 나오는 게임만이다.
+ * 오늘의 도전 전용 게임(`modes: ["daily"]`)과 내린 게임(`modes: []`)은 빠진다 (SPEC M10-49)
  */
-export const SHOW_HIDDEN_GAMES = process.env.HOCADE_HIDDEN_GAMES !== "false";
-
-/** 소개 페이지에 싣는 게임 id (등록 순서) */
 export function publicGameIds(): string[] {
-  return Object.keys(selectableGames(games, SHOW_HIDDEN_GAMES));
+  return Object.keys(selectableGames(games));
 }
 
 /**

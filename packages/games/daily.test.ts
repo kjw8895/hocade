@@ -1,5 +1,5 @@
 // 오늘의 도전 정의 (SPEC M10-9)
-import { ROOM_DIFFICULTIES } from "@hocade/shared";
+import { gameModes, ROOM_DIFFICULTIES } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
 import {
   DAILY_DIFFICULTY,
@@ -42,6 +42,15 @@ describe("날짜", () => {
 });
 
 describe("게임·시드", () => {
+  it("순환 목록은 매니페스트 modes에 daily가 있는 게임을 등록 순서대로 (SPEC M10-49)", () => {
+    const fromManifests = Object.entries(games)
+      .filter(([, g]) => gameModes(g.manifest).includes("daily"))
+      .map(([id]) => id);
+    expect(DAILY_GAMES).toEqual(fromManifests);
+    // 지금까지의 순환 순서가 그대로다 (바뀌면 운영 순환이 어긋난다)
+    expect(DAILY_GAMES).toEqual(["block-roll", "shape-fit", "one-stroke"]);
+  });
+
   it("지난 게임의 다음 게임이 나오고, 목록 끝이면 처음으로", () => {
     expect(DAILY_GAMES).toEqual(["block-roll", "shape-fit", "one-stroke"]);
     expect(nextDailyGame("2026-12-12", "block-roll")).toBe("shape-fit");

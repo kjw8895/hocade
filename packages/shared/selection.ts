@@ -1,5 +1,5 @@
 // 라운드별 게임 결정과 시작 가능 여부 (ARCHITECTURE §6.3). 서버(match)가 판정하고, 웹은 같은 함수로 시작 버튼을 막는다
-import type { GameManifest, GameModule } from "./game";
+import { gameModes, type GameManifest, type GameModule } from "./game";
 import type { Rng } from "./rng";
 
 /** 무작위 게임 라운드 (SPEC Q14) */
@@ -9,15 +9,14 @@ export const RANDOM_GAME = "random";
 export type GameRegistry = Readonly<Record<string, GameModule>>;
 
 /**
- * 숨김 게임(`manifest.status === "hidden"`)을 뺀 레지스트리. 로비 선택지·무작위 후보·소개 페이지가
- * 모두 이 하나를 기준으로 한다. 진행 중 라운드의 게임이나 이름 표시는 전체 레지스트리에서 찾는다 —
- * 숨기기 전에 시작된 라운드와 저장된 방 설정이 그대로 읽혀야 한다.
- * `includeHidden`은 로컬 개발·E2E에서만 true다 (서버 `HIDDEN_GAMES`, 웹 `HOCADE_HIDDEN_GAMES`)
+ * 방 경기에 나오는 게임만 남긴 레지스트리 (`modes`에 `"room"`이 있는 게임, SPEC M10-49).
+ * 로비 선택지·무작위 후보·소개 페이지가 모두 이 하나를 기준으로 하고, 서버는 설정 검사·시작 검사에 쓴다.
+ * 진행 중 라운드의 게임이나 이름 표시는 전체 레지스트리에서 찾는다: 내리기(`modes: []`) 전에 시작된 라운드와
+ * 저장된 방 설정이 그대로 읽혀야 한다
  */
-export function selectableGames(games: GameRegistry, includeHidden: boolean): GameRegistry {
-  if (includeHidden) return games;
+export function selectableGames(games: GameRegistry): GameRegistry {
   return Object.fromEntries(
-    Object.entries(games).filter(([, g]) => g.manifest.status !== "hidden"),
+    Object.entries(games).filter(([, g]) => gameModes(g.manifest).includes("room")),
   );
 }
 

@@ -23,7 +23,6 @@ export const manifest = {
   hideTimerSeconds: true,
   platforms: { keyboard: true, touch: true },
   tags: ["timing"],
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type TenSecondsDifficulty = (typeof manifest.difficulties)[number];
