@@ -51,6 +51,9 @@ import { rules as shapeFitRules } from "./shape-fit/rules";
 import { i18n as oneStrokeI18n } from "./one-stroke/i18n";
 import { manifest as oneStrokeManifest } from "./one-stroke/manifest";
 import { rules as oneStrokeRules } from "./one-stroke/rules";
+import { i18n as circleDrawI18n } from "./circle-draw/i18n";
+import { manifest as circleDrawManifest } from "./circle-draw/manifest";
+import { rules as circleDrawRules } from "./circle-draw/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -70,6 +73,7 @@ export const games = {
   "pipe-connect": { manifest: pipeConnectManifest, rules: pipeConnectRules },
   "shape-fit": { manifest: shapeFitManifest, rules: shapeFitRules },
   "one-stroke": { manifest: oneStrokeManifest, rules: oneStrokeRules },
+  "circle-draw": { manifest: circleDrawManifest, rules: circleDrawRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -95,6 +99,7 @@ export const texts = {
   "pipe-connect": pipeConnectI18n,
   "shape-fit": shapeFitI18n,
   "one-stroke": oneStrokeI18n,
+  "circle-draw": circleDrawI18n,
 } satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -116,4 +121,5 @@ export const scenes = {
   "pipe-connect": () => import("./pipe-connect/scene"),
   "shape-fit": () => import("./shape-fit/scene"),
   "one-stroke": () => import("./one-stroke/scene"),
+  "circle-draw": () => import("./circle-draw/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

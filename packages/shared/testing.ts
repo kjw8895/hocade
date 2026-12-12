@@ -71,6 +71,12 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
     bad(`defaultDifficulty(${manifest.defaultDifficulty})가 difficulties에 없음`);
   }
   if (!(manifest.durationSec > 0)) bad(`durationSec(${manifest.durationSec}) ≤ 0`);
+  // 소수 자리 표시 (SPEC Q135): 점수(points)만, 1 또는 2
+  const decimals = manifest.scoring.decimals;
+  if (decimals !== undefined) {
+    if (manifest.scoring.metric !== "points") bad("scoring.decimals는 metric points 전용");
+    else if (decimals !== 1 && decimals !== 2) bad(`scoring.decimals(${decimals})는 1 또는 2`);
+  }
   if (
     manifest.revealSec !== undefined &&
     !(Number.isInteger(manifest.revealSec) && manifest.revealSec > 0)
