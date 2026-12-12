@@ -233,4 +233,13 @@ describe("gameIntro (라운드 설명, M10-26)", () => {
     expect(gameIntro("gugudan", "ko", "hard")).toEqual({ howTo: texts.gugudan.ko.howTo });
     expect(gameIntro("random", "ko", "hard")).toBeNull();
   });
+
+  it("한붓그리기는 매우 어려움에만 끝 칸 안내가 붙는다 (M5-99)", () => {
+    expect(gameIntro("one-stroke", "ko", "very-hard")?.note).toBe("고리 칸에서 끝내기");
+    expect(gameIntro("one-stroke", "en", "very-hard")?.note).toBe("End on the ring");
+    expect(gameIntro("one-stroke", "ko", "normal")?.note).toBeUndefined();
+    expect(gameIntro("one-stroke", "ko", "hard")?.note).toBeUndefined();
+    // 모든 난이도에 보이는 조작 안내에는 끝 칸 말이 없다
+    expect(texts["one-stroke"].ko.howTo).not.toContain("고리");
+  });
 });

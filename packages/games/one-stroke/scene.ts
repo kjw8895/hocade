@@ -4,7 +4,7 @@
 // 판은 서버와 같은 시드로 rules.board가 만든다. 그리는 중인 줄은 이 씬만 갖고(tapCell·dragCell·stepDir),
 // 모든 칸을 지나는 순간 { q: 0, a: { path } }를 한 번 보낸다 (SPEC Q133). 같은 rules.move로 바로 반영해 "완성!"을 띄운다.
 // 그림 (2026-12-11 대화 시안): 모래색 바탕, 빈칸은 크림, 막힌 칸은 남색 패널색, 줄은 플레이어 색 굵은 선,
-// 시작 칸은 플레이어 색 원에 흰 테두리, 줄 끝은 흰 점
+// 시작 칸은 플레이어 색 원에 흰 테두리, 줄 끝은 흰 점. 끝 칸이 정해진 판(매우 어려움)은 끝 칸에 플레이어 색 고리
 import type { Dir, GameScene, GameSceneContext } from "@hocade/shared";
 import { PLAYER_COLORS, SCENE_UI, STICKER, createRng } from "@hocade/shared";
 import Phaser from "phaser";
@@ -25,8 +25,8 @@ const W = 720;
 const BOARD = { maxSize: 600, top: 240 };
 /** 칸 안쪽 여백·모서리 (칸에 대한 비율) */
 const CELL = { inset: 0.04, radius: 0.14 };
-/** 줄 굵기, 시작 원, 줄 끝 점 (칸에 대한 비율) */
-const LINE = { width: 0.34, start: 0.27, rim: 0.05, head: 0.12 };
+/** 줄 굵기, 시작 원, 줄 끝 점, 끝 칸 고리 굵기 (칸에 대한 비율) */
+const LINE = { width: 0.34, start: 0.27, rim: 0.05, head: 0.12, goal: 0.08 };
 /** 끌 때 칸 가운데에서 이 비율 안에 들어와야 그 칸으로 본다 (대각선으로 스칠 때 옆 칸을 잡지 않게) */
 const DRAG_RADIUS = 0.42;
 /** 판 위 글 (완성) */
@@ -240,6 +240,15 @@ export const scene: GameScene = {
               .lineStyle(3, COLORS.openLine, 1)
               .strokeRoundedRect(x, y, s, s, c * CELL.radius);
           }
+        }
+        // 끝 칸 고리 (줄이 닿으면 줄이 덮는다)
+        if (this.board.end !== null) {
+          const p = this.center(this.board.end);
+          g.lineStyle(c * LINE.goal, hex(this.color.fill), 1).strokeCircle(
+            p.x,
+            p.y,
+            c * LINE.start,
+          );
         }
       }
 

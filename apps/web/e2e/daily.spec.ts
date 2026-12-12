@@ -76,10 +76,10 @@ test("영어 화면", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Start ranked try" })).toBeVisible();
 });
 
-test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝난다 (연습 판으로 확인)", async ({
+test("한붓그리기 차례(M10-48·M5-99): 끝 칸 안내가 보이고, 8×8 판을 끌어 끝 칸에서 끝내면 완주 (연습 판으로 확인)", async ({
   page,
 }) => {
-  // 칸이 많아(최대 43칸) CI에서 끄는 데 오래 걸린다
+  // 칸이 많아(최대 56칸) CI에서 끄는 데 오래 걸린다
   test.setTimeout(60_000);
   // 로컬 D1의 오늘 게임은 바꿀 수 없으므로 조회·시작 응답만 한붓그리기 연습 판으로 바꾼다. 연습은 브라우저에서만 돈다.
   // 서버 쪽 한붓그리기 완주 검증은 apps/server/test/daily.test.ts
@@ -93,6 +93,8 @@ test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝
   );
   await page.goto("/ko/daily");
   await expect(page.getByTestId("daily-intro")).toContainText("한붓그리기");
+  // 매우 어려움에만 붙는 끝 칸 안내 (게임 문구 note.very-hard)
+  await expect(page.getByTestId("daily-intro-note")).toHaveText("고리 칸에서 끝내기");
   await page.locator("#nickname").fill("이투이");
   await page.getByRole("button", { name: "기록 도전 시작" }).click();
   await page.getByTestId("daily-practice").click();
@@ -104,7 +106,8 @@ test("한붓그리기 차례(M10-48): 7×7 판을 끌어 그으면 완주로 끝
     dailyRules("one-stroke").config(challenge.difficulty),
     1,
   ) as OneStrokeBoard;
-  expect(board.n).toBe(7);
+  expect(board.n).toBe(8);
+  expect(board.end).toBe(board.path.at(-1));
   const canvas = page.locator("[data-testid=game-canvas] canvas");
   await expect(canvas).toHaveCount(1, { timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => typeof window.__hocade?.daily)).toBe("function");

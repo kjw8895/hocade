@@ -26,11 +26,15 @@ const boards = (difficulty: Difficulty, count: number) =>
 const RING: OneStrokeBoard = {
   n: 3,
   start: 0,
+  end: null,
   blocked: [4],
   path: [0, 1, 2, 5, 8, 7, 6, 3],
   trap: 100,
   retries: 0,
 };
+
+/** RING에 끝 칸(3)을 정한 판 (매우 어려움처럼). 정답은 0에서 시계 방향으로 돌아 3에서 끝 */
+const RING_END: OneStrokeBoard = { ...RING, end: 3 };
 
 describe("한붓그리기 계약", () => {
   it("판형 계약 테스트를 통과한다 (무작위 수와 정답 줄을 섞어 둔다)", () => {
@@ -49,7 +53,13 @@ describe("한붓그리기 계약", () => {
     expect(manifest.difficulties).toEqual(["normal", "hard", "very-hard"]);
     expect(rules.config("normal").n).toBe(5);
     expect(rules.config("hard").n).toBe(6);
-    expect(rules.config("very-hard").n).toBe(7);
+    expect(rules.config("very-hard").n).toBe(8);
+    // 끝 칸은 매우 어려움만 정한다
+    expect([CONFIGS.normal, CONFIGS.hard, CONFIGS["very-hard"]].map((c) => c.fixedEnd)).toEqual([
+      false,
+      false,
+      true,
+    ]);
     // 모르는 난이도는 기본(보통)
     expect(rules.config("nope")).toBe(CONFIGS.normal);
   });
@@ -90,6 +100,44 @@ describe("한붓그리기 완성 줄 검사", () => {
       ["없음", undefined],
     ];
     for (const [why, path] of bad) expect(isComplete(RING, path), why).toBe(false);
+  });
+});
+
+describe("한붓그리기 끝 칸 (매우 어려움, M5-99)", () => {
+  it("끝 칸이 있으면 끝 칸에서 끝난 줄만 완성이다", () => {
+    expect(isComplete(RING_END, [0, 1, 2, 5, 8, 7, 6, 3])).toBe(true);
+    // 끝 칸이 없으면 맞는 반대 방향 줄도, 끝 칸(3)이 아닌 1에서 끝나므로 아니다
+    expect(isComplete(RING_END, [0, 3, 6, 7, 8, 5, 2, 1])).toBe(false);
+  });
+
+  it("끝 칸은 마지막 한 칸일 때만 들어간다 (누르기·끌기·방향키)", () => {
+    expect(tapCell(RING_END, [0], 3)).toEqual([0]);
+    expect(dragCell(RING_END, [0], 3)).toEqual([0]);
+    expect(stepDir(RING_END, [0], "down")).toEqual([0]);
+    const last = [0, 1, 2, 5, 8, 7, 6];
+    expect(tapCell(RING_END, last, 3)).toEqual([...last, 3]);
+    expect(stepDir(RING_END, last, "up")).toEqual([...last, 3]);
+  });
+
+  it("함정 지수: 끝 칸에서 끝나야 성공으로 센다", () => {
+    // 끝 칸을 마지막에만 들어가므로 0에서 1 쪽으로만 가고, 한 바퀴 돌아 3에서 끝난다
+    expect(trapIndex(createRng(1), RING_END, 50)).toBe(100);
+    // 끝 칸을 1로 정하면: 0에서 1을 피해 3 쪽으로 돌아 1에서 끝나야 한다 (이 판은 그 한 길뿐이라 늘 성공)
+    expect(trapIndex(createRng(1), { ...RING, end: 1 }, 50)).toBe(100);
+    // 끝 칸을 막다른 길 가운데(5)로 정하면 끝까지 지나 5에서 끝날 수 없다
+    expect(trapIndex(createRng(1), { ...RING, end: 5 }, 50)).toBe(0);
+  });
+
+  it("매우 어려움만 끝 칸이 있고, 만든 줄의 마지막 칸이다", () => {
+    for (let s = 1; s <= 50; s++) {
+      expect(rules.board(createRng(s), CONFIGS.normal).end).toBeNull();
+      expect(rules.board(createRng(s), CONFIGS.hard).end).toBeNull();
+      const b = rules.board(createRng(s), CONFIGS["very-hard"]);
+      expect(b.end).toBe(b.path[b.path.length - 1]);
+      expect(rules.move(b, rules.start(), { path: b.path }, 1234).doneAt).toBe(1234);
+      // 같은 칸을 지나도 끝 칸이 아닌 곳에서 끝나는 줄(거꾸로 그은 줄은 시작 칸이 달라 애초에 아님)은 무시
+      expect(rules.move(b, rules.start(), { path: b.path.slice(0, -1) }, 1234).doneAt).toBeNull();
+    }
   });
 });
 

@@ -4,6 +4,7 @@
 //
 // 칸 번호 = 줄 × n + 열. 줄은 상하좌우로 맞닿은 칸만 잇는다.
 // 판은 한 줄을 먼저 긋고 지나지 않은 칸을 막아 만든다. 그래서 풀 수 없는 판은 나오지 않는다 (만든 줄이 정답).
+// 매우 어려움은 만든 줄의 마지막 칸을 끝 칸으로 정한다 (SPEC Q133, M5-99). 보통·어려움은 끝이 자유다.
 // 그리는 중인 줄은 씬만 갖고, 서버에는 완성한 줄 전체를 한 번 보낸다 (Q133). 서버는 move에서 줄을 검사한다.
 import type { BoardResult, BoardRules, Dir, Rng } from "@hocade/shared";
 import { manifest, type OneStrokeDifficulty } from "./manifest";
@@ -22,11 +23,15 @@ export interface OneStrokeConfig {
   jitter: number;
   /** 다시 만드는 최대 횟수. 넘으면 그중 기준에 가장 가까운 판 */
   maxTries: number;
+  /** 끝 칸도 정한다 (만든 줄의 마지막 칸). 끝 칸은 다른 칸을 다 지난 뒤에만 들어갈 수 있다 */
+  fixedEnd: boolean;
 }
 
-// 임시값 (SPEC Q134, M5-97 판 보기 뒤 확정). 흔들기 12는 "남은 이웃 수 + 0~3 사이 난수"와 같다.
+// SPEC Q134. 흔들기 12는 "남은 이웃 수 + 0~3 사이 난수"와 같다. 보통·어려움은 임시값(M5-97 판 보기 뒤 확정).
+// 매우 어려움은 8×8·막힌 칸 8~13개·끝 칸 고정·함정 지수 5 이하 (2026-12-12 사용자 결정, M5-99: 7×7·끝 자유는
+// 너무 쉬웠다). 끝 칸이 있으면 함정 지수도 끝 칸에서 끝나야 성공으로 센다.
 // 다시 만들기는 보통·어려움 128번, 매우 어려움 512번이다 (2026-12-11 사용자 결정): 64번이면 시드 300개 중
-// 보통 3·어려움 3·매우 어려움 84판이 기준을 못 채운다. 512번으로도 판 하나 만드는 데 최대 24ms (PC Node)
+// 보통·어려움 3판씩이 기준을 못 채운다. 512번으로도 판 하나 만드는 데 최대 25ms 안쪽 (PC Node)
 // 매우 어려움은 오늘의 도전 전용, 방에서는 고를 수 없다 (SPEC Q130)
 export const CONFIGS = {
   normal: {
@@ -37,16 +42,27 @@ export const CONFIGS = {
     trials: 100,
     jitter: 12,
     maxTries: 128,
+    fixedEnd: false,
   },
-  hard: { n: 6, minBlocked: 4, maxBlocked: 8, maxTrap: 60, trials: 100, jitter: 12, maxTries: 128 },
+  hard: {
+    n: 6,
+    minBlocked: 4,
+    maxBlocked: 8,
+    maxTrap: 60,
+    trials: 100,
+    jitter: 12,
+    maxTries: 128,
+    fixedEnd: false,
+  },
   "very-hard": {
-    n: 7,
-    minBlocked: 6,
-    maxBlocked: 10,
-    maxTrap: 30,
+    n: 8,
+    minBlocked: 8,
+    maxBlocked: 13,
+    maxTrap: 5,
     trials: 100,
     jitter: 12,
     maxTries: 512,
+    fixedEnd: true,
   },
 } as const satisfies Record<OneStrokeDifficulty, OneStrokeConfig>;
 
@@ -54,6 +70,8 @@ export interface OneStrokeBoard {
   n: number;
   /** 시작 칸 */
   start: number;
+  /** 끝 칸. null이면 끝은 자유 (보통·어려움) */
+  end: number | null;
   /** 막힌 칸 (작은 번호부터) */
   blocked: number[];
   /** 만든 줄 = 정답 하나 (시작 칸부터). 정답은 이것 말고도 있을 수 있다 */
@@ -126,11 +144,12 @@ function walk(rng: Rng, n: number, jitter: number): number[] {
 
 /**
  * 함정 지수 (%): 시작 칸에서 "남은 이웃이 가장 적은 칸부터, 같으면 무작위"로 긋는 풀이를 trials번 해서 끝까지 간 비율.
+ * 끝 칸이 있는 판은 끝 칸에 마지막에만 들어가고, 끝 칸에서 끝나야 성공이다.
  * 직관대로 그었을 때 막히기 쉬운 판일수록 낮다. rng를 이어 쓰므로 같은 시드면 같은 값이다
  */
 export function trapIndex(
   rng: Rng,
-  board: Pick<OneStrokeBoard, "n" | "start" | "blocked">,
+  board: Pick<OneStrokeBoard, "n" | "start" | "end" | "blocked">,
   trials: number,
 ): number {
   const { n } = board;
@@ -147,6 +166,8 @@ export function trapIndex(
       let picks: number[] = [];
       for (const c of neighbors(n, cur)) {
         if (seen[c]) continue;
+        // 끝 칸은 마지막에만 들어간다
+        if (c === board.end && len < total - 1) continue;
         let free = 0;
         for (const d of neighbors(n, c)) if (!seen[d]) free++;
         if (free < fewest) {
@@ -159,7 +180,7 @@ export function trapIndex(
       seen[cur] = true;
       len++;
     }
-    if (len === total) ok++;
+    if (len === total && (board.end === null || cur === board.end)) ok++;
   }
   return Math.round((ok * 100) / trials);
 }
@@ -172,7 +193,13 @@ function buildOnce(rng: Rng, cfg: OneStrokeConfig): Omit<OneStrokeBoard, "retrie
   for (const k of path) onPath[k] = true;
   const blocked: number[] = [];
   for (let k = 0; k < n * n; k++) if (!onPath[k]) blocked.push(k);
-  const base = { n, start: path[0]!, blocked, path };
+  const base = {
+    n,
+    start: path[0]!,
+    end: cfg.fixedEnd ? path[path.length - 1]! : null,
+    blocked,
+    path,
+  };
   const inRange = blocked.length >= cfg.minBlocked && blocked.length <= cfg.maxBlocked;
   return { ...base, trap: inRange ? trapIndex(rng, base, cfg.trials) : -1 };
 }
@@ -187,6 +214,7 @@ function gap(b: Omit<OneStrokeBoard, "retries">, cfg: OneStrokeConfig): number {
 
 /**
  * 맞는 완성 줄인가: 시작 칸에서 시작해, 막힌 칸을 뺀 모든 칸을 한 번씩, 맞닿은 칸으로만 잇는다.
+ * 끝 칸이 있는 판은 끝 칸에서 끝나야 한다.
  * 클라이언트가 보낸 값이라 모양을 믿지 않는다
  */
 export function isComplete(board: OneStrokeBoard, path: unknown): path is number[] {
@@ -201,6 +229,7 @@ export function isComplete(board: OneStrokeBoard, path: unknown): path is number
     if (i === 0 ? k !== board.start : !adjacent(n, path[i - 1] as number, k as number)) {
       return false;
     }
+    if (i === path.length - 1 && board.end !== null && k !== board.end) return false;
     closed[k as number] = true;
   }
   return true;
@@ -208,10 +237,12 @@ export function isComplete(board: OneStrokeBoard, path: unknown): path is number
 
 // ── 그리는 중인 줄 (씬 전용, 서버는 쓰지 않는다) ─────────────
 
-/** 이 칸으로 줄을 한 칸 이을 수 있나: 줄 끝과 맞닿고, 막히지 않고, 아직 안 지난 칸 */
+/** 이 칸으로 줄을 한 칸 이을 수 있나: 줄 끝과 맞닿고, 막히지 않고, 아직 안 지난 칸. 끝 칸은 마지막 한 칸일 때만 */
 function canExtend(board: OneStrokeBoard, path: readonly number[], cell: number): boolean {
   const n = board.n;
   if (!Number.isInteger(cell) || cell < 0 || cell >= n * n) return false;
+  // 끝 칸은 다른 칸을 다 지난 뒤에만 (끝 칸이 있는 판)
+  if (cell === board.end && path.length < openCount(board) - 1) return false;
   return (
     adjacent(n, path[path.length - 1]!, cell) &&
     !board.blocked.includes(cell) &&
