@@ -6,6 +6,7 @@ import {
   gameGroup,
   RANDOM_GAME,
   ROUND_RESULT_MS,
+  roundResultMs,
   STAGE_READY_MS,
 } from "@hocade/shared";
 import { env } from "cloudflare:workers";
@@ -694,7 +695,9 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
       expect(await everyone(clients)).toMatchObject({ t: "state", patch: { phase: "playing" } });
       await elapse(roomId);
       expect(await everyone(clients)).toMatchObject({ t: "result" });
-      await expectPhase(clients, "roundResult", ROUND_RESULT_MS);
+      // 공개 시간(revealSec)이 있는 게임(원 그리기 등, 2명도 뽑힌다)은 결과 화면이 그만큼 길다
+      const id = announced.at(-1)! as keyof typeof games;
+      await expectPhase(clients, "roundResult", roundResultMs(games[id].manifest));
       if (round < ROUNDS) await elapse(roomId);
     }
     const saved = await runInDurableObject(roomStub(roomId), (_room: GameRoom, state) =>

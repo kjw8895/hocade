@@ -51,6 +51,27 @@ const ACT: Record<string, (page: Page) => Promise<void>> = {
     await page.mouse.up();
     await page.waitForTimeout(200);
   },
+  // 원 그리기: 빈 판(X)만으로는 게임이 드러나지 않아 X를 감싸는 원을 85%쯤 그리는 중인 장면 (손은 떼지 않는다).
+  // 판 배치는 packages/games/circle-draw/scene.ts BOARD (왼쪽 40, 위 180, 640px, 판 좌표 0~1000)
+  "circle-draw": async (page) => {
+    const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
+    const scale = box.width / 720;
+    const at = (a: number) => {
+      const r = 330 * (1 + 0.025 * Math.sin(a * 3));
+      return {
+        x: box.x + (40 + ((500 + Math.cos(a) * r) * 640) / 1000) * scale,
+        y: box.y + (180 + ((500 + Math.sin(a) * r) * 640) / 1000) * scale,
+      };
+    };
+    const start = -Math.PI / 2;
+    await page.mouse.move(at(start).x, at(start).y);
+    await page.mouse.down();
+    for (let i = 1; i <= 52; i++) {
+      const p = at(start + (i / 60) * 2 * Math.PI);
+      await page.mouse.move(p.x, p.y);
+    }
+    await page.waitForTimeout(200);
+  },
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */

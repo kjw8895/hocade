@@ -15,5 +15,6 @@
   "tile-grab": [624, 832],
   "pipe-connect": [624, 832],
   "shape-fit": [624, 832],
-  "one-stroke": [624, 832]
+  "one-stroke": [624, 832],
+  "circle-draw": [624, 832]
 }

@@ -156,7 +156,7 @@ hocade/
 | 큰 묶음 | 세부 형태 (`kind`) | 하는 것 | 게임 |
 |---|---|---|---|
 | **문제 풀이형** (`solve`) | 문제열형 (`parallel`) | 같은 시드로 만든 문제열을 각자 차례로 푼다 (§5.2) | 구구단, 큐브세기, 편 가르기, 가위바위보, 10초세기, 글자 말고 색깔 |
-| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기, 땅따먹기(공유 판), 파이프 연결, 도형 맞추기, 한붓그리기 |
+| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기, 땅따먹기(공유 판), 파이프 연결, 도형 맞추기, 한붓그리기, 원 그리기(공유 판·공개) |
 | **실시간형** (`live`) | 한 무대형 (`realtime`) | 한 무대에서 몸끼리 부딪히며 겨룬다. 서버가 상태 하나를 틱마다 진행 (§5.3, §7) | 없음 (기반만 유지) |
 | | 각자 진행형 (`lane`) | 같은 무대를 달리지만 몸끼리 부딪히지 않는다. 서버가 사람마다 입력 순서대로 진행 (§5.3b, §7.1) | 인내의 계단, 미로탈출 |
 
@@ -189,6 +189,7 @@ export interface GameManifest<D extends string = string> {
   durationSec: number;            // 제한시간
   scoring: {
     metric: "points" | "time" | "survival" | "number";  // number: 숫자 그대로 "7" (눈치 숫자가 고른 숫자)
+    decimals?: 1 | 2;   // points 전용: 정수 value를 10^decimals로 나눠 소수 자리 표시 (원 그리기 873 → "87.3%", SPEC Q135)
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
@@ -196,7 +197,7 @@ export interface GameManifest<D extends string = string> {
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기·파이프 연결·도형 맞추기·한붓그리기, §11.2, ADR-49)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
-  revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
+  revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, 원 그리기 6초, §6.2, SPEC M5-62)
   lateMs?: number;                // board 전용: 제한시간 뒤 이 ms까지 온 수를 받는다 (0~1000, 땅따먹기 300). 화면 마감(endsAt)은 그대로 (§7.2, SPEC Q122)
   allDoneEndSec?: number;         // board·lane: 참가자가 모두 끝나면 이 초 뒤 플레이 끝 (제한시간을 넘으면 제한시간). 판형은 done 훅 필요, lane은 없으면 0 = 바로 (§6.2, SPEC M5-69)
   platforms: { keyboard: boolean; touch: boolean };
@@ -266,7 +267,7 @@ export interface BoardRules<Cfg, Board, Play, Shared = unknown> {
 - `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
 - **`done`(선택, SPEC M5-69)**: 그 사람이 더 둘 수가 없으면 참 (블록 굴리기: 구멍에 들어감). 매니페스트 `allDoneEndSec`와 함께 쓰고 `checkBoardContract`가 둘이 짝인지, 불리언·결정적인지, 시작 play가 끝나 있지 않은지 본다. 서버 `boardRound`는 수를 반영할 때마다 참가자 전원이 `done`인지 보고 그렇다면 `match.finishRoundAfter`로 마감을 당긴다 (§6.2). 혼자 플레이 로컬 루프(`localBoardLoop`)도 같은 규칙이다
 - `result.atMs`는 시각이 아닌 **둘째 순위 기준**으로도 쓸 수 있다: `rankByValue`는 value가 같을 때 작은 쪽을 앞에 둘 뿐이다 (블록 굴리기: value = 도착 시간, atMs = 낙하 횟수, SPEC M5-68)
-- **`shared`·`share`(선택, 짝, SPEC M5-85, ADR-48)**: 한 사람의 수가 모두의 판을 바꾸는 게임(땅따먹기: 칸 색)은 공유 판을 둔다. 서버는 받은 수마다 `play`(`move`)와 함께 공유 판(`share`)에도 **받은 순서대로** 반영하고, 그 판을 모두에게 보낸다 (§7.2). `who`는 `{ id, index }`이고 index는 방 참가자 순서의 자리 번호다. 받을 수 없는 수는 공유 판을 그대로 돌려주고, 던지면 반영하지 않는다. 마감 때 마지막 공유 판을 `settle`에 넘긴다. 공유 판도 Storage에 그대로 저장되므로 JSON 값만 담는다 (`checkBoardContract`가 짝·JSON 값·입력을 바꾸지 않음·결정성·이상한 수에 던지지 않음을 본다)
+- **`shared`·`share`(선택, 짝, SPEC M5-85, ADR-48)**: 한 사람의 수가 모두의 판을 바꾸는 게임(땅따먹기: 칸 색)은 공유 판을 둔다. 서버는 받은 수마다 `play`(`move`)와 함께 공유 판(`share`)에도 **받은 순서대로** 반영하고, 그 판을 모두에게 보낸다 (§7.2). 원 그리기는 공개(`revealSec`) 때 남의 선을 그리려고 공유 판에 사람별 선을 모은다. 라운드 중에도 모두에게 가지만 씬이 그리지 않을 뿐이라, 남의 수를 숨겨야 하는 게임은 이 길을 쓰지 않는다 (SPEC Q135). `who`는 `{ id, index }`이고 index는 방 참가자 순서의 자리 번호다. 받을 수 없는 수는 공유 판을 그대로 돌려주고, 던지면 반영하지 않는다. 마감 때 마지막 공유 판을 `settle`에 넘긴다. 공유 판도 Storage에 그대로 저장되므로 JSON 값만 담는다 (`checkBoardContract`가 짝·JSON 값·입력을 바꾸지 않음·결정성·이상한 수에 던지지 않음을 본다)
 - `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (M5-59 다른 색 한 칸에서 만들었고, 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — 한 무대형 (realtime)
@@ -527,7 +528,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·10초세기·인내의 계단), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. 문제열형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. 한 무대형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 준다 (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 주고, 매니페스트 `scoring.decimals`가 있으면 정수 `value`를 그 자리만큼 나눠 소수로 보여 준다(원 그리기 "87.3%", 순위는 정수 `value`로 정한다) (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
 - 최종 결과(여럿)는 앞 3명을 시상대(보이는 자리 2·1·3, 받침 색·높이·왕관은 순위 숫자를 따름), 4등부터를 목록으로 그리고, 사람마다 공용 캐릭터를 SVG로 그린다(`lib/podium.ts`·`lib/figure.ts`, 1등은 만세 + 왕관, 나간 사람은 회색). 경기 화면은 높이가 고정이라 순위 부분만 스크롤한다 (SPEC M10-31). 라운드 결과 순위표와 로비 참가자 목록도 색 점 대신 같은 캐릭터(서기)를 쓴다 (M10-33)
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다. 화면은 페이즈가 roundResult로 바뀐 순간 쌓인 그 라운드 기록(`history` 마지막)을 그린다 — 다음 라운드의 `round`·최종 `result`가 페이즈 전환보다 먼저 오므로, 지금 `round`·`result`를 읽으면 그 사이에 다음 게임 단위로 잠깐 다시 그려진다(눈치 숫자 "2" → 구구단 "2점"). 결과 중 재접속해 `history`가 비어 있을 때만 지금 값을 쓴다
 

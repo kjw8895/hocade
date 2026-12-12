@@ -557,6 +557,21 @@ describe("checkManifest", () => {
     }
   });
 
+  it("scoring.decimals는 points에서 1·2만 (SPEC Q135)", () => {
+    const points = { ...parallelManifest.scoring, metric: "points" as const };
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 1 } })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 2 } })).toEqual([]);
+    expect(
+      checkManifest({
+        ...parallelManifest,
+        scoring: { ...points, metric: "time", decimals: 1 },
+      }),
+    ).toEqual([{ check: "manifest", message: "scoring.decimals는 metric points 전용" }]);
+    expect(
+      checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 3 as never } }),
+    ).toEqual([{ check: "manifest", message: "scoring.decimals(3)는 1 또는 2" }]);
+  });
+
   it("lateMs는 board에서 0~1000 정수만 (SPEC Q122)", () => {
     expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 300 })).toEqual([]);
     expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 0 })).toEqual([]);

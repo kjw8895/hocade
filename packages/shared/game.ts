@@ -159,6 +159,11 @@ export interface GameManifest<D extends string = string> {
     metric: "points" | "time" | "survival" | "number";
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";
+    /**
+     * points 전용: value는 정수로 두고 화면에서 10^decimals로 나눠 이만큼 소수 자리를 보여 준다
+     * (원 그리기: value 873 → "87.3%", SPEC Q135). 순위·동점은 정수 value로 정한다
+     */
+    decimals?: 1 | 2;
   };
   /**
    * actions: 쓰는 입력. touchButtons: false면 action1·action2를 선언해도 터치 기기에 버튼을 자동으로 그리지 않는다
