@@ -217,7 +217,7 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 | 방 코드 추측 | 코드 31자 × 4자리(≈92만) + 방 정보 조회·티켓 발급 IP당 분당 60회 (성공·실패 모두 셈, SPEC Q34). 비공개 방은 6자리 옵션 |
 | 위조 접속 | HMAC 서명 티켓, 60초 만료, 방 ID 바인딩. hello 없이 10초가 지나면 연결 종료 (SPEC Q77) |
 | 접속 폭주 | `/ws` 업그레이드 IP당 분당 60회 (조회 제한과 따로 셈, SPEC Q75). RoomHub·GameRoom을 부르기 전에 막아 DO 요청이 과금되지 않는다. `CF-Connecting-IP`가 없는 요청(로컬·테스트만)은 세지 않는다 |
-| 메시지 폭주 | 연결당 2초에 120개, 메시지 하나 8,192자. 넘으면 `badMessage` 후 연결 종료 (SPEC Q76, ARCHITECTURE §8) |
+| 메시지 폭주 | 연결당 2초에 120개(각자 진행형 라운드는 전송 빈도 × 2초 × 3개, 60Hz → 360), 메시지 하나 8,192자. 넘으면 `badMessage` 후 연결 종료 (SPEC Q76, ARCHITECTURE §8) |
 | 점수 조작 | 서버 권위 판정. 클라이언트 점수는 표시용 |
 | 부적절한 닉네임 | 금칙어 필터 (언어별), 방장 강퇴 |
 | 비밀값 유출 | `wrangler secret`, GitHub Actions OIDC/암호화 시크릿 |
