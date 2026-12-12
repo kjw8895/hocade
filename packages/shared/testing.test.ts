@@ -788,7 +788,7 @@ describe("checkLaneContract 공유 사건 (SPEC M5-50)", () => {
     const rules = {
       ...goodGate,
       emit: (w: GateWorld, before: Gate, after: Gate) => {
-        const e = goodGate.emit!(w, before, after);
+        const e = goodGate.emit!(w, before, after, 0);
         if (e) emitted++;
         return e;
       },
@@ -840,5 +840,62 @@ describe("checkLaneContract 공유 사건 (SPEC M5-50)", () => {
     };
     expect(checkLaneContract(gateManifest, rules)).toEqual([]);
     expect(passed).toBe(true);
+  });
+});
+
+describe("checkLaneContract 닿음 판정 (SPEC M5-104)", () => {
+  // 시작 몸이 모두 y 0이라 첫 사람과 둘째 사람은 닿는다
+  const touching = {
+    ...goodGate,
+    // 클라이언트 주장이라 몸 모양을 믿지 않는다
+    touch: (_w: GateWorld, a: { id: string; body: Gate }, t: { id: string; body: Gate }) =>
+      typeof t.body?.y === "number" && a.body.y === t.body.y ? { from: a.id, to: t.id } : undefined,
+  };
+
+  it("정상 touch는 통과하고 실제로 불린다", () => {
+    let called = 0;
+    const rules = {
+      ...touching,
+      touch: (...args: Parameters<typeof touching.touch>) => {
+        called++;
+        return touching.touch(...args);
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)).toEqual([]);
+    expect(called).toBeGreaterThan(0);
+  });
+
+  it("apply 없이 touch만 있으면 잡는다", () => {
+    const rules = { ...touching, emit: undefined, apply: undefined };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("events");
+  });
+
+  it("같은 두 몸에 다른 결과면 잡는다", () => {
+    let n = 0;
+    const rules = { ...touching, touch: () => ({ n: n++ }) };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("determinism");
+  });
+
+  it("받은 몸을 바꾸면 잡는다", () => {
+    const rules = {
+      ...touching,
+      touch: (_w: GateWorld, a: { body: Gate }) => {
+        a.body.used = true;
+        return undefined;
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)[0]).toMatchObject({
+      check: "events",
+      message: expect.stringContaining("바꿈"),
+    });
+  });
+
+  it("이상한 몸에 던지면 잡는다", () => {
+    const rules = {
+      ...touching,
+      touch: (_w: GateWorld, a: { body: Gate }, t: { body: Gate }) =>
+        a.body.y === t.body.y ? {} : undefined,
+    };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("events");
   });
 });

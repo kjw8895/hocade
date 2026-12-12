@@ -435,6 +435,16 @@
         "You have 45 seconds. Once everyone finishes, the round ends 2 seconds later",
         "Averages equal to the millisecond share the rank"
       ]
+    },
+    "bomb-pass": {
+      "summary": "Touch someone while holding the bomb to pass it.\nWhoever holds it when it blows comes last.",
+      "rules": [
+        "There is only one bomb. A random player starts with it",
+        "The bomb blows after 30 seconds. The timer hides at 10 seconds left",
+        "Touch to pass. You cannot pass it straight back for 0.8 seconds",
+        "The holder moves a little faster",
+        "The holder comes last when it blows. Everyone else ties for first"
+      ]
     }
   },
   "useCases": {

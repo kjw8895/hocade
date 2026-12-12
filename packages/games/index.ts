@@ -57,6 +57,9 @@ import { rules as circleDrawRules } from "./circle-draw/rules";
 import { i18n as greenLightI18n } from "./green-light/i18n";
 import { manifest as greenLightManifest } from "./green-light/manifest";
 import { rules as greenLightRules } from "./green-light/rules";
+import { i18n as bombPassI18n } from "./bomb-pass/i18n";
+import { manifest as bombPassManifest } from "./bomb-pass/manifest";
+import { rules as bombPassRules } from "./bomb-pass/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -78,6 +81,7 @@ export const games = {
   "one-stroke": { manifest: oneStrokeManifest, rules: oneStrokeRules },
   "circle-draw": { manifest: circleDrawManifest, rules: circleDrawRules },
   "green-light": { manifest: greenLightManifest, rules: greenLightRules },
+  "bomb-pass": { manifest: bombPassManifest, rules: bombPassRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -105,6 +109,7 @@ export const texts = {
   "one-stroke": oneStrokeI18n,
   "circle-draw": circleDrawI18n,
   "green-light": greenLightI18n,
+  "bomb-pass": bombPassI18n,
 } satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -128,4 +133,5 @@ export const scenes = {
   "one-stroke": () => import("./one-stroke/scene"),
   "circle-draw": () => import("./circle-draw/scene"),
   "green-light": () => import("./green-light/scene"),
+  "bomb-pass": () => import("./bomb-pass/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

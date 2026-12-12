@@ -42,6 +42,10 @@ describe("parseClientMsg — 통과", () => {
     ["input: 틱 2개 묶음", { t: "input", seq: 7, i: [{ move: { x: 1, y: 0 } }, {}] }],
     ["input: 틱 1개", { t: "input", seq: 9, i: [{}] }],
     ["input: 화면에 상대를 그리던 틱(view, 되감기)", { t: "input", seq: 9, i: [{}], view: 120 }],
+    [
+      "input: lane 닿음 주장 (M5-104)",
+      { t: "input", seq: 9, i: [{}, {}, {}], c: [{ k: 2, to: "abc", m: 40 }] },
+    ],
     ["ping", { t: "ping", c: 1764000000000 }],
     ["kick", { t: "kick", target: "g_abc-123" }],
     ["leave", { t: "leave" }],
@@ -123,6 +127,12 @@ describe("parseClientMsg — 거부", () => {
       { t: "input", seq: 1, i: Array.from({ length: INPUT_MAX_PER_MESSAGE + 1 }, () => ({})) },
     ],
     ["input: view 음수", { t: "input", seq: 1, i: [{}], view: -1 }],
+    [
+      "input: 닿음 주장 k가 묶음 밖",
+      { t: "input", seq: 1, i: [{}], c: [{ k: 12, to: "a", m: 1 }] },
+    ],
+    ["input: 닿음 주장 m 소수", { t: "input", seq: 1, i: [{}], c: [{ k: 0, to: "a", m: 1.5 }] }],
+    ["input: 닿음 주장 to 형식", { t: "input", seq: 1, i: [{}], c: [{ k: 0, to: "a b", m: 1 }] }],
     ["input: view 정수 아님", { t: "input", seq: 1, i: [{}], view: 1.5 }],
     ["ping: c 문자열", { t: "ping", c: "now" }],
     ["kick: target 빈 문자열", { t: "kick", target: "" }],

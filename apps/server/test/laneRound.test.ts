@@ -515,3 +515,164 @@ describe("공유 사건 (SPEC M5-50)", () => {
     laneRound.end(ctx, GATE);
   });
 });
+
+// ── 닿음 판정 (SPEC M5-104, ADR-53): 1차원 술래. 같은 높이(y)의 상대에 닿으면 술래가 넘어간다 ──
+//    world.it = 술래, world.from = 그 사람이 술래가 되는 걸음. 술래가 아닌 사람의 주장은 사건이 없다
+
+interface TagWorld {
+  it: string;
+  from: number;
+}
+const tagRules: LaneRules<{ goal: number }, TagWorld, Body, Input> = {
+  // 걷기·순위는 오르기 더미 그대로 (무대를 보지 않는다)
+  ...(rules as unknown as LaneRules<{ goal: number }, TagWorld, Body, Input>),
+  world: (_rng, _cfg, players) => ({ it: players?.[0] ?? "", from: 0 }),
+  finished: () => false,
+  touch: (w, a, t, arrive) =>
+    w.it === a.id && a.body.y === t.body.y ? { it: t.id, from: arrive } : undefined,
+  apply: (w, e) => {
+    const { it, from } = (e ?? {}) as Partial<TagWorld>;
+    return typeof it === "string" && typeof from === "number" ? { it, from } : w;
+  },
+};
+const TAG = { manifest, rules: tagRules } as unknown as GameModule;
+const { touchSteps: TOUCH } = laneTiming(manifest); // 20Hz: 0.5초 = 10걸음
+
+describe("닿음 판정 (SPEC M5-104)", () => {
+  const claim = (seq: number, steps: Input[], c: { k: number; to: string; m: number }[]) => ({
+    t: "input" as const,
+    seq,
+    i: steps,
+    c,
+  });
+  const tagEvents = (sent: ServerMsg[]) => (lastSnap(sent).s as LaneSnapshot).events ?? [];
+
+  it("참가자는 id 순서로 world에 넘어간다 (첫 술래 = g_alice)", async () => {
+    const { ctx, sent } = started(["g_bob", "g_alice"], undefined, TAG);
+    // 앨리스(술래)가 걸음 1에서 걸음 0의 밥(같은 높이 0)에 닿았다
+    await laneRound.onMessage(
+      ctx,
+      TAG,
+      as("g_alice"),
+      claim(1, [{}], [{ k: 0, to: "g_bob", m: 0 }]),
+    );
+    await ticks(1);
+    expect(tagEvents(sent)).toHaveLength(1);
+    laneRound.end(ctx, TAG);
+  });
+
+  it("주장한 걸음의 몸과 상대의 걸음 m 몸으로 판정하고, 도착 걸음은 흐른 걸음 + 앞섬 한도 + 1", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, TAG);
+    await ticks(4); // 흐른 걸음 4 (20Hz)
+    // 밥: 걸음 1~3에서 한 칸씩 올라 y 3 (걸음 0~3의 몸이 기록에 있다)
+    await laneRound.onMessage(ctx, TAG, as("g_bob"), input(1, up, up, up));
+    // 앨리스: 걸음 1~3 제자리(y 0). 걸음 3에서 "밥 걸음 3(y 3)"에 닿았다 → 높이가 달라 거절
+    await laneRound.onMessage(
+      ctx,
+      TAG,
+      as("g_alice"),
+      claim(1, [{}, {}, {}], [{ k: 2, to: "g_bob", m: 3 }]),
+    );
+    expect(peekLane(ctx)).toBeDefined();
+    await ticks(1);
+    expect(tagEvents(sent)).toEqual([]);
+    // 걸음 4에서 "밥 걸음 0(y 0)"에 닿았다 → 걸음 차 4 ≤ 10이라 확정, 도착 걸음 = 흐른 걸음 5 + 10 + 1
+    await laneRound.onMessage(
+      ctx,
+      TAG,
+      as("g_alice"),
+      claim(4, [{}], [{ k: 0, to: "g_bob", m: 0 }]),
+    );
+    await ticks(1);
+    expect(tagEvents(sent)).toEqual([
+      { e: { it: "g_bob", from: 5 + AHEAD + 1 }, at: { g_alice: 4, g_bob: 3 } },
+    ]);
+    laneRound.end(ctx, TAG);
+  });
+
+  it("도착 걸음은 사건을 만든 순간 상대가 보낼 수 있던 어떤 걸음보다도 뒤다 (앞섬 한도)", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, TAG);
+    // 밥이 흐른 걸음 0에서 보낼 수 있는 만큼(앞섬 한도) 앞서 보냈다. 더 보내면 버려진다
+    const many = Array.from({ length: AHEAD + 2 }, () => ({}));
+    await laneRound.onMessage(ctx, TAG, as("g_bob"), input(1, ...many));
+    expect(runner(ctx, "g_bob").steps).toBe(AHEAD);
+    await laneRound.onMessage(
+      ctx,
+      TAG,
+      as("g_alice"),
+      claim(1, [{}], [{ k: 0, to: "g_bob", m: 0 }]),
+    );
+    await ticks(1);
+    expect((tagEvents(sent)[0]!.e as TagWorld).from).toBe(AHEAD + 1);
+    laneRound.end(ctx, TAG);
+  });
+
+  /** 흐른 걸음 TOUCH + 2에서 밥은 걸음 1까지, 앨리스는 걸음 TOUCH + 1에서 주장한다 */
+  async function judgeAt(claims: { m: number }[]) {
+    const room = started(["g_alice", "g_bob"], undefined, TAG);
+    await ticks(TOUCH + 2);
+    await laneRound.onMessage(room.ctx, TAG, as("g_bob"), input(1, {}));
+    const still = Array.from({ length: TOUCH + 1 }, () => ({}));
+    const c = claims.map(({ m }) => ({ k: TOUCH, to: "g_bob", m }));
+    await laneRound.onMessage(room.ctx, TAG, as("g_alice"), claim(1, still, c));
+    await ticks(1);
+    const n = tagEvents(room.sent).length;
+    laneRound.end(room.ctx, TAG);
+    return n;
+  }
+
+  it(`보던 걸음이 검증 시간 상한(${TOUCH}걸음)보다 멀면 거절, 경계는 받는다`, async () => {
+    expect(await judgeAt([{ m: 0 }])).toBe(0); // 걸음 차 TOUCH + 1
+    expect(await judgeAt([{ m: 1 }])).toBe(1); // 걸음 차 TOUCH
+  });
+
+  it("상대의 기록에 없는 걸음(아직 받지 않은 걸음)은 거절", async () => {
+    expect(await judgeAt([{ m: 2 }])).toBe(0);
+  });
+
+  it("참가자가 아닌 상대, 나 자신, 다른 걸음(k)의 주장은 사건이 없다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"], undefined, TAG);
+    await laneRound.onMessage(
+      ctx,
+      TAG,
+      as("g_alice"),
+      claim(
+        1,
+        [{}, {}],
+        [
+          { k: 0, to: "g_zed", m: 0 },
+          { k: 0, to: "g_alice", m: 0 },
+          { k: 5, to: "g_bob", m: 0 },
+        ],
+      ),
+    );
+    await ticks(1);
+    expect(tagEvents(sent)).toEqual([]);
+    laneRound.end(ctx, TAG);
+  });
+
+  it("touch가 없는 게임은 주장을 무시하고 몸 기록도 두지 않는다", async () => {
+    const { ctx, sent } = started(["g_alice", "g_bob"]);
+    await laneRound.onMessage(
+      ctx,
+      GAME,
+      as("g_alice"),
+      claim(1, [{}], [{ k: 0, to: "g_bob", m: 0 }]),
+    );
+    await ticks(1);
+    expect(lastSnap(sent).s).not.toHaveProperty("events");
+    expect(runner(ctx, "g_alice")).not.toHaveProperty("history");
+    laneRound.end(ctx, GAME);
+  });
+
+  it("몸 기록은 정해진 길이만 둔다", async () => {
+    const { ctx } = started(["g_alice", "g_bob"], undefined, TAG);
+    await ticks(40);
+    const keep = laneTiming(manifest);
+    const limit = keep.behindSteps + keep.aheadSteps + keep.touchSteps + keep.stepsPerMessage + 1;
+    const history = (runner(ctx, "g_bob") as { history?: Map<number, unknown> }).history!;
+    expect(history.size).toBeLessThanOrEqual(limit);
+    expect(history.has(runner(ctx, "g_bob").steps)).toBe(true);
+    laneRound.end(ctx, TAG);
+  });
+});

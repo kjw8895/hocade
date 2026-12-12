@@ -1,6 +1,6 @@
 // M6-4: 소개 페이지에 싣는 게임과 그 정보
 import { games } from "@hocade/games";
-import { type GameRegistry, selectableGames } from "@hocade/shared";
+import { type GameRegistry, gameModes, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,12 @@ import { gameFacts, gameShotSrc, gameThumbSrc, manifestOf, publicGameIds } from 
 import { LOCALES } from "./i18n/locale";
 import sizes from "../public/games/sizes.json";
 
-/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 (지금 등록된 게임은 모두 방에 나온다) */
+/** 방에 나오는 등록 게임 (modes에 "room"). 내린 게임은 빠진다 (아래 retired로 확인) */
+const ROOM_IDS = Object.entries(games)
+  .filter(([, g]) => gameModes(g.manifest).includes("room"))
+  .map(([id]) => id);
+
+/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 */
 const withOthers: GameRegistry = {
   ...games,
   "daily-only": {
@@ -22,12 +27,12 @@ const withOthers: GameRegistry = {
 };
 
 describe("publicGameIds", () => {
-  it("방 경기에 나오는 게임이 등록 순서대로 실린다 (지금은 등록된 게임 전부)", () => {
-    expect(publicGameIds()).toEqual(Object.keys(games));
+  it("방 경기에 나오는 게임이 등록 순서대로 실린다", () => {
+    expect(publicGameIds()).toEqual(ROOM_IDS);
   });
 
   it("오늘의 도전 전용 게임과 내린 게임은 소개 페이지에 싣지 않는다 (SPEC M10-49)", () => {
-    expect(Object.keys(selectableGames(withOthers))).toEqual(Object.keys(games));
+    expect(Object.keys(selectableGames(withOthers))).toEqual(ROOM_IDS);
   });
 });
 

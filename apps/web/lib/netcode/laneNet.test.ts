@@ -69,7 +69,7 @@ const snap = (tick: number, bodies: Record<string, Body>, ack: Record<string, nu
   ({ tick, s: { bodies }, ack }) satisfies SnapIn;
 
 describe("걸음 시계 (SPEC M5-52)", () => {
-  it("값: 60Hz 걸음, 20Hz 스냅샷 → 메시지 하나에 3걸음, 앞섬 30걸음·뒤처짐 60걸음", () => {
+  it("값: 60Hz 걸음, 20Hz 스냅샷 → 메시지 하나에 3걸음, 앞섬 30걸음·뒤처짐 60걸음·닿음 검증 30걸음", () => {
     expect(T).toEqual({
       stepMs: 1000 / 60,
       snapMs: 50,
@@ -77,6 +77,7 @@ describe("걸음 시계 (SPEC M5-52)", () => {
       maxSteps: 3600,
       aheadSteps: 30,
       behindSteps: 60,
+      touchSteps: 30,
     });
   });
 
@@ -710,7 +711,7 @@ describe("공유 사건 (SPEC M5-50)", () => {
           x.msg.i.forEach((i, k) => {
             const before = server;
             server = gateRules.step(world, server, i as GateInput, STEP);
-            const e = gateRules.emit!(world, before, server);
+            const e = gateRules.emit!(world, before, server, 0);
             if (e) {
               world = gateRules.apply!(world, e);
               events.push({ e, at: { me: x.msg.seq + k, other: 0 } });
@@ -820,5 +821,157 @@ describe("공유 사건: 상대가 내 앞 벽을 부순다 (지연 시뮬레이
     expect(mine().n - server.n).toBeLessThanOrEqual((2 * LAG) / STEP + T.stepsPerMessage);
     // 고쳐짐은 사건이 처음 도착한 스냅샷 하나뿐 (그 뒤로는 서버 world를 같이 쓴다)
     expect(corrections).toBe(1);
+  });
+});
+
+// ── 닿음 판정 (SPEC M5-104, ADR-53): 1차원 술래. 술래는 같은 높이의 상대에 닿으면 넘기고, 술래는 한 걸음에 두 칸 오른다 ──
+
+interface Tag {
+  id: string;
+  y: number;
+  n: number;
+  it: boolean;
+}
+interface TagWorld {
+  it: string;
+  from: number;
+}
+const tagRules: LaneRules<unknown, TagWorld, Tag, { move?: { y: number } }> = {
+  config: () => ({}),
+  world: (_rng, _cfg, players) => ({ it: players?.[0] ?? "", from: 0 }),
+  start: (w, slot) => ({ id: slot.id, y: 0, n: 0, it: w.it === slot.id }),
+  step: (w, b, i) => {
+    const n = b.n + 1;
+    const it = w.it === b.id && n >= w.from;
+    return { id: b.id, y: b.y + ((i?.move?.y ?? 0) < 0 ? (it ? 2 : 1) : 0), n, it };
+  },
+  finished: () => false,
+  ranking: () => [],
+  encode: (b) => ({ ...b }),
+  decode: (d) => ({ ...(d as Tag) }),
+  emit: () => undefined,
+  touch: (w, a, t, arrive) =>
+    a.body.it && w.it === a.id && a.body.y === t.body.y ? { it: t.id, from: arrive } : undefined,
+  apply: (w, e) => {
+    const { it, from } = (e ?? {}) as Partial<TagWorld>;
+    return typeof it === "string" && typeof from === "number" ? { it, from } : w;
+  },
+};
+
+function setupTag(me: string) {
+  const clock = { ms: 0 };
+  const sent: { seq: number; i: unknown[]; c?: unknown }[] = [];
+  const got: LaneSnapshot[] = [];
+  const net = createLaneNet({
+    rules: tagRules as LaneRules,
+    manifest,
+    me,
+    seed: 1,
+    difficulty: "normal",
+    send: (msg) => sent.push(msg),
+    autoTick: false,
+    now: () => clock.ms,
+  });
+  net.net.onSnapshot((s) => got.push(s as LaneSnapshot));
+  const last = () => got.at(-1)!;
+  const body = () => last().bodies[me] as Tag;
+  const walk = (input: { move?: { y: number } }, k: number) => {
+    net.net.send(input);
+    clock.ms = atStep(k);
+    net.tick();
+  };
+  return { net, sent, last, body, clock, walk };
+}
+const tagBody = (id: string, y: number, n: number, it = false): Tag => ({ id, y, n, it });
+const tagSnap = (
+  tick: number,
+  bodies: Record<string, Tag>,
+  ack: Record<string, number>,
+  events?: LaneSnapshot["events"],
+) => ({ tick, s: events ? { bodies, events } : { bodies }, ack }) satisfies SnapIn;
+
+describe("닿음 판정 (SPEC M5-104)", () => {
+  it("참가자 목록은 첫 스냅샷의 bodies로 만든다 (id 순서: a_first가 첫 술래)", () => {
+    const { net, body, walk } = setupTag("me");
+    net.receive(tagSnap(0, { me: tagBody("me", 0, 0), a_first: tagBody("a_first", 5, 0) }, {}));
+    walk(up, 1);
+    expect(body()).toEqual(tagBody("me", 1, 1, false));
+  });
+
+  it("술래인 내가 그리고 있는 상대 기록에 닿으면 바로 넘기고(예측 사건), 주장을 입력과 함께 보낸다", () => {
+    const { net, sent, last, body, walk } = setupTag("me");
+    net.receive(
+      tagSnap(0, { me: tagBody("me", 0, 0, true), you: tagBody("you", 2, 0) }, { you: 0 }),
+    );
+    walk(up, 1); // 술래라 두 칸: y 2 → 상대 기록(걸음 0, y 2)에 닿는다
+    expect(last().events).toEqual([
+      { e: { it: "you", from: 1 + T.aheadSteps + 1 }, at: { me: 1 } },
+    ]);
+    walk(up, 3); // 넘긴 뒤로는 한 칸씩
+    expect(body()).toEqual(tagBody("me", 4, 3, false));
+    expect(sent).toEqual([{ t: "input", seq: 1, i: [up, up, up], c: [{ k: 0, to: "you", m: 0 }] }]);
+  });
+
+  it("서버가 확정하면 예측 사건 대신 서버 사건을 쓰고 내 몸은 그대로다", () => {
+    const { net, last, body, walk } = setupTag("me");
+    net.receive(
+      tagSnap(0, { me: tagBody("me", 0, 0, true), you: tagBody("you", 2, 0) }, { you: 0 }),
+    );
+    walk(up, 3);
+    const before = body();
+    const confirmed = [{ e: { it: "you", from: 40 }, at: { me: 1, you: 0 } }];
+    net.receive(
+      tagSnap(
+        1,
+        { me: tagBody("me", 2, 1, true), you: tagBody("you", 2, 0) },
+        { me: 1 },
+        confirmed,
+      ),
+    );
+    expect(body()).toEqual(before);
+    expect(last().events).toEqual(confirmed);
+  });
+
+  it("서버가 거절하면(ack 뒤에도 사건이 없다) 넘김이 되돌아간다 — 다툼일 때뿐인 고쳐짐", () => {
+    const { net, last, body, walk } = setupTag("me");
+    net.receive(
+      tagSnap(0, { me: tagBody("me", 0, 0, true), you: tagBody("you", 2, 0) }, { you: 0 }),
+    );
+    walk(up, 3);
+    net.receive(
+      tagSnap(1, { me: tagBody("me", 2, 1, true), you: tagBody("you", 2, 0) }, { me: 1 }),
+    );
+    expect(last().events).toBeUndefined();
+    expect(body()).toEqual(tagBody("me", 6, 3, true));
+  });
+
+  it("ack 전에 다시 적용할 때도 주장할 때의 상대 몸으로 판정한다 (그 뒤 상대가 움직여도)", () => {
+    const { net, last, walk } = setupTag("me");
+    net.receive(
+      tagSnap(0, { me: tagBody("me", 0, 0, true), you: tagBody("you", 2, 0) }, { you: 0 }),
+    );
+    walk(up, 1);
+    // 상대는 그 뒤 멀리 갔고, 내 걸음 1은 아직 ack되지 않았다
+    net.receive(
+      tagSnap(1, { me: tagBody("me", 0, 0, true), you: tagBody("you", 9, 3) }, { you: 3 }),
+    );
+    expect(last().events).toEqual([
+      { e: { it: "you", from: 1 + T.aheadSteps + 1 }, at: { me: 1 } },
+    ]);
+  });
+
+  it("받는 사람: 도착 걸음 전에는 몸이 그대로라, 사건을 늦게 받아도 앞서 예측한 몸이 고쳐지지 않는다", () => {
+    const { net, body, walk } = setupTag("you");
+    net.receive(tagSnap(0, { me: tagBody("me", 0, 0, true), you: tagBody("you", 0, 0) }, {}));
+    walk(up, 20); // 받는 사람은 한 칸씩 20걸음 앞서 예측했다
+    expect(body()).toEqual(tagBody("you", 20, 20, false));
+    // 서버는 흐른 걸음 5에서 넘김을 확정했다 → 도착 걸음 5 + 30 + 1 = 36
+    const ev = [{ e: { it: "you", from: 36 }, at: { me: 5, you: 3 } }];
+    net.receive(
+      tagSnap(2, { me: tagBody("me", 5, 5, true), you: tagBody("you", 3, 3) }, { you: 3 }, ev),
+    );
+    expect(body()).toEqual(tagBody("you", 20, 20, false));
+    walk(up, 36); // 도착 걸음부터 술래(두 칸)
+    expect(body()).toEqual(tagBody("you", 20 + 15 + 2, 36, true));
   });
 });
