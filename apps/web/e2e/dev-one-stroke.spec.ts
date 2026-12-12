@@ -169,12 +169,16 @@ test("어려움(6×6)·2명(?players=2): 방향키로 완성하면 시간 결과
   await expectResult(page);
 });
 
-test("매우 어려움(오늘의 도전): 7×7 판을 끌어 완성한다", async ({ page }) => {
-  // 칸이 가장 많아(최대 43칸) CI에서 끄는 데 오래 걸린다
+test("매우 어려움(오늘의 도전): 8×8·끝 칸 고정 판을 정답 줄로 끌어 끝 칸에서 완성한다 (M5-99)", async ({
+  page,
+}) => {
+  // 칸이 가장 많아(최대 56칸) CI에서 끄는 데 오래 걸린다
   test.setTimeout(60_000);
   await ready(page, "?difficulty=very-hard");
   const board = boardOf("very-hard");
-  expect(board.n).toBe(7);
+  expect(board.n).toBe(8);
+  expect(board.end).toBe(board.path.at(-1));
+  // 끝 칸에 일찍 못 들어가는 것은 규칙 단위 테스트(RING_END)가 본다. 여기서는 끝 칸에서 끝나는 정답 줄로 완성
   await dragPath(page, board, board.path);
   await expect.poll(async () => (await state(page))!.play.doneAt).not.toBeNull();
   await expectResult(page);

@@ -338,7 +338,7 @@ export interface GameScene {
 - **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
 - **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
 - 점수형 숫자 입력 게임(구구단·큐브세기)은 답마다 `events.emit("feedback", { q, correct })`를 낸다. 데모 페이지가 이것을 `window.__hocade.feedback`으로 E2E에 보여 준다 (SPEC M10-6)
-- 게임 `i18n.ts`의 선택 키 **`note.<난이도>`**는 그 난이도로 하는 라운드의 시작 전 설명에만 빨간 글씨로 더해진다 (`gameIntro(id, lang, difficulty)`, SPEC M10-26. 처음 쓴 10초세기 탈락 안내는 M5-92에서 지웠고 지금 이 키를 쓰는 게임은 없다). 그 게임에 있는 난이도만 키로 쓸 수 있다 (`packages/games/i18n.test.ts`)
+- 게임 `i18n.ts`의 선택 키 **`note.<난이도>`**는 그 난이도로 하는 라운드의 시작 전 설명에만 빨간 글씨로 더해진다 (`gameIntro(id, lang, difficulty)`, SPEC M10-26). 오늘의 도전 안내(`DailyPlay`)도 그날 난이도의 이 키를 붙인다. 처음 쓴 10초세기 탈락 안내는 M5-92에서 지웠고, 지금은 한붓그리기 매우 어려움의 끝 칸 안내(`note.very-hard`, M5-99)만 쓴다. 그 게임에 있는 난이도만 키로 쓸 수 있다 (`packages/games/i18n.test.ts`)
 - `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. 문제 풀이형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 문제열형(`parallel`)·판형(`board`)·한 무대형(`realtime`)·각자 진행형(`lane`) 중 무엇인지 정해진다

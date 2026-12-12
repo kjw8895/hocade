@@ -22,7 +22,7 @@ import {
 import { ensureGuest } from "../../lib/guest";
 import type { Locale } from "../../lib/i18n/locale";
 import { createKeyboardInput } from "../../lib/input/keyboard";
-import { gameT } from "../../lib/lobby";
+import { gameIntro, gameT } from "../../lib/lobby";
 import { createLocalBoardLoop } from "../../lib/localBoardLoop";
 import { GameCanvas } from "../GameCanvas";
 import { NicknameForm } from "../room/NicknameForm";
@@ -182,6 +182,8 @@ function Intro({
 }) {
   const t = useTranslations("daily");
   const lang = useLocale() as Locale;
+  // 그 난이도에만 붙는 게임 안내 (게임 i18n note.<난이도>, 예: 한붓그리기 매우 어려움의 끝 칸)
+  const note = gameIntro(challenge.gameId, lang, challenge.difficulty)?.note;
   return (
     <section className="flex flex-col gap-4" data-testid="daily-intro">
       <p className="text-chalk-faint text-sm">
@@ -189,6 +191,11 @@ function Intro({
       </p>
       <GameTitle challenge={challenge} />
       <div className="bg-ground-deep border-ink rounded-xl border-2 px-3 py-2.5 text-left text-sm leading-relaxed">
+        {note && (
+          <p className="text-coral font-bold whitespace-pre-line" data-testid="daily-intro-note">
+            {note}
+          </p>
+        )}
         <p className="whitespace-pre-line">{texts[challenge.gameId][lang].howTo}</p>
         <p className="mt-2">{t("rulesLimit", { min: challenge.durationSec / 60 })}</p>
         <p className="text-gold font-bold">{t("rulesFirst")}</p>

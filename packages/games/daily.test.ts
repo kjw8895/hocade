@@ -136,14 +136,14 @@ describe("replayDaily", () => {
     expect(replayDaily(c, moves.slice(0, -1))).toBe(false);
   });
 
-  it("한붓그리기: 매우 어려움 7×7 판, 정답은 완성한 줄 하나, 줄이 한 칸 빠지면 미완주 (M10-48)", () => {
+  it("한붓그리기: 매우 어려움 8×8·끝 칸 고정 판, 정답은 완성한 줄 하나, 줄이 한 칸 빠지면 미완주 (M10-48·M5-99)", () => {
     const c = dailyChallenge("2026-12-11", "one-stroke", dailySeed("2026-12-11"));
     const moves = dailyAnswer(c) as { path: number[] }[];
     expect(moves).toHaveLength(1);
-    const cells = 7 * 7;
+    const cells = 8 * 8;
     const blocked = cells - moves[0]!.path.length;
-    expect(blocked).toBeGreaterThanOrEqual(6);
-    expect(blocked).toBeLessThanOrEqual(10);
+    expect(blocked).toBeGreaterThanOrEqual(8);
+    expect(blocked).toBeLessThanOrEqual(13);
     expect(replayDaily(c, [{ path: moves[0]!.path.slice(0, -1) }])).toBe(false);
   });
 

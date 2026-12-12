@@ -3,12 +3,12 @@ import type { GameManifest } from "@hocade/shared";
 
 export const manifest = {
   id: "one-stroke",
-  // 규칙(판 생성 값 포함, SPEC Q134)이 바뀌면 올린다
-  version: 1,
+  // 규칙(판 생성 값 포함, SPEC Q134)이 바뀌면 올린다. 2: 매우 어려움 8×8·끝 칸 고정 (M5-99)
+  version: 2,
   kind: "board",
   // 혼자면 순위 대신 완성 시간을 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
-  // 보통 5×5, 어려움 6×6 (SPEC Q133). 매우 어려움 7×7은 오늘의 도전용, 방에서는 고를 수 없다 (SPEC Q130)
+  // 보통 5×5, 어려움 6×6 (SPEC Q133). 매우 어려움 8×8·끝 칸 고정은 오늘의 도전용, 방에서는 고를 수 없다 (SPEC Q130)
   difficulties: ["normal", "hard", "very-hard"],
   defaultDifficulty: "normal",
   // 보통·어려움 모두 60초 (SPEC Q133)

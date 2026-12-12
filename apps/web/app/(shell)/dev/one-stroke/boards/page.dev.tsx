@@ -182,6 +182,16 @@ function BoardSvg({ b, answer }: { b: OneStrokeBoard; answer: boolean }) {
         />
       )}
       <circle cx={sx} cy={sy} r={c * 0.27} fill={COLOR.line} stroke="#fff" strokeWidth={2} />
+      {b.end !== null && (
+        <circle
+          cx={center(b.end)[0]}
+          cy={center(b.end)[1]}
+          r={c * 0.27}
+          fill="none"
+          stroke={COLOR.line}
+          strokeWidth={c * 0.08}
+        />
+      )}
     </svg>
   );
 }
@@ -240,6 +250,7 @@ export default function OneStrokeBoardsPage() {
             <span key={d}>
               {NAMES[d]}: {c.n}×{c.n}, 막힌 칸 {c.minBlocked}~{c.maxBlocked}개, 함정 지수{" "}
               {c.maxTrap} 이하, 다시 만들기 최대 {c.maxTries}번
+              {c.fixedEnd ? ", 끝 칸 고정(고리)" : ""}
             </span>
           );
         })}

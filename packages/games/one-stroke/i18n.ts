@@ -6,6 +6,8 @@ export const i18n = {
     howTo:
       "시작 칸에서 모든 빈칸을 한 번씩 지나며 한 줄로 잇기\n터치: 끌어서 긋기, 지나온 칸을 누르면 되돌리기\n키보드: 방향키로 한 칸씩\n먼저 완성하면 1등",
     /** 라운드 결과: 시간 안에 못 그음 (resultText noPlayLabel) */
+    /** 매우 어려움(오늘의 도전)에만 붙는 안내: 끝 칸 고정 (SPEC M5-99, gameIntro note.<난이도>) */
+    "note.very-hard": "고리 칸에서 끝내기",
     noPlayLabel: "못 그었어요",
     /** 씬: 판 아래 진행 (done = 지난 칸, total = 전체 칸) */
     progress: "{done} / {total}칸",
@@ -20,6 +22,7 @@ export const i18n = {
     name: "One Stroke",
     howTo:
       "Draw one line from the start that visits every open cell once\nTouch: drag to draw, tap a visited cell to undo\nKeyboard: arrow keys move one cell\nFirst to finish wins",
+    "note.very-hard": "End on the ring",
     noPlayLabel: "Not finished",
     progress: "{done} / {total}",
     done: "Done!",
