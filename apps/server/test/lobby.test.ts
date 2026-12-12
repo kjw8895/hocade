@@ -106,27 +106,29 @@ describe("입장", () => {
   });
 });
 
-describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
-  // DO는 wrangler.jsonc 루트 설정(HIDDEN_GAMES "show")으로 돌아 숨김 게임도 받는다.
-  // 배포(staging·prod)는 "hide"라 ctx.games에서 빠지므로, 그 레지스트리를 직접 넣어 확인한다
-  // 지금 등록된 게임 중에는 숨긴 게임이 없어, 구구단을 숨긴 게임 하나를 더한 레지스트리로 확인한다
-  const withHidden: GameRegistry = {
+describe("settingsAllowed (고를 수 있는 게임, SPEC M10-49)", () => {
+  // 지금 등록된 게임은 모두 방에 나와, 구구단을 오늘의 도전 전용·내린 게임으로 바꾼 것을 더해 확인한다.
+  // DO는 ctx.games로 같은 selectableGames 결과를 쓴다 (GameRoom.createContext)
+  const withOthers: GameRegistry = {
     ...games,
-    "hidden-game": {
+    "daily-only": {
       ...games.gugudan,
-      manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+      manifest: { ...games.gugudan.manifest, id: "daily-only", modes: ["daily"] },
+    },
+    retired: {
+      ...games.gugudan,
+      manifest: { ...games.gugudan.manifest, id: "retired", modes: [] },
     },
   };
-  const open = selectableGames(withHidden, false);
+  const open = selectableGames(withOthers);
   const base = { capacity: 12, difficulty: "normal", excluded: [] as string[] };
 
-  it("숨긴 게임을 지정하면 거부한다", () => {
-    expect(settingsAllowed(open, { ...base, rounds: ["hidden-game"] }, 2)).toBe(false);
-    expect(settingsAllowed(open, { ...base, rounds: ["random", "hidden-game"] }, 2)).toBe(false);
-  });
-
-  it("플래그를 켠 레지스트리(로컬·E2E)에서는 그대로 받는다", () => {
-    expect(settingsAllowed(withHidden, { ...base, rounds: ["hidden-game"] }, 2)).toBe(true);
+  it("오늘의 도전 전용 게임·내린 게임을 지정하거나 빼기 목록에 넣으면 거부한다", () => {
+    for (const id of ["daily-only", "retired"]) {
+      expect(settingsAllowed(open, { ...base, rounds: [id] }, 2)).toBe(false);
+      expect(settingsAllowed(open, { ...base, rounds: ["random", id] }, 2)).toBe(false);
+      expect(settingsAllowed(open, { ...base, rounds: ["random"], excluded: [id] }, 2)).toBe(false);
+    }
   });
 
   it("남은 게임과 random은 그대로 받는다", () => {
@@ -153,11 +155,11 @@ describe("settingsAllowed (고를 수 있는 게임, M5-28)", () => {
     );
   });
 
-  it("뺀 게임: 등록된 게임은 받고, 없는 게임·숨긴 게임·random·중복은 거부한다 (M5-74)", () => {
+  it("뺀 게임: 등록된 게임은 받고, 없는 게임·방에 없는 게임·random·중복은 거부한다 (M5-74)", () => {
     const with_ = (excluded: string[]) => ({ ...base, rounds: ["random"], excluded });
     expect(settingsAllowed(open, with_(["maze", "gugudan"]), 2)).toBe(true);
     expect(settingsAllowed(open, with_(["no-such-game"]), 2)).toBe(false);
-    expect(settingsAllowed(open, with_(["hidden-game"]), 2)).toBe(false);
+    expect(settingsAllowed(open, with_(["retired"]), 2)).toBe(false);
     expect(settingsAllowed(open, with_(["random"]), 2)).toBe(false);
     expect(settingsAllowed(open, with_(["maze", "maze"]), 2)).toBe(false);
   });

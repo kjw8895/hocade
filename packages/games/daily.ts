@@ -1,18 +1,32 @@
 // 오늘의 도전 (SPEC M10-9): 매일 같은 게임·시드·난이도로 혼자 풀고 가장 빠른 기록을 겨룬다.
 // 그날의 게임·시드는 서버가 그날 첫 요청 때 이 파일의 규칙으로 만들어 D1(daily_challenges)에 고정하고,
 // 그 뒤로는 D1 값을 쓴다 (미리 넣어 둔 행이 있으면 그 값). 웹은 서버가 준 값으로 판을 만든다
-import { createRng, type BoardRules } from "@hocade/shared";
+import { createRng, gameModes, type BoardRules } from "@hocade/shared";
 import { solve, type BlockRollBoard } from "./block-roll/rules";
 import { games } from "./index";
 import type { OneStrokeBoard } from "./one-stroke/rules";
 import { solution, type ShapeFitBoard } from "./shape-fit/rules";
 
+type GameId = keyof typeof games;
+
+/** 매니페스트 modes에 "daily"가 있는 게임 id (타입). 매니페스트가 `as const`라 리터럴로 뽑힌다 */
+export type DailyGameId = {
+  [K in GameId]: (typeof games)[K]["manifest"] extends { modes: readonly (infer M)[] }
+    ? "daily" extends M
+      ? K
+      : never
+    : never;
+}[GameId];
+
 /**
- * 순환 목록. 지난 도전 게임의 다음 게임이 나온다 (nextDailyGame). 게임을 끝에 더하면 순서가 이어진다.
- * 조건: 판형, 1명 가능, 매우 어려움 난이도, 시간 채점 (daily.test.ts가 지킨다)
+ * 순환 목록: 매니페스트 modes에 "daily"가 있는 게임을 games 등록 순서대로 (SPEC M10-49).
+ * 지난 도전 게임의 다음 게임이 나온다 (nextDailyGame). 게임을 등록 끝에 더하면 순서가 이어진다.
+ * 조건: 판형, 1명 가능, 매우 어려움 난이도, 시간 채점 (daily.test.ts가 지킨다).
+ * 그날의 도전으로 정해진 게임을 그날 목록에서 빼면 challengeOf가 날짜로 다른 게임을 고르고, 시작한 판의 runToken도 거부된다
  */
-export const DAILY_GAMES = ["block-roll", "shape-fit", "one-stroke"] as const;
-export type DailyGameId = (typeof DAILY_GAMES)[number];
+export const DAILY_GAMES: readonly DailyGameId[] = (Object.keys(games) as GameId[]).filter(
+  (id): id is DailyGameId => gameModes(games[id].manifest).includes("daily"),
+);
 
 /** 제한시간 10분. 일반 경기의 manifest.durationSec과 별개다 */
 export const DAILY_DURATION_SEC = 600;

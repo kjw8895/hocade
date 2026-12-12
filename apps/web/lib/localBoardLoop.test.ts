@@ -33,7 +33,6 @@ const manifest: GameManifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
-  status: "hidden",
 };
 const SEED = 99;
 const ME = "p0";

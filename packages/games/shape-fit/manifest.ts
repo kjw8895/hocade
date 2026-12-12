@@ -25,7 +25,8 @@ export const manifest = {
   stageAspect: "3:4",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle", "race"],
-  status: "beta",
+  // 방 경기와 오늘의 도전 순환 (SPEC M10-49. 순환 순서는 games 등록 순서)
+  modes: ["room", "daily"],
 } as const satisfies GameManifest;
 
 export type ShapeFitDifficulty = (typeof manifest.difficulties)[number];

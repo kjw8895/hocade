@@ -21,6 +21,4 @@ export const manifest = {
   tickRate: 60,
   snapshotRate: 20,
   tags: [],
-  // 공개 전까지 hidden. 다 만들면 beta
-  status: "hidden",
 } as const satisfies GameManifest;

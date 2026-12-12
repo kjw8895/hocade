@@ -63,7 +63,6 @@ const manifest: GameManifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
-  status: "hidden",
 };
 const GAME = { manifest, rules } as unknown as GameModule;
 const TICK_MS = 50;

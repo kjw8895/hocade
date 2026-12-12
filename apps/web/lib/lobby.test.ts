@@ -28,12 +28,16 @@ const SETTINGS = {
   excluded: [] as string[],
 };
 
-/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
-const withHidden: GameRegistry = {
+/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 (지금 등록된 게임은 모두 방에 나온다) */
+const withOthers: GameRegistry = {
   ...games,
-  "hidden-game": {
+  "daily-only": {
     ...games.gugudan,
-    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+    manifest: { ...games.gugudan.manifest, id: "daily-only", modes: ["daily"] },
+  },
+  retired: {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "retired", modes: [] },
   },
 };
 
@@ -74,21 +78,16 @@ describe("로비 설정 계산", () => {
   });
 });
 
-describe("숨긴 게임은 선택지에서 빠진다 (M5-28)", () => {
-  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돌아 SELECTABLE_GAMES가 전체와 같다.
-  // 배포 빌드의 동작은 같은 함수에 false를 넣어 확인한다
-  it("플래그가 켜져 있으면 전체와 같다", () => {
+describe("방에 나오지 않는 게임은 선택지에서 빠진다 (SPEC M10-49)", () => {
+  it("지금 등록된 게임은 모두 방에 나온다", () => {
     expect(Object.keys(SELECTABLE_GAMES)).toEqual(Object.keys(games));
   });
 
-  it("플래그를 끈 선택지에는 숨긴 게임이 없다 (무작위는 남는다)", () => {
-    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withHidden, false))];
-    expect(ids).not.toContain("hidden-game");
+  it("오늘의 도전 전용 게임과 내린 게임은 선택지에 없다 (무작위는 남는다)", () => {
+    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withOthers))];
+    expect(ids).not.toContain("daily-only");
+    expect(ids).not.toContain("retired");
     expect(ids).toEqual([RANDOM_GAME, ...Object.keys(games)]);
-  });
-
-  it("플래그를 켜면 숨긴 게임도 선택지에 있다", () => {
-    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
   });
 });
 

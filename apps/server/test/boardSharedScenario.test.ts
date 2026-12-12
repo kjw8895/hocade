@@ -51,7 +51,6 @@ const DUMMY = {
     stage: "light",
     platforms: { keyboard: true, touch: true },
     tags: [],
-    status: "beta",
     lateMs: LATE_MS,
   },
   rules,

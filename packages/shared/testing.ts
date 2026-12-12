@@ -4,6 +4,7 @@
 import type {
   BoardRules,
   GameManifest,
+  GameMode,
   InputFrame,
   LaneRules,
   ParallelRules,
@@ -40,6 +41,7 @@ const SEED = 20261125;
 const INPUT_SEED = 7;
 const DEFAULT_TICK_RATE = 20;
 const MAX_STEPS = 2000;
+const GAME_MODES: readonly string[] = ["room", "daily"] satisfies readonly GameMode[];
 
 // ── 매니페스트 ─────────────────────────────────────────
 
@@ -55,6 +57,15 @@ export function checkManifest(manifest: GameManifest): ContractIssue[] {
   // solo 예외는 혼자가 원래 안 되는 게임(min ≥ 2)에만 뜻이 있고, 2명이 빠지는 눈치 숫자처럼 min ≥ 3을 전제한다
   if (manifest.players.solo !== undefined && min < 3)
     bad(`players.solo는 players.min ≥ 3일 때만 (${min})`);
+  // 할 수 있는 곳 (SPEC M10-49). []은 내린 게임. 오늘의 도전 전용 게임은 혼자만 확인하므로 인원을 1명으로 둔다
+  if (manifest.modes !== undefined) {
+    const modes = manifest.modes;
+    if (modes.some((m) => !GAME_MODES.includes(m))) bad(`modes에 모르는 값 (${modes.join(", ")})`);
+    if (new Set(modes).size !== modes.length) bad(`modes에 같은 값이 두 번 (${modes.join(", ")})`);
+    if (modes.includes("daily") && !modes.includes("room") && (min !== 1 || max !== 1)) {
+      bad(`오늘의 도전 전용 게임은 players {min: 1, max: 1} (${min}~${max})`);
+    }
+  }
   if (manifest.difficulties.length === 0) bad("difficulties가 비어 있음");
   if (!manifest.difficulties.includes(manifest.defaultDifficulty)) {
     bad(`defaultDifficulty(${manifest.defaultDifficulty})가 difficulties에 없음`);

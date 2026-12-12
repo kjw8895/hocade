@@ -42,7 +42,6 @@ const realtimeManifest: GameManifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
-  status: "hidden",
 };
 
 const goodRealtime: RealtimeRules<DotCfg, DotState, StandardInput> = {
@@ -603,6 +602,34 @@ describe("checkManifest", () => {
         { check: "manifest", message: `players.solo는 players.min ≥ 3일 때만 (${min})` },
       ]);
     }
+  });
+
+  it("modes: 없거나 방·오늘의 도전·[](내림)는 받고, 모르는 값·중복은 거부 (SPEC M10-49)", () => {
+    const m = (modes: readonly string[]) => ({
+      ...parallelManifest,
+      modes: modes as unknown as readonly ("room" | "daily")[],
+    });
+    for (const ok of [[], ["room"], ["daily", "room"]]) expect(checkManifest(m(ok))).toEqual([]);
+    expect(checkManifest(m(["room", "rank"]))).toEqual([
+      { check: "manifest", message: "modes에 모르는 값 (room, rank)" },
+    ]);
+    expect(checkManifest(m(["room", "room"]))).toEqual([
+      { check: "manifest", message: "modes에 같은 값이 두 번 (room, room)" },
+    ]);
+  });
+
+  it('오늘의 도전 전용 게임(modes: ["daily"])은 1명 게임이다 (SPEC M10-49)', () => {
+    const dailyOnly = (min: number, max: number) => ({
+      ...parallelManifest,
+      players: { min, max },
+      modes: ["daily"] as const,
+    });
+    expect(checkManifest(dailyOnly(1, 1))).toEqual([]);
+    expect(checkManifest(dailyOnly(1, 12))).toEqual([
+      { check: "manifest", message: "오늘의 도전 전용 게임은 players {min: 1, max: 1} (1~12)" },
+    ]);
+    // 방에도 나오는 게임은 방 인원 범위를 그대로 둔다
+    expect(checkManifest({ ...dailyOnly(1, 12), modes: ["room", "daily"] as const })).toEqual([]);
   });
 });
 

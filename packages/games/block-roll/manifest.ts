@@ -23,8 +23,8 @@ export const manifest = {
   stage: "dark",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle", "race"],
-  // 공개 전까지 hidden. 다 만들면 beta
-  status: "beta",
+  // 방 경기와 오늘의 도전 순환 (SPEC M10-49. 순환 순서는 games 등록 순서)
+  modes: ["room", "daily"],
 } as const satisfies GameManifest;
 
 export type BlockRollDifficulty = (typeof manifest.difficulties)[number];

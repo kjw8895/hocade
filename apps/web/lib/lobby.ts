@@ -9,15 +9,14 @@ import {
   selectableGames,
   type RoomSettings,
 } from "@hocade/shared";
-import { SHOW_HIDDEN_GAMES } from "./gameInfo";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
 /**
- * 고를 수 있는 게임 (숨김 제외, M5-28). 서버 ctx.games와 같은 기준이다.
- * 이름·설명·난이도 고정 표시는 아래에서 전체 목록을 쓴다 — 저장된 설정이나 진행 중 라운드에
- * 숨김 게임이 남아 있을 수 있다
+ * 고를 수 있는 게임 (modes에 "room"이 있는 게임, SPEC M10-49). 서버 ctx.games와 같은 기준이다.
+ * 이름·설명·난이도 고정 표시는 아래에서 전체 목록을 쓴다. 저장된 설정이나 진행 중 라운드에
+ * 내린 게임(`modes: []`)이 남아 있을 수 있다
  */
-export const SELECTABLE_GAMES = selectableGames(games, SHOW_HIDDEN_GAMES);
+export const SELECTABLE_GAMES = selectableGames(games);
 
 /** 라운드 게임 선택지 id: 무작위 + 고를 수 있는 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
 export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(SELECTABLE_GAMES)];
@@ -95,7 +94,7 @@ export function withExcludedToggle(settings: RoomSettings, gameId: string): Room
   return { ...settings, excluded: Object.keys(SELECTABLE_GAMES).filter((id) => set.has(id)) };
 }
 
-/** 등록된 게임인가 (숨김 포함). 무작위와 지워진 게임 id는 false */
+/** 등록된 게임인가 (방에 없는 게임 포함). 무작위와 지워진 게임 id는 false */
 export function isRegisteredGame(id: string): boolean {
   return id in games;
 }

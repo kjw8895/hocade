@@ -19,7 +19,6 @@ export const manifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle"],
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type CubeCountDifficulty = (typeof manifest.difficulties)[number];
