@@ -448,6 +448,8 @@ function DailyStage({
       difficulty: challenge.difficulty,
       seed: challenge.seed,
       startedAt: performance.now(),
+      // 씬이 입력을 막는 시각도 루프와 같은 10분으로 (manifest.durationSec은 일반 경기 시간)
+      durationSec: challenge.durationSec,
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },

@@ -321,7 +321,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud?, reveal? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, durationSec?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud?, reveal? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -335,6 +335,7 @@ export interface GameScene {
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 한 무대형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
+- `GameSceneContext.durationSec`은 이번 판 제한시간(초)이다. 방 경기는 넘기지 않아 `manifest.durationSec`을 쓰고, 오늘의 도전은 10분(`DAILY_DURATION_SEC`)을 넘긴다 (SPEC M10-9). 제한시간으로 입력을 막는 씬은 `ctx.durationSec ?? manifest.durationSec`을 쓴다. `manifest.durationSec`을 바로 쓰면 오늘의 도전에서 일반 경기 시간이 지나 조작이 막힌다
 - `GameSceneContext.reveal?.onRanking(cb)`는 공개 시간(`manifest.revealSec`)이 있는 게임에만 있다 (SPEC M5-62). 라운드가 끝나 순위가 오면 cb를 부르고, 이미 와 있으면 구독하자마자 한 번 부른다(재접속하면 씬이 늦게 뜬다). 공개 동안 씬은 그대로 살아 있으므로 연출을 이어 그리면 된다. 길이는 서버가 정하고 화면은 결과 마감 − `ROUND_RESULT_MS`에 결과 화면으로 넘어간다
 - `GameSceneContext.events.emit(type, payload)`은 씬 → 화면 알림이다. 방 화면은 화면에 쓰지 않고 type별 마지막 값만 E2E 디버그 훅 `window.__hocade.sceneEvent(type)`에 남긴다 (눈치 숫자의 공개 진행 `reveal`, SPEC M5-63). 데모 페이지는 게임마다 필요한 것을 자기 훅에 싣는다
 - `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 음소거·음량·소리 합성은 웹(`lib/sound.ts`, 설정은 `lib/volume.ts`)이 맡아 음소거면 아무 일도 하지 않고, 깔린 뒤에 음소거하면 배경 소리도 바로 그친다. 크기는 설정 창의 효과음 음량을 따른다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다

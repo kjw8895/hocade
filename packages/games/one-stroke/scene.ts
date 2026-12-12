@@ -59,6 +59,8 @@ export const scene: GameScene = {
       private color = PLAYER_COLORS[ctx.players.find((p) => p.id === ctx.me)?.index ?? 0]!;
       /** 플레이 시작 (performance.now 기준). 마감 뒤 입력은 받지 않는다 */
       private start = ctx.startedAt ?? performance.now();
+      // 오늘의 도전은 manifest와 다른 제한시간을 넘긴다 (GameSceneContext.durationSec)
+      private durationMs = (ctx.durationSec ?? manifest.durationSec) * 1000;
       private cell = 0;
       private left = 0;
       private dragging = false;
@@ -109,7 +111,7 @@ export const scene: GameScene = {
       /** 더 그을 수 있나: 완성 전이고 마감 전 */
       private open(): boolean {
         if (this.play.doneAt !== null) return false;
-        return performance.now() - this.start < manifest.durationSec * 1000;
+        return performance.now() - this.start < this.durationMs;
       }
 
       /** 디자인 좌표 → 칸 번호 (판 밖이면 -1). strict면 칸 가운데 가까이일 때만 */

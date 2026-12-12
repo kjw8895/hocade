@@ -128,6 +128,8 @@ export const scene: GameScene = {
       private color = PLAYER_COLORS[ctx.players.find((p) => p.id === ctx.me)?.index ?? 0]!;
       /** 플레이 시작 (performance.now 기준). 마감 뒤에는 그리기를 끝낸다 */
       private start = ctx.startedAt ?? performance.now();
+      // 오늘의 도전은 manifest와 다른 제한시간을 넘긴다 (GameSceneContext.durationSec)
+      private durationMs = (ctx.durationSec ?? manifest.durationSec) * 1000;
       /** 그리는 중인 선 (판 좌표). 그리지 않을 때 null */
       private stroke: Point[] | null = null;
       private xHit = false;
@@ -220,7 +222,7 @@ export const scene: GameScene = {
       /** 더 그릴 수 있나: 아직 안 냈고 마감 전 */
       private open(): boolean {
         if (this.play.path !== null || this.phase !== "draw") return false;
-        return performance.now() - this.start < manifest.durationSec * 1000;
+        return performance.now() - this.start < this.durationMs;
       }
 
       /** 화면 좌표 → 판 좌표 (판 밖이면 가장자리에 붙인다) */

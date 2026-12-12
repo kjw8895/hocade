@@ -123,6 +123,8 @@ export const scene: GameScene = {
       private play: PipeConnectPlay = rules.start(this.board);
       /** 플레이 시작 (performance.now 기준). 마감 뒤 누른 것은 보내지 않는다 */
       private start = ctx.startedAt ?? performance.now();
+      // 오늘의 도전은 manifest와 다른 제한시간을 넘긴다 (GameSceneContext.durationSec)
+      private durationMs = (ctx.durationSec ?? manifest.durationSec) * 1000;
       /** 지금까지 보낸 수 (서버는 q가 이것과 같을 때만 받는다, SPEC Q46) */
       private q = 0;
       private cell = 0;
@@ -171,7 +173,7 @@ export const scene: GameScene = {
       private tap(px: number, py: number) {
         if (this.play.doneAt !== null) return;
         const atMs = Math.max(0, Math.round(performance.now() - this.start));
-        if (atMs >= manifest.durationSec * 1000) return;
+        if (atMs >= this.durationMs) return;
         const n = this.board.n;
         const col = Math.min(n - 1, Math.max(0, Math.floor(px / this.cell)));
         const row = Math.min(n - 1, Math.max(0, Math.floor(py / this.cell)));

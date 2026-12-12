@@ -71,6 +71,8 @@ export const scene: GameScene = {
       private myIndex = ctx.players.find((p) => p.id === ctx.me)?.index ?? 0;
       /** 플레이 시작 (performance.now 기준). 마감 뒤 누른 것은 보내지 않는다 */
       private start = ctx.startedAt ?? performance.now();
+      // 오늘의 도전은 manifest와 다른 제한시간을 넘긴다 (GameSceneContext.durationSec)
+      private durationMs = (ctx.durationSec ?? manifest.durationSec) * 1000;
       /** 보낸 수의 순번 */
       private q = 0;
       private cells: Cell[] = [];
@@ -135,7 +137,7 @@ export const scene: GameScene = {
       }
 
       private tap(px: number, py: number) {
-        if (performance.now() - this.start >= manifest.durationSec * 1000) return;
+        if (performance.now() - this.start >= this.durationMs) return;
         const n = this.board.size;
         const step = GRID.size / n;
         const col = Math.min(n - 1, Math.max(0, Math.floor(px / step)));
