@@ -417,7 +417,7 @@
     "circle-draw": {
       "summary": "Draw one circle around the X in the middle.\nThe roundest circle wins.",
       "rules": [
-        "Go all the way around the X. If your line touches the X, it turns red",
+        "Go all the way around the X. Drawing smaller than the X scores 0%. If your line touches the X, it turns red",
         "You get one try. Lifting your finger or mouse submits the circle",
         "Close the circle where you started. A big gap costs points",
         "Roundness is measured to 0.1%. Missing the X or not making a full loop scores 0%",
