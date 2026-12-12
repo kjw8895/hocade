@@ -5,7 +5,6 @@ import {
   parseClientMsg,
   selectableGames,
   type ErrorCode,
-  type GameManifest,
   type ServerMsg,
 } from "@hocade/shared";
 import { games } from "@hocade/games";
@@ -25,7 +24,7 @@ import { HELLO_TIMEOUT_MS, reject, rejectOldClient, rejectionFor, sendMsg } from
 import { writeMetric } from "../metrics";
 import * as lobby from "./lobby";
 import * as match from "./match";
-import { MAX_MESSAGE_CHARS, MessageLimiter, messageLimitFor, messageSize } from "./messageLimit";
+import { MAX_MESSAGE_CHARS, MessageLimiter, messageSize } from "./messageLimit";
 import { Scheduler } from "./schedule";
 
 const STATE_KEY = "state";
@@ -108,20 +107,9 @@ export class GameRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  /** 연결당 메시지 한도: 경기 중이면 이번 라운드 게임의 전송 빈도에 맞춘다 (각자 진행형만 snapshotRate가 있다) */
-  private messageLimit(): number {
-    const id = this.state.match?.gameId;
-    const manifest: GameManifest | undefined =
-      id === undefined ? undefined : games[id as keyof typeof games]?.manifest;
-    return messageLimitFor(manifest?.snapshotRate);
-  }
-
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     // 크기·빈도 제한은 hello 전 연결에도 건다: 큰 메시지를 파싱하기 전에, 메시지를 처리하기 전에 막는다 (SPEC Q76)
-    if (
-      messageSize(raw) > MAX_MESSAGE_CHARS ||
-      !this.messages.allow(ws, Date.now(), this.messageLimit())
-    ) {
+    if (messageSize(raw) > MAX_MESSAGE_CHARS || !this.messages.allow(ws, Date.now())) {
       return this.dropForAbuse(ws);
     }
     const player = playerOf(ws);
