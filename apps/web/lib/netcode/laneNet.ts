@@ -16,13 +16,22 @@
 //              ack 이전에 적용된 것이라(at[나] ≤ ack) 다시 적용하기 전에 먼저 반영하고, ack 이후 내 걸음이 낸 사건은 걸음마다 바로
 //              반영한다 — 내가 부순 벽은 내 화면에서 바로 사라진다. 남의 사건이 이미 예측한 내 걸음 사이에 끼어들었을 때만
 //              내 몸이 고쳐질 수 있다 (그 사건 자리에 붙어 있던 순간뿐)
+//   닿음 판정 → (touch가 있는 게임, SPEC M5-104·ADR-53) 걸음마다 내 몸과 **지금 그리는 상대 기록**(재생 걸음 앞뒤의 서버 몸)으로
+//              touch를 돌린다. 닿으면 그 사건을 내 예측 사건으로 바로 반영하고(넘긴 폭탄이 내 화면에서 바로 떠난다), 주장(c:
+//              그 걸음, 상대, 상대 기록의 걸음 m)을 입력과 함께 보낸다. 서버는 같은 두 몸으로 다시 판정한다. 주장은 ack될 때까지
+//              입력과 함께 들고 있다가 다시 적용할 때도 같은 몸으로 판정한다. 서버가 거절했으면 ack 뒤 서버 사건에 없어 되돌아간다
+//              (그 사이 무대가 바뀐 다툼일 때뿐)
+//   참가자   → world에 넘기는 참가자 목록은 첫 스냅샷의 bodies로 만든다 (서버가 플레이 시작 때 자리에 있던 사람마다 싣는다)
 // 씬이 받는 snapshot·confirmed·past는 모두 LaneSnapshot 모양 (encode한 몸들). snapshot의 내 몸과 events의 내 예측 사건만 예측이다
 import {
   INPUT_MAX_PER_MESSAGE,
   applyLaneEvents,
   createRng,
   emitLaneEvent,
+  laneArriveStep,
+  laneParticipants,
   laneTiming,
+  touchLaneEvent,
 } from "@hocade/shared";
 import type {
   GameManifest,
@@ -32,6 +41,7 @@ import type {
   LaneFrame,
   LaneRules,
   LaneSnapshot,
+  LaneTouchClaim,
   PlayerId,
 } from "@hocade/shared";
 import { latchButtons } from "./predict";
@@ -80,7 +90,7 @@ export interface LaneNetOptions {
   /** 라운드 시드·난이도: 서버와 같은 무대를 만든다 */
   seed: number;
   difficulty: string;
-  send(msg: { t: "input"; seq: number; i: unknown[] }): unknown;
+  send(msg: { t: "input"; seq: number; i: unknown[]; c?: LaneTouchClaim[] }): unknown;
   /** 예비 타이머를 건다 (기본 true). false면 테스트가 tick·frame을 직접 부른다 */
   autoTick?: boolean;
   /** 걸음 시계 (ms, 기본 performance.now). 테스트가 바꿔 끼운다 */
@@ -101,15 +111,24 @@ export interface LaneNet {
 
 const clamp01 = (v: number) => (v > 1 ? 1 : v > 0 ? v : 0);
 
+/** 내 걸음 하나에서 내가 주장한 닿음: 상대, 그 상대 기록의 걸음 m과 그 몸 (다시 적용할 때 같은 몸으로 판정한다) */
+interface Touch {
+  to: PlayerId;
+  m: number;
+  body: unknown;
+}
+
 export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const { rules, manifest, me, send } = opts;
-  const { stepMs, snapMs, stepsPerMessage, maxSteps, behindSteps } = laneTiming(manifest);
+  const timing = laneTiming(manifest);
+  const { stepMs, snapMs, stepsPerMessage, maxSteps, behindSteps } = timing;
   const maxDelayMs = behindSteps * stepMs;
   const maxUnacked = Math.ceil(MAX_UNACKED_MS / stepMs);
   const cfg = rules.config(opts.difficulty);
-  const seedWorld = rules.world(createRng(opts.seed), cfg);
+  /** 시드 world. 참가자 목록이 필요해 첫 스냅샷을 받을 때 만든다 */
+  let seedWorld: unknown;
   /** 내 예측에 쓰는 무대 = 시드 world + serverEvents + myEvents */
-  let world = seedWorld;
+  let world: unknown;
   /** 마지막 스냅샷의 공유 사건 (서버가 적용한 것 전부) */
   let serverEvents: LaneEvent[] = [];
   /** ack 이후 내 걸음이 낸 사건 (예측). at에는 내 걸음 번호만 적는다 */
@@ -123,10 +142,11 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const pressed = new Set<string>();
   /** 내가 만든 마지막 걸음 번호 */
   let seq = 0;
-  /** 보냈거나 보낼 입력 중 서버가 아직 쓰지 않은 것 */
-  let unacked: { seq: number; input: unknown }[] = [];
-  /** 아직 보내지 않은 걸음 (stepsPerMessage개가 차면 보낸다) */
+  /** 보냈거나 보낼 입력 중 서버가 아직 쓰지 않은 것 (그 걸음에서 주장한 닿음과 함께) */
+  let unacked: { seq: number; input: unknown; touches?: Touch[] }[] = [];
+  /** 아직 보내지 않은 걸음 (stepsPerMessage개가 차면 보낸다)과 그 걸음들의 닿음 주장 (k = pending 안 순서) */
   let pending: unknown[] = [];
+  let pendingClaims: LaneTouchClaim[] = [];
   let pendingFirst = 0;
   /** 가장 최근 서버 스냅샷 */
   let base: { tick: number; raw: LaneSnapshot; ack: number } | null = null;
@@ -142,6 +162,17 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
   const stepClock = () => (clockStart === undefined ? 0 : (now() - clockStart) / stepMs);
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(rules.encode(a)) === JSON.stringify(rules.encode(b));
+
+  /** 내 걸음 step의 몸으로 상대 몸 하나를 판정한다 (주장 만들기·다시 적용 공용) */
+  const touchEvent = (w: unknown, body: unknown, step: number, t: Touch) =>
+    touchLaneEvent(
+      rules,
+      w,
+      { id: me, body, step },
+      { id: t.to, body: t.body, step: t.m },
+      laneArriveStep(step, timing),
+      timing,
+    );
 
   /**
    * 서버 몸에서 ack 이후 내 입력을 다시 적용한다. 결과가 지금 예측과 같으면(평소) 그대로 둔다 — 그리기 보간을 끊지 않는다
@@ -163,10 +194,16 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       if (rules.finished(w, body)) break;
       prev = body;
       body = rules.step(w, body, e.input, stepMs);
-      const ev = emitLaneEvent(rules, w, prev, body);
+      const ev = emitLaneEvent(rules, w, prev, body, laneArriveStep(e.seq, timing));
       if (ev !== undefined) {
         w = applyLaneEvents(rules, w, [{ e: ev }]);
         predicted.push({ e: ev, at: { [me]: e.seq } });
+      }
+      for (const t of e.touches ?? []) {
+        const te = touchEvent(w, body, e.seq, t);
+        if (te === undefined) continue;
+        w = applyLaneEvents(rules, w, [{ e: te }]);
+        predicted.push({ e: te, at: { [me]: e.seq } });
       }
     }
     world = w;
@@ -227,6 +264,35 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     return out;
   };
 
+  /**
+   * 내 걸음 step의 몸(mine)이 지금 그리는 상대에 닿는지 (touch가 있는 게임만). 상대마다 재생 걸음 앞뒤 기록 중 가까운 쪽부터
+   * 판정해, 닿으면 무대에 반영하고 주장을 돌려준다. 그리는 몸은 두 기록 사이 보간이지만 판정은 서버도 가진 기록 몸으로 한다
+   */
+  const touchOthers = (step: number): Touch[] => {
+    if (!rules.touch || clockStart === undefined || tracks.size === 0) return [];
+    const clockMs = now() - clockStart;
+    const out: Touch[] = [];
+    for (const [id, t] of tracks) {
+      const s = (clockMs - t.delayMs) / stepMs;
+      const { samples } = t;
+      let k = samples.length - 1;
+      while (k > 0 && samples[k - 1]!.step > s) k -= 1;
+      const b = samples[k]!;
+      const a = samples[Math.max(0, k - 1)]!;
+      const order = s >= b.step || b.step - s < s - a.step ? [b, a] : [a, b];
+      for (const sample of order) {
+        const touch = { to: id, m: sample.step, body: rules.decode(sample.body) };
+        const ev = touchEvent(world, mine, step, touch);
+        if (ev === undefined) continue;
+        world = applyLaneEvents(rules, world, [{ e: ev }]);
+        myEvents.push({ e: ev, at: { [me]: step } });
+        out.push(touch);
+        break;
+      }
+    }
+    return out;
+  };
+
   /** onSnapshot의 세 번째 인자: 상대를 지금 그리는 모습 (카운트다운 미리보기·결승 표시용) */
   const shown = (): LaneSnapshot | undefined => {
     const o = othersAt(false);
@@ -271,8 +337,13 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
 
   const flush = () => {
     if (pending.length === 0) return;
-    send({ t: "input", seq: pendingFirst, i: pending });
+    send(
+      pendingClaims.length > 0
+        ? { t: "input", seq: pendingFirst, i: pending, c: pendingClaims }
+        : { t: "input", seq: pendingFirst, i: pending },
+    );
     pending = [];
+    pendingClaims = [];
   };
 
   /** 걸음 시계보다 뒤처진 만큼 진행한다 (한 번에 behindSteps까지). 걸음 stepsPerMessage개마다 보낸다 */
@@ -285,16 +356,18 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       // 누른 순간(latch)은 첫 걸음에만, 밀린 걸음은 지금 누르고 있는 그대로
       const input = k === 0 ? latchButtons(current, pressed) : current;
       seq += 1;
-      unacked.push({ seq, input });
       if (pending.length === 0) pendingFirst = seq;
       pending.push(input);
       minePrev = mine;
       mine = rules.step(world, mine, input, stepMs);
-      const ev = emitLaneEvent(rules, world, minePrev, mine);
+      const ev = emitLaneEvent(rules, world, minePrev, mine, laneArriveStep(seq, timing));
       if (ev !== undefined) {
         world = applyLaneEvents(rules, world, [{ e: ev }]);
         myEvents.push({ e: ev, at: { [me]: seq } });
       }
+      const touches = touchOthers(seq);
+      unacked.push(touches.length > 0 ? { seq, input, touches } : { seq, input });
+      for (const t of touches) pendingClaims.push({ k: pending.length - 1, to: t.to, m: t.m });
       if (pending.length === INPUT_MAX_PER_MESSAGE) flush();
       stepped = true;
     }
@@ -320,7 +393,12 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
     if (ack > seq) {
       seq = ack;
       pending = [];
+      pendingClaims = [];
       clockStart = Math.min(clockStart, now() - (ack + behindSteps) * stepMs);
+    }
+    if (seedWorld === undefined) {
+      seedWorld = rules.world(createRng(opts.seed), cfg, laneParticipants(Object.keys(raw.bodies)));
+      world = seedWorld;
     }
     base = { tick: snap.tick, raw, ack };
     record(raw, snap.ack);
@@ -370,6 +448,7 @@ export function createLaneNet(opts: LaneNetOptions): LaneNet {
       listeners.clear();
       unacked = [];
       pending = [];
+      pendingClaims = [];
       base = null;
       tracks.clear();
       clockStart = undefined;

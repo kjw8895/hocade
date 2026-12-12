@@ -7,6 +7,7 @@ import {
   RANDOM_GAME,
   ROUND_RESULT_MS,
   roundResultMs,
+  selectableGames,
   STAGE_READY_MS,
 } from "@hocade/shared";
 import { env } from "cloudflare:workers";
@@ -18,6 +19,9 @@ import type { GameRoom } from "../room/GameRoom";
 import { DEFAULT_SETTINGS } from "../room/lobby";
 import { COUNTDOWN_MS, FINAL_MS, newMatchId, runners } from "../room/match";
 import { guest, join, newRoom, roomStub, spyMatchLog, spyMetrics, type Client } from "./ws";
+
+/** 방에 나오는 게임 (modes에 room). 내린 게임(modes: [])은 로비 설정에 쓸 수 없다 */
+const ROOM_GAME_IDS = Object.keys(selectableGames(games));
 
 const ALICE = guest("g_alice", "앨리스");
 const BOB = guest("g_bob", "밥");
@@ -681,7 +685,7 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
   it("라운드마다 한 게임을 match.played에 쌓아 저장하고, 무작위 라운드는 나온 게임을 다시 고르지 않는다 (Q14)", async () => {
     // 등록된 게임 수와 상관없이 성립하도록 어느 게임이 나올지는 단언하지 않는다 (게임이 5개 이상이면 겹치지 않는다)
     const ROUNDS = 5;
-    expect(Object.keys(games).length).toBeGreaterThanOrEqual(ROUNDS);
+    expect(ROOM_GAME_IDS.length).toBeGreaterThanOrEqual(ROUNDS);
     const { roomId, alice, bob } = await roomWithAliceAndBob(Array(ROUNDS).fill("random"));
     const clients = [alice, bob];
     alice.send({ t: "start" });
@@ -705,7 +709,7 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
     );
     expect(saved?.match.played).toEqual(announced);
     expect(new Set(announced).size).toBe(ROUNDS);
-    for (const id of announced) expect(Object.keys(games)).toContain(id);
+    for (const id of announced) expect(ROOM_GAME_IDS).toContain(id);
   });
 
   it("지정 게임으로 시작할 수 없는 설정이면 badSettings, 경기는 시작되지 않는다 (Q15)", async () => {
@@ -726,7 +730,7 @@ describe("게임 선택·시작 검사 (M3-2)", () => {
 
 describe("무작위에서 뺄 게임 (M5-74)·경기 중 인원 변동 (Q19)", () => {
   /** 이 게임만 남기고 모두 뺀 목록 */
-  const allBut = (...keep: string[]) => Object.keys(games).filter((id) => !keep.includes(id));
+  const allBut = (...keep: string[]) => ROOM_GAME_IDS.filter((id) => !keep.includes(id));
 
   it("뺀 게임은 무작위로 나오지 않고, 뒤 라운드에 지정한 게임도 앞 무작위 라운드에 나오지 않는다", async () => {
     const { alice, bob } = await roomWithAliceAndBob();

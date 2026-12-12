@@ -380,8 +380,12 @@ export interface LaneEntry<Body = unknown> {
  */
 export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input = unknown> {
   config(difficulty: string): Cfg;
-  /** 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다) */
-  world(rng: Rng, cfg: Cfg): World;
+  /**
+   * 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다).
+   * players는 플레이 시작 때 자리에 있던 참가자 id를 정렬한 것이다 (`laneParticipants`). 누가 무엇을 들고 시작하는지처럼
+   * 참가자를 알아야 하는 게임만 쓴다 (폭탄 돌리기, SPEC M5-104). 브라우저는 첫 스냅샷의 bodies로 같은 목록을 만든다
+   */
+  world(rng: Rng, cfg: Cfg, players?: readonly PlayerId[]): World;
   /** 자리마다 시작 몸 */
   start(world: World, slot: PlayerSlot, cfg: Cfg): Body;
   /**
@@ -401,12 +405,42 @@ export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input
    * 미로탈출의 벽 부수기처럼 한 사람의 걸음이 남의 무대를 바꾸는 게임만 둔다. 결정적, 받은 값을 바꾸지 않는다.
    * emit·apply는 둘 다 두거나 둘 다 두지 않는다 (checkLaneContract가 확인)
    */
-  emit?(world: World, before: Body, after: Body): object | undefined;
+  emit?(world: World, before: Body, after: Body, arriveStep: number): object | undefined;
+  /**
+   * 닿음 판정 (선택, SPEC M5-104, ADR-53): actor의 걸음 n 몸이 target의 걸음 m 몸(actor 화면에 보이던 몸)에 닿아
+   * 모두의 무대에 적용할 사건이 생기는지 (폭탄 넘김). 브라우저가 actor 화면에서 먼저 판정해 주장(`LaneTouchClaim`)으로 보내고,
+   * 서버가 같은 몸으로 다시 판정해 확정한다 (`touchLaneEvent`). 결정적, 받은 값을 바꾸지 않는다. apply가 있어야 쓴다.
+   * - 몸이 막히거나 밀리는 판정은 여기서 하지 않는다 (그런 게임은 한 무대형)
+   * - arriveStep 전에는 받는 사람의 몸이 바뀌지 않게 사건을 만든다 — 그래야 이미 앞서 예측한 받는 사람의 몸이 고쳐지지 않는다.
+   *   서버는 지금 흐른 걸음 + 앞섬 한도 + 1을 넘긴다 (`laneArriveStep`, 보장 범위는 거기 주석). emit의 arriveStep도 같다
+   */
+  touch?(
+    world: World,
+    actor: LaneActor<Body>,
+    target: LaneActor<Body>,
+    arriveStep: number,
+  ): object | undefined;
   /**
    * 사건을 반영한 새 world. 순수·결정적, 받은 world를 바꾸지 않는다. 사건은 서버가 만든 것이지만 모양을 믿지 않는다 —
    * 맞지 않으면 world를 그대로 돌려준다
    */
   apply?(world: World, event: unknown): World;
+}
+
+/** 닿음 판정에 넘기는 한 사람: id와 그 걸음의 몸 */
+export interface LaneActor<Body = unknown> {
+  id: PlayerId;
+  body: Body;
+}
+
+/**
+ * 닿음 주장 (SPEC M5-104, ADR-53). input 메시지의 c에 싣는다: 묶음 안 k번째 걸음(seq + k)의 몸이,
+ * 그때 화면에 그리던 to의 기록 중 걸음 m의 몸에 닿았다. 서버는 그 두 몸으로 touch를 다시 돌려 확정한다
+ */
+export interface LaneTouchClaim {
+  k: number;
+  to: PlayerId;
+  m: number;
 }
 
 /**

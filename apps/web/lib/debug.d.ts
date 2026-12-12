@@ -39,6 +39,7 @@ declare global {
       oneStroke?: () => unknown;
       circleDraw?: () => unknown;
       greenLight?: () => unknown;
+      bombPass?: () => unknown;
     };
   }
 }

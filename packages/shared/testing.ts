@@ -14,7 +14,7 @@ import type {
   StandardInput,
 } from "./game";
 import { gameGroup } from "./game";
-import { emitLaneEvent } from "./netcode";
+import { emitLaneEvent, laneParticipants, laneTiming, touchLaneEvent } from "./netcode";
 import { createRng, type Rng } from "./rng";
 
 export type ContractCheck =
@@ -351,7 +351,9 @@ export interface LaneContractOptions<Input> {
  * 같은 입력열 → 같은 몸(결정성), 몸 encode → decode 왕복 뒤 이어 가도 같음, step이 받은 몸을 바꾸지 않음,
  * 이상한 입력(null·문자열 등)에 던지지 않음, ranking에 참가자가 한 번씩·rank는 1 이상.
  * 공유 사건(emit·apply, SPEC M5-50)이 있으면: 둘 다 있는지, 이상한 사건에 던지지 않는지, apply가 받은 world를 바꾸지 않는지,
- * 내 걸음이 낸 사건을 world에 반영하며 진행해도 같은 입력열 → 같은 몸·같은 사건인지
+ * 내 걸음이 낸 사건을 world에 반영하며 진행해도 같은 입력열 → 같은 몸·같은 사건인지.
+ * 닿음 판정(touch, SPEC M5-104)이 있으면: apply도 있는지, 같은 두 몸 → 같은 사건인지, 받은 world·몸을 바꾸지 않는지,
+ * 이상한 몸에 던지지 않는지(touchLaneEvent가 막지만 서버 로그가 남지 않게)
  */
 export function checkLaneContract<Cfg, World, Body, Input>(
   manifest: GameManifest,
@@ -368,8 +370,15 @@ export function checkLaneContract<Cfg, World, Body, Input>(
       message: "emit·apply는 둘 다 두거나 둘 다 두지 않는다 (하나만 있으면 사건이 무시된다)",
     });
   }
+  if (rules.touch !== undefined && rules.apply === undefined) {
+    issues.push({
+      check: "events",
+      message: "touch는 apply가 있어야 쓴다 (닿음 사건을 무대에 반영할 곳이 없다)",
+    });
+  }
   if (issues.length > 0) return issues;
   const hasEvents = rules.emit !== undefined;
+  const timing = laneTiming(manifest);
 
   const tickRate = manifest.tickRate ?? DEFAULT_TICK_RATE;
   const dtMs = 1000 / tickRate;
@@ -384,9 +393,11 @@ export function checkLaneContract<Cfg, World, Body, Input>(
     const cfg = guard(issues, "config", `config("${difficulty}")`, () => rules.config(difficulty));
     if (cfg === FAILED) continue;
 
+    const players = slots(manifest.players.max);
+    const participants = laneParticipants(players.map((p) => p.id));
     const worlds = guard(issues, "generate", `${label}: world`, () => [
-      rules.world(createRng(SEED), cfg),
-      rules.world(createRng(SEED), cfg),
+      rules.world(createRng(SEED), cfg, participants),
+      rules.world(createRng(SEED), cfg, participants),
     ]);
     if (worlds === FAILED) continue;
     const [world, again] = worlds as [World, World];
@@ -395,7 +406,6 @@ export function checkLaneContract<Cfg, World, Body, Input>(
       continue;
     }
 
-    const players = slots(manifest.players.max);
     const bodies = guard(issues, "init", `${label}: start`, () =>
       players.map((p) => rules.start(world, p, cfg)),
     );
@@ -417,6 +427,45 @@ export function checkLaneContract<Cfg, World, Body, Input>(
       if (weirdEvent === FAILED) continue;
     }
 
+    // 닿음 판정: 시작 몸끼리(같은 걸음 0) 두 번 → 같은 사건, 받은 world·몸을 바꾸지 않는다, 이상한 몸에 던지지 않는다
+    if (rules.touch !== undefined && bodies.length > 1) {
+      const before = JSON.stringify([world, bodies]);
+      const judge = (target: unknown) =>
+        JSON.stringify(
+          touchLaneEvent(
+            rules,
+            world,
+            { id: players[0]!.id, body: bodies[0]!, step: 0 },
+            { id: players[1]!.id, body: target as Body, step: 0 },
+            1 + timing.aheadSteps,
+            timing,
+          ) ?? null,
+        );
+      if (judge(bodies[1]) !== judge(bodies[1])) {
+        issues.push({
+          check: "determinism",
+          message: `${label}: 같은 두 몸인데 touch 결과가 다름`,
+        });
+        continue;
+      }
+      if (JSON.stringify([world, bodies]) !== before) {
+        issues.push({ check: "events", message: `${label}: touch가 받은 world나 몸을 바꿈` });
+        continue;
+      }
+      const weirdTouch = guard(issues, "events", `${label}: 이상한 몸으로 touch`, () => {
+        for (const bad of BAD_ANSWERS) {
+          rules.touch!(
+            world,
+            { id: players[0]!.id, body: bodies[0]! },
+            { id: players[1]!.id, body: bad as Body },
+            1,
+          );
+        }
+        return true;
+      });
+      if (weirdTouch === FAILED) continue;
+    }
+
     // 같은 입력열로 두 번 → 걸음마다 같은 몸 (공유 사건이 있으면 내 걸음이 낸 사건을 world에 바로 반영하며 진행한다)
     let applyMutated = false;
     const run = () => {
@@ -433,7 +482,7 @@ export function checkLaneContract<Cfg, World, Body, Input>(
         if (i === Math.floor(steps / 2) || mid === undefined) {
           mid = { world: w, body: before, input, next: trace.at(-1)! };
         }
-        const e = emitLaneEvent(rules, w, before, body);
+        const e = emitLaneEvent(rules, w, before, body, i + 1 + timing.aheadSteps + 1);
         if (e !== undefined) {
           const was = JSON.stringify(w);
           const next = rules.apply!(w, e);

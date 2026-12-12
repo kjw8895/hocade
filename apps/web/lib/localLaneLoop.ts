@@ -13,7 +13,13 @@ import type {
   PlayerSlot,
   RankEntry,
 } from "@hocade/shared";
-import { applyLaneEvents, createRng, emitLaneEvent, laneTiming } from "@hocade/shared";
+import {
+  applyLaneEvents,
+  createRng,
+  emitLaneEvent,
+  laneArriveStep,
+  laneTiming,
+} from "@hocade/shared";
 import { latchButtons } from "./netcode";
 
 export interface LocalLaneLoop {
@@ -37,9 +43,10 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
   const { manifest, rules, me } = opts;
   const cfg = rules.config(opts.difficulty ?? manifest.defaultDifficulty);
   /** 무대 = 시드 world + events */
-  let world = rules.world(createRng(opts.seed), cfg);
+  let world = rules.world(createRng(opts.seed), cfg, [me.id]);
   const events: LaneEvent[] = [];
-  const { stepMs, snapMs, maxSteps, behindSteps } = laneTiming(manifest);
+  const timing = laneTiming(manifest);
+  const { stepMs, snapMs, maxSteps, behindSteps } = timing;
   let body = rules.start(world, me, cfg);
   /** 직전 걸음의 몸 (그리기 보간용) */
   let prevBody = body;
@@ -80,7 +87,7 @@ export function createLocalLaneLoop(opts: LocalLaneLoopOptions): LocalLaneLoop {
       prevBody = body;
       body = rules.step(world, body, input, stepMs);
       steps += 1;
-      const e = emitLaneEvent(rules, world, prevBody, body);
+      const e = emitLaneEvent(rules, world, prevBody, body, laneArriveStep(steps, timing));
       if (e !== undefined) {
         world = applyLaneEvents(rules, world, [{ e }]);
         events.push({ e, at: { [me.id]: steps } });

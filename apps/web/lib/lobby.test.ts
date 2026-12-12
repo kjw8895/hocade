@@ -1,5 +1,5 @@
 import { games, texts } from "@hocade/games";
-import { type GameRegistry, RANDOM_GAME, selectableGames } from "@hocade/shared";
+import { type GameRegistry, RANDOM_GAME, gameModes, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -20,6 +20,11 @@ import {
   withRoundCount,
   withRoundGame,
 } from "./lobby";
+
+/** 방에 나오는 등록 게임 (modes에 "room"). 내린 게임은 빠진다 (아래 retired로 확인) */
+const ROOM_IDS = Object.entries(games)
+  .filter(([, g]) => gameModes(g.manifest).includes("room"))
+  .map(([id]) => id);
 
 const SETTINGS = {
   capacity: 12,
@@ -66,8 +71,8 @@ describe("로비 설정 계산", () => {
   });
 
   it("선택지: 무작위 + 등록된 게임, 난이도는 게임들이 가진 값", () => {
-    // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
-    expect(GAME_OPTION_IDS).toEqual(["random", ...Object.keys(games)]);
+    // 첫 줄은 무작위, 그 뒤는 방에 나오는 게임을 등록 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
+    expect(GAME_OPTION_IDS).toEqual(["random", ...ROOM_IDS]);
     expect(GAME_OPTION_IDS.length).toBeGreaterThan(1);
     // 방 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다).
     // 블록 굴리기·도형 맞추기의 very-hard는 오늘의 도전 전용이라 선택지에 없다 (SPEC Q130)
@@ -79,15 +84,15 @@ describe("로비 설정 계산", () => {
 });
 
 describe("방에 나오지 않는 게임은 선택지에서 빠진다 (SPEC M10-49)", () => {
-  it("지금 등록된 게임은 모두 방에 나온다", () => {
-    expect(Object.keys(SELECTABLE_GAMES)).toEqual(Object.keys(games));
+  it("등록된 게임 중 modes에 room이 있는 게임만 방에 나온다", () => {
+    expect(Object.keys(SELECTABLE_GAMES)).toEqual(ROOM_IDS);
   });
 
   it("오늘의 도전 전용 게임과 내린 게임은 선택지에 없다 (무작위는 남는다)", () => {
     const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withOthers))];
     expect(ids).not.toContain("daily-only");
     expect(ids).not.toContain("retired");
-    expect(ids).toEqual([RANDOM_GAME, ...Object.keys(games)]);
+    expect(ids).toEqual([RANDOM_GAME, ...ROOM_IDS]);
   });
 });
 

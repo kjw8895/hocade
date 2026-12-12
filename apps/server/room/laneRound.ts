@@ -15,6 +15,13 @@
 // 방의 world에 반영하고, 그 순간 사람마다 걸음 수를 at에 적는다. world는 방에 하나다 — 사건 뒤의 걸음은 누구든 새 world를,
 // 그 전 걸음은 옛 world를 썼으므로 at과 맞는다. 사건 목록은 스냅샷마다 전부 싣는다 (브라우저 예측·씬이 같은 world를 만든다)
 //
+// 닿음 판정 (SPEC M5-104, ADR-53): 게임에 touch가 있으면 input의 주장 c(묶음 안 k번째 걸음의 몸이 그때 화면에 그리던 상대의
+// 걸음 m 몸에 닿았다)를 그 걸음을 적용한 직후 확정한다. 사람마다 최근 몸 기록(history)을 두고, 주장한 사람의 걸음 몸과 상대의
+// 걸음 m 몸으로 touch를 다시 돌린다 — 브라우저가 판정한 것과 같은 두 몸이라, 그 사이 무대가 바뀌지 않았으면 결과가 같다.
+// 걸음이 검증 시간 상한(LANE_TOUCH_MAX_MS)보다 멀거나 기록이 없으면 거절한다. 사건에 넘기는 도착 걸음(laneArriveStep)은
+// 흐른 걸음 + 앞섬 한도 + 1이라 그 순간 누구도 보냈을 수 없는 걸음이다. 받는 사람의 몸은 그때부터 바뀌므로, 사건이 그 브라우저에
+// 닿기까지의 흔들림이 앞섬 한도보다 작으면 고쳐지지 않는다 (laneArriveStep)
+//
 // 라운드 상태는 메모리에만 둔다 (SPEC Q53, realtimeRound와 같다). DO가 다시 시작하면 end()가 빈 순위 → 점수 없이 넘어간다
 import {
   createRng,
@@ -23,7 +30,11 @@ import {
   type GameModule,
   applyLaneEvents,
   emitLaneEvent,
+  laneArriveStep,
+  laneParticipants,
+  touchLaneEvent,
   type LaneEvent,
+  type LaneTouchClaim,
   type LaneRules,
   type LaneTiming,
   type LaneSnapshot,
@@ -39,6 +50,8 @@ interface Runner {
   steps: number;
   /** 끝낸 걸음 수. 끝낸 뒤로는 입력을 받지 않는다 */
   finishedStep?: number;
+  /** 걸음 → 그 걸음의 몸. 닿음 판정이 있는 게임만, 최근 historySteps걸음 (남이 내 과거 몸에 닿았다고 주장한다) */
+  history?: Map<number, unknown>;
 }
 
 interface LiveRound {
@@ -62,9 +75,18 @@ interface LiveRound {
   finished?: RankEntry[];
   /** 모두 끝난 뒤 라운드를 끝낼 때까지 기다리는 ms (매니페스트 allDoneEndSec, 없으면 0 = 바로, SPEC M5-69) */
   allDoneEndMs: number;
+  /**
+   * 몸 기록 길이 (걸음). 주장하는 사람은 흐른 걸음 − 뒤처짐 한도까지 늦을 수 있고 상대는 + 앞섬 한도까지 앞설 수 있어,
+   * 그 차이 + 검증 시간 상한 + 한 묶음을 둔다. 닿음 판정이 없는 게임은 0 (기록하지 않는다)
+   */
+  historySteps: number;
 }
 
 const rounds = new WeakMap<RoomContext, LiveRound>();
+
+function newRunner(body: unknown, historySteps: number): Runner {
+  return historySteps > 0 ? { body, steps: 0, history: new Map([[0, body]]) } : { body, steps: 0 };
+}
 
 function laneRules(game: GameModule): LaneRules | null {
   return game.manifest.kind === "lane" ? (game.rules as LaneRules) : null;
@@ -90,17 +112,50 @@ function elapsedSteps(live: LiveRound): number {
   return Math.floor((Date.now() - live.startedAt) / live.timing.stepMs);
 }
 
-/** 한 걸음 적용. 공유 사건이 나오면 모두의 무대에 바로 반영하고, 끝났으면 끝낸 걸음을 적는다 */
-function advance(live: LiveRound, r: Runner, input: unknown): void {
+/** 사건 하나를 모두의 무대에 바로 반영한다. at은 그 순간 사람마다 걸음 수 (그다음 걸음부터 유효) */
+function pushEvent(live: LiveRound, e: object): void {
+  live.world = applyLaneEvents(live.rules, live.world, [{ e }]);
+  const at: Record<PlayerId, number> = {};
+  for (const [id, other] of live.runners) at[id] = other.steps;
+  live.events.push({ e, at });
+}
+
+/** 남에게 생기는 효과의 첫 걸음: 지금 흐른 걸음 + 앞섬 한도 + 1 (SPEC M5-104) */
+const arriveStep = (live: LiveRound) => laneArriveStep(elapsedSteps(live), live.timing);
+
+/**
+ * 한 걸음 적용. 공유 사건이 나오면 모두의 무대에 바로 반영하고, 끝났으면 끝낸 걸음을 적는다.
+ * claims는 이 걸음에서 주장한 닿음 (SPEC M5-104) — 걸음을 적용한 몸으로 하나씩 확정한다
+ */
+function advance(
+  live: LiveRound,
+  id: PlayerId,
+  r: Runner,
+  input: unknown,
+  claims: readonly LaneTouchClaim[] = [],
+): void {
   const before = r.body;
   r.body = live.rules.step(live.world, before, input, live.timing.stepMs);
   r.steps += 1;
-  const e = emitLaneEvent(live.rules, live.world, before, r.body);
-  if (e !== undefined) {
-    live.world = applyLaneEvents(live.rules, live.world, [{ e }]);
-    const at: Record<PlayerId, number> = {};
-    for (const [id, other] of live.runners) at[id] = other.steps;
-    live.events.push({ e, at });
+  if (r.history) {
+    r.history.set(r.steps, r.body);
+    r.history.delete(r.steps - live.historySteps);
+  }
+  const e = emitLaneEvent(live.rules, live.world, before, r.body, arriveStep(live));
+  if (e !== undefined) pushEvent(live, e);
+  for (const c of claims) {
+    const target = live.runners.get(c.to);
+    const seen = target?.history?.get(c.m);
+    if (seen === undefined) continue; // 기록 밖(상한보다 오래됐거나 아직 없는 걸음) 또는 참가자가 아님
+    const t = touchLaneEvent(
+      live.rules,
+      live.world,
+      { id, body: r.body, step: r.steps },
+      { id: c.to, body: seen, step: c.m },
+      arriveStep(live),
+      live.timing,
+    );
+    if (t !== undefined) pushEvent(live, t);
   }
   if (live.rules.finished(live.world, r.body)) r.finishedStep = r.steps;
 }
@@ -147,8 +202,15 @@ export const laneRound: RoundRunner = {
     const rules = laneRules(game);
     if (!rules) return;
     const cfg = rules.config(difficultyFor(game, ctx.state.settings.difficulty));
-    const world = rules.world(createRng(seed), cfg);
+    const world = rules.world(
+      createRng(seed),
+      cfg,
+      laneParticipants(ctx.state.players.map((p) => p.id)),
+    );
     const timing = laneTiming(game.manifest);
+    const historySteps = rules.touch
+      ? timing.behindSteps + timing.aheadSteps + timing.touchSteps + timing.stepsPerMessage + 1
+      : 0;
     const live: LiveRound = {
       round: ctx.state.match!.round,
       rules,
@@ -158,13 +220,14 @@ export const laneRound: RoundRunner = {
       runners: new Map(
         ctx.state.players.map((p) => [
           p.id,
-          { body: rules.start(world, { id: p.id, index: p.index }, cfg), steps: 0 },
+          newRunner(rules.start(world, { id: p.id, index: p.index }, cfg), historySteps),
         ]),
       ),
       timing,
       startedAt: Date.now(),
       tick: 0,
       allDoneEndMs: (game.manifest.allDoneEndSec ?? 0) * 1000,
+      historySteps,
     };
     rounds.set(ctx, live);
     // 첫 화면이 비지 않도록 시작 상태를 바로 보낸다. 브라우저는 이것을 받고 걸음을 시작한다
@@ -184,8 +247,11 @@ export const laneRound: RoundRunner = {
       const seq = msg.seq + k;
       if (r.finishedStep !== undefined || seq > limit) break;
       if (seq <= r.steps) continue; // 이미 쓴 걸음 (재전송, 서버가 채운 걸음)
-      while (r.steps < seq - 1 && r.finishedStep === undefined) advance(live, r, undefined);
-      if (r.finishedStep === undefined) advance(live, r, msg.i[k]);
+      while (r.steps < seq - 1 && r.finishedStep === undefined) {
+        advance(live, player.playerId, r, undefined);
+      }
+      const claims = msg.c?.filter((c) => c.k === k);
+      if (r.finishedStep === undefined) advance(live, player.playerId, r, msg.i[k], claims);
     }
     if (r.finishedStep !== undefined && allDone(live)) await finishEarly(ctx, live);
   },
@@ -225,8 +291,8 @@ async function runTick(ctx: RoomContext, live: LiveRound): Promise<void> {
     return stopTick(live);
   }
   const floor = Math.min(live.timing.maxSteps, elapsedSteps(live) - live.timing.behindSteps);
-  for (const r of live.runners.values()) {
-    while (r.steps < floor && r.finishedStep === undefined) advance(live, r, undefined);
+  for (const [id, r] of live.runners) {
+    while (r.steps < floor && r.finishedStep === undefined) advance(live, id, r, undefined);
   }
   if (allDone(live)) return finishEarly(ctx, live);
   live.tick = nextTick(live);

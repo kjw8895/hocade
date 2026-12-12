@@ -6,6 +6,7 @@
 //   playing:    진짜 연결의 스냅샷을 그대로 넘기고, 입력도 그쪽으로 보낸다
 import {
   createRng,
+  laneParticipants,
   type GameModule,
   type GameSceneContext,
   type LaneRules,
@@ -87,7 +88,7 @@ export function previewSnapshot(
   if (game.manifest.kind === "lane") {
     const rules = game.rules as LaneRules;
     const cfg = rules.config(difficulty);
-    const world = rules.world(createRng(seed), cfg);
+    const world = rules.world(createRng(seed), cfg, laneParticipants(slots.map((s) => s.id)));
     return {
       bodies: Object.fromEntries(
         slots.map((s) => [s.id, rules.encode(rules.start(world, s, cfg))]),
