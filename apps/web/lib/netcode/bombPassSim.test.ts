@@ -350,19 +350,16 @@ const good: Link = { base: 20, jitter: 30 };
 const far: Link = { base: 200, jitter: 200 };
 
 describe("폭탄 돌리기 지연 시뮬레이션 (SPEC M5-104, Q138)", () => {
-  // 마지막 값은 넘김이 있어야 하는지. 둘 다 편도 0~400ms인 2명은 상대 그리기 지연 D가 0.7초 안팎이라 대부분 검증 시간
-  // 상한(0.5초, Q138)에 막혀 넘김 횟수가 운에 달렸다 (전송 20Hz에서 3번, 60Hz 시험에서 0번). 넘김을 막는 것은 상한을
-  // 정할 때 다루고(Q138, M5-105), 여기서는 고쳐짐·뒤집힘이 없는지만 본다
   it.each([
-    ["3명, 모두 편도 0~400ms", [jittery, jittery, jittery], 1, true],
-    ["3명, 좋은 망·먼 망·흔들리는 망", [good, far, jittery], 2, true],
-    ["2명, 편도 0~400ms", [jittery, jittery], 3, false],
+    ["3명, 모두 편도 0~400ms", [jittery, jittery, jittery], 1],
+    ["3명, 좋은 망·먼 망·흔들리는 망", [good, far, jittery], 2],
+    ["2명, 편도 0~400ms", [jittery, jittery], 3],
   ] as const)(
     "%s: 내 몸 고쳐짐 0, 넘김 뒤집힘 0, 받는 사람 예측이 도착 걸음 전",
-    (_name, links, seed, passes) => {
+    (_name, links, seed) => {
       const r = simulate([...links], seed);
       console.info(_name, r);
-      if (passes) expect(r.passes).toBeGreaterThan(0);
+      expect(r.passes).toBeGreaterThan(0);
       expect(r.booms).toBeGreaterThan(0);
       expect(r.corrections).toEqual(links.map(() => 0));
       expect(r.flips).toEqual(links.map(() => 0));
