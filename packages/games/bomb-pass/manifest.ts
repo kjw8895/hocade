@@ -6,7 +6,7 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "bomb-pass",
   // 규칙(수치 포함)이 바뀌면 올린다
-  version: 1,
+  version: 2,
   kind: "lane",
   // 로비는 2~12명. 허수아비가 없어 혼자면 들고 있다가 터지고 끝나므로 혼자 하는 경기에는 두지 않는다
   // (2026-12-12 사용자 결정, 허수아비를 넣으면 M5-102에서 1로). 경기 중 1명이 되어도 그대로 진행한다 (SPEC Q19)
@@ -21,9 +21,10 @@ export const manifest = {
   input: { actions: ["move"] },
   stage: "light",
   platforms: { keyboard: true, touch: true },
-  // 게임 걸음 60Hz, 스냅샷·입력 메시지 20Hz (메시지 하나에 걸음 3개) — SPEC M5-52
+  // 게임 걸음 60Hz, 스냅샷·입력 메시지 60Hz (메시지 하나에 걸음 1개). staging 지연 시험값이다: 다른 각자 진행형은
+  // 20Hz(3걸음 묶음)이고, 60Hz는 받는 메시지(요청 과금)가 3배다. 실측 뒤 정한다 (SPEC M5-105, Q138)
   tickRate: 60,
-  snapshotRate: 20,
+  snapshotRate: 60,
   tags: [],
   // 방 경기에만 나온다 (2026-12-12 사용자 결정, SPEC M5-104)
   modes: ["room"],

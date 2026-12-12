@@ -41,8 +41,11 @@ jobs:
       # 서버 테스트·E2E는 정적 내보내기(apps/web/out)를 Worker 자산으로 쓰므로 먼저 빌드
       - run: pnpm build
       - run: pnpm test
-      - run: pnpm --filter @hocade/web exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      # E2E 임시 생략 (2026-12-12 사용자 요청: Actions 시간 절약, 폭탄 돌리기 staging 시험 중). 되돌리기는 SPEC M5-105
+      - if: ${{ false }}
+        run: pnpm --filter @hocade/web exec playwright install --with-deps chromium
+      - if: ${{ false }}
+        run: pnpm test:e2e
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
