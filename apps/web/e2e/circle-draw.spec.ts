@@ -38,7 +38,11 @@ async function waitPhase(pages: Page[], phase: string) {
   }
 }
 
-/** 판 가운데를 중심으로 반지름 r(판 좌표)인 원을 한 번 끌어 그린다. squash는 가로로 늘인 비율 */
+/**
+ * 판 가운데를 중심으로 반지름 r(판 좌표)인 원을 한 번 끌어 그린다. squash는 가로로 늘인 비율.
+ * 마우스 이벤트를 page.evaluate 한 번으로 캔버스에 보낸다. page.mouse.move를 60번 부르면 CI(소프트웨어 WebGL, 두 화면 동시)에서
+ * 한 번에 0.3초씩 걸려 그리는 동안 제한시간 15초가 지난다 (prod CI에서 겪음)
+ */
 async function drawCircle(page: Page, r: number, squash = 1) {
   const box = (await canvas(page).boundingBox())!;
   const scale = box.width / W;
@@ -47,14 +51,25 @@ async function drawCircle(page: Page, r: number, squash = 1) {
     y: box.y + (BOARD.top + ((500 + Math.sin(a) * r) * BOARD.size) / 1000) * scale,
   });
   const steps = 60;
-  const start = at(-Math.PI / 2);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  for (let i = 1; i <= steps; i++) {
-    const p = at(-Math.PI / 2 + (i / steps) * 2 * Math.PI);
-    await page.mouse.move(p.x, p.y);
-  }
-  await page.mouse.up();
+  const points = Array.from({ length: steps + 1 }, (_, i) =>
+    at(-Math.PI / 2 + (i / steps) * 2 * Math.PI),
+  );
+  await canvas(page).evaluate((el, pts) => {
+    const fire = (type: string, p: { x: number; y: number }, buttons: number) =>
+      el.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: p.x,
+          clientY: p.y,
+          button: 0,
+          buttons,
+        }),
+      );
+    fire("mousedown", pts[0]!, 1);
+    for (const p of pts.slice(1)) fire("mousemove", p, 1);
+    fire("mouseup", pts[pts.length - 1]!, 0);
+  }, points);
 }
 
 test("2명 원 그리기: 공개에 두 원이 다 뒤집히고 같은 1등, 라운드 결과는 0.1% 단위", async ({
@@ -79,7 +94,12 @@ test("2명 원 그리기: 공개에 두 원이 다 뒤집히고 같은 1등, 라
   for (const page of all) {
     await expect(canvas(page)).toHaveCount(1, { timeout: CANVAS_TIMEOUT });
   }
-  await host.waitForTimeout(500);
+  // 씬이 준비되면(판 입력을 받을 수 있으면) 안내 점선 원을 띄운다
+  for (const page of all) {
+    await expect
+      .poll(() => sceneEvent<{ shown: boolean }>(page, "guide"), { timeout: CANVAS_TIMEOUT })
+      .toEqual({ shown: true });
+  }
   // 앨리스는 동그란 원, 밥은 가로로 늘인 원 → 앨리스 1등. 15초 안에 끝나도록 동시에 그린다
   await Promise.all([drawCircle(host, 330), drawCircle(guest, 280, 1.25)]);
   const [a, b] = await Promise.all(
