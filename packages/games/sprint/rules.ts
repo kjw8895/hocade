@@ -4,8 +4,11 @@
 // 각자 진행형 (ARCHITECTURE §5.3b, ADR-31): 사람마다 레일 하나, 몸끼리 부딪히지 않는다. 서버는 사람마다 그 사람
 // 입력 순서대로 step을 한 걸음씩 적용하고, 브라우저도 같은 step으로 내 몸을 예측한다. 공유 사건·닿음 훅은 없다.
 //
-// 연타: action1을 **누른 순간**(직전 걸음에 안 눌림 → 이번 걸음에 눌림)마다 빨라지고, 걸음마다 일정 비율로 느려진다.
-// 누르고만 있으면 빨라지지 않는다. 브라우저는 걸음 사이에 눌렀다 뗀 짧은 탭도 그 걸음에 눌림으로 담는다 (latchButtons).
+// 연타: 입력은 **지금까지 누른 횟수** `{ taps }`다 (씬이 action1을 새로 누를 때마다 1씩 센다). 걸음마다 지난번보다 늘어난
+// 만큼 줄(queue)에 쌓고, 최소 간격이 지났으면 한 걸음에 하나씩 꺼내 빨라진다. 걸음마다 일정 비율로 느려진다.
+// "눌림 상태"로 보내면 화면 프레임이 버벅일 때 뗌이 걸음에 남지 않아 누름이 사라졌다 (2026-12-14 부하 E2E, 사용자 결정 B).
+// 횟수는 프레임·걸음 타이밍과 상관없이 남는다. 클라이언트 값이라 믿지 않는다: 줄은 MAX_QUEUE까지만 쌓고(크게 보내도
+// 초당 20회·최고 속도를 넘지 못하고, 손을 뗀 뒤 오래 달리지 않는다), 횟수가 줄면(씬을 새로 만든 재접속) 기준만 옮긴다.
 // 감쇠는 Math.exp 대신 곱셈만 쓴다: 서버(V8)와 브라우저(Safari JavaScriptCore 등)의 exp 끝자리가 다르면 내 몸이
 // 서버 몸과 어긋날 수 있다 (사칙연산은 IEEE 754로 같다, ADR-20과 같은 이유)
 import {
@@ -31,6 +34,11 @@ export interface SprintConfig {
   minGapMs: number;
 }
 
+/** 아직 꺼내지 않은 누름을 이만큼까지만 쌓는다 (넘치면 버린다) */
+export const MAX_QUEUE = 2;
+/** 횟수로 받는 가장 큰 값 (이보다 크거나 정수가 아니면 무시) */
+const MAX_TAPS = 1_000_000;
+
 /** 임시값 (SPEC Q142). 난이도 없음: 보통·어려움 같음 (2026-12-14 사용자 결정) */
 export const CONFIGS = {
   normal: { length: 60, accel: 1.0, decay: 1.5, maxSpeed: 8, minGapMs: 50 },
@@ -50,8 +58,10 @@ export interface SprintBody {
   x: number;
   /** 속도 (칸/초) */
   v: number;
-  /** 직전 걸음에 action1이 눌려 있었나 (누른 순간 판정) */
-  held: boolean;
+  /** 지난 걸음까지 본 누른 횟수 (입력 taps) */
+  seen: number;
+  /** 아직 꺼내지 않은 누름 (0~MAX_QUEUE) */
+  queue: number;
   /** 마지막으로 받아들인 누름 뒤 흐른 시간 (ms, minGapMs에서 멈춘다) */
   gap: number;
 }
@@ -76,18 +86,24 @@ export const rules = {
       lane: at >= 0 ? at : slot.index,
       x: 0,
       v: 0,
-      held: false,
+      seen: 0,
+      queue: 0,
       gap: world.minGapMs,
     };
   },
 
   step(world: SprintWorld, body: SprintBody, input: unknown, dtMs: number): SprintBody {
-    // 클라이언트가 보낸 값은 믿지 않는다: true일 때만 눌림
-    const down = (input as { action1?: unknown } | null | undefined)?.action1 === true;
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 0;
-    let { v, gap } = body;
-    if (down && !body.held && gap >= world.minGapMs) {
+    let { v, gap, seen, queue } = body;
+    // 클라이언트가 보낸 값은 믿지 않는다: 0 이상 정수만, 없거나 이상하면 그대로
+    const taps = (input as { taps?: unknown } | null | undefined)?.taps;
+    if (typeof taps === "number" && Number.isInteger(taps) && taps >= 0 && taps <= MAX_TAPS) {
+      if (taps > seen) queue = Math.min(MAX_QUEUE, queue + (taps - seen));
+      seen = taps;
+    }
+    if (queue > 0 && gap >= world.minGapMs) {
       v = Math.min(world.maxSpeed, v + world.accel);
+      queue -= 1;
       gap = 0;
     }
     v *= Math.max(0, 1 - (world.decay * dt) / 1000);
@@ -96,7 +112,8 @@ export const rules = {
       lane: body.lane,
       x: body.x + (v * dt) / 1000,
       v,
-      held: down,
+      seen,
+      queue,
       gap: Math.min(world.minGapMs, gap + dt),
     };
   },
@@ -136,10 +153,16 @@ export const rules = {
   /** 스냅샷은 네트워크에서 온 값이라 모양을 확인한다 */
   decode(data: unknown): SprintBody {
     const b = data as SprintBody;
-    const nums = [b?.index, b?.lane, b?.x, b?.v, b?.gap];
-    if (nums.some((n) => typeof n !== "number") || typeof b.held !== "boolean") {
-      throw new Error("sprint: 잘못된 스냅샷");
-    }
-    return { index: b.index, lane: b.lane, x: b.x, v: b.v, held: b.held, gap: b.gap };
+    const nums = [b?.index, b?.lane, b?.x, b?.v, b?.seen, b?.queue, b?.gap];
+    if (nums.some((n) => typeof n !== "number")) throw new Error("sprint: 잘못된 스냅샷");
+    return {
+      index: b.index,
+      lane: b.lane,
+      x: b.x,
+      v: b.v,
+      seen: b.seen,
+      queue: b.queue,
+      gap: b.gap,
+    };
   },
 } satisfies LaneRules<SprintConfig, SprintWorld, SprintBody, unknown>;
