@@ -85,11 +85,15 @@ test("색인 페이지에 canonical·hreflang·OG가 있고 그림이 열린다"
 });
 
 test("네이버 소유확인 태그가 `/`(언어 모름)·`/ko`·`/en`에 하나씩 있다", async ({ request }) => {
-  // M6-18: 확인 봇이 Accept-Language 없이 오면 정적 `/`, 있으면 302 뒤 `/ko`·`/en`을 받는다
+  // M6-18: 확인 봇은 302를 따라 `/ko`·`/en`을 받는다(M10-50: 언어를 모르면 `/en`).
+  // 미리보기 봇이 받는 정적 `/`에도 태그를 둔다
   const tag =
     '<meta name="naver-site-verification" content="7a1565a2cbcb905f511d788cbbc844b613521da2"/>';
   for (const path of ["/", "/ko", "/en"]) {
-    const res = await request.get(path, { headers: { "Accept-Language": "" }, maxRedirects: 0 });
+    const res = await request.get(path, {
+      headers: { "Accept-Language": "", "User-Agent": "Twitterbot/1.0" },
+      maxRedirects: 0,
+    });
     const html = await res.text();
     expect({ path, status: res.status(), tags: html.split(tag).length - 1 }).toEqual({
       path,
