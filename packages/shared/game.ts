@@ -168,9 +168,11 @@ export interface GameManifest<D extends string = string> {
   };
   /**
    * actions: 쓰는 입력. touchButtons: false면 action1·action2를 선언해도 터치 기기에 버튼을 자동으로 그리지 않는다
-   * (키보드로만 쓰고 터치는 씬이 캔버스 안에 직접 버튼을 그리는 게임. 눈치 숫자의 가리기: Space와 씬 버튼)
+   * (키보드로만 쓰고 터치는 씬이 캔버스 안에 직접 버튼을 그리는 게임. 눈치 숫자의 가리기: Space와 씬 버튼).
+   * touchButton: "center"면 조이스틱 없이 버튼 하나만 쓰는 게임에서 그 버튼을 화면 아래 가운데에 크게(지름 144px) 그린다
+   * (연타 게임. 달리기, SPEC M5-109)
    */
-  input: { actions: readonly InputAction[]; touchButtons?: false };
+  input: { actions: readonly InputAction[]; touchButtons?: false; touchButton?: "center" };
   /**
    * 무대 밝기. 씬 배경과 화면에 겹치는 조작부(TouchControls)가 같은 값을 본다 (M5-25).
    * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay

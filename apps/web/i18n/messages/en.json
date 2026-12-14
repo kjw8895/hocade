@@ -445,6 +445,17 @@
         "The holder moves a little faster",
         "The holder comes last when it blows. Everyone else ties for first"
       ]
+    },
+    "sprint": {
+      "summary": "Mash the button to run down your lane.\nFirst to cross the finish line wins.",
+      "rules": [
+        "Everyone starts on the same line, one lane each",
+        "Every tap speeds you up. Stop tapping and you slow down",
+        "Holding the button down does nothing",
+        "The track is 60 m and you have 30 seconds",
+        "Crossing at the same moment is a tie",
+        "If you don't finish in time, going farther ranks you higher"
+      ]
     }
   },
   "useCases": {

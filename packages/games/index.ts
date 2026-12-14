@@ -60,6 +60,9 @@ import { rules as greenLightRules } from "./green-light/rules";
 import { i18n as bombPassI18n } from "./bomb-pass/i18n";
 import { manifest as bombPassManifest } from "./bomb-pass/manifest";
 import { rules as bombPassRules } from "./bomb-pass/rules";
+import { i18n as sprintI18n } from "./sprint/i18n";
+import { manifest as sprintManifest } from "./sprint/manifest";
+import { rules as sprintRules } from "./sprint/rules";
 
 export const games = {
   gugudan: { manifest: gugudanManifest, rules: gugudanRules },
@@ -82,6 +85,7 @@ export const games = {
   "circle-draw": { manifest: circleDrawManifest, rules: circleDrawRules },
   "green-light": { manifest: greenLightManifest, rules: greenLightRules },
   "bomb-pass": { manifest: bombPassManifest, rules: bombPassRules },
+  sprint: { manifest: sprintManifest, rules: sprintRules },
 } satisfies Record<string, GameModule>;
 
 /**
@@ -110,6 +114,7 @@ export const texts = {
   "circle-draw": circleDrawI18n,
   "green-light": greenLightI18n,
   "bomb-pass": bombPassI18n,
+  sprint: sprintI18n,
 } satisfies Record<keyof typeof games, Record<"ko" | "en", { name: string; howTo: string }>>;
 
 /** 웹 전용: 게임별 코드 분할 (서버 번들에 Phaser가 섞이지 않게 동적 import만) */
@@ -134,4 +139,5 @@ export const scenes = {
   "circle-draw": () => import("./circle-draw/scene"),
   "green-light": () => import("./green-light/scene"),
   "bomb-pass": () => import("./bomb-pass/scene"),
+  sprint: () => import("./sprint/scene"),
 } satisfies Record<keyof typeof games, () => Promise<{ scene: GameScene }>>;

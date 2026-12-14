@@ -194,7 +194,7 @@ export interface GameManifest<D extends string = string> {
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
-  input: { actions: readonly InputAction[]; touchButtons?: false }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3)
+  input: { actions: readonly InputAction[]; touchButtons?: false; touchButton?: "center" }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3). touchButton: "center"면 버튼 하나를 아래 가운데에 크게 (연타 게임, 달리기)
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기·파이프 연결·도형 맞추기·한붓그리기, §11.2, ADR-49)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
@@ -915,6 +915,7 @@ apps/web/
 - 터치 A·B 버튼의 화면 글자는 늘 "A"·"B"이고(게임 안내가 "A 버튼"으로 부른다), 스크린리더가 읽는 이름(`aria-label`)은 게임 `i18n.ts`의 **`touch.action1`·`touch.action2`**다 (예: 인내의 계단 "점프"). 터치 버튼을 그리는 게임은 이 키가 있어야 한다 (`packages/games/i18n.test.ts`). 키가 없으면 "A 버튼"
 - `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
 - 매니페스트 `input.touchButtons: false`면 `action1`·`action2`를 선언해도 터치 A·B 버튼을 그리지 않는다 (`touchLayout(actions, buttons)`). 키보드로는 Space를 쓰고 터치는 씬이 캔버스 안에 자기 버튼을 그리는 게임용이다 (눈치 숫자의 가리기: Space·J 또는 씬의 가리기 버튼, SPEC M5-63)
+- 매니페스트 `input.touchButton: "center"`면 버튼을 화면 아래 **가운데**에 지름 144px(`h-36`)로 그린다 (조이스틱이 없는 연타 게임: 달리기, SPEC M5-109. 2026-12-14 사용자 결정). 다른 게임은 지름 80px 버튼을 오른쪽 아래에 그대로 둔다. 씬은 조작부가 덮는 높이(달리기 `TOUCH_SAFE_PX` 176 = 여백 24 + 144 + 여유 8)만큼 무대를 올린다
 - 씬이 그린 버튼은 Phaser 포인터로 터치를 받는다. Phaser 기본 터치 포인터는 1개라 한 손가락이 닿아 있는 동안 다른 터치를 버리므로, `GameCanvas`가 `input.activePointers: 3`으로 늘린다 (양손 번갈아 누르기, M5-19)
 - Phaser 4는 캔버스에 `touch-action`을 걸지 않는다 (`TouchAction` 모듈이 있지만 호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있으므로, `GameCanvas`가 캔버스를 감싼 요소에 `touch-none`을 건다. `touch-action`은 터치 지점의 조상까지 함께 보기 때문에 캔버스에 적용된다 — 캔버스가 언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)
 - `run`(달리기)은 **버튼이 아니다.** 터치 버튼이 생기지 않고, 켜는 방법이 플랫폼마다 다르되 결과(`run: true/false`)만 서버로 보낸다. 서버는 틱마다 최신 입력만 보므로 브라우저에서 판단한다
