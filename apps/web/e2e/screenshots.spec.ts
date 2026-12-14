@@ -72,6 +72,19 @@ const ACT: Record<string, (page: Page) => Promise<void>> = {
     }
     await page.waitForTimeout(200);
   },
+  // 달리기: 출발선에 선 모습만으로는 게임이 드러나지 않아 15m쯤까지 연타해 달리는 중인 장면 (먼지가 날린다).
+  // 몸은 데모 페이지의 window.__hocade.sprint().body
+  sprint: async (page) => {
+    const x = () =>
+      page.evaluate(
+        () => (window.__hocade?.sprint?.() as { body?: { x: number } } | undefined)?.body?.x ?? 0,
+      );
+    const end = Date.now() + 20_000;
+    while ((await x()) < 15 && Date.now() < end) {
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(60);
+    }
+  },
   // 그린라이트: 꺼진 신호등만으로는 게임이 드러나지 않아 두 문제를 초록 0.2초 뒤에 누르고 세 번째 초록이 켜진 장면.
   // 신호 상태는 데모 페이지의 window.__hocade.greenLight().lamps (씬 알림)
   "green-light": async (page) => {

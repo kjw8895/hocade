@@ -54,6 +54,11 @@ export interface TouchControlsProps {
    * 없는 버튼은 "A 버튼"처럼 일반 이름. 화면 글자는 늘 A·B다 — 게임 안내가 "A 버튼"으로 부른다 (SPEC M5-23)
    */
   labels?: Partial<Record<"action1" | "action2", string>>;
+  /**
+   * true면 버튼을 화면 아래 가운데에 크게(지름 144px) 그린다 (manifest.input.touchButton: "center", 연타 게임).
+   * 조이스틱이 있으면 무시한다 (조이스틱이 왼쪽 아래를 쓴다)
+   */
+  center?: boolean;
 }
 
 /**
@@ -70,9 +75,12 @@ export function TouchControls({
   state,
   buttons = true,
   labels = {},
+  center = false,
 }: TouchControlsProps) {
   const t = useTranslations("match");
   const layout = touchLayout(actions, buttons);
+  /** 가운데 큰 버튼 (달리기). 조이스틱이 있는 게임에는 쓰지 않는다 */
+  const big = center && !layout.joystick;
   const skin = SKIN[stage];
   const ring = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
@@ -178,7 +186,10 @@ export function TouchControls({
   // 여백은 iPhone 홈 인디케이터·가로 노치(env(safe-area-inset-*))만큼 넓힌다. 루트 레이아웃의
   // viewport-fit=cover가 있어야 값이 0이 아니게 된다 (SPEC M5-23)
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 hidden select-none items-end justify-between pt-6 pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] [@media(pointer:coarse)]:flex">
+    <div
+      data-testid="touch-controls"
+      className={`pointer-events-none fixed inset-x-0 bottom-0 hidden select-none items-end ${big ? "justify-center" : "justify-between"} pt-6 pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] [@media(pointer:coarse)]:flex`}
+    >
       {layout.joystick ? (
         <div
           ref={ring}
@@ -203,7 +214,7 @@ export function TouchControls({
         >
           <div ref={knob} className={`${skin.knob} h-14 w-14 rounded-full`} />
         </div>
-      ) : (
+      ) : big ? null : (
         <div />
       )}
       <div className="flex gap-4">
@@ -216,7 +227,7 @@ export function TouchControls({
             type="button"
             data-testid={`touch-${action}`}
             aria-label={labels[action] ?? t(action === "action1" ? "touchA" : "touchB")}
-            className={`pointer-events-auto ${skin.pad} relative h-20 w-20 touch-none overflow-hidden rounded-full text-sm font-bold transition-transform duration-75 data-[pressed=true]:scale-95`}
+            className={`pointer-events-auto ${skin.pad} relative ${big ? "h-36 w-36 text-2xl" : "h-20 w-20 text-sm"} touch-none overflow-hidden rounded-full font-bold transition-transform duration-75 data-[pressed=true]:scale-95`}
             data-pressed="false"
             onTouchStart={(e) => {
               for (const t of Array.from(e.changedTouches))

@@ -40,6 +40,7 @@ declare global {
       circleDraw?: () => unknown;
       greenLight?: () => unknown;
       bombPass?: () => unknown;
+      sprint?: () => unknown;
     };
   }
 }

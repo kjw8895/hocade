@@ -353,6 +353,7 @@ export function GameStage({
         <TouchControls
           actions={game.manifest.input.actions}
           buttons={game.manifest.input.touchButtons !== false}
+          center={game.manifest.input.touchButton === "center"}
           stage={game.manifest.stage}
           state={touch}
           labels={touchLabels(game.manifest.id, lang)}
