@@ -219,3 +219,72 @@
 - 엔진: [Phaser 4.0 변경 로그](https://raw.githubusercontent.com/phaserjs/phaser/HEAD/changelog/v4/4.0/CHANGELOG-v4.0.0.md), [Phaser 3 vs 4](https://phaser.io/news/2026/05/phaser-3-vs-phaser-4)
 - 수익 추정: [Playgama eCPM](https://playgama.com/blog/business-faqs/what-ecpm-is-normal-for-html5-games/), [Playgama ARPDAU](https://playgama.com/blog/business-faqs/what-is-arpdau-for-html5-browser-games/), [Playio ARPDAU](https://blog.playio.co/arpdau-benchmarks-mobile-games)
 - 앱: [Apple 4.2 사례](https://developer.apple.com/forums/thread/812889)
+
+---
+
+## 10. 실시간 넷코드 조사 (SPEC M5-103)
+
+> 조사일: 2026-12-12 · 상태: 조사 완료, **B안으로 결정** (2026-12-12 사용자 결정, ARCHITECTURE ADR-53)
+> 목적: 폭탄 돌리기(M5-102)처럼 **몸이 닿는 판정**이 있는 12명 브라우저 실시간 게임에서 지연·끊김을 느끼지 않게 하는 방식을 고른다. 기존 한 무대형 구조는 전제로 두지 않는다 (2026-12-12 사용자 결정). 목표 기준은 SPEC Q138.
+
+### 10.1 전제: 지연은 없앨 수 없고 감춘다
+
+- 왕복 지연(국내 모바일 수십~200ms)은 구조로 0이 되지 않는다. 업계 방식은 모두 **감추는 방법**이다. 조사한 기법은 Claypool의 지연 보상 분류(ACM Computing Surveys 2022 기반)에 거의 다 들어간다: 예측(내 몸·남의 몸), 보간, 외삽, 시간 되감기(TimeWarp), 입력 지연, 지연 가림(Latency Concealment) 등
+- 두 사람이 서로를 과거 위치로 보는 이상, **닿음을 누구 화면 기준으로 판정할지** 골라야 한다. 한쪽을 고르면 다른 쪽에 어긋남이 남는다. 업계는 대개 **행동한 쪽(쏜 사람·태그한 사람) 화면**을 고르고("favor the shooter"), 남는 어긋남에 상한을 두고 연출로 가린다
+
+### 10.2 업계 방식
+
+| 방식 | 하는 것 | 쓰는 곳 (출처) |
+|---|---|---|
+| **A. 서버 권위 + 내 몸 예측 + 상대 보간 + 되감기 판정** | 서버가 모든 몸을 틱마다 진행한다. 내 몸은 입력 번호로 예측·재적용(reconciliation), 상대는 조금 과거 상태를 보간해 그린다. 명중은 서버가 쏜 사람이 보던 시점으로 되감아 판정한다 | Valve Source 엔진(보간 기본 100ms, 되감기 기록 1초), Overwatch(서버 권위, 예측 실패 시 되감아 다시 진행, 쏜 사람 우선), Gambetta 정리. 기존 hocade 한 무대형도 이것 (ADR-23·26·28) |
+| **B. 내 몸은 내가 진행 + 행동은 내 화면 기준으로 내고 서버가 검증** | 내 몸 이동은 내 입력만으로 정해져 서버가 고치지 않는다. 남에게 영향을 주는 행동(태그·명중)은 행동한 사람 화면에서 먼저 판정해 보여 주고, 서버가 기록·거리로 검증해 확정한다 | Roblox(가까운 부품의 물리를 클라이언트에 맡김, 대신 서버 검증 필요), Roblox 술래잡기 구현 사례(클라이언트가 먼저 판정, 서버가 거리 검증), Photon Fusion Shared 모드(각자 자기가 맞힌 것을 정함, 정확하지만 조작에 약함), Halo MCC 일부 무기(클라이언트 명중 판정) |
+| **C. 다툼은 서버가 판정 + 모두에게 같은 작은 입력 지연** | 다툼이 걸린 행동(태클·잡기)은 서버가 판정하고, 모두의 동작을 50ms 늦게 시작해 그 사이 서버가 결과를 정한다. 지연이 큰 사람의 손해를 그 사람이 지게 한다 | Rematch 넷코드 2.0 (Sloclap, 2026-10). "보정은 훨씬 줄지만 0은 아니다"라고 밝힘 |
+| **D. 롤백** | 남의 입력을 예측해 먼저 진행하고, 실제 입력이 오면 되감아 다시 진행한다 | 격투 게임(GGPO). 4인 게임(2XKO)은 P2P에서 서버 방식으로 옮겼다. 입력이 늦게 오면 롤백도 소용없고, 인원이 늘수록 다시 진행과 보정이 잦다 |
+| **E. 락스텝** | 모두의 입력이 모이면 한 걸음 진행한다 | RTS. 누른 뒤 왕복 지연만큼 기다리므로 즉시 반응이 안 된다. 대신 소리·표시로 즉시 피드백을 준다 (Code of Honor) |
+| **지연 가림 연출** (모든 방식에 덧붙임) | 결과를 서버가 정하기 전에 반응 동작·소리를 먼저 보여 주고, 동작 길이로 확정을 기다린다 | Unity Boss Room(행동 미리 재생, 서버가 취소하면 짧은 동작이 헛돈 것뿐), Sony 특허(공격 동작을 늘려 상대 응답을 기다림) |
+
+### 10.3 전송
+
+| 선택지 | 결론 |
+|---|---|
+| WebSocket (지금) | TCP라 패킷 하나를 잃으면 뒤 메시지가 같이 멈춘다(head-of-line blocking). 손실이 큰 모바일에서 끊김의 원인이 된다. 그리기 여유(보간 지연)로 흡수해야 한다 |
+| WebTransport (QUIC 데이터그램) | **Workers·DO에서 못 쓴다.** workerd에 QUIC/HTTP3 구현이 없고 지원 요청이 우선순위 밖이라는 답 (workerd #6451) |
+| WebRTC DataChannel (Cloudflare Realtime SFU) | 2026-08부터 순서 없음·재전송 없음 채널을 지원하지만, 채널 끝은 **브라우저·네이티브만**이고 서버(DO)가 끝이 될 수 없다. 서버 권위 판정과 맞지 않는다 (ADR-46에서 내린 결론과 같다) |
+
+→ 전송은 **DO WebSocket 그대로**다. 끊김은 전송이 아니라 그리기·진행 구조로 줄여야 한다.
+
+### 10.4 폭탄 돌리기 기준 비교
+
+Q138 기준: 내 몸 고쳐짐 0번 · 상대 순간이동 0번·멈춤 1% 미만 · 기준 쪽 넘김 뒤집힘 0번 · 폭발·탈락 취소 0번.
+
+| | 내 몸 고쳐짐 | 상대 끊김 | 넘김 (넘긴 사람 화면) | 받는 사람 "피했는데 받음" | 12명 | 비용 | 작업량 |
+|---|---|---|---|---|---|---|---|
+| A | 서버 입력 줄이 비면 생김 (서버 틱 기준이라 피할 수 없음) | 보간이라 튀지 않음. 모바일 끊김은 시계 문제를 고쳐야 함 | 되감기로 거의 0 (남는 경계 있음, ADR-28) | 최대 되감기 한도 (기존 0.4초) | 됨 | 움직일 때만 초당 20 | 기존 코드 있음 + 모바일 수정 |
+| **B** | **0번** (lane에서 지연 시뮬레이션 0번 확인) | lane 방식 그대로 (ADR-46, staging 실측 멈춤 0.7~1.3%) | 내 화면에서 바로 넘어가고 서버가 검증. 거절은 다툼(같은 사람에게 두 폭탄, 이미 탈락)일 때뿐 | 넘긴 사람의 업로드 지연 + 그리기 지연. 서버 검증에 상한을 둔다 | 됨 | 가만히 있어도 초당 20 (lane과 같음, 방 1판 60초 12명 = 요청 과금 약 720건) | lane 확장: 몸끼리 판정 훅·서버 몸 기록·검증 |
+| C | 줄지만 0 아님 (개발사도 인정) | A와 같음 | 50ms 입력 지연 뒤 서버 판정 | 가장 공정 | 됨 | A와 같음 | A + 입력 지연 |
+| D | 남 입력 예측이 틀릴 때마다 | 상대가 자주 튐 (순간이동 기준 불가) | — | — | 어려움 | — | 큼 |
+| E | 없음 | 없음 | — | — | 됨 | — | 누르면 왕복만큼 늦음 (기준 불가) |
+
+B에서 남는 문제와 대책:
+
+- **폭탄을 받으면 속도가 바뀐다** (Q137 1.15배). 받은 순간을 서버 걸음으로 정하면, 이미 앞서 예측한 내 몸이 고쳐진다. 대책: 효과를 **받는 사람의 미래 걸음**(서버가 허용하는 앞섬 한도 0.5초 뒤)부터 적용하면 예측이 그 걸음에 아직 닿지 않아 고쳐짐 0번이 된다. 그 사이는 폭탄이 날아가는 연출로 채운다 (지연 가림)
+- **받는 사람 쪽 어긋남**: 넘긴 사람은 받는 사람을 (업로드 지연 + 그리기 지연) 과거로 본다. Valve처럼 검증에 시간 상한을 두고(예: 0.5초. lane 상대 그리기 지연 D보다 길어야 한다), 넘었으면 서버가 거절한다. 거절되면 넘긴 사람 화면에서 넘김이 뒤집히므로, 상한을 넘는 경우를 재서 Q138 "뒤집힘 0번"과 함께 본다
+- **조작**: B는 클라이언트 주장을 받는다. 서버는 이동 속도(이미 lane이 걸음 수·앞섬 한도로 막음)와 넘김 거리·시점을 검증하므로, 판정·점수는 여전히 서버가 정한다 (CLAUDE.md 서버 권위)
+
+### 10.5 권장
+
+**B: 각자 진행 이동 + 넘긴 사람 화면 기준 넘김(서버 검증, 시간 상한) + 효과는 미래 걸음부터 + 날아가는 연출.**
+
+- Q138의 "내 몸 고쳐짐 0번"을 구조로 만족하는 방식은 B와 E뿐이고, E는 즉시 반응이 안 된다
+- 이동·그리기는 이미 staging에서 다듬은 lane(ADR-31·35·46)을 그대로 쓰고, 새로 만드는 것은 몸끼리 판정과 검증뿐이다
+- 술래잡기 같은 캐주얼 게임에서 "행동한 사람 우선"은 Roblox·Photon 사례와 같다. Rematch처럼 공정성을 더 원하면 C로 바꿀 수 있지만, 내 몸 고쳐짐을 받아들여야 한다
+
+결정 (2026-12-12): **B안**. 넘김 검증 시간 상한은 0.5초로 시작해 M5-104 실측으로 정하고(SPEC Q138. 처음 권장 0.3초는 lane 상대 그리기 지연보다 짧았다), 새 세부 형태 대신 lane 선택 훅으로 넓힌다 (공유 사건 ADR-36과 같은 방식, ADR-53)
+
+### 10.6 출처
+
+- 기본 기법: [Gambetta, 예측과 재적용](https://gabrielgambetta.com/client-side-prediction-server-reconciliation.html), [Gambetta, 보간](https://gabrielgambetta.com/entity-interpolation.html), [Valve, Source 멀티플레이 네트워킹](https://developer.valvesoftware.com/wiki/Source_Multiplayer_Networking), [Valve, Lag Compensation](https://developer.valvesoftware.com/wiki/Lag_Compensation), [Valve, Interpolation](https://developer.valvesoftware.com/wiki/Interpolation), [Gaffer on Games, Snapshot Interpolation](https://gafferongames.com/post/snapshot_interpolation), [Gaffer on Games, State Synchronization](https://gafferongames.com/post/state_synchronization/)
+- 게임 사례: [Overwatch 넷코드 정리 (Edgegap)](https://edgegap.com/blog/game-backend-deep-dive-overwatch-2016-netcode-architecture-rollback), [Overwatch 쏜 사람 우선 (PCGamesN)](https://www.pcgamesn.com/overwatch/cute-stickers-and-little-cups-help-explain-the-overwatch-netcode), [Rematch 넷코드 2.0](https://mixed-news.com/en/rematch-netcode-2-0-server-initiated-hits-50ms-input-delay/), [2XKO 온라인 플레이](https://2xko.riotgames.com/en-us/news/dev/how-2xko-handles-online-play/), [GGPO](https://en.wikipedia.org/wiki/GGPO), [Halo MCC 넷코드](https://c20.reclaimers.net/h1/engine/netcode/)
+- 권위 나누기: [Roblox 네트워크 소유권](https://create.roblox.com/docs/scripting/security/network-ownership), [Roblox 서버 권위 모델](https://create.roblox.com/docs/projects/server-authority), [Roblox 술래잡기 판정 토론](https://devforum.roblox.com/t/tag-game-hitbox/3397279), [Photon Fusion 2 Lag Compensation](https://doc.photonengine.com/fusion/current/manual/lag-compensation), [Unity, 지연 다루기](https://mp-docs.dl.it.unity3d.com/netcode/1.6.0/learn/dealing-with-latency/)
+- 지연 가림: [Claypool, 지연 가림 분류](https://web.cs.wpi.edu/~claypool/papers/lag-taxonomy/LatencyConcealment.html), [Sony 특허 US9674267](https://patents.google.com/patent/US9674267), [Code of Honor, 체감 지연 줄이기](https://www.codeofhonor.com/blog/reducing-perceived-latency/), [Unity Boss Room 행동](https://mp-docs.dl.it.unity3d.com/netcode/1.8.1/learn/bossroom/bossroom-actions)
+- 전송: [workerd WebTransport 요청 #6451](https://github.com/cloudflare/workerd/issues/6451), [Cloudflare Realtime DataChannels](https://developers.cloudflare.com/realtime/sfu/features/datachannels/), [DataChannel 신뢰성·순서 변경 로그 (2026-08)](https://developers.cloudflare.com/changelog/post/2026-08-13-datachannels-reliability-ordering/), [Realtime 연결 방식](https://developers.cloudflare.com/realtime/sfu/get-started/connection-patterns/), [브라우저 실시간 전송 비교 실험](https://github.com/Sh3b0/realtime-web), [Gaffer on Games, 브라우저 UDP](https://gafferongames.com/post/why_cant_i_send_udp_packets_from_a_browser/)

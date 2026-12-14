@@ -19,6 +19,4 @@ export const manifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
-  // 공개 전까지 hidden. 다 만들면 beta
-  status: "hidden",
 } as const satisfies GameManifest;

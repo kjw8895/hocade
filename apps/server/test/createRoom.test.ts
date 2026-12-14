@@ -5,6 +5,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TURNSTILE_VERIFY_URL, verifyTurnstile } from "../turnstile";
 import { ROOM_HUB_NAME } from "../RoomHub";
+import { freshWindow, WINDOW_TEST_TIMEOUT } from "./rateWindow";
 
 /** Turnstile siteverify 흉내: response가 "pass"면 성공. 받은 요청 본문을 기록한다 */
 let turnstileCalls: Record<string, string>[];
@@ -107,24 +108,31 @@ describe("POST /api/rooms", () => {
     expect(turnstileCalls).toEqual([]);
   });
 
-  it("같은 IP는 분당 10회까지, 11번째는 429이고 Turnstile을 부르지 않는다", async () => {
-    const ip = freshIp();
-    for (let i = 0; i < 10; i++) {
-      expect((await create(ip, { turnstileToken: "pass" })).status).toBe(201);
-    }
-    const res = await create(ip, { turnstileToken: "pass" });
-    expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ error: "rate_limited" });
-    expect(turnstileCalls).toHaveLength(10);
-  });
+  it(
+    "같은 IP는 분당 10회까지, 11번째는 429이고 Turnstile을 부르지 않는다",
+    { timeout: WINDOW_TEST_TIMEOUT },
+    async () => {
+      await freshWindow();
+      const ip = freshIp();
+      for (let i = 0; i < 10; i++) {
+        expect((await create(ip, { turnstileToken: "pass" })).status).toBe(201);
+      }
+      const res = await create(ip, { turnstileToken: "pass" });
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "rate_limited" });
+      expect(turnstileCalls).toHaveLength(10);
+    },
+  );
 
-  it("Turnstile에 실패한 요청도 횟수에 들어간다", async () => {
+  it("Turnstile에 실패한 요청도 횟수에 들어간다", { timeout: WINDOW_TEST_TIMEOUT }, async () => {
+    await freshWindow();
     const ip = freshIp();
     for (let i = 0; i < 10; i++) await create(ip, { turnstileToken: "bot" });
     expect((await create(ip, { turnstileToken: "pass" })).status).toBe(429);
   });
 
-  it("다른 IP는 따로 센다", async () => {
+  it("다른 IP는 따로 센다", { timeout: WINDOW_TEST_TIMEOUT }, async () => {
+    await freshWindow();
     const a = freshIp();
     for (let i = 0; i < 10; i++) await create(a, { turnstileToken: "pass" });
     expect((await create(a, { turnstileToken: "pass" })).status).toBe(429);

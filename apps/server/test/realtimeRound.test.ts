@@ -86,7 +86,6 @@ const manifest: GameManifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: DEFAULT_TICK_RATE,
   tags: [],
-  status: "hidden",
 };
 const GAME = { manifest, rules } as unknown as GameModule;
 const SEED = 20261126;

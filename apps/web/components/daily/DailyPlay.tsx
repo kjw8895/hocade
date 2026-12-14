@@ -22,7 +22,7 @@ import {
 import { ensureGuest } from "../../lib/guest";
 import type { Locale } from "../../lib/i18n/locale";
 import { createKeyboardInput } from "../../lib/input/keyboard";
-import { gameT } from "../../lib/lobby";
+import { gameIntro, gameT } from "../../lib/lobby";
 import { createLocalBoardLoop } from "../../lib/localBoardLoop";
 import { GameCanvas } from "../GameCanvas";
 import { NicknameForm } from "../room/NicknameForm";
@@ -182,6 +182,8 @@ function Intro({
 }) {
   const t = useTranslations("daily");
   const lang = useLocale() as Locale;
+  // 그 난이도에만 붙는 게임 안내 (게임 i18n note.<난이도>, 예: 한붓그리기 매우 어려움의 끝 칸)
+  const note = gameIntro(challenge.gameId, lang, challenge.difficulty)?.note;
   return (
     <section className="flex flex-col gap-4" data-testid="daily-intro">
       <p className="text-chalk-faint text-sm">
@@ -189,6 +191,11 @@ function Intro({
       </p>
       <GameTitle challenge={challenge} />
       <div className="bg-ground-deep border-ink rounded-xl border-2 px-3 py-2.5 text-left text-sm leading-relaxed">
+        {note && (
+          <p className="text-coral font-bold whitespace-pre-line" data-testid="daily-intro-note">
+            {note}
+          </p>
+        )}
         <p className="whitespace-pre-line">{texts[challenge.gameId][lang].howTo}</p>
         <p className="mt-2">{t("rulesLimit", { min: challenge.durationSec / 60 })}</p>
         <p className="text-gold font-bold">{t("rulesFirst")}</p>
@@ -268,7 +275,7 @@ function NextIn({ nextAt }: { nextAt: number }) {
   );
 }
 
-/** 결과 (시안 A): 큰 시간 → 순위·완주 인원 → 1~3위(내 줄 강조, 3위 밖이면 4번째 줄에 나) → 연습하기·친구와 방 만들기 */
+/** 결과 (시안 A): 큰 시간 → 순위·완주 인원 → 1~3위(내 줄 강조, 3위 밖이면 4번째 줄에 나) → 연습하기·나가기(홈으로) */
 function Result({
   phase,
   top,
@@ -349,7 +356,7 @@ function Result({
           href={`/${lang}`}
           className="bg-gold text-ink flex min-h-11 flex-1 items-center justify-center rounded-3xl px-4 py-2.5 font-bold shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_2px_0_rgba(255,255,255,0.6),inset_0_-4px_0_var(--color-gold-deep)]"
         >
-          {t("withFriends")}
+          {t("leave")}
         </Link>
       </div>
     </section>
@@ -441,6 +448,8 @@ function DailyStage({
       difficulty: challenge.difficulty,
       seed: challenge.seed,
       startedAt: performance.now(),
+      // 씬이 입력을 막는 시각도 루프와 같은 10분으로 (manifest.durationSec은 일반 경기 시간)
+      durationSec: challenge.durationSec,
       input: { read: () => keyboard.read() },
       net: loop.net,
       events: { emit: () => {} },

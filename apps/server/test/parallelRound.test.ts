@@ -36,7 +36,6 @@ const manifest: GameManifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
-  status: "hidden",
 };
 const GAME = { manifest, rules } as unknown as GameModule;
 const SEED = 20261125;

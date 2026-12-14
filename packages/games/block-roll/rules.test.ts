@@ -177,7 +177,7 @@ describe("무대 생성", () => {
     expect([board.w, board.h]).toEqual([9, 5]);
   });
 
-  it("어려움 무대는 보통 변경(M5-72) 전과 같다", () => {
+  it("어려움 무대는 보통 변경(M5-72)·상한 18수(M10-47-6) 전과 같다", () => {
     const hard = rules.board(createRng(1), CONFIGS.hard);
     expect(hard.minMoves).toBe(14);
     expect(hard.start).toEqual({ x: 1, y: 4 });
@@ -187,6 +187,39 @@ describe("무대 생성", () => {
     );
     const hard77 = rules.board(createRng(77), CONFIGS.hard);
     expect([hard77.minMoves, hard77.goal, hard77.tiles.length]).toEqual([14, { x: 9, y: 1 }, 32]);
+  });
+
+  it("보통 무대는 매우 어려움을 더한 뒤(M10-47-2)에도 같다", () => {
+    expect(board.minMoves).toBe(12);
+    expect(board.start).toEqual({ x: 1, y: 4 });
+    expect(board.goal).toEqual({ x: 1, y: 1 });
+    expect(board.tiles.join(",")).toBe(
+      "10,11,12,13,14,15,16,21,22,24,25,28,29,30,31,32,33,34,37,38,39,41,42,43",
+    );
+  });
+
+  it("매우 어려움(오늘의 도전, SPEC Q131)은 어려움보다 무대가 넓다: 15×9", () => {
+    const veryHard = rules.board(createRng(1), CONFIGS["very-hard"]);
+    expect([veryHard.w, veryHard.h]).toEqual([15, 9]);
+    expect(veryHard.w * veryHard.h).toBeGreaterThan(CONFIGS.hard.w * CONFIGS.hard.h);
+  });
+
+  it("매우 어려움 무대를 값으로 고정한다 (오늘의 도전 판이 이 값으로 정해진다. 바뀌면 지난 날 기록과 판이 달라진다)", () => {
+    const vh1 = rules.board(createRng(1), CONFIGS["very-hard"]);
+    expect(vh1.minMoves).toBe(35);
+    expect(vh1.start).toEqual({ x: 1, y: 5 });
+    expect(vh1.goal).toEqual({ x: 2, y: 8 });
+    expect(vh1.tiles.join(",")).toBe(
+      "11,12,13,21,22,23,24,25,26,27,28,29,43,44,58,59,62,63,74,76,77,78,88,89,91,92,93,102,103,104,106,112,113,114,115,116,117,118,121,122,123,124,125,126,127,128,129,130,131,132,133",
+    );
+    const vh77 = rules.board(createRng(77), CONFIGS["very-hard"]);
+    // 20~35수로 바꾼 뒤(M10-47-6) 시드 1은 같고(처음 판이 35수), 77은 처음 20수 이상인 판이 23수라 바뀌었다
+    expect([vh77.minMoves, vh77.start, vh77.goal, vh77.tiles.length]).toEqual([
+      23,
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+      53,
+    ]);
   });
 
   it("maxTries 안에 범위를 못 맞추면 범위에서 가장 가까운 무대 (같으면 먼저 나온 것)", () => {
@@ -204,6 +237,7 @@ describe("무대 생성", () => {
 
   it("어떤 난이도 이름이 와도 config는 유효한 값 (모르면 보통)", () => {
     expect(rules.config("hard")).toEqual(CONFIGS.hard);
+    expect(rules.config("very-hard")).toEqual(CONFIGS["very-hard"]);
     expect(rules.config("easy")).toEqual(CONFIGS.normal);
   });
 

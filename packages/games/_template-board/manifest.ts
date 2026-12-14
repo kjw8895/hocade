@@ -19,8 +19,9 @@ export const manifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: [],
-  // 공개 전까지 hidden. 다 만들면 beta
-  status: "hidden",
+  // 할 수 있는 곳. 없으면 방 경기만. 오늘의 도전에도 넣으려면 ["room", "daily"]
+  // (판형·1명 가능·very-hard·시간 채점·done 훅, packages/games/daily.test.ts)
+  // modes: ["room", "daily"],
 } as const satisfies GameManifest;
 
 export type TemplateBoardDifficulty = (typeof manifest.difficulties)[number];

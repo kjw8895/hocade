@@ -306,8 +306,9 @@ export function GameStage({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* 공개 중에는 플레이 시간이 이미 끝났으므로 남은 시간 바를 숨긴다 (SPEC M5-62) */}
-      {!revealing && (
+      {/* 공개 중에는 플레이 시간이 이미 끝났으므로 남은 시간 바를 숨긴다 (SPEC M5-62).
+          남은 시간을 게임이 따로 보여 주면 막대를 그리지 않는다 (manifest.hideTimer, SPEC M5-106) */}
+      {!revealing && game.manifest.hideTimer !== true && (
         <TimerBar
           // 모두 끝나 서버가 마감을 당기면(allDoneEndSec, SPEC M5-69) 페이즈 마감(view.endsAt)이 더 이르다.
           // round.endsAt(원래 종료 시각)은 씬의 시작 시각 기준이라 그대로 두고 막대만 이른 쪽을 따른다
@@ -352,6 +353,7 @@ export function GameStage({
         <TouchControls
           actions={game.manifest.input.actions}
           buttons={game.manifest.input.touchButtons !== false}
+          center={game.manifest.input.touchButton === "center"}
           stage={game.manifest.stage}
           state={touch}
           labels={touchLabels(game.manifest.id, lang)}

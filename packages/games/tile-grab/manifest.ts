@@ -25,7 +25,6 @@ export const manifest = {
   tags: ["reflex", "party"],
   // 마감 직전에 누른 수가 핑 때문에 버려지지 않게 0.3초 더 받는다 (SPEC Q122, ARCHITECTURE §7.2)
   lateMs: 300,
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type TileGrabDifficulty = (typeof manifest.difficulties)[number];

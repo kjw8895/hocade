@@ -27,11 +27,6 @@
   // AUTH_SECRET: 게스트 토큰·접속 티켓 HMAC 키 · TURNSTILE_SECRET_KEY: 방 생성 봇 검증
   "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
 
-  // HIDDEN_GAMES: manifest.status가 "hidden"인 게임을 로비 선택지·무작위 후보에 넣을지 (M5-28).
-  // 루트 설정은 로컬 개발·E2E용이라 "show", staging·prod는 아래에서 "hide".
-  // vars는 환경에 상속되지 않으므로 세 곳에 모두 적는다
-  "vars": { "HIDDEN_GAMES": "show" },
-
   // 운영 플래그 (SPEC M7-3). room_create = "off"면 방 생성을 503으로 막는다 (킬 스위치, INFRA §5).
   // KV 바인딩도 환경에 상속되지 않아 세 곳에 적는다. 루트 id는 로컬 개발·테스트용이라 아무 값이나 된다
   "kv_namespaces": [{ "binding": "FLAGS", "id": "local-flags" }],
@@ -96,7 +91,6 @@
       },
       // secrets·ratelimits도 환경에 상속되지 않는다
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
-      "vars": { "HIDDEN_GAMES": "hide" },
       "kv_namespaces": [{ "binding": "FLAGS", "id": "b70bab6f140d4c4f851d340ed117a069" }],
       "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "hocade_staging" }],
       "d1_databases": [
@@ -142,7 +136,6 @@
         ],
       },
       "secrets": { "required": ["AUTH_SECRET", "TURNSTILE_SECRET_KEY"] },
-      "vars": { "HIDDEN_GAMES": "hide" },
       "kv_namespaces": [{ "binding": "FLAGS", "id": "3f6620ce29764fcc8d2d319d7449cccb" }],
       "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "hocade_prod" }],
       "d1_databases": [

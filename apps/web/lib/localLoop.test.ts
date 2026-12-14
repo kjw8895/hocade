@@ -20,7 +20,6 @@ const manifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
-  status: "hidden",
 } satisfies GameManifest;
 const rules: RealtimeRules<unknown, S, { dx: number }> = {
   config: () => ({}),

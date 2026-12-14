@@ -14,7 +14,7 @@ const FOOT_Y = 134;
 export const FIGURE_ORIGIN = { x: 0.5, y: FOOT_Y / FIGURE_H } as const;
 
 /** 캐릭터 포즈 전부. 게임은 쓰는 것만 아틀라스에 넣는다 (예: 인내의 계단은 poke·stun 없음) */
-export const POSES = ["idle", "walk", "poke", "stun", "cheer", "jump"] as const;
+export const POSES = ["idle", "walk", "poke", "stun", "cheer", "jump", "slump"] as const;
 export type Pose = (typeof POSES)[number];
 
 // ── 도형 ────────────────────────────────────────────────
@@ -212,6 +212,22 @@ export function figure(pose: Pose): Figure {
           head(58, 42),
         ],
         head: { cx: 58, cy: 42 },
+      };
+    case "slump":
+      // 주저앉기: 엉덩이를 바닥에 대고 두 다리를 앞으로 뻗고, 팔은 축 늘어뜨리고, 머리는 앞으로 숙인다
+      // (폭탄 돌리기에서 터진 사람, M5-106)
+      return {
+        shapes: [
+          limb(40, 96, 28, 120),
+          limb(54, 114, 86, 116, 16),
+          foot(91, 113),
+          { t: "ellipse", cx: 46, cy: 102, rx: 21, ry: 24, rot: 12 },
+          limb(50, 122, 84, 128, 16),
+          foot(89, 126),
+          limb(60, 94, 70, 114),
+          head(60, 70),
+        ],
+        head: { cx: 60, cy: 70 },
       };
   }
 }

@@ -24,7 +24,6 @@ export const manifest = {
   stageAspect: "3:4",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle", "race"],
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type PipeConnectDifficulty = (typeof manifest.difficulties)[number];

@@ -14,14 +14,20 @@ import {
   type ShapeFitConfig,
 } from "../../../../../../../packages/games/shape-fit/rules";
 
-// 도형 맞추기 판 보기 (SPEC M5-94): 지금 판 생성 값(rules.ts CONFIGS, SPEC Q128)으로 시드 300개를 만들어
+// 도형 맞추기 판 보기 (SPEC M5-94, 매우 어려움 M10-47-3): 지금 판 생성 값(rules.ts CONFIGS, SPEC Q128·Q131)으로 시드 300개를 만들어
 // 칸 종류·난이도별 측정 표와 시드 20개씩의 판을 한 화면에 그린다. 그림을 누르면 그 시드로 플레이 데모가 열린다.
 // 생성 시간은 이 브라우저에서 잰 값이다 (서버 DO와 다를 수 있다)
 const SEEDS = 300;
 const SHOWN = 20;
-const DIFFICULTIES = ["normal", "hard"] as const;
+const DIFFICULTIES = ["normal", "hard", "very-hard"] as const;
 const KINDS = ["square", "tri"] as const;
-const NAMES = { normal: "보통", hard: "어려움", square: "사각형", tri: "삼각형" } as const;
+const NAMES = {
+  normal: "보통",
+  hard: "어려움",
+  "very-hard": "매우 어려움",
+  square: "사각형",
+  tri: "삼각형",
+} as const;
 /** 씬과 같은 조각 색 (scene.ts COLORS.pieces) */
 const PIECE_COLORS = ["#e24b4a", "#3b6fd8", "#f2b631", "#2fa36b", "#f07c2a", "#8a5bd6", "#1fa3b8"];
 

@@ -5,25 +5,25 @@ import {
   MAX_ROUNDS,
   MIN_CAPACITY,
   RANDOM_GAME,
+  roomDifficultiesOf,
   selectableGames,
   type RoomSettings,
 } from "@hocade/shared";
-import { SHOW_HIDDEN_GAMES } from "./gameInfo";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locale";
 
 /**
- * 고를 수 있는 게임 (숨김 제외, M5-28). 서버 ctx.games와 같은 기준이다.
- * 이름·설명·난이도 고정 표시는 아래에서 전체 목록을 쓴다 — 저장된 설정이나 진행 중 라운드에
- * 숨김 게임이 남아 있을 수 있다
+ * 고를 수 있는 게임 (modes에 "room"이 있는 게임, SPEC M10-49). 서버 ctx.games와 같은 기준이다.
+ * 이름·설명·난이도 고정 표시는 아래에서 전체 목록을 쓴다. 저장된 설정이나 진행 중 라운드에
+ * 내린 게임(`modes: []`)이 남아 있을 수 있다
  */
-export const SELECTABLE_GAMES = selectableGames(games, SHOW_HIDDEN_GAMES);
+export const SELECTABLE_GAMES = selectableGames(games);
 
 /** 라운드 게임 선택지 id: 무작위 + 고를 수 있는 게임. 보이는 이름은 화면이 붙인다 (무작위는 UI 문구) */
 export const GAME_OPTION_IDS: string[] = [RANDOM_GAME, ...Object.keys(SELECTABLE_GAMES)];
 
-/** 난이도 선택지 id: 고를 수 있는 게임들이 가진 값 */
+/** 난이도 선택지 id: 고를 수 있는 게임들이 가진 값 중 방 난이도(보통·어려움, SPEC Q130). 서버 settingsAllowed와 같은 기준 */
 export const DIFFICULTY_IDS: string[] = [
-  ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => g.manifest.difficulties)),
+  ...new Set(Object.values(SELECTABLE_GAMES).flatMap((g) => roomDifficultiesOf(g.manifest))),
 ];
 
 /** 게임 i18n 한 벌. name·howTo는 모든 게임이 갖고, 씬 전용 키가 더 있을 수 있다 */
@@ -36,12 +36,13 @@ function textOf(id: string, lang: Locale): GameText | undefined {
 }
 
 /**
- * 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
+ * 방에서 고를 수 있는 난이도가 하나뿐인 게임은 방 설정을 무시하고 늘 그 값으로 한다 (SPEC Q3, shared의 difficultyFor).
+ * 오늘의 도전 전용 난이도(매우 어려움, Q130)는 세지 않는다.
  * 무작위 라운드는 어느 게임이 나올지 라운드 시작 때 정해지므로 알 수 없다 → false
  */
 export function isDifficultyFixed(gameId: string): boolean {
   const game = games[gameId as keyof typeof games];
-  return game !== undefined && game.manifest.difficulties.length === 1;
+  return game !== undefined && roomDifficultiesOf(game.manifest).length <= 1;
 }
 
 /**
@@ -93,7 +94,7 @@ export function withExcludedToggle(settings: RoomSettings, gameId: string): Room
   return { ...settings, excluded: Object.keys(SELECTABLE_GAMES).filter((id) => set.has(id)) };
 }
 
-/** 등록된 게임인가 (숨김 포함). 무작위와 지워진 게임 id는 false */
+/** 등록된 게임인가 (방에 없는 게임 포함). 무작위와 지워진 게임 id는 false */
 export function isRegisteredGame(id: string): boolean {
   return id in games;
 }
@@ -147,7 +148,7 @@ export function gameT(
 
 /**
  * 라운드 시작 전 설명의 조작법 (M3-10)과 그 난이도에만 붙는 안내(게임 i18n의 선택 키 `note.<난이도>`,
- * M10-26. 지금은 쓰는 게임이 없다, M5-92). 무작위·미등록 id면 null.
+ * M10-26. 한붓그리기 매우 어려움의 끝 칸 안내(오늘의 도전, M5-99)와 원 그리기의 크기 안내). 무작위·미등록 id면 null.
  * 한 줄 소개는 소개 페이지와 같은 `gameAbout.<id>.summary`를 화면이 붙인다 (M6-16)
  */
 export function gameIntro(

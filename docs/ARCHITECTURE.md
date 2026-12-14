@@ -114,6 +114,7 @@ hocade/
    └ games/
       ├ index.ts             게임 목록 (서버용 rules, 웹용 lazy scene, 게임 이름 등 문구 texts)
       ├ _ui/numpad.ts        공용 씬 UI: 입력칸 + 숫자패드 (구구단·큐브세기, ADR-19)
+      ├ _ui/nameTags.ts      공용 씬 UI: 캐릭터 밑 닉네임 (미로탈출·인내의 계단·폭탄 돌리기, SPEC M5-107)
       ├ _template-parallel/  `pnpm new:game` 원본 (문제열형). 등록하지 않지만 typecheck·lint·계약 테스트를 탄다
       ├ _template-board/     `pnpm new:game --kind board` 원본 (판형)
       ├ _template-realtime/  `pnpm new:game --kind realtime` 원본 (한 무대형)
@@ -156,9 +157,9 @@ hocade/
 | 큰 묶음 | 세부 형태 (`kind`) | 하는 것 | 게임 |
 |---|---|---|---|
 | **문제 풀이형** (`solve`) | 문제열형 (`parallel`) | 같은 시드로 만든 문제열을 각자 차례로 푼다 (§5.2) | 구구단, 큐브세기, 편 가르기, 가위바위보, 10초세기, 글자 말고 색깔 |
-| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기, 땅따먹기(공유 판), 파이프 연결, 도형 맞추기 |
-| **실시간형** (`live`) | 한 무대형 (`realtime`) | 한 무대에서 몸끼리 부딪히며 겨룬다. 서버가 상태 하나를 틱마다 진행 (§5.3, §7) | 없음 (기반만 유지) |
-| | 각자 진행형 (`lane`) | 같은 무대를 달리지만 몸끼리 부딪히지 않는다. 서버가 사람마다 입력 순서대로 진행 (§5.3b, §7.1) | 인내의 계단, 미로탈출 |
+| | 판형 (`board`) | 판 하나를 모두 같이 받고 각자 수를 둔다 (§5.2b) | 만국기, 순서대로 콕, 다른 색 한 칸, 눈치 숫자, 블록 굴리기, 땅따먹기(공유 판), 파이프 연결, 도형 맞추기, 한붓그리기, 원 그리기(공유 판·공개) |
+| **실시간형** (`live`) | 한 무대형 (`realtime`) | 한 무대에서 몸끼리 막고 밀며 겨룬다. 서버가 상태 하나를 틱마다 진행 (§5.3, §7) | 없음 (기반만 유지) |
+| | 각자 진행형 (`lane`) | 같은 무대를 달리지만 몸끼리 막거나 밀지 않는다. 서버가 사람마다 입력 순서대로 진행 (§5.3b, §7.1). 닿음 판정(폭탄 넘김)은 넘긴 사람 화면 기준 + 서버 검증으로 넓힌다 (ADR-53) | 인내의 계단, 미로탈출 |
 
 큰 묶음으로 갈리는 것은 `gameGroup(manifest)`(`packages/shared/game.ts`)로 판단한다.
 
@@ -189,36 +190,40 @@ export interface GameManifest<D extends string = string> {
   durationSec: number;            // 제한시간
   scoring: {
     metric: "points" | "time" | "survival" | "number";  // number: 숫자 그대로 "7" (눈치 숫자가 고른 숫자)
+    decimals?: 1 | 2 | 3; // 화면 소수 자리. points(1·2): 정수 value를 10^decimals로 나눠 표시 (원 그리기 873 → "87.3%", SPEC Q135). time(1~3): 초 소수 자리, 없으면 2 (그린라이트 "0.287초", SPEC Q136)
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";  // 동점 처리는 게임마다 다르다: shared=공동 순위, earliest=먼저 도달한 사람이 위 (SPEC Q47)
   };
-  input: { actions: readonly InputAction[]; touchButtons?: false }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3)
+  input: { actions: readonly InputAction[]; touchButtons?: false; touchButton?: "center" }; // ["move", "action1"] 등 필요한 조작. touchButtons: false면 터치 A·B 버튼을 자동으로 그리지 않는다 (§11.3). touchButton: "center"면 버튼 하나를 아래 가운데에 크게 (연타 게임, 달리기)
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
-  stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기·파이프 연결·도형 맞추기, §11.2, ADR-49)
+  stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기·파이프 연결·도형 맞추기·한붓그리기, §11.2, ADR-49)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
-  revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, §6.2, SPEC M5-62)
+  hideTimer?: boolean;            // 상단 남은 시간 막대를 아예 숨긴다 (남은 시간을 게임이 따로 보여 주는 폭탄 돌리기, SPEC M5-106)
+  revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, 원 그리기 6초, §6.2, SPEC M5-62)
   lateMs?: number;                // board 전용: 제한시간 뒤 이 ms까지 온 수를 받는다 (0~1000, 땅따먹기 300). 화면 마감(endsAt)은 그대로 (§7.2, SPEC Q122)
   allDoneEndSec?: number;         // board·lane: 참가자가 모두 끝나면 이 초 뒤 플레이 끝 (제한시간을 넘으면 제한시간). 판형은 done 훅 필요, lane은 없으면 0 = 바로 (§6.2, SPEC M5-69)
   platforms: { keyboard: boolean; touch: boolean };
   tickRate?: number;              // realtime: 서버 틱, lane: 걸음 (기본 20. 인내의 계단 60)
   snapshotRate?: number;          // lane 전용: 스냅샷·입력 메시지 주기 (기본 20, tickRate 이하. ADR-35)
   tags: readonly string[];        // "math", "reflex", "versus" ...
-  status: "stable" | "beta" | "hidden";  // hidden은 로비 선택지·무작위 후보·소개 페이지에서 뺀다 (아래)
+  modes?: readonly ("room" | "daily")[];  // 할 수 있는 곳. 없으면 ["room"], []은 내린 게임 (아래, SPEC M10-49)
 }
 ```
 
-**`status: "hidden"` (게임 비활성화, M5-28).** 숨긴 게임은 세 곳에서 한꺼번에 빠진다 — 로비 라운드 선택지, 무작위 라운드 후보, 게임 소개 페이지. 필터는 `packages/shared/selection.ts`의 `selectableGames(games, includeHidden)` 하나뿐이고, 서버는 `ctx.games`(GameRoom이 env로 만들어 넣는다), 웹은 `lib/lobby.ts`의 `SELECTABLE_GAMES`와 `lib/gameInfo.ts`의 `publicGameIds()`가 그 결과를 쓴다. 숨김은 **서버까지 강제한다** — `settingsAllowed`가 거부하고 `blockedRounds`가 막아, 설정 메시지를 직접 보내도 그 라운드는 시작되지 않는다.
+**`modes` (할 수 있는 곳, SPEC M10-49, ADR-52).** 읽을 때는 `gameModes(manifest)`를 쓴다 (없으면 `["room"]`).
 
-전체 레지스트리(`@hocade/games`의 `games`)는 그대로 남는다. 진행 중 라운드의 게임 조회(`match.ts`의 `registered`), 게임 이름·설명(`gameName`·`gameIntro`), 데모 페이지가 이것을 쓴다 — 숨기기 전에 시작된 라운드와 저장된 방 설정이 그대로 읽혀야 한다.
+| 값 | 뜻 |
+|---|---|
+| 없음 또는 `["room"]` | 방 경기만 (지금 게임 대부분) |
+| `["room", "daily"]` | 방 경기와 오늘의 도전 순환 (블록 굴리기·도형 맞추기·한붓그리기) |
+| `["daily"]` | 오늘의 도전 전용. 혼자만 하므로 `players`는 `{min: 1, max: 1}`이다 (`checkManifest`). 방 인원 규칙(1명·2명 진행)은 적용하지 않고, 나중에 방에 넣을 때 확인한다 |
+| `[]` | 게임을 내린다 |
 
-`includeHidden`은 **로컬 개발·E2E에서만 true**다. 그래서 숨긴 게임도 테스트로 계속 검증된다.
+`modes`에 `"room"`이 없는 게임은 세 곳에서 한꺼번에 빠진다: 로비 라운드 선택지, 무작위 라운드 후보, 게임 소개 페이지(목록·홈 게임 띠·sitemap 포함). 필터는 `packages/shared/selection.ts`의 `selectableGames(games)` 하나뿐이고, 서버는 `ctx.games`(GameRoom이 넣는다), 웹은 `lib/lobby.ts`의 `SELECTABLE_GAMES`와 `lib/gameInfo.ts`의 `publicGameIds()`가 그 결과를 쓴다. **서버까지 강제한다**: `settingsAllowed`가 거부하고 `blockedRounds`가 막아, 설정 메시지를 직접 보내도 그 라운드는 시작되지 않는다. 환경(로컬·E2E·staging·prod)마다 다르지 않다. 오늘의 도전 순환은 `"daily"`가 있는 게임이다 (§10.1).
 
-| 곳 | 값 | 어디서 |
-|---|---|---|
-| 서버 | `env.HIDDEN_GAMES` `"show"`/`"hide"` | `apps/server/wrangler.jsonc` — 루트(로컬·E2E) `show`, staging·prod `hide`. vars는 환경에 상속되지 않아 세 곳에 적는다 |
-| 웹 | `process.env.HOCADE_HIDDEN_GAMES !== "false"` | `apps/web/next.config.ts`의 `env`로 빌드에 박힌다. 배포 워크플로가 `"false"`를 준다 (`HOCADE_DEV_PAGES`와 같은 방식) |
+전체 레지스트리(`@hocade/games`의 `games`)는 그대로 남는다. 진행 중 라운드의 게임 조회(`match.ts`의 `registered`), 게임 이름·설명(`gameName`·`gameIntro`), 데모 페이지가 이것을 쓴다. 내리기 전에 시작된 라운드와 저장된 방 설정이 그대로 읽혀야 한다.
 
-숨긴 게임이 **로비에 머물던 방의 저장된 설정**에 남아 있으면 그 라운드가 `blockedRounds`에 걸려 시작 버튼이 비활성화되고 로비의 그 라운드 줄이 빨간 테두리로 표시된다 (게임 이름·그림은 그대로 보인다). 방장이 다른 게임으로 바꾸면 풀린다.
+방에 없는 게임이 **로비에 머물던 방의 저장된 설정**에 남아 있으면 그 라운드가 `blockedRounds`에 걸려 시작 버튼이 비활성화되고 로비의 그 라운드 줄이 빨간 테두리로 표시된다 (게임 이름·그림은 그대로 보인다). 방장이 다른 게임으로 바꾸면 풀린다.
 
 ### 5.2 규칙 — 문제열형 (parallel)
 
@@ -264,7 +269,7 @@ export interface BoardRules<Cfg, Board, Play, Shared = unknown> {
 - `result.eliminated`(또는 settle 결과의)면 value와 상관없이 공동 꼴찌, 0점이다 (`rankByValue`, §5.4. 눈치 숫자: 겹침·미선택)
 - **`done`(선택, SPEC M5-69)**: 그 사람이 더 둘 수가 없으면 참 (블록 굴리기: 구멍에 들어감). 매니페스트 `allDoneEndSec`와 함께 쓰고 `checkBoardContract`가 둘이 짝인지, 불리언·결정적인지, 시작 play가 끝나 있지 않은지 본다. 서버 `boardRound`는 수를 반영할 때마다 참가자 전원이 `done`인지 보고 그렇다면 `match.finishRoundAfter`로 마감을 당긴다 (§6.2). 혼자 플레이 로컬 루프(`localBoardLoop`)도 같은 규칙이다
 - `result.atMs`는 시각이 아닌 **둘째 순위 기준**으로도 쓸 수 있다: `rankByValue`는 value가 같을 때 작은 쪽을 앞에 둘 뿐이다 (블록 굴리기: value = 도착 시간, atMs = 낙하 횟수, SPEC M5-68)
-- **`shared`·`share`(선택, 짝, SPEC M5-85, ADR-48)**: 한 사람의 수가 모두의 판을 바꾸는 게임(땅따먹기: 칸 색)은 공유 판을 둔다. 서버는 받은 수마다 `play`(`move`)와 함께 공유 판(`share`)에도 **받은 순서대로** 반영하고, 그 판을 모두에게 보낸다 (§7.2). `who`는 `{ id, index }`이고 index는 방 참가자 순서의 자리 번호다. 받을 수 없는 수는 공유 판을 그대로 돌려주고, 던지면 반영하지 않는다. 마감 때 마지막 공유 판을 `settle`에 넘긴다. 공유 판도 Storage에 그대로 저장되므로 JSON 값만 담는다 (`checkBoardContract`가 짝·JSON 값·입력을 바꾸지 않음·결정성·이상한 수에 던지지 않음을 본다)
+- **`shared`·`share`(선택, 짝, SPEC M5-85, ADR-48)**: 한 사람의 수가 모두의 판을 바꾸는 게임(땅따먹기: 칸 색)은 공유 판을 둔다. 서버는 받은 수마다 `play`(`move`)와 함께 공유 판(`share`)에도 **받은 순서대로** 반영하고, 그 판을 모두에게 보낸다 (§7.2). 원 그리기는 공개(`revealSec`) 때 남의 선을 그리려고 공유 판에 사람별 선을 모은다. 라운드 중에도 모두에게 가지만 씬이 그리지 않을 뿐이라, 남의 수를 숨겨야 하는 게임은 이 길을 쓰지 않는다 (SPEC Q135). `who`는 `{ id, index }`이고 index는 방 참가자 순서의 자리 번호다. 받을 수 없는 수는 공유 판을 그대로 돌려주고, 던지면 반영하지 않는다. 마감 때 마지막 공유 판을 `settle`에 넘긴다. 공유 판도 Storage에 그대로 저장되므로 JSON 값만 담는다 (`checkBoardContract`가 짝·JSON 값·입력을 바꾸지 않음·결정성·이상한 수에 던지지 않음을 본다)
 - `result.noRecord`면 순위표 그 줄에 `noRecord`를 싣는다 (M5-59 다른 색 한 칸에서 만들었고, 그 게임이 점수 채점으로 바뀐 뒤(M5-65) 쓰는 판형 게임은 없다). 화면은 여럿이면 순위만, 혼자면 게임 문구 `noRecordLabel`이다 (§6.4). 순위는 여전히 `value`로 정하므로, 못 끝낸 사람을 뒤로 보내는 값은 게임이 정한다
 
 ### 5.3 규칙 — 한 무대형 (realtime)
@@ -285,12 +290,12 @@ export interface RealtimeRules<Cfg, State, Input> {
 
 ### 5.3b 규칙 — 각자 진행형 (lane)
 
-같은 무대를 실시간으로 달리지만 **몸끼리 부딪히지 않는** 게임 (인내의 계단). 서버는 사람마다 그 사람 입력 순서대로 한 입력 = 한 걸음씩 진행한다 — 같은 입력 순서 → 같은 몸이라, 네트워크가 늦어도 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (ADR-31, §7.1).
+같은 무대를 실시간으로 달리지만 **몸끼리 막거나 밀지 않는** 게임 (인내의 계단). 서버는 사람마다 그 사람 입력 순서대로 한 입력 = 한 걸음씩 진행한다 — 같은 입력 순서 → 같은 몸이라, 네트워크가 늦어도 브라우저 예측(내 몸)이 서버와 어긋나지 않는다 (ADR-31, §7.1).
 
 ```ts
 export interface LaneRules<Cfg, World, Body, Input> {
   config(difficulty: string): Cfg;
-  world(rng: Rng, cfg: Cfg): World;                       // 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 만든다 (스냅샷에 싣지 않는다)
+  world(rng: Rng, cfg: Cfg, players?: readonly PlayerId[]): World;  // 같은 시드·참가자 → 같은 무대. 브라우저도 라운드 시드로 만든다 (스냅샷에 싣지 않는다)
   start(world: World, slot: PlayerSlot, cfg: Cfg): Body;
   step(world: World, body: Body, input: Input | undefined, dtMs: number): Body;  // 결정적, 난수 없음, 받은 몸을 바꾸지 않는다
   finished(world: World, body: Body): boolean;            // 한 번 참이 되면 그 사람은 더 진행하지 않는다
@@ -298,8 +303,10 @@ export interface LaneRules<Cfg, World, Body, Input> {
   encode(body: Body): object;                             // 몸 하나
   decode(data: unknown): Body;
   // 공유 사건 (선택, 둘 다 두거나 둘 다 두지 않는다 — SPEC M5-50, ADR-36)
-  emit?(world: World, before: Body, after: Body): object | undefined;  // 이 걸음이 모두의 무대를 바꾸는가 (미로탈출: 벽을 부숨)
+  emit?(world: World, before: Body, after: Body, arriveStep: number): object | undefined;  // 이 걸음이 모두의 무대를 바꾸는가 (미로탈출: 벽을 부숨)
   apply?(world: World, event: unknown): World;            // 사건을 반영한 새 world. 받은 world를 바꾸지 않고, 모양이 이상한 사건은 무시
+  // 닿음 판정 (선택, apply가 있어야 한다 — SPEC M5-104, ADR-53)
+  touch?(world: World, actor: LaneActor<Body>, target: LaneActor<Body>, arriveStep: number): object | undefined;  // actor 몸이 target 몸에 닿아 사건이 생기는가 (폭탄 넘김)
 }
 ```
 
@@ -309,7 +316,10 @@ export interface LaneRules<Cfg, World, Body, Input> {
 - 스냅샷 `s`는 `LaneSnapshot` = `{ bodies: { [playerId]: encode(몸) }, done?: { [playerId]: 끝낸 걸음 }, events?: LaneEvent[] }`. 씬이 받는 snapshot·confirmed·past도 같은 모양이다
 - 씬은 매 프레임 `net.frame()`이 돌려주는 `LaneFrame` = `{ me?: { prev, curr, alpha }, others?: { [playerId]: { prev, curr, alpha, done } } }`으로 그린다. 상대도 내 몸과 같은 모양(앞뒤 몸과 비율)이고, 걸음 번호 축에서 사람마다 따로 보간한 값이다 (§7.1, ADR-46)
 - **공유 사건**: 한 사람의 걸음이 모두의 무대를 바꾸는 게임(미로탈출의 벽 부수기)은 `emit`·`apply`를 둔다. `step`은 무대를 바꾸지 않고 몸에 표시(예: `broke`)만 남기고, `emit`이 그것을 사건으로 내면 서버가 방의 world에 `apply`한다. `LaneEvent` = `{ e: 사건, at: { [playerId]: 그 순간 그 사람의 걸음 수 } }` — p에게는 걸음 `at[p] + 1`부터 유효하다. 스냅샷은 지금까지의 사건을 **전부** 싣는다 (사람당 몇 개뿐이라 작고, 놓친 스냅샷·재접속을 따로 맞출 필요가 없다). 씬은 시드 world에 `applyLaneEvents(rules, world, snapshot.events)`로 차례로 반영해 그린다 (§7.1)
-- 계약 검사는 `checkLaneContract` (난이도별 world 결정성·금지 API, 최대 인원 start, 같은 입력열 → 같은 몸, 몸 왕복, 이상한 입력, ranking에 참가자 한 번씩. 공유 사건이 있으면 둘 다 있는지, 이상한 사건, apply가 world를 바꾸지 않는지, 사건을 반영하며 진행해도 결정적인지)
+- **참가자**: `world`의 `players`는 플레이 시작 때 자리에 있던 사람의 id를 정렬한 목록이다 (`laneParticipants`). 서버는 방 상태로, 브라우저는 첫 스냅샷의 `bodies` 키로, 미리보기는 자리 목록으로, 혼자 플레이는 `[나]`로 같은 목록을 만든다. 참가자가 필요한 게임(폭탄 돌리기의 처음 폭탄)만 쓴다
+- **도착 걸음 (`arriveStep`)**: 사건이 **남의 몸**을 바꿀 때 그 효과가 시작되는 걸음. 서버는 `laneArriveStep` = 지금 흐른 걸음 + 앞섬 한도 + 1을 넘긴다 — 그 순간 누구도 그 걸음을 보냈을 수 없어(앞섬 한도), 사건이 브라우저에 닿기까지의 흔들림이 앞섬 한도(0.5초)보다 작으면 받는 사람이 앞서 예측한 몸이 고쳐지지 않는다. 남의 몸을 바꾸는 사건은 그 전 걸음에서 효과가 없게 만든다 (폭탄 돌리기: 넘겨받는 폭탄은 `since`부터 들고, 남이 터진 폭발로 끝나는 것은 `boom.arrive`부터). 미로탈출의 벽처럼 무대만 바꾸는 사건은 쓰지 않는다
+- **닿음 판정** (SPEC M5-104, ADR-53): 몸이 닿아 생기는 사건(폭탄 넘김)은 `touch`로 둔다. 판정은 **actor(넘긴 사람) 화면 기준**이다: actor의 브라우저가 내 걸음 n의 몸과 지금 그리는 상대 기록(걸음 m의 서버 몸)으로 `touch`를 돌려, 사건이 나오면 바로 예측 사건으로 보여 주고 입력과 함께 주장(`c`)을 보낸다. 서버는 같은 두 몸(자기 몸 기록)으로 `touch`를 다시 돌려 확정한다 (`touchLaneEvent`: 자기 자신, |n − m| > 검증 시간 상한 `LANE_TOUCH_MAX_MS`(0.5초, SPEC Q138), 정수가 아닌 걸음, 던짐은 사건 없음). target 몸은 클라이언트가 고른 기록이라 `touch`는 모양을 믿지 않는다. 그 사이 무대가 바뀌었으면(여러 사람이 사건을 낼 수 있는 게임에서 남의 사건이 먼저 도착함) 서버 결과가 다르고, actor 화면의 넘김이 되돌아간다. 폭탄 돌리기는 폭탄이 1개라 넘길 수 있는 사람이 한 명뿐이어서 이 다툼이 없다 (SPEC Q139)
+- 계약 검사는 `checkLaneContract` (난이도별 world 결정성·금지 API, 최대 인원 start, 같은 입력열 → 같은 몸, 몸 왕복, 이상한 입력, ranking에 참가자 한 번씩. 공유 사건이 있으면 둘 다 있는지, 이상한 사건, apply가 world를 바꾸지 않는지, 사건을 반영하며 진행해도 결정적인지. `touch`가 있으면 apply도 있는지, 같은 두 몸 → 같은 사건인지, 받은 world·몸을 바꾸지 않는지, 이상한 몸에 던지지 않는지)
 
 ### 5.4 씬
 
@@ -318,7 +328,7 @@ export interface GameScene {
   create(ctx: GameSceneContext): Phaser.Types.Scenes.SceneType;
   preloadAssets?: AssetManifest;   // 이미지 아틀라스, 사운드
 }
-// GameSceneContext: { me, players, difficulty, seed, startedAt?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud?, reveal? }
+// GameSceneContext: { me, players, difficulty, seed, startedAt?, durationSec?, input, net, events, sound?: { play, bed? }, t(key, vars?), hud?, reveal? }
 ```
 
 `GameScene` 타입은 Phaser 타입을 참조하므로 `packages/shared/game.ts`에서는 `import type`만 쓴다 (런타임 의존 없음).
@@ -332,13 +342,14 @@ export interface GameScene {
 - `GameSceneContext.net`(`send`, `onSnapshot`)은 혼자 플레이의 로컬 루프와 멀티의 서버 연결이 같은 모양이라 씬 코드는 그대로 쓴다
 - `onSnapshot(cb(snapshot, confirmed, past))`: 멀티 한 무대형의 `snapshot`은 예측이라 틀릴 수 있고, `confirmed`는 서버가 확인한 마지막 상태, `past`는 상대를 그릴 조금 과거의 서버 상태다. 탈락처럼 **되돌릴 수 없는 연출은 확인된 상태로**, **상대는 `past`로** 그린다 (M4-19·M4-21, §7). 로컬 루프는 `confirmed`·`past`를 주지 않는다 — `snapshot`이 곧 판정이다
 - `GameSceneContext.startedAt`은 플레이 시작(서버 `endsAt` − 제한시간)을 브라우저의 `performance.now()` 기준으로 바꾼 값이다. 씬이 늦게 떠도 모두 같은 순간부터 잴 수 있다 (10초세기)
+- `GameSceneContext.durationSec`은 이번 판 제한시간(초)이다. 방 경기는 넘기지 않아 `manifest.durationSec`을 쓰고, 오늘의 도전은 10분(`DAILY_DURATION_SEC`)을 넘긴다 (SPEC M10-9). 제한시간으로 입력을 막는 씬은 `ctx.durationSec ?? manifest.durationSec`을 쓴다. `manifest.durationSec`을 바로 쓰면 오늘의 도전에서 일반 경기 시간이 지나 조작이 막힌다
 - `GameSceneContext.reveal?.onRanking(cb)`는 공개 시간(`manifest.revealSec`)이 있는 게임에만 있다 (SPEC M5-62). 라운드가 끝나 순위가 오면 cb를 부르고, 이미 와 있으면 구독하자마자 한 번 부른다(재접속하면 씬이 늦게 뜬다). 공개 동안 씬은 그대로 살아 있으므로 연출을 이어 그리면 된다. 길이는 서버가 정하고 화면은 결과 마감 − `ROUND_RESULT_MS`에 결과 화면으로 넘어간다
 - `GameSceneContext.events.emit(type, payload)`은 씬 → 화면 알림이다. 방 화면은 화면에 쓰지 않고 type별 마지막 값만 E2E 디버그 훅 `window.__hocade.sceneEvent(type)`에 남긴다 (눈치 숫자의 공개 진행 `reveal`, SPEC M5-63). 데모 페이지는 게임마다 필요한 것을 자기 훅에 싣는다
 - `GameSceneContext.sound?.play(name)`은 효과음이다 (SPEC M10-5). 씬은 답을 낸 즉시 `correct`·`wrong`(10초세기는 멈춘 순간 `stop`, M10-20)만 내고, 카운트다운 틱·시작·라운드 끝·최종 1위는 방 화면(`MatchScreen`)이 페이즈에 맞춰 낸다. `sound.bed?.(name, seconds)`는 배경 소리를 깔고 멈추는 함수를 돌려준다 (10초세기 두근두근, M10-21) — 씬은 멈출 때와 씬이 내려갈 때(`SHUTDOWN`·`DESTROY`) 그 함수를 부른다. 음소거·음량·소리 합성은 웹(`lib/sound.ts`, 설정은 `lib/volume.ts`)이 맡아 음소거면 아무 일도 하지 않고, 깔린 뒤에 음소거하면 배경 소리도 바로 그친다. 크기는 설정 창의 효과음 음량을 따른다. 없을 수 있으므로 씬은 `ctx.sound?.`로 부른다
 - **배경음악**(SPEC M10-24, Q93)은 씬 계약 밖이다. 화면이 `useBackgroundMusic(on)`(`lib/music.ts`)으로 "지금 나와야 하는가"만 알린다 — 홈·로비는 늘, 경기 화면은 최종 결과에서만. 실제로 트는 것은 화면이 원함 · 배경음악 음소거 아님 · 탭이 보임이 모두 맞고 사용자가 한 번 누른 뒤다(브라우저가 그 전에는 소리를 막는다). 화면이 바뀔 때 끄고 켜는 알림을 한 박자 모아 판단해 최종 결과 → 로비에서 끊기지 않는다. 곡은 "통통 대기실" 하나(음표 문자열, 파일 없음)이고 실제로 트는지는 `<html data-music>`(E2E용)에 남는다
 - **설정 창**(`components/SettingsMenu.tsx`, SPEC M10-25)은 홈·로비·경기 화면 위쪽 ⚙️에서 연다: 언어, 효과음·배경음악의 음소거 + 음량 막대. 음소거와 음량은 따로 저장한다(`hocade.sound`·`hocade.soundVolume`, `hocade.music`·`hocade.musicVolume`). 음소거면 막대가 0, 풀면 음소거 전 음량, 막대를 0으로 내리면 음소거(풀면 기본 음량: 효과음 100%, 배경음악 50%). 경기 화면에서는 언어 항목을 뺀다
 - 점수형 숫자 입력 게임(구구단·큐브세기)은 답마다 `events.emit("feedback", { q, correct })`를 낸다. 데모 페이지가 이것을 `window.__hocade.feedback`으로 E2E에 보여 준다 (SPEC M10-6)
-- 게임 `i18n.ts`의 선택 키 **`note.<난이도>`**는 그 난이도로 하는 라운드의 시작 전 설명에만 빨간 글씨로 더해진다 (`gameIntro(id, lang, difficulty)`, SPEC M10-26. 처음 쓴 10초세기 탈락 안내는 M5-92에서 지웠고 지금 이 키를 쓰는 게임은 없다). 그 게임에 있는 난이도만 키로 쓸 수 있다 (`packages/games/i18n.test.ts`)
+- 게임 `i18n.ts`의 선택 키 **`note.<난이도>`**는 그 난이도로 하는 라운드의 시작 전 설명에만 빨간 글씨로 더해진다 (`gameIntro(id, lang, difficulty)`, SPEC M10-26). 오늘의 도전 안내(`DailyPlay`)도 그날 난이도의 이 키를 붙인다. 처음 쓴 10초세기 탈락 안내는 M5-92에서 지웠고, 지금은 한붓그리기 매우 어려움의 끝 칸 안내(`note.very-hard`, M5-99)만 쓴다. 그 게임에 있는 난이도만 키로 쓸 수 있다 (`packages/games/i18n.test.ts`)
 - `GameSceneContext.t(key, vars?)`는 그 게임 `i18n.ts`의 문구다. 씬이 그리는 글은 모두 여기서 온다 (화면 문구는 `apps/web/i18n/messages`, §11.4). `{이름}` 자리는 `vars`로 채운다
 - `GameSceneContext.seed`는 이번 라운드 시드(서버 `round` 메시지)다. 문제 풀이형 씬은 서버가 문제를 보내 주지 않으므로 이 값으로 `createRng(seed)`를 만들어 서버와 같은 문제를 같은 순서로 생성한다 (§7)
 - `GameModule`은 `manifest.kind`로 `rules`가 문제열형(`parallel`)·판형(`board`)·한 무대형(`realtime`)·각자 진행형(`lane`) 중 무엇인지 정해진다
@@ -357,10 +368,10 @@ export const scenes = {
 ### 5.6 게임 추가 절차 (방 로직 수정 없음)
 
 1. docs/GAMES.md에 규칙 절을 쓰고 `pnpm new:game <id>` (판형은 `--kind board`, 한 무대형은 `--kind realtime`, 각자 진행형은 `--kind lane`, 미리 보기는 `--dry-run`). `scripts/new-game.mjs`가 템플릿 폴더(`_template-*`)를 복사해 이름을 바꾸고, `packages/games/index.ts`의 `games`·`texts`·`scenes` 등록, 디버그 훅(`apps/web/lib/debug.d.ts`), 데모 페이지(`app/dev/<id>`), E2E 뼈대(`e2e/dev-<id>.spec.ts`), 소개 페이지 자리(ko·en `gameAbout.<id>` 자리 문구, `public/games/sizes.json` 크기), 로비 아이콘 자리(`public/games/icons/<id>.svg`)까지 만든다. 만든 직후 상태로 계약 테스트·빌드·E2E가 통과한다. 하나라도 이미 있으면 아무것도 쓰지 않는다
-2. `manifest`, `rules`, `scene`, `i18n`을 규칙에 맞게 바꾼다 (`manifest.status`는 다 만들면 `beta`). 숫자 입력이 필요하면 `_ui/numpad.ts`를 쓴다. `generate`에서 판정을 만족할 때까지 다시 뽑는다면 그 판정에 `Math.sin`·`cos`처럼 엔진마다 끝자리가 다를 수 있는 함수를 쓰지 않는다 (ADR-20)
+2. `manifest`, `rules`, `scene`, `i18n`을 규칙에 맞게 바꾼다. 숫자 입력이 필요하면 `_ui/numpad.ts`를 쓴다. `generate`에서 판정을 만족할 때까지 다시 뽑는다면 그 판정에 `Math.sin`·`cos`처럼 엔진마다 끝자리가 다를 수 있는 함수를 쓰지 않는다 (ADR-20)
 3. 계약 테스트 통과: 게임 테스트에서 `@hocade/shared/testing`의 `checkRealtimeContract`·`checkParallelContract` 결과가 빈 배열 (매니페스트 값, 결정성·`Math.random`·`Date.now` 금지, `players.min`·`max` 인원, 직렬화 왕복, 순위 형식). 테스트 전용이라 `@hocade/shared` 본체에서는 내보내지 않는다
 4. 로비 게임 목록·무작위 선택 테스트는 등록된 게임 목록을 따라가므로 고치지 않는다
-5. `manifest.status`로 공개 범위를 정한다: `hidden`이면 로비·무작위·소개 페이지에서 빠지고(§5.1), `beta`로 공개 → 지표 확인 후 `stable`. 코드(배포)로 바꾼다. 배포 없이 KV로 바꾸는 원격 설정은 두지 않는다 (ADR-44)
+5. `manifest.modes`로 할 수 있는 곳을 정한다 (§5.1). 공개 전 단계는 따로 두지 않는다: 테스트를 다 마친 뒤 배포한다. 내릴 때는 `modes: []`. 코드(배포)로 바꾸고, 배포 없이 KV로 바꾸는 원격 설정은 두지 않는다 (ADR-44·ADR-52)
 
 ---
 
@@ -510,7 +521,7 @@ stateDiagram-v2
 |---|---|
 | 방 인원 < 게임 `min` | 해당 게임을 이번 라운드 후보에서 제외 |
 | 방 인원 > 게임 `max` | 해당 게임을 이번 라운드 후보에서 제외. 큰 방에서도 하게 하려면 게임이 12명까지 지원한다 (예: 인원에 따라 무대 크기를 조절한다) |
-| 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 게임이 지원하지 않는 난이도는 **그 게임의 기본 난이도로 대체**(`difficultyFor`). 난이도가 하나뿐인 게임은 설정을 무시하고, 로비의 그 라운드 줄에 "난이도 고정"으로 표시 |
+| 난이도 | 방장이 방 전체 난이도 하나를 선택 (기본 normal). 개인별 핸디캡 없음. 방에서 고를 수 있는 난이도는 **`ROOM_DIFFICULTIES`(보통·어려움)**뿐이다 (`packages/shared/selection.ts`, 서버 `settingsAllowed`·로비 선택지·소개 페이지가 같이 쓴다). 매우 어려움(`very-hard`)은 블록 굴리기·도형 맞추기·한붓그리기 manifest에 있지만 오늘의 도전에서만 쓴다 (SPEC Q130). 게임이 지원하지 않는 난이도는 **그 게임의 기본 난이도로 대체**(`difficultyFor`). 방 난이도가 하나뿐인 게임은 설정을 무시하고, 로비의 그 라운드 줄에 "난이도 고정"으로 표시 |
 | 라운드 수 | 1~5, 기본 3. 새 방은 3라운드 모두 무작위, 난이도 normal (SPEC Q37) |
 | 게임 선택 방식 | 라운드마다 특정 게임 또는 무작위. 게임은 라운드 시작(카운트다운 진입) 때 **경기 시작 인원**(`match.playerCount`)으로 정한다. 무작위 후보(`randomCandidates`)는 등록 게임에서 방장이 뺀 게임(`settings.excluded`, SPEC M5-74)과 **그 라운드 뒤에 지정된 게임**을 빼고 인원으로 거른 것이다. 그중 이번 경기에서 가장 덜 나온 게임에서 뽑는다 (지정 라운드로 나온 게임도 센다). 그래서 후보가 모두 한 번씩 나와야 다시 섞인다 (`pickRoundGame`, SPEC Q14). 뺀 게임도 지정 라운드에는 그대로 나온다 |
 | 시작 조건 | 지정 게임 중 현재 인원으로 못 하는 게 있거나, 무작위 라운드에 후보(`randomCandidates`)가 없으면 시작 불가. 뺀 게임·뒤 라운드 지정 게임 때문에 막힌 무작위 라운드는 웹이 따로 안내한다(`blockedByExclusion`) (`blockedRounds`가 막힌 라운드 번호를 돌려준다. 서버는 `start`에 `error{badSettings}`, 웹은 버튼 비활성화). 1명이면 `players.min = 1`인 게임과 `players.solo`인 게임만 (`fitsPlayers`, SPEC Q17. 눈치 숫자는 1명·3~12명이라 2명이면 지정·무작위 모두 후보가 아니다) |
@@ -525,7 +536,7 @@ stateDiagram-v2
 - 라운드 순위의 동점은 **게임마다 다르다**. 매니페스트 `scoring.tieBreak`이 정하고 두 규칙이 함께 쓰인다: `shared`면 공동 순위(구구단·10초세기·인내의 계단), `earliest`면 먼저 도달한 사람이 위(카드 짝맞추기·만국기) — SPEC Q47. 문제열형에서 "먼저"의 기준은 **마지막 답을 낸 시각**(`AnswerResult.atMs`)이고, 답이 없으면 가장 뒤다. 한 무대형은 `rules.ranking()`이 순위를 직접 내므로 이 경로를 타지 않는다
 - 점수 계산은 `packages/shared/scoring.ts` 한 곳에만 존재 (게임은 순위만 제공)
 - **1인 경기**: 순위 점수는 늘 0점이라, 화면은 라운드 순위의 `value`(게임이 낸 점수·기록)를 그대로 보여준다
-- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 준다 (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
+- 라운드 순위에 `record`가 있으면 결과 화면은 기록을 앞에, 순위를 정한 `value`를 곁들여 보여 준다 (예: "9.77초 · 오차 0.23초", `apps/web/lib/resultText.ts`). `value` 이름은 게임 문구의 `valueLabel`이다. 점수 게임(`metric: points`)은 게임 문구 `pointsLabel`(땅따먹기 "{value}칸")이 있으면 "점" 대신 그 단위로 보여 주고, 매니페스트 `scoring.decimals`가 있으면 정수 `value`를 그 자리만큼 나눠 소수로 보여 준다(원 그리기 "87.3%", 순위는 정수 `value`로 정한다). 시간 게임(`metric: time`)은 1/100초가 기본이고 `scoring.decimals`가 있으면 그 자리까지 보여 준다(그린라이트 "0.287초") (최종 순위의 경기 점수는 그대로 "점"). `noRecord`면 값 글 대신 순위만(혼자면 `noRecordLabel`) 보여 준다 (`describeEntry`). `eliminated`면 기록 옆에 "탈락"(기록이 없으면 "탈락"만, 혼자여도 같다). 최종 순위에는 `record`·`noRecord`·`eliminated`를 싣지 않는다
 - 최종 결과(여럿)는 앞 3명을 시상대(보이는 자리 2·1·3, 받침 색·높이·왕관은 순위 숫자를 따름), 4등부터를 목록으로 그리고, 사람마다 공용 캐릭터를 SVG로 그린다(`lib/podium.ts`·`lib/figure.ts`, 1등은 만세 + 왕관, 나간 사람은 회색). 경기 화면은 높이가 고정이라 순위 부분만 스크롤한다 (SPEC M10-31). 라운드 결과 순위표와 로비 참가자 목록도 색 점 대신 같은 캐릭터(서기)를 쓴다 (M10-33)
 - 라운드 결과 화면은 그 라운드 순위만, 누적 점수는 최종 결과에서만 보여준다. 화면은 페이즈가 roundResult로 바뀐 순간 쌓인 그 라운드 기록(`history` 마지막)을 그린다 — 다음 라운드의 `round`·최종 `result`가 페이즈 전환보다 먼저 오므로, 지금 `round`·`result`를 읽으면 그 사이에 다음 게임 단위로 잠깐 다시 그려진다(눈치 숫자 "2" → 구구단 "2점"). 결과 중 재접속해 `history`가 비어 있을 때만 지금 값을 쓴다
 
@@ -577,6 +588,7 @@ stateDiagram-v2
 | 스냅샷 | 틱 타이머(`playing`에서만)가 `snapshotRate`(20Hz)로 `{tick, s: LaneSnapshot, ack: 사람마다 걸음 수}`를 보낸다. tick은 **플레이 시작부터 흐른 시간 / snapMs**다 (보낸 횟수도, 걸음 번호도 아니다). 타이머가 늦게 불리면 번호를 건너뛴다 — 브라우저가 번호로 시각을 재기 때문이다. 횟수로 세면 타이머가 50ms 대신 약 52ms마다 불리는 만큼 번호가 시간보다 밀려, 상대를 그릴 시점이 받은 스냅샷을 앞질러 상대가 보간 없이 건너뛰었다 (M5-52 실기기 진단: 59초에 1.2초 밀림, 상대 멈춤 프레임 96%). 모두 끝나면 마지막 스냅샷을 한 번 더 보내고 `finishRoundNow`로 마감을 당긴다 |
 | 내 몸 (브라우저) | 서버 몸 + ack 이후 내 입력을 다시 적용. 서버도 같은 입력을 같은 순서로 쓰므로 **고쳐지는 일이 없다** (서버가 뒤처진 나를 채웠을 때, 남의 공유 사건이 끼어들었을 때만 바뀐다). 지연 시뮬레이션(지연 0~400ms 흔들림, 프레임 간격 8~120ms 포함)에서 고쳐짐 0번 (`laneNet.test.ts`) |
 | 공유 사건 (ADR-36) | 서버는 걸음마다 `emit`을 보고, 사건이 나오면 **방의 world 하나**에 바로 `apply`하고 그 순간 사람마다 걸음 수를 `at`에 적는다 — 사건 뒤의 걸음은 누구든 새 world를, 그 전 걸음은 옛 world를 썼으므로 `at`과 맞는다. 같은 칸을 둘이 부수면 서버가 먼저 받은 쪽만 사건이 되고, 늦은 쪽의 `step`은 이미 없는 벽을 보므로 횟수를 쓰지 않는다. 브라우저 예측의 무대 = 시드 world + 서버 사건 전부(모두 `at[나] ≤ ack`라 ack 이후 입력보다 먼저) + ack 이후 내 걸음이 낸 예측 사건. 그래서 내가 부순 벽은 바로 사라지고, 내 사건만 있으면 고쳐짐 0번이다. 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼어들면 그 스냅샷에서 한 번 고쳐진다 (그 벽에 붙어 있던 순간뿐). 씬에 넘기는 snapshot `events`는 서버 사건 + 내 예측 사건이고, 상대의 사건은 알림을 받는 즉시 그린다 — 상대 캐릭터는 그 사람의 재생 지연 D만큼 과거로 그리므로 벽이 부수는 동작보다 최대 D(대개 0.25~0.45초) 먼저 사라질 수 있다 (그대로 둔다: 2026-11-30 사용자 결정, D가 커진 뒤에도 유지 2026-12-03 SPEC Q107. 벽을 재생 걸음에 맞추면 그 사이 내 몸이 그려진 벽을 통과한다) |
+| 닿음 판정 (ADR-53, SPEC M5-104) | 브라우저: 게임에 `touch`가 있으면 걸음마다 내 몸과 상대마다 재생 걸음 앞뒤 기록(서버 몸, 가까운 쪽부터)으로 `touch`를 돌린다. 닿으면 내 예측 사건으로 바로 반영하고(넘긴 폭탄이 바로 떠난다), 주장 `{k: 묶음 안 순서, to: 상대, m: 상대 기록의 걸음}`을 그 묶음의 `input.c`로 보낸다. 주장은 ack될 때까지 그 걸음의 입력과 함께 들고 있다가, 다시 적용할 때도 같은 상대 몸으로 판정한다. 서버: 닿음 판정이 있는 게임은 사람마다 최근 몸 기록(`historySteps` = 뒤처짐 + 앞섬 + 검증 상한 + 한 묶음 + 1걸음)을 두고, 주장한 걸음을 적용한 직후 그 몸과 상대의 걸음 m 기록으로 `touchLaneEvent`를 돌려 사건이 나오면 공유 사건과 같이 `at`을 적어 반영한다. 기록이 없거나(아직 받지 않은 걸음, 오래된 걸음) 참가자가 아니면 거절한다. 사건이 받는 사람에게 주는 효과는 도착 걸음(`laneArriveStep`)부터라 받는 사람의 몸은 고쳐지지 않는다. 지연 시뮬레이션(`bombPassSim.test.ts`, 2026-12-12): 2·3명 편도 0~400ms 흔들림에서 내 몸 고쳐짐 0번·넘김 뒤집힘 0번, 받는 사람이 사건을 받을 때 도착 걸음까지 최소 11걸음 여유. PC(편도 15~55ms)·LTE(40~160ms) 3명은 화면에서 닿고도 못 넘긴 프레임 0. 상대 그리기 지연 D가 0.5초를 넘는 사람(나쁜 망)이 섞이면 검증 상한에 걸려 한 판에 1~3초 못 넘긴다. 12명(폭탄 1개)도 고쳐짐·뒤집힘 0번이다. 폭탄을 4명당 1개로 둔 시안에서는 두 사람이 같은 사람에게 거의 같이 넘기면 늦은 쪽이 거절돼 60초에 1~3번 되돌아갔다 (그래서 폭탄 1개, SPEC Q139) |
 | 그리기 (브라우저) | `net.frame()`이 `LaneFrame`을 돌려준다. 내 몸은 직전·지금 걸음과 걸음 시계의 소수 부분(**한 걸음 늦게 그린다**, 60Hz에서 약 17ms), 상대도 **같은 걸음 시계의 걸음 번호 축**에서 그린다: 스냅샷마다 사람별로 `(ack, 몸)`을 쌓고, 재생 걸음(걸음 시계 − D) 앞뒤 기록의 몸과 비율을 `others`로 준다. 스냅샷의 상대 몸은 그 시각의 몸이 아니라 **서버가 그때까지 받은 걸음**의 몸이라, 보낸 시각(`tick`)을 축으로 보간하면 상대 업로드 흔들림이 20Hz 묶음 경계에서 0걸음·6걸음으로 그림에 섞인다 (ADR-46, staging 실측). D는 사람마다 매 프레임 잰 필요 지연(걸음 시계 − 받은 최신 걸음 + 한 묶음)의 최근 3초 98백분위 + 10ms를 목표로, 재생 속도로만 천천히 맞춘다: 늘릴 때는 0.9배까지 느리게, 줄일 때는 1.05배까지 빠르게 (도착이 갑자기 늦어질 때 버퍼가 바닥나지 않게 늘리기를 더 빠르게 둔다. 값은 `LANE_DRAW`, SPEC Q105. 사람마다 따로는 Q106). 받은 최신 걸음을 넘으면 그 몸에서 멈추고 외삽하지 않는다. 결승 표시(`done`)는 재생 걸음이 결승 걸음을 지난 뒤 켠다. 씬은 frame이 없을 때(카운트다운 미리보기)만 `onSnapshot`의 snapshot·past를 그린다 |
 | 혼자 플레이 | `lib/localLaneLoop.ts`가 서버 역할 (걸음 시계를 따라 내 몸을 진행하고 `frame()`도 같은 모양, 내 사건을 무대에 반영해 `events`에 싣고, 끝나거나 제한시간이면 순위) |
 | 라운드 상태 | 한 무대형과 같이 메모리에만 둔다 (SPEC Q53) |
@@ -618,13 +630,13 @@ stateDiagram-v2
 
 ```ts
 // packages/shared/protocol.ts
-export const PROTOCOL_VERSION = 11;  // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
+export const PROTOCOL_VERSION = 12;  // 메시지 모양·의미가 바뀌면 올린다. 바뀐 이력은 protocol.ts 주석
 
 type ClientMsg =
   | { t: "hello"; v: number; ticket: string; client: { platform: "web" | "ios" | "android"; build: string } }
   | { t: "settings"; settings: RoomSettings } | { t: "start" }   // 설정은 로비에서 방장이 바꿀 때마다 전송
   | { t: "answer"; round: number; q: number; a: unknown }
-  | { t: "input"; seq: number; i: unknown[]; view?: number }  // 틱(lane은 걸음)마다 하나씩, 최대 12개. seq = i[0]의 번호 (ADR-23·ADR-27), view = 화면에 상대를 그리던 서버 틱 (ADR-28)
+  | { t: "input"; seq: number; i: unknown[]; view?: number; c?: { k: number; to: PlayerId; m: number }[] }  // 틱(lane은 걸음)마다 하나씩, 최대 12개. seq = i[0]의 번호 (ADR-23·ADR-27), view = 화면에 상대를 그리던 서버 틱 (ADR-28), c = lane 닿음 주장 (§7.1, ADR-53)
   | { t: "ping"; c: number } | { t: "kick"; target: string } | { t: "rematch" }
   | { t: "leave" }                                   // 로비에서 직접 나가기, 자리를 유예 없이 뺀다 (§6.5, SPEC Q80)
   | { t: "react"; e: EmojiId };                      // EMOJI_IDS 8종만 (목록 밖은 badMessage), 자유 텍스트 없음. REACTION_PHASES에서만 전달
@@ -777,7 +789,7 @@ erDiagram
 
 ### 10.1 오늘의 도전 (SPEC M10-9, Q86)
 
-매일 게임 하나를 어려움·10분·모두 같은 시드로 혼자 풀고 빠른 순으로 겨룬다. 방·DO를 쓰지 않고 Worker HTTP API(`apps/server/daily.ts`)와 D1만 쓴다. 규칙 값은 `packages/games/daily.ts` 하나에 있다 (서버·웹이 같이 쓴다).
+매일 게임 하나(블록 굴리기 → 도형 맞추기 → 한붓그리기 순환, `DAILY_GAMES` = 매니페스트 `modes`에 `"daily"`가 있는 게임을 `games` 등록 순서대로, SPEC M10-49)를 매우 어려움·10분·모두 같은 시드로 혼자 풀고 빠른 순으로 겨룬다. 매우 어려움(`very-hard`)은 방에서는 고를 수 없는 오늘의 도전 전용 난이도다 (SPEC Q130·M10-47, 처음에는 어려움). 방·DO를 쓰지 않고 Worker HTTP API(`apps/server/daily.ts`)와 D1만 쓴다. 규칙 값은 `packages/games/daily.ts` 하나에 있다 (서버·웹이 같이 쓴다).
 
 | 표 | 내용 |
 |---|---|
@@ -795,7 +807,8 @@ POST /api/daily/finish   → runToken 검증 → 시작 + 10분 + 여유 5초 �
 - 브라우저는 혼자 플레이 루프(`lib/localBoardLoop`, `durationSec`·`endOnDone`)로 서버가 준 게임·시드 판을 풀고, 완주하면 받은 수 목록(`moves()`)을 보낸다. 브라우저가 잰 시간은 화면 표시·연습에만 쓴다
 - 기록은 서버 시각이라 시작·완주 요청의 네트워크 왕복이 섞인다 (모두 같은 조건). 시드·규칙이 공개돼 있어 봇이 빨리 풀 수 있지만 **최소 시간으로 빼지 않는다** (사용자 결정, ADR-51)
 - 게스트 토큰을 지우면 다른 사람으로 다시 기록할 수 있다. 회원(M8) 전까지 받아들인다
-- 대상 게임은 판형·1명·어려움·시간 채점이어야 한다 (`daily.test.ts`). 게임을 더하면 `DAILY_GAMES` 끝에 넣고 `dailyAnswer`(테스트용 정답)에 같이 넣는다. 순서는 D1의 지난 게임에서 이어진다
+- 대상 게임은 판형·1명·매우 어려움 난이도·시간 채점이어야 한다 (`daily.test.ts`). 난이도는 D1에 저장하지 않고 `DAILY_DIFFICULTY` 상수를 쓰므로, 바꿔서 배포하면 그날 이미 시작한 기록 판의 완주 검증이 어긋난다. 바꿀 때는 그날 기록이 없을 때(자정 직후) 배포하거나 표에 난이도를 더한다. 게임을 더하면 매니페스트 `modes`에 `"daily"`를 넣고(오늘의 도전 전용이면 `["daily"]`, §5.1) `dailyAnswer`(테스트용 정답)에 같이 넣는다. 빠지면 타입 오류가 난다. 순서는 `games` 등록 순서이고 D1의 지난 게임에서 이어지므로, 새 게임은 등록 끝에 둔다
+- 그날의 도전으로 정해진 게임을 **그날** 목록에서 빼면(`"daily"`를 지우거나 `modes: []`) `challengeOf`가 날짜로 다른 게임을 고르고, 이미 시작한 판의 `runToken`도 `isDailyGame`에서 거부된다. 하루에 두 게임 기록이 한 순위표에 섞이므로, 다른 날 차례일 때 배포한다
 
 ---
 
@@ -857,7 +870,7 @@ apps/web/
    ├ useRemaining.ts              서버 endsAt까지 남은 ms (시간 동기화 오프셋 반영). 카운트다운·타이머 바가 쓴다
    ├ room-store.ts                방 상태 (Zustand). welcome은 전체, state는 patch로 덮어쓴다. round·result와 라운드별 기록(history)도 여기 둔다. 방장이 보낸 설정은 같은 patch나 거부가 올 때까지 따로 들고 있다 (연달아 바꿀 때 앞 변경이 되돌아가지 않게)
    ├ lobby.ts                     로비 설정 선택지 계산 (정원·라운드·게임·난이도)
-   ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(숨김 제외)과 매니페스트 요약 (M6-4)
+   ├ gameInfo.ts                  게임 소개 페이지에 싣는 게임(방 경기 게임만)과 매니페스트 요약 (M6-4)
    ├ seo.ts                       색인 페이지 메타데이터(pageMetadata: canonical·hreflang·OG·Twitter), sitemap 항목, 아이콘, 검색 등록 소유확인 태그, 방 초대·`/` 미리보기 문구 (M6-6·M10-1·M10-2·M6-18)
    ├ policy.ts                    정책 페이지 이메일·시행일, 본문 링크 조각 (M6-5)
    ├ reactions.ts                 이모지 반응 그림 경로(public/reactions), 표시 시간·최대 개수
@@ -875,7 +888,7 @@ apps/web/
 | 상태 | 방 상태(Zustand): 페이즈, 참가자, 점수 | 프레임마다 바뀌는 좌표·애니메이션 |
 | 연결 | `GameCanvas`가 Phaser 인스턴스 생성·파괴 | `GameSceneContext.events`로 점수 변화 등 통지 |
 
-**캔버스 크기** (`GameStage.tsx`): 세로 720×1280(9:16)이 기본이고 Scale.FIT이 기기에 맞춘다. 한 무대형은 가로 창에서 1280×720 (SPEC Q57). 매니페스트 `stageAspect: "3:4"`인 게임(땅따먹기·파이프 연결·도형 맞추기)은 720×960으로 그리고, 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춰 3:4를 지킨다(컨테이너 단위 `cqw`·`cqh`). 주소창이 있는 폰처럼 세로가 짧은 화면에서 9:16은 높이에 맞춰 양옆이 비지만 3:4는 너비를 다 써 판이 커진다 (ADR-49). 데모 페이지는 `portraitSize(manifest)`로 같은 크기를 쓴다
+**캔버스 크기** (`GameStage.tsx`): 세로 720×1280(9:16)이 기본이고 Scale.FIT이 기기에 맞춘다. 한 무대형은 가로 창에서 1280×720 (SPEC Q57). 매니페스트 `stageAspect: "3:4"`인 게임(땅따먹기·파이프 연결·도형 맞추기·한붓그리기)은 720×960으로 그리고, 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춰 3:4를 지킨다(컨테이너 단위 `cqw`·`cqh`). 주소창이 있는 폰처럼 세로가 짧은 화면에서 9:16은 높이에 맞춰 양옆이 비지만 3:4는 너비를 다 써 판이 커진다 (ADR-49). 데모 페이지는 `portraitSize(manifest)`로 같은 크기를 쓴다
 
 규칙: **프레임마다 바뀌는 값은 React state에 넣지 않는다.** 자주 오는 서버 메시지(실시간형 `snap`, 판형 공유 판 `board`)는 Zustand store를 거치지 않고 `RoomSession`이 `StageSink`(`lib/netcode/stageSink.ts`)로 받아 `GameStage`가 꽂은 함수로 바로 넘긴다. `board`는 마지막 것을 들고 있다가 꽂는 순간 넘긴다 (경기 중 재접속하면 `GameStage`가 마운트되기 전에 온다)
 
@@ -902,6 +915,7 @@ apps/web/
 - 터치 A·B 버튼의 화면 글자는 늘 "A"·"B"이고(게임 안내가 "A 버튼"으로 부른다), 스크린리더가 읽는 이름(`aria-label`)은 게임 `i18n.ts`의 **`touch.action1`·`touch.action2`**다 (예: 인내의 계단 "점프"). 터치 버튼을 그리는 게임은 이 키가 있어야 한다 (`packages/games/i18n.test.ts`). 키가 없으면 "A 버튼"
 - `number`·`direction` 액션에는 터치 UI를 자동 배치하지 않는다. **숫자패드·방향 버튼은 게임 씬이 직접 그린다** (예: 구구단, 편 가르기)
 - 매니페스트 `input.touchButtons: false`면 `action1`·`action2`를 선언해도 터치 A·B 버튼을 그리지 않는다 (`touchLayout(actions, buttons)`). 키보드로는 Space를 쓰고 터치는 씬이 캔버스 안에 자기 버튼을 그리는 게임용이다 (눈치 숫자의 가리기: Space·J 또는 씬의 가리기 버튼, SPEC M5-63)
+- 매니페스트 `input.touchButton: "center"`면 버튼을 화면 아래 **가운데**에 지름 144px(`h-36`)로 그린다 (조이스틱이 없는 연타 게임: 달리기, SPEC M5-109. 2026-12-14 사용자 결정). 다른 게임은 지름 80px 버튼을 오른쪽 아래에 그대로 둔다. 씬은 조작부가 덮는 높이(달리기 `TOUCH_SAFE_PX` 176 = 여백 24 + 144 + 여유 8)만큼 무대를 올린다
 - 씬이 그린 버튼은 Phaser 포인터로 터치를 받는다. Phaser 기본 터치 포인터는 1개라 한 손가락이 닿아 있는 동안 다른 터치를 버리므로, `GameCanvas`가 `input.activePointers: 3`으로 늘린다 (양손 번갈아 누르기, M5-19)
 - Phaser 4는 캔버스에 `touch-action`을 걸지 않는다 (`TouchAction` 모듈이 있지만 호출되는 곳이 없다). 그대로 두면 캔버스 위에서 브라우저 스크롤·줌 제스처가 살아 있으므로, `GameCanvas`가 캔버스를 감싼 요소에 `touch-none`을 건다. `touch-action`은 터치 지점의 조상까지 함께 보기 때문에 캔버스에 적용된다 — 캔버스가 언제 만들어지는지 신경 쓰지 않아도 된다 (M5-20)
 - `run`(달리기)은 **버튼이 아니다.** 터치 버튼이 생기지 않고, 켜는 방법이 플랫폼마다 다르되 결과(`run: true/false`)만 서버로 보낸다. 서버는 틱마다 최신 입력만 보므로 브라우저에서 판단한다
@@ -925,7 +939,7 @@ apps/web/
 | 화면 | 언어를 정하는 방법 |
 |---|---|
 | `/ko/*`, `/en/*` | 주소의 `[lang]`. 빌드 때 언어마다 HTML 한 벌씩 만든다 (`generateStaticParams`) |
-| `/` | Worker가 **쿠키 `hocade_lang` → `Accept-Language`** 순으로 골라 `/ko`·`/en`에 302 (`apps/server/index.ts` `redirectRoot`, 쿼리 유지, `no-store`·`Vary: Cookie, Accept-Language`). 둘 다 없으면(공유 미리보기 스크래퍼 등) 정적 `/`를 주고, 그 빈 페이지가 브라우저에서 보낸다 (`RootRedirect`). 정적 `/`에는 두 언어를 함께 적은 미리보기(OG)가 있다 |
+| `/` | Worker가 **쿠키 `hocade_lang` → `Accept-Language`** 순으로 골라 `/ko`·`/en`에 302 (`apps/server/index.ts` `redirectRoot`, 쿼리 유지, `no-store`·`Vary: Cookie, Accept-Language, User-Agent`). 둘 다 없으면 x-default인 `/en`에 302. 단 링크 미리보기 봇(User-Agent `PREVIEW_BOT`: 카카오톡·페이스북·X·슬랙·디스코드·텔레그램 등)에는 정적 `/`를 주고, 그 빈 페이지가 브라우저에서 보낸다 (`RootRedirect`). 정적 `/`에는 두 언어를 함께 적은 미리보기(OG)가 있다. 검색·광고 크롤러는 보통 `Accept-Language` 없이 오므로 정적 `/`(글이 "hocade 한국어 English"뿐)를 주면 내용 없는 사이트로 본다 (SPEC M10-50) |
 | 방 `/K7QM`, 데모 `/dev/*`, 404 | `ClientIntlProvider`가 **고른 언어(localStorage `hocade.lang`) → 브라우저 언어** 순으로 고른다 (위 공용 규칙) (`lib/i18n/locale.ts`). 빌드된 HTML은 기본 언어(ko)로 그려져 있고 붙자마자 바뀐다. 고를 언어가 ko가 아니면 그 사이 한국어가 보이지 않게 가린다 (아래) |
 
 루트 레이아웃이 **둘**인 것도 이 때문이다. `app/[lang]/layout.tsx`가 `<html lang={lang}>`을 렌더해 `/en` 정적 HTML에 `lang="en"`이 박히고, 주소에 lang이 없는 화면은 `app/(shell)/layout.tsx`가 맡는다 (`<html lang="ko">`로 그려 두고 붙은 뒤 `document.documentElement.lang`을 바꾼다).
@@ -945,7 +959,7 @@ apps/web/
 
 | 항목 | 방식 |
 |---|---|
-| 원격 설정·기능 플래그 | KV: 방 생성 킬 스위치(SPEC M7-3), 광고 켜고 끄기·빈도(M6-9), 최소 클라이언트 빌드. 게임 공개 상태는 KV가 아니라 `manifest.status` + 배포다 (ADR-44) |
+| 원격 설정·기능 플래그 | KV: 방 생성 킬 스위치(SPEC M7-3), 광고 켜고 끄기·빈도(M6-9), 최소 클라이언트 빌드. 게임을 할 수 있는 곳은 KV가 아니라 `manifest.modes` + 배포다 (ADR-44·ADR-52) |
 | 다국어 | 웹: next-intl (ko, en — SPEC Q5) / 게임 문구: 각 게임 `i18n.ts` |
 | 관측성 | Workers Logs, Sentry(웹·Worker), 게임별 지표(완주율, 평균 점수, 이탈 라운드) |
 | 남용 방지 | 방 생성 Turnstile, IP·게스트 단위 요청 제한, 닉네임 필터, 메시지 크기 제한 |
@@ -987,7 +1001,7 @@ apps/web/
 | ADR-27 | B형 입력은 **묶지 않고 틱마다 보내고**(`INPUT_BATCH` 1, 움직이는 동안 사람당 초당 20회), 서버 줄은 마른 뒤 **하나만 와도 바로 쓴다**(`JITTER_TARGET` 1). 메시지 모양은 같아 `PROTOCOL_VERSION`은 그대로 (SPEC M4-20, Q65) | ADR-23의 2개 묶음·기다림 2 유지 | 2026-11-28 staging 측정에서 묶음 대기(평균 25ms)와 줄 대기(평균 약 50ms)가 왕복 144ms 위에 더해져, 내 입력이 서버에 쓰이기까지 약 220ms였다. 이 지연만큼 상대 화면의 보정이 커진다. 대가는 받는 메시지 2배(INFRA §5) — 사용자 결정. 기다림 1은 흔들릴 때 서버 쪽 내 캐릭터가 한 틱 멈출 수 있지만, 그때 줄에 여유가 생겨 다음 흔들림은 흡수한다 |
 | ADR-28 | B형 명중은 **찌른 사람 화면에 보이던 상대 위치로** 서버가 되감아 판정한다 (lag compensation). 입력에 그때 화면에 상대를 그리던 서버 틱(`view`)을 싣고, 서버는 지난 8틱 상태 중 (틱 − view)만큼 과거를 `step`의 `views`로 넘긴다. 스냅샷 `lag`로 브라우저 예측도 같게 되감는다. `PROTOCOL_VERSION` 5, 여의봉 `manifest.version` 11 (SPEC M4-22, Q67) | 지금 위치로 판정(되감지 않음), 입력에 "내 틱 − 보던 틱"(상대 차이)을 싣기, 스냅샷에 lag를 싣지 않기 | 상대를 과거로 그리니(ADR-26) 지금 위치로 판정하면 화면에서 맞았는데 빗나간다. 상대 차이를 실으면 줄 때문에 입력이 예측보다 이르게 쓰일 때 되감는 시점도 같이 밀려 어긋났다 (지연 시뮬레이션 흔들림 30ms: 편도 40ms에서 200번 중 3번, 70·120ms에서는 늦게 고쳐지는 명중 → 절대 틱으로 편도 1·40·70·120ms에서 0·0·2·1번, 흔들림이 없으면 모두 0번). 스냅샷 lag가 없으면 상대 찌르기에 내가 맞는지를 브라우저는 지금 위치로, 서버는 과거 위치로 판정해 "피했다가 늦게 맞음"이 잦다 (과금되는 메시지 수는 그대로). 대가: 지연이 큰 상대에게는 피한 뒤 맞을 수 있다 — 상한 8틱 (0.4초). 사용자 결정 |
 | ADR-29 | **(여의봉 삭제로 쓰지 않음, SPEC M5-48)** B형 내 찌르기에 맞은 상대는 **넉백을 미리 그리지 않고 타격 정지(그 자리에서 흔들기)로 서버 넉백을 기다린다** (SPEC M4-23, Q68·Q69) | 예측한 넉백 거리를 과거 위치에 더해 먼저 밀어 보이기 | 먼저 밀어 보이면 서버가 빗나감으로 판정하거나 상대가 먼저 찔러 내 찌르기가 끊긴 경우 밀려났던 몸이 되돌아온다. 흔들기는 위치를 바꾸지 않아 어느 쪽으로 끝나도 되돌림이 없다 (총게임의 명중 표시, 액션 게임의 히트스톱과 같은 방식). 대가: 밀려나기 시작하는 시점은 그대로 (왕복 + 줄 + 보간 지연, staging 약 0.15~0.25초). 사용자 결정 |
-| ADR-30 | 게임 비활성화는 `manifest.status: "hidden"`을 **로비 선택지·무작위 후보·소개 페이지의 실제 게이트**로 만들어 하고, 서버까지 강제한다. 값의 출처는 배포 설정(`HIDDEN_GAMES`·`HOCADE_HIDDEN_GAMES`)이고 로컬·E2E에서만 숨김이 풀린다 (SPEC M5-28, 여의봉) | 레지스트리에서 등록 해제·폴더 삭제, 웹 UI에서만 숨기기, KV 원격 설정(M5-7)을 먼저 하기 | 등록 해제는 진행 중 라운드의 게임 조회·이름 표시·데모 페이지가 함께 깨지고 되돌리려면 커밋을 되돌려야 한다. UI에서만 숨기면 설정 메시지를 직접 보내 우회할 수 있다. `status`는 이미 있던 필드라 되돌리는 지점이 한 줄이고, 값의 출처를 KV로 옮기는 일(옛 M5-7)은 하지 않기로 했다 (ADR-44). 대가: 배포 환경과 로컬·E2E의 게임 목록이 다르다 — 숨김 쪽은 단위 테스트로 고정한다 |
+| ADR-30 | **(ADR-52로 대체됨)** 게임 비활성화는 `manifest.status: "hidden"`을 **로비 선택지·무작위 후보·소개 페이지의 실제 게이트**로 만들어 하고, 서버까지 강제한다. 값의 출처는 배포 설정(`HIDDEN_GAMES`·`HOCADE_HIDDEN_GAMES`)이고 로컬·E2E에서만 숨김이 풀린다 (SPEC M5-28, 여의봉) | 레지스트리에서 등록 해제·폴더 삭제, 웹 UI에서만 숨기기, KV 원격 설정(M5-7)을 먼저 하기 | 등록 해제는 진행 중 라운드의 게임 조회·이름 표시·데모 페이지가 함께 깨지고 되돌리려면 커밋을 되돌려야 한다. UI에서만 숨기면 설정 메시지를 직접 보내 우회할 수 있다. `status`는 이미 있던 필드라 되돌리는 지점이 한 줄이고, 값의 출처를 KV로 옮기는 일(옛 M5-7)은 하지 않기로 했다 (ADR-44). 대가: 배포 환경과 로컬·E2E의 게임 목록이 다르다 — 숨김 쪽은 단위 테스트로 고정한다 |
 | ADR-31 | 몸끼리 부딪히지 않는 실시간 게임(인내의 계단)은 새 게임 형태 `kind: "lane"`(`LaneRules`, `room/laneRound.ts`)으로 둔다. 서버는 사람마다 **그 사람 입력 순서대로** 한 입력 = 한 걸음씩 진행하고, 브라우저는 가만히 있어도 틱마다 입력을 보낸다. 메시지 모양은 B형과 같아 `PROTOCOL_VERSION`을 올리지 않는다 (SPEC M5-30, Q71) | B형 runner를 그대로 쓰기, B형 runner에 "사람마다 진행" 분기 넣기, 가만히 있는 동안을 "멈춤 n틱"으로 묶어 보내기 | B형은 서버 틱에 입력을 맞추므로 한 틱만 밀려도 점프 착지가 달라져 내 캐릭터가 고쳐진다. 부딪히지 않으면 남의 입력을 기다릴 이유가 없어 사람마다 진행하면 예측이 정확히 맞는다 (지연 시뮬레이션 고쳐짐 0번). B형 runner에 분기를 넣으면 형태 분기가 `match.ts` 밖으로 샌다 (ADR-03). 묶어 보내기는 메시지를 줄이지만 사용자 결정으로 하지 않는다. 대가: 가만히 있는 사람도 초당 20개 메시지 (DO 요청 과금) |
 | ADR-32 | 애드센스 스크립트는 **빌드 플래그 `HOCADE_ADS`**로 정적 HTML `<head>`에 넣고, production 빌드만 켠다 (SPEC M6-14) | 모든 빌드에 넣기, JS가 `/api/config`(KV)를 읽은 뒤 스크립트를 끼우기, Worker HTMLRewriter로 넣기 | 모든 빌드에 넣으면 로컬·E2E·staging에서도 구글로 요청이 나가고, 개발 중 클릭이 무효 트래픽이 될 수 있다. JS로 끼우면 HTML 원문에 스니펫이 없어 소유권 확인이 실패할 수 있다. HTMLRewriter는 정적 HTML을 Worker로 돌려야 한다(`run_worker_first`). 대가: 켜고 끄려면 재빌드·재배포. 광고를 멈추는 건 M6-8·M6-9의 KV 값으로 한다 |
 | ADR-33 | 여의봉(유일한 B형 게임)을 지우면서 **B형 기반(`realtimeRound`, 넷코드, 입력·스냅샷 프로토콜, `_template-realtime`, `new:game --kind realtime`)은 남긴다** (SPEC M5-48) | B형 기반까지 제거 | 인내의 계단(lane)이 B형 넷코드 일부(`realtimeNet`의 보간·스냅샷 타입, `predict`, `stageNet`, 이동 입력)를 함께 쓴다. 몸끼리 부딪히는 실시간 게임을 다시 만들 때 그대로 쓸 수 있다. 여의봉에 기대던 B형 테스트는 테스트 안의 가짜 B형 게임과 `realtimeRound.test.ts`(되감기 등 단위 테스트)가 맡는다. 측정 봇(`bot.mjs`·`latency.mjs`)은 여의봉 스냅샷 모양을 가정해 함께 지웠다 |
@@ -996,12 +1010,12 @@ apps/web/
 | ADR-36 | 한 사람의 걸음이 모두의 무대를 바꾸는 lane 게임(미로탈출 벽 부수기)은 `LaneRules`의 선택 훅 **`emit`·`apply`(공유 사건)**로 둔다. 서버는 사건을 받는 즉시 방의 world 하나에 반영하고 사람마다 적용 걸음(`at`, 걸음 번호 기준)을 적어, 스냅샷 `events`에 **누적 전부** 싣는다. 브라우저 예측은 서버 사건 + 내 예측 사건으로 무대를 만든다. `PROTOCOL_VERSION` 7 (SPEC M5-50) | B형(`realtime`)으로 바꾸기, 부순 사람에게만 적용, 사건을 스냅샷 tick 기준으로 맞추기, 새 사건만 싣기 | B형은 서버 틱에 입력을 맞춰 한 틱만 밀려도 내 몸이 고쳐진다 — lane의 "고쳐짐 0번"을 사건 하나 때문에 버리게 된다 (ADR-31). 부순 사람에게만 적용하면 "모두에게 적용"이라는 규칙(사용자 결정)과 다르다. tick은 시간이라(ADR-35) 사람마다 걸음 진행이 다른 lane에서는 어느 걸음부터 유효한지 정할 수 없다 — 걸음 번호(seq)여야 서버와 브라우저가 같은 걸음에 적용한다. 새 사건만 실으면 스냅샷을 놓치거나 재접속했을 때 맞출 장치가 따로 필요하다 (사건은 사람당 1개라 전부 실어도 작다). 대가: 남이 부순 벽이 이미 예측한 내 걸음 사이에 끼면 한 번 고쳐지고, 상대 화면에서 벽이 부수는 동작보다 최대 0.1초 먼저 사라질 수 있다 (사용자 결정) |
 | ADR-37 | 전면 광고(`adBreak`)는 **시간 압박이 없는 지점(로비에 처음 들어설 때·최종 결과 → 로비)에만** 띄우고, 배너는 **방 셸에 고정 1개**를 두어 페이즈가 바뀌어도 다시 불러오지 않는다 (SPEC Q63) | 라운드 사이마다 전면 광고, 광고 동안 서버가 그 사람을 기다리기(라운드 진행 멈춤), 페이즈 화면마다 배너를 새로 마운트 | 서버는 `endsAt`으로 모두를 같은 시계에 맞춰 진행해 라운드 결과 6초 + 설명 10초 뒤 플레이가 시작된다. 전면 광고는 그 사람 화면만 5~30초 막아 다음 라운드 앞부분을 놓치게 하고(A형은 시간 손해, B형은 늦은 합류), 진 사람은 다음 경기를 하지 않는다. 서버가 기다리면 광고 하나가 방 전체를 멈춘다. 페이즈 전환은 서버 타이머가 일으키므로 그때마다 배너를 다시 부르면 사용자 동작 없는 광고 새로고침(정책 위반)이 된다. 대가: 경기당 전면 광고 기회가 1~2번으로 줄어든다
 | ADR-38 | 정해진 조건이면 기록과 상관없이 꼴찌로 보내는 규칙(10초세기의 탈락, 처음에는 어려움만이었고 M5-73부터 보통도. M5-92에서 10초세기 탈락은 없앴고 장치는 남겼다)은 `ParallelRules`의 선택 훅 `eliminated`와 `RankEntry.eliminated`로 두고, `rankByValue`가 rank = 인원 수(0점)로 매긴다. 표시용 선택 필드라 `PROTOCOL_VERSION`은 그대로 (SPEC M10-26, Q94) | 오차를 아주 큰 값으로 바꾸기만 하기(동점자가 높은 쪽 점수를 받아 공동 꼴찌도 점수를 받는다), `PROTOCOL_VERSION` 올리기 | 탈락은 0점이어야 한다 (사용자 결정). 못 끝낸 사람(`rankByFinish`)과 같은 예외라 점수 계산은 `roundScores` 그대로다. 이전 클라이언트는 `eliminated`를 버려도 서버가 정한 순위·점수는 맞고 글자만 "오차"로 보여 주므로, 열린 화면을 모두 끊는 버전 올리기는 치를 값이 아니다 (ADR-18과 같은 판단, 사용자 결정) |
-| ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)에는 정적 `/`를 그대로 줘서 두 언어 미리보기를 지킨다 |
+| ADR-39 | `/`의 언어 이동은 **Worker가 쿠키 → `Accept-Language`로 302**를 보낸다 (SPEC M10-16·Q88). 고른 언어는 localStorage에 더해 쿠키에도 적는다 | 브라우저 이동만 두기(정적 `/` + `RootRedirect`): 사람은 빈 페이지를 한 번 더 거치고, 언어가 늘면 언어 없는 화면을 Worker가 언어별로 줄 방법이 없다. 판단할 수 없는 요청(쿠키·`Accept-Language` 없음)은 `/en`에 302, 링크 미리보기 봇(User-Agent)에만 정적 `/`를 줘서 두 언어 미리보기를 지킨다 (M10-50. 처음에는 판단할 수 없으면 모두 정적 `/`였는데 애드센스가 "가치가 별로 없는 콘텐츠"로 거절했다. 정적 `/`에 홈 내용을 채우는 안은 홈을 두 루트 레이아웃이 같이 쓰게 나눠야 해서 접었다) |
 | ADR-40 | 남의 선택에 따라 순위가 갈리는 판형 게임(눈치 숫자)은 `BoardRules`의 선택 훅 **`settle`**(모두의 play를 한꺼번에 받아 사람마다 결과)로 둔다. 훅이 없는 게임은 사람마다 `result` 그대로이고, 서버와 로컬 루프는 같은 `boardEntries`로 채점한다 (SPEC M5-61) | `result`에 다른 참가자의 play를 함께 넘기기(기존 판형 4종 시그니처가 모두 바뀜), 눈치 숫자를 B형으로(숫자 하나 고르는 게임에 틱 타이머·비용) |
 | ADR-41 | 눈치 숫자(SPEC M5-63)의 가리기는 `action1`(Space·J)로 받고 매니페스트 `input.touchButtons: false`로 터치 A 버튼을 끈 채 씬이 가리기 버튼을 그린다. 결과 글은 metric `number`(숫자 그대로)와 게임 문구 `eliminatedLabel`·`noPlayLabel`(없으면 "탈락")로 낸다 (2026-12-01 사용자 결정) | 씬이 Phaser 키보드를 직접 읽기(모든 게임이 `ctx.input`으로 받는 구조에서 벗어남), 터치 A 버튼을 가리기로 쓰기(씬 버튼과 둘), 게임 i18n에 표시 함수 두기(게임 문구가 문자열만 담는 구조가 바뀜) |
 | ADR-42 | "모두 끝나면 N초 뒤 종료"는 매니페스트 `allDoneEndSec` + 판형 선택 훅 `done` + `match.finishRoundAfter` 한 곳으로 두고, 당길 때는 `state.endsAt`만 바꾼다. 원래 종료 시각은 `match.playEndsAt`에 따로 둔다. 메시지 모양은 그대로라 `PROTOCOL_VERSION`도 그대로 (SPEC M5-69) | 게임마다 runner에 지연 타이머, `round.endsAt`을 다시 보내기, lane `finishEarly`처럼 바로 끝내기만 | 블록 굴리기 말고도 "먼저 도착" 게임이 쓸 수 있게 값 하나로 켠다. `round.endsAt`을 바꾸면 씬이 다시 만들어지고(GameStage가 그 값에 묶임) 수의 기준 시각이 흔들린다. 이전 클라이언트는 막대가 원래 마감을 보여 줄 뿐 진행은 서버가 하므로 깨지지 않는다 |
 | ADR-43 | 키 재설정 화면을 두지 않고 **기본 키 두 벌**(화살표·WASD, 스페이스·J, K·왼쪽 Shift)로 대신한다 (SPEC M7-8, 2026-12-02 사용자 결정) | 설정 창에서 방향·A·B 키 재설정 | 게임마다 쓰는 키가 1~3개라 두 벌이면 한 손(왼손·오른손)으로 다 할 수 있고, 키를 `KeyboardEvent.code`(물리 위치)로 읽어 자판 배열이 달라도 자리가 같다. 재설정은 저장·충돌 처리와 게임 안내 문구("스페이스")가 실제 키와 어긋나는 문제를 함께 만든다. 요청이 생기면 `KeyBindings`를 넘기는 자리(`createKeyboardInput`)가 이미 있다 |
-| ADR-44 | 게임 숨김·공개 상태는 `manifest.status`를 고쳐 **배포로만** 바꾼다. 배포 없이 KV로 바꾸는 원격 설정(게임 `status`·지역별 노출, 옛 SPEC M5-7)은 두지 않는다 (2026-12-02 사용자 결정) | `FLAGS` KV에 숨김 목록을 두고 서버·웹 로비가 실행 중에 읽기 | 숨기는 일은 develop 푸시 → CI 배포로 몇 분이면 된다. 웹이 정적 내보내기라 KV로 옮기면 프로토콜(`welcome`에 목록, `PROTOCOL_VERSION`)·웹 로비·정적 소개 페이지 처리가 함께 바뀌고, 지역별 노출은 쓸 사례가 없다. 방 생성 차단은 킬 스위치(M7-3)가 따로 맡는다 |
+| ADR-44 | **(값은 ADR-52의 `modes`로 바뀜, 배포로만 바꾼다는 결정은 그대로)** 게임 숨김·공개 상태는 `manifest.status`를 고쳐 **배포로만** 바꾼다. 배포 없이 KV로 바꾸는 원격 설정(게임 `status`·지역별 노출, 옛 SPEC M5-7)은 두지 않는다 (2026-12-02 사용자 결정) | `FLAGS` KV에 숨김 목록을 두고 서버·웹 로비가 실행 중에 읽기 | 숨기는 일은 develop 푸시 → CI 배포로 몇 분이면 된다. 웹이 정적 내보내기라 KV로 옮기면 프로토콜(`welcome`에 목록, `PROTOCOL_VERSION`)·웹 로비·정적 소개 페이지 처리가 함께 바뀌고, 지역별 노출은 쓸 사례가 없다. 방 생성 차단은 킬 스위치(M7-3)가 따로 맡는다 |
 | ADR-45 | 회원(M8)보다 먼저 **판 기록용으로 D1을 도입**하고(SPEC M7-21), 스키마·마이그레이션은 **Drizzle**로 쓴다. 이용 통계(Analytics Engine)는 익명 사건 집계로 그대로 둔다 | 플레이어별 기록을 Analytics Engine에 넣기(고칠 수 없어 사람·판 단위 조회가 불편하고 3개월 뒤 사라짐), SQL 파일 + 문자열 쿼리(의존성은 없지만 칼럼 오타를 타입 검사로 못 잡고 M8의 Better Auth가 어차피 Drizzle을 쓴다) | 사람·판 단위 기록과 조회가 필요(2026-12-02 사용자 요청), 나중에 회원 전적으로 그대로 이어진다 |
 | ADR-46 | lane 상대 그리기를 **보낸 쪽 시각(걸음 번호) 축 + 사람별 자동 조절 지연**으로 바꾼다. `LaneFrame.past`(스냅샷 둘과 공통 비율)를 `others`(사람별 앞뒤 몸과 비율)로 바꾸고, 서버·메시지·규칙은 그대로 둔다 (SPEC M5-76) | 보간 여유만 늘리기(고정 지연: 유선에 맞추면 모바일에서 멈춤 52%, 모바일에 맞추면 모두 300ms 늦음), 상대용 시계를 따로 두기(ADR-35의 시계 하나 원칙을 깸), 서버가 입력을 틱마다 쓰기(서버 입력 버퍼 방식, 내 점프가 다시 고쳐짐: ADR-31), 외삽(방향을 바꿀 때마다 순간이동), 전송 주기 변경(비용만 늘거나 증상 모양만 바뀜), UDP(브라우저는 WebRTC·WebTransport뿐이고 DO는 WebSocket만 받는다. Realtime SFU DataChannel은 브라우저끼리만 오가 보여 주기용 경로를 따로 둬야 한다. TCP 묶임은 줄지만 0걸음·6걸음 반복은 그대로라 근본 해결이 아니다) | lane 스냅샷의 상대 몸은 그 시각이 아니라 서버가 받은 걸음까지의 몸인데 보낸 시각 축으로 보간해, 업로드 흔들림이 20Hz 묶음 경계에서 0걸음·6걸음으로 그대로 보였다 (2026-12-03 staging 실측: 모바일 스냅샷의 12~26%, 실측 재생에서 상대 멈춤 프레임 7~14%). 업계 방식(카트라이더의 송신 시각, Unity·Mirror의 보간 지연 자동 조절)과 같다. 실측 재생에서 멈춤 0.7~1.3%, 대가는 상대가 40~90ms 더 늦게 보이는 것 |
 | ADR-47 | 게임 형태를 **큰 묶음 둘**(문제 풀이형 `solve`: 문제열형·판형 / 실시간형 `live`: 한 무대형·각자 진행형)로 정리한다. `GameKind` 네 값은 그대로 두고 `GameGroup`·`gameGroup()`을 더해, 묶음으로 갈리는 판단(카운트다운 준비 화면, `tickRate` 허용)을 한 곳에 모은다. 문서·주석의 "A형·A형 판형·B형·사람마다 진행"은 새 이름으로 바꾸고, SPEC 기록과 이 표의 지난 ADR은 그때 용어로 둔다 (SPEC M5-84) | 네 형태를 평평하게 두기(지금까지), `kind` 값 자체를 `solve-*`·`live-*`로 바꾸기, 화면의 "방식" 문구도 두 묶음으로 줄이기 | 실제 분기는 대부분 두 묶음으로 갈리는데 그 판단이 "realtime 또는 lane" 조건으로 여기저기 흩어져 있었고, "A형 판형"·"사람마다 진행"처럼 기준이 다른 이름이 섞여 판형이 A형 밑인지 같은 높이인지 헷갈렸다. kind 값을 바꾸면 매니페스트·계약 테스트·템플릿·`new:game` 인자가 모두 바뀌는데 얻는 것이 없다. 화면 문구는 플레이 방법을 알려 주는 정보라 네 개를 유지한다 (2026-12-04 사용자 결정) |
@@ -1010,6 +1024,9 @@ apps/web/
 | ADR-49 | 게임 캔버스 비율을 매니페스트 **`stageAspect`**(`"9:16"` 기본, `"3:4"`)로 고를 수 있게 하고, 땅따먹기만 3:4(720×960)로 그린다 (뒤에 파이프 연결·도형 맞추기도 3:4, SPEC M5-90·M5-93). 3:4 틀은 남는 공간의 너비·높이 중 작은 쪽에 맞춘다. 홈의 작은 그림은 비율을 지켜 넣고 남는 곳을 무대색으로 채운다 (SPEC M5-86, 2026-12-05 사용자 결정, B안) | 판 간격·여백만 줄이기(A안, 칸 +7%), 모든 게임을 3:4로(다른 게임 배치·스크린샷·숫자패드 자리를 다 다시 잡아야 한다) | 폰 실측(2026-12-05)에서 9:16 틀이 높이에 맞춰 화면 너비의 81%만 쓰고 아래 1/4이 비어, 6×6 칸이 약 35pt(8×8 약 26pt)로 누르기 작았다. 3:4는 너비를 다 써 2명 폰 화면 E2E에서 칸 약 55px. 대가: 세로가 긴 화면(주소창이 없는 앱 등)에서는 틀 위아래가 남고, 3:4 게임은 화면 아래 터치 버튼을 둘 자리가 좁다 (땅따먹기는 터치 버튼 없음) |
 | ADR-50 | 이모지 반응은 **로비·라운드 결과(공개 구간 포함)·최종 결과에서만** 주고받고(`REACTION_PHASES`, 서버가 판정), 받은 반응은 **보낸 사람 자리 줄(로비 참가자, 결과표)의 닉네임 오른쪽**에 띄운다(시상대는 캐릭터 오른쪽 위). 그림은 유니코드 대신 제작 그림 8종(시안 C 낙서 손그림), id `like`·`clown`은 `tease`·`smirk`로 바꾸고 `PROTOCOL_VERSION` 11 (SPEC M7-14, Q30, 2026-12-06 사용자 결정) | 경기 네 페이즈 모두 허용(M3-11), 웹에서만 바를 숨기기, 화면 위쪽 알약 표시 유지, id는 그대로 두고 그림만 바꾸기 | 플레이 중 반응은 게임 화면을 가리고 집중을 깨며 DO 메시지만 늘린다. 웹에서만 숨기면 직접 보내는 클라이언트에는 그대로 퍼진다. 누가 보냈는지 자리에서 바로 보여야 놀리는 맛이 난다. 공개 구간은 게임 화면이 떠 있어 줄이 없으므로 그때와 1인 결과만 위쪽에 띄운다. id를 그대로 두면 이름과 그림 뜻이 어긋난다. 대가: 구버전 클라이언트는 `upgradeRequired`로 새로고침해야 한다 |
 | ADR-51 | 오늘의 도전은 **방·DO 없이 HTTP API + D1**로 하고, 기록 판은 시작 때 서명 토큰을 주고 완주 때 **수 목록을 서버가 다시 둬서** 완주를 확인하며 시간은 서버 시각 차이로 잰다. 그날의 게임·시드는 첫 요청 때 D1에 고정한다 (SPEC M10-9, Q86, 2026-12-11 사용자 결정) | DO로 수마다 실시간 검증(방 하나를 혼자 쓰는 셈이라 DO 요청·시간이 과금된다), 최소 시간 미달 기록 빼기, 게임·시드를 공식으로만 계산(게임을 더하면 순서가 통째로 다시 짜인다) | 판형 규칙이 결정적 순수 함수라 수 목록만 있으면 서버가 같은 결과를 낸다. 시간은 서버 시각이라 브라우저 값을 믿지 않는다. D1 고정은 읽기 1번이 늘지만 순서가 이어지고 특정 날을 미리 정할 수 있다. 대가: 수 사이 시간은 보지 않아 봇·미리 외운 풀이를 막지 못한다 |
+| ADR-52 | 게임을 할 수 있는 곳을 매니페스트 **`modes`**(`"room"`·`"daily"`, 없으면 방만)로 두고, 오늘의 도전 순환(`DAILY_GAMES`)도 이 값에서 만든다. `status`(stable·beta·hidden)와 숨김 환경값(`HIDDEN_GAMES`·`HOCADE_HIDDEN_GAMES`)은 없앤다. 게임을 내릴 때는 `modes: []` (SPEC M10-49, 2026-12-12 사용자 결정) | `status`에 `"daily"` 값 더하기, `rooms: false` 같은 불리언, `DAILY_GAMES` 목록을 따로 두고 테스트로 맞추기, `hidden`을 남겨 오늘의 도전에도 적용 | `status`와 섞으면 공개 단계와 할 수 있는 곳이 한 값에 겹친다. 목록을 두 곳에 두면 같은 사실을 두 번 적는다. `hidden`의 "로컬·E2E에서만 보임"은 게임을 테스트까지 다 마친 뒤 배포하는 방식에서 쓸 일이 없고, 남겨 두면 공개 전 게임이 오늘의 도전에는 그대로 나오는 빈틈이 생긴다. `beta`·`stable`은 읽는 코드가 없었다. 대가: 로컬에서 방에 넣어 보려면 `modes`를 바꿔야 한다 (데모 페이지 `/dev/<id>`는 그대로) |
+| ADR-53 | 몸이 닿는 판정이 있지만 몸끼리 막거나 밀지 않는 실시간 게임(폭탄 돌리기)은 **각자 진행형(`lane`)을 넓혀** 만든다. 이동은 lane 그대로(사람마다 자기 입력 순서, 내 몸은 서버가 고치지 않음)이고, 닿음(폭탄 넘김)은 **넘긴 사람 화면 기준**으로 브라우저가 먼저 보여 주고 서버가 그 사람이 보던 시점의 몸 기록·거리로 검증해 확정한다 (검증 시간 상한 임시 0.5초, SPEC Q138). 받는 사람에게 생기는 효과(속도)는 앞섬 한도 뒤의 미래 걸음부터 적용하고 그 사이는 연출(날아가는 폭탄)로 가린다. 새 세부 형태를 두지 않고 `LaneRules` 선택 훅으로 넓힌다(공유 사건 ADR-36과 같은 방식). 훅(`touch`, `world`의 참가자, `emit`·`touch`의 도착 걸음)·프로토콜(`input.c`, `PROTOCOL_VERSION` 12)·서버 몸 기록은 §5.3b·§7.1 (SPEC M5-103·M5-104, RESEARCH §10) | A 한 무대형(서버 권위 + 예측 + 되감기, ADR-28), C 다툼은 서버 판정 + 모두에게 50ms 입력 지연(Rematch 넷코드 2.0), 롤백, 락스텝, 새 세부 형태 | 목표(SPEC Q138)의 "내 몸 고쳐짐 0번"을 구조로 맞추는 방식은 내 몸을 내 입력만으로 진행하는 것뿐이다. A·C는 서버 틱 기준이라 입력 줄이 비면 고쳐지고(C는 개발사도 0이 아니라고 밝힘), 롤백은 인원이 많으면 상대가 튀고, 락스텝은 누른 뒤 왕복만큼 늦다. 이동·그리기는 staging에서 다듬은 lane(ADR-31·35·46)을 그대로 쓴다. "행동한 사람 우선 + 서버 검증"은 Roblox·Photon Shared 모드·Valve 되감기 한도와 같은 업계 방식이다. 전송은 DO WebSocket 그대로다 (WebTransport는 Workers가 지원하지 않고, Realtime DataChannel은 서버가 끝이 될 수 없다). 대가: 받는 사람 쪽에서 "피했는데 받음"이 시간 상한 안에서 생기고, 클라이언트 주장을 받으므로 서버 검증(거리·시점·이동 속도)이 판정을 지킨다. 2026-12-12 사용자 결정 |
+| ADR-54 | 캐릭터 밑 닉네임은 공용 씬 UI `packages/games/_ui/nameTags.ts`(`place`·`endFrame`)로 두고 미로탈출·인내의 계단·폭탄 돌리기 `scene.ts`가 쓴다 (SPEC M5-107) | 게임마다 복사, `packages/shared`에 두기, React가 캔버스 위에 그리기 | 세 게임이 같은 모양·겹침 규칙(내 이름 맨 위, Q141)을 써야 하고 다음 게임도 두 줄로 붙인다. `packages/shared`는 Phaser를 import할 수 없고(ADR-19와 같은 이유), 캐릭터 위치는 프레임마다 바뀌어 React state에 넣지 않는다. 이름 줄이기(`shortNickname`)만 순수 함수라 `packages/shared/nickname.ts`에 둔다 |
 
 ---
 

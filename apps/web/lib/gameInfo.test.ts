@@ -1,39 +1,38 @@
 // M6-4: 소개 페이지에 싣는 게임과 그 정보
 import { games } from "@hocade/games";
-import { type GameRegistry, selectableGames } from "@hocade/shared";
+import { type GameRegistry, gameModes, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  SHOW_HIDDEN_GAMES,
-  gameFacts,
-  gameShotSrc,
-  gameThumbSrc,
-  manifestOf,
-  publicGameIds,
-} from "./gameInfo";
+import { gameFacts, gameShotSrc, gameThumbSrc, manifestOf, publicGameIds } from "./gameInfo";
 import { LOCALES } from "./i18n/locale";
 import sizes from "../public/games/sizes.json";
 
-/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
-const withHidden: GameRegistry = {
+/** 방에 나오는 등록 게임 (modes에 "room"). 내린 게임은 빠진다 (아래 retired로 확인) */
+const ROOM_IDS = Object.entries(games)
+  .filter(([, g]) => gameModes(g.manifest).includes("room"))
+  .map(([id]) => id);
+
+/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 */
+const withOthers: GameRegistry = {
   ...games,
-  "hidden-game": {
+  "daily-only": {
     ...games.gugudan,
-    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+    manifest: { ...games.gugudan.manifest, id: "daily-only", modes: ["daily"] },
+  },
+  retired: {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "retired", modes: [] },
   },
 };
 
 describe("publicGameIds", () => {
-  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돈다 — 배포 빌드만 false다
-  it("플래그가 켜져 있으면 등록된 게임이 모두 실린다", () => {
-    expect(SHOW_HIDDEN_GAMES).toBe(true);
-    expect(publicGameIds()).toEqual(Object.keys(games));
+  it("방 경기에 나오는 게임이 등록 순서대로 실린다", () => {
+    expect(publicGameIds()).toEqual(ROOM_IDS);
   });
 
-  it("숨긴 게임은 플래그를 켜면 실리고, 끄면 빠진다 (배포 빌드, M5-28)", () => {
-    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
-    expect(Object.keys(selectableGames(withHidden, false))).toEqual(Object.keys(games));
+  it("오늘의 도전 전용 게임과 내린 게임은 소개 페이지에 싣지 않는다 (SPEC M10-49)", () => {
+    expect(Object.keys(selectableGames(withOthers))).toEqual(ROOM_IDS);
   });
 });
 
@@ -51,6 +50,12 @@ describe("gameFacts", () => {
   it("난이도가 하나뿐인 게임도 그대로 돌려준다 (화면이 '없음'으로 보여 준다)", () => {
     expect(gameFacts(games["patience-stairs"].manifest).difficulties).toEqual(["normal"]);
     expect(gameFacts(games["patience-stairs"].manifest).kind).toBe("lane");
+  });
+
+  it("난이도는 방에서 고를 수 있는 것만 싣는다 (매우 어려움은 오늘의 도전 전용, SPEC Q130)", () => {
+    expect(games["block-roll"].manifest.difficulties).toContain("very-hard");
+    expect(gameFacts(games["block-roll"].manifest).difficulties).toEqual(["normal", "hard"]);
+    expect(gameFacts(games["shape-fit"].manifest).difficulties).toEqual(["normal", "hard"]);
   });
 });
 

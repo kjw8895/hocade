@@ -69,8 +69,11 @@ test("브라우저 언어가 한국어면 / 는 /ko 로 간다", async ({ page }
   await expect(page).toHaveURL(/\/ko$/);
 });
 
-// M10-16: `/`는 Worker가 고른 언어(쿠키) → Accept-Language 순으로 바로 302. 판단할 수 없으면 정적 `/`
-test("/ 는 Worker가 302로 바로 보낸다, 언어를 알 수 없으면 정적 페이지", async ({ request }) => {
+// M10-16: `/`는 Worker가 고른 언어(쿠키) → Accept-Language 순으로 바로 302.
+// M10-50: 판단할 수 없으면 /en, 링크 미리보기 봇만 정적 `/`
+test("/ 는 Worker가 302로 바로 보낸다, 언어를 알 수 없으면 /en, 미리보기 봇은 정적 페이지", async ({
+  request,
+}) => {
   for (const [headers, location] of [
     [{ "Accept-Language": "ko-KR,ko;q=0.9" }, "/ko"],
     [{ "Accept-Language": "en-US,en;q=0.9,ko;q=0.8" }, "/en"],
@@ -81,8 +84,17 @@ test("/ 는 Worker가 302로 바로 보낸다, 언어를 알 수 없으면 정�
     expect(res.headers()["location"]).toBe(location);
   }
   const plain = await request.get("/", { headers: { "Accept-Language": "" }, maxRedirects: 0 });
-  expect(plain.status()).toBe(200);
-  expect(await plain.text()).toContain('property="og:title"');
+  expect(plain.status()).toBe(302);
+  expect(plain.headers()["location"]).toBe("/en");
+  const bot = await request.get("/", {
+    headers: {
+      "Accept-Language": "",
+      "User-Agent": "facebookexternalhit/1.1;kakaotalk-scrap/1.0;",
+    },
+    maxRedirects: 0,
+  });
+  expect(bot.status()).toBe(200);
+  expect(await bot.text()).toContain('property="og:title"');
 });
 
 test("홈에서 English를 고르면 한국어 브라우저여도 / 가 /en 으로 간다", async ({

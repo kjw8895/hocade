@@ -36,6 +36,11 @@ declare global {
       daily?: () => unknown;
       /** 오늘의 도전: 수 하나 넣기 (E2E가 같은 시드로 계산한 정답을 넣는다) */
       dailyMove?: (a: unknown) => void;
+      oneStroke?: () => unknown;
+      circleDraw?: () => unknown;
+      greenLight?: () => unknown;
+      bombPass?: () => unknown;
+      sprint?: () => unknown;
     };
   }
 }

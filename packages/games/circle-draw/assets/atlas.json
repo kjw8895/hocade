@@ -1,0 +1,252 @@
+{
+  "frames": {
+    "p0-hold": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p1-hold": {
+      "frame": {
+        "x": 116,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p2-hold": {
+      "frame": {
+        "x": 232,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p3-hold": {
+      "frame": {
+        "x": 348,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p4-hold": {
+      "frame": {
+        "x": 464,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p5-hold": {
+      "frame": {
+        "x": 580,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p6-hold": {
+      "frame": {
+        "x": 0,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p7-hold": {
+      "frame": {
+        "x": 116,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p8-hold": {
+      "frame": {
+        "x": 232,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p9-hold": {
+      "frame": {
+        "x": 348,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p10-hold": {
+      "frame": {
+        "x": 464,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    },
+    "p11-hold": {
+      "frame": {
+        "x": 580,
+        "y": 152,
+        "w": 112,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 148
+      }
+    }
+  },
+  "meta": {
+    "image": "atlas.svg",
+    "size": {
+      "w": 696,
+      "h": 304
+    },
+    "scale": "1"
+  }
+}

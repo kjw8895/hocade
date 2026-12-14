@@ -59,7 +59,7 @@ flowchart TB
 
 | 경로 | 처리 | 캐시 |
 |---|---|---|
-| `/` | Worker(`run_worker_first`) → 쿠키 `hocade_lang` → `Accept-Language` 순으로 `/ko`·`/en`에 302. 둘 다 없으면 Static Assets의 `/`(브라우저에서 보내는 빈 페이지) (ARCHITECTURE §11.4, SPEC M10-16) | 302는 캐시 안 함 (`no-store`, `Vary: Cookie, Accept-Language`) |
+| `/` | Worker(`run_worker_first`) → 쿠키 `hocade_lang` → `Accept-Language` 순으로 `/ko`·`/en`에 302. 둘 다 없으면 `/en`에 302, 링크 미리보기 봇(User-Agent)에만 Static Assets의 `/`(브라우저에서 보내는 빈 페이지) (ARCHITECTURE §11.4, SPEC M10-16·M10-50) | 302는 캐시 안 함 (`no-store`, `Vary: Cookie, Accept-Language, User-Agent`) |
 | `/ko`, `/en`, `/[lang]/*`, `/_next/*`, 이미지 | Static Assets (언어마다 HTML 한 벌) | 엣지 캐시, 해시 파일은 1년 |
 | `/` + 코드 문자 31자 중 4자리 (방 짧은 주소, 예: `/K7QM`, 소문자 허용) | Worker → `room.html` 셸 반환 (`X-Robots-Tag: noindex`) | 캐시 안 함 |
 | 그 밖에 정적 파일에 없는 주소 | Worker → `404.html`을 404로 반환 | — |
@@ -86,7 +86,7 @@ flowchart TB
 - `wrangler.jsonc`에는 `env.staging`과 `env.prod`가 있다. 루트 설정(이름 `hocade`)은 로컬 개발·테스트용이고 `--env` 없이 배포하지 않는다
 - 비밀값(HMAC 키, OAuth 시크릿, Sentry DSN)은 `wrangler secret`으로 환경별 등록. 레포에 커밋 금지
 - 비밀값 이름은 `wrangler.jsonc`의 `secrets.required`에 루트와 `env.staging`·`env.prod` **모두** 적는다 (환경에 상속되지 않고, `wrangler types`가 이 목록으로 `Env`를 만든다). 값은 로컬 `apps/server/.dev.vars`(커밋 안 함), 서버 테스트는 `vitest.config.ts`의 바인딩, E2E는 `playwright.config.ts`의 `wrangler dev --var`로 넣는다. Turnstile은 로컬·CI에서 Cloudflare가 공개한 "항상 통과" 테스트 키를 쓰고 (E2E의 방 생성은 실제 siteverify를 부르므로 네트워크가 필요하다, SPEC Q41), 사이트 키(공개값)는 GitHub 환경(`staging`·`prod`)별 변수 `TURNSTILE_SITE_KEY`를 빌드에 넘긴다 (`deploy.yml`, `deploy-production.yml`)
-- 공개값(`vars`)도 환경에 상속되지 않아 세 곳에 모두 적는다. 지금은 `HIDDEN_GAMES` 하나다 — `manifest.status: "hidden"`인 게임을 로비 선택지·무작위 후보에 넣을지 (루트 `show`, staging·prod `hide`, ARCHITECTURE §5.1). 웹은 같은 일을 빌드 환경변수 `HOCADE_HIDDEN_GAMES`로 한다 (`next.config.ts`, 배포 워크플로가 `"false"`를 준다)
+- 공개값(`vars`)도 환경에 상속되지 않아, 더하면 세 곳에 모두 적는다. 지금은 없다 (게임 숨김 `HIDDEN_GAMES`·`HOCADE_HIDDEN_GAMES`는 SPEC M10-49에서 매니페스트 `modes`로 바꾸며 없앴다, ARCHITECTURE §5.1)
 - 애드센스 스크립트는 웹 빌드 환경변수 `HOCADE_ADS`로 넣는다 (`next.config.ts`, 기본 끔). production 워크플로만 `"true"`, staging은 `"false"`. 스크립트가 `<head>`에 정적으로 박혀야 소유권 확인이 되므로 실행 중에 켜고 끄지 않는다 — 광고 노출 여부·빈도는 KV 원격 설정이 맡는다 (SPEC M6-14, ADR-32). `ads.txt`는 `apps/web/public/`에 있어 모든 환경에 나간다
 - 요청 제한(`ratelimits`, Rate Limiting 바인딩)도 환경에 상속되지 않아 루트와 `env.staging`·`env.prod`에 모두 적는다. `namespace_id`는 계정 안에서 공유되므로 환경마다 다르게 둔다 (방 생성 로컬 1001·staging 2001·prod 3001, 방 조회 로컬 1002·staging 2002·prod 3002, `/ws` 접속 로컬 1003·staging 2003·prod 3003)
 
@@ -378,7 +378,7 @@ Search Console의 국가 타겟 설정은 없어졌다(2022). 언어·지역 신
 | 주소 | 색인 | 방법 |
 |---|---|---|
 | `/en`, `/ko`, `/[lang]/games`, `/[lang]/games/<id>`, `/[lang]/for/<용도>`, `/[lang]/privacy`, `/[lang]/terms` | **함** | sitemap에 싣는다 (언어 2 × (홈 + 목록 + 공개 게임 수 + 용도 4 + 정책 2), `app/sitemap.ts`). canonical은 `https://hocade.com`의 같은 주소, hreflang ko·en·x-default(`/en`), OG·Twitter 카드 (`lib/seo.ts`의 `pageMetadata`) |
-| `/` | sitemap에 넣지 않음 | Worker가 쿠키·`Accept-Language`로 `/ko`·`/en`에 302 (SPEC M10-16). 언어를 알 수 없는 요청에는 브라우저에서 보내는 빈 페이지(SPEC Q61). hreflang으로 `/en`을 x-default로 알린다. 공유 미리보기(OG)는 그 빈 페이지에 있고 두 언어를 함께 적는다 |
+| `/` | sitemap에 넣지 않음 | Worker가 쿠키·`Accept-Language`로 `/ko`·`/en`에 302 (SPEC M10-16). 언어를 알 수 없는 요청(검색·광고 크롤러 포함)은 `/en`에 302, 링크 미리보기 봇에만 브라우저에서 보내는 빈 페이지 (SPEC M10-50). hreflang으로 `/en`을 x-default로 알린다. 공유 미리보기(OG)는 그 빈 페이지에 있고 두 언어를 함께 적는다 |
 | 방 `/K7QM`, `room.html` | 안 함 | Worker가 `X-Robots-Tag: noindex` (§2), 페이지 메타 noindex. 초대 링크 미리보기(OG)는 있다 — 언어가 없어 두 언어를 함께 적는다 (SPEC M10-1) |
 | 데모 `/dev/*` | 안 함 | production 빌드에 없다 |
 | staging·preview·prod의 `*.workers.dev` | 안 함 | `apps/web/public/_headers`의 `https://:version.:subdomain.workers.dev/*` 규칙이 정적 응답에 `X-Robots-Tag: noindex`를 단다 (Worker가 만드는 응답에는 붙지 않는다). prod workers.dev는 canonical도 `hocade.com`을 가리킨다 (M6-6) |

@@ -31,7 +31,7 @@
   "daily": {
     "title": "Daily Challenge",
     "pageTitle": "Daily Challenge · hocade",
-    "description": "Solve the same hard puzzle as everyone else each day and race for the fastest time. Only your first try of the day counts.",
+    "description": "Solve the same very hard puzzle as everyone else each day and race for the fastest time. Only your first try of the day counts.",
     "play": "Play",
     "nextIn": "Next challenge in {time}",
     "empty": "No one has finished yet. Be the first.",
@@ -53,7 +53,7 @@
     "noRecordToday": "No record today. Try again tomorrow.",
     "practiceDone": "Practice time. It doesn't go on the ranking.",
     "submitting": "Checking your record…",
-    "withFriends": "Create a room with friends",
+    "leave": "Leave",
     "me": "(you)",
     "error": {
       "network": "Couldn't reach the server. Please try again shortly.",
@@ -87,6 +87,7 @@
   "nickname": {
     "label": "Nickname",
     "submit": "Join",
+    "cancel": "Cancel",
     "empty": "Please enter a nickname.",
     "tooLong": "Use {max} characters or fewer.",
     "invalidChars": "Some of those characters aren't allowed.",
@@ -212,7 +213,8 @@
   "difficulty": {
     "easy": "Easy",
     "normal": "Normal",
-    "hard": "Hard"
+    "hard": "Hard",
+    "very-hard": "Very hard"
   },
   "game": {
     "random": "Random",
@@ -400,6 +402,59 @@
         "Everyone solves the same board on their own. Hard has a bigger shape and more pieces",
         "You have 90 seconds. Once everyone finishes, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't finish in time ties for last"
+      ]
+    },
+    "one-stroke": {
+      "summary": "Draw one line from the start through every open cell.\nThe first to finish wins.",
+      "rules": [
+        "Visit every open cell exactly once. The line can end anywhere",
+        "Drag to draw, tap a visited cell to undo back to it. On a keyboard, arrow keys draw one cell at a time",
+        "Everyone solves the same board on their own. Normal is 5×5, Hard is 6×6",
+        "You have 60 seconds. Once everyone finishes, the round ends 5 seconds later",
+        "Equal times share the rank. Anyone who doesn't finish in time ties for last"
+      ]
+    },
+    "circle-draw": {
+      "summary": "Draw one circle around the X in the middle.\nThe roundest circle wins.",
+      "rules": [
+        "Go all the way around the X. Drawing smaller than the X scores 0%. If your line touches the X, it turns red",
+        "You get one try. Lifting your finger or mouse submits the circle",
+        "Close the circle where you started. A big gap costs points",
+        "Roundness is measured to 0.1%. Missing the X or not making a full loop scores 0%",
+        "You have 15 seconds. Once everyone has drawn, the round ends 3 seconds later and everyone's circle is shown one by one",
+        "Equal scores share the rank. Anyone who doesn't draw ties for last"
+      ]
+    },
+    "green-light": {
+      "summary": "Wait on red and press the moment the bottom light turns green.\nThe fastest average reaction over five tries wins.",
+      "rules": [
+        "Press as soon as the bottom light turns green. Space on a keyboard, or tap anywhere on a touch screen",
+        "Before green you may see fakes: yellow, a red blink, red and yellow together, or a screen flash. Pressing before green is a foul for that try",
+        "Under 0.1 seconds counts as pressing early and is a foul. If you don't press within 1 second of green, it counts as 1 second",
+        "Everyone gets the same signals and plays five tries on their own. Fouls and late presses count as 1 second in the average",
+        "You have 45 seconds. Once everyone finishes, the round ends 2 seconds later",
+        "Averages equal to the millisecond share the rank"
+      ]
+    },
+    "bomb-pass": {
+      "summary": "Touch someone while holding the bomb to pass it.\nWhoever holds it when it blows comes last.",
+      "rules": [
+        "There is only one bomb. A random player starts with it",
+        "The bomb blows after 30 seconds. The timer hides at 10 seconds left",
+        "Touch to pass. You cannot pass it straight back for 0.8 seconds",
+        "The holder moves a little faster",
+        "The holder comes last when it blows. Everyone else ties for first"
+      ]
+    },
+    "sprint": {
+      "summary": "Mash the button to run down your lane.\nFirst to cross the finish line wins.",
+      "rules": [
+        "Everyone starts on the same line, one lane each",
+        "Every tap speeds you up. Stop tapping and you slow down",
+        "Holding the button down does nothing",
+        "The track is 60 m and you have 30 seconds",
+        "Crossing at the same moment is a tie",
+        "If you don't finish in time, going farther ranks you higher"
       ]
     }
   },

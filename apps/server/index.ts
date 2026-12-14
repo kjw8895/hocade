@@ -1,5 +1,5 @@
 // Worker 진입 파일: 핸들러(default)와 DO 클래스만 export한다. 다른 값을 export하면 workerd가 시작하지 못한다
-import { checkNickname, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
+import { checkNickname, FALLBACK_LOCALE, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
 import { handleDailyFinish, handleDailyLookup, handleDailyStart, purgeOldDaily } from "./daily";
 import { purgeOldMatches } from "./matchLog";
@@ -106,25 +106,33 @@ async function serveNotFound(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * 링크 미리보기 봇 (SPEC M10-50). 이 봇들만 정적 `/`의 두 언어 미리보기(OG)를 받는다.
+ * 검색·광고 크롤러는 넣지 않는다: 언어를 모르면 `/en`으로 보내 내용이 있는 홈을 보게 한다
+ */
+const PREVIEW_BOT =
+  /kakaotalk-scrap|kakaostory-og-reader|facebookexternalhit|twitterbot|slackbot|discordbot|telegrambot|linkedinbot|whatsapp|skypeuripreview|microsoftpreview|iframely|embedly/i;
+
+/**
  * `/` → 고른 언어(쿠키) → 브라우저 언어(Accept-Language) 순으로 `/ko`·`/en`에 302 (SPEC M10-16·Q88).
- * 둘 다 없으면(공유 미리보기 스크래퍼 등) 정적 `/`를 그대로 준다: 두 언어 미리보기(OG)와 브라우저 이동이 있다.
- * 요청마다 답이 다르므로 캐시하지 않는다
+ * 둘 다 없으면 링크 미리보기 봇에는 정적 `/`(두 언어 미리보기)를 그대로 주고, 그 밖(검색·광고 크롤러 등)은
+ * x-default인 `/en`으로 보낸다 (SPEC M10-50·Q88: 정적 `/`는 글이 "hocade 한국어 English"뿐이라
+ * 애드센스가 내용 없는 사이트로 본다). 요청마다 답이 다르므로 캐시하지 않는다
  */
 async function redirectRoot(request: Request, env: Env, url: URL): Promise<Response> {
-  const locale =
-    request.method === "GET" || request.method === "HEAD"
-      ? negotiateLocale({
-          cookie: request.headers.get("Cookie"),
-          acceptLanguage: request.headers.get("Accept-Language"),
-        })
-      : null;
-  if (!locale) return env.ASSETS.fetch(request);
+  if (request.method !== "GET" && request.method !== "HEAD") return env.ASSETS.fetch(request);
+  const locale = negotiateLocale({
+    cookie: request.headers.get("Cookie"),
+    acceptLanguage: request.headers.get("Accept-Language"),
+  });
+  if (!locale && PREVIEW_BOT.test(request.headers.get("User-Agent") ?? "")) {
+    return env.ASSETS.fetch(request);
+  }
   return new Response(null, {
     status: 302,
     headers: {
-      Location: `/${locale}${url.search}`,
+      Location: `/${locale ?? FALLBACK_LOCALE}${url.search}`,
       "Cache-Control": "no-store",
-      Vary: "Cookie, Accept-Language",
+      Vary: "Cookie, Accept-Language, User-Agent",
     },
   });
 }

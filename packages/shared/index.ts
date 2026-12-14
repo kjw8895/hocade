@@ -10,6 +10,7 @@ export type * from "./game";
 export {
   GAME_GROUP,
   gameGroup,
+  gameModes,
   STAGE_READY_MS,
   COUNT_FROM_MS,
   ROUND_RESULT_MS,

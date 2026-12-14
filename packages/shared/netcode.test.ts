@@ -1,7 +1,17 @@
 // M4-2: 두 스냅샷 사이 위치 계산
 import { describe, expect, it } from "vitest";
-import type { BoardRules } from "./game";
-import { DEFAULT_TICK_RATE, hasSharedBoard, isIdle, lerpFactor, shareMove } from "./netcode";
+import type { BoardRules, LaneRules } from "./game";
+import {
+  DEFAULT_TICK_RATE,
+  hasSharedBoard,
+  isIdle,
+  laneArriveStep,
+  laneParticipants,
+  laneTiming,
+  lerpFactor,
+  shareMove,
+  touchLaneEvent,
+} from "./netcode";
 
 const TICK = 1000 / DEFAULT_TICK_RATE; // 50ms
 
@@ -90,5 +100,71 @@ describe("판형 공유 판 (M5-85)", () => {
     expect(shareMove(rules, null, sh, { id: "p", index: 3 }, 1, 0, {})).toEqual([-1, 3]);
     expect(shareMove(rules, null, sh, { id: "p", index: 3 }, "x", 0, {})).toBe(sh);
     expect(shareMove(base, null, sh, { id: "p", index: 3 }, 1, 0, {})).toBe(sh);
+  });
+});
+
+describe("lane 닿음 판정 (SPEC M5-104, ADR-53)", () => {
+  type Dot = { x: number };
+  const timing = laneTiming({ tickRate: 60, snapshotRate: 20, durationSec: 60 });
+  const rules: Pick<LaneRules<unknown, null, Dot>, "touch" | "apply"> = {
+    touch: (_w, a, t, arrive) =>
+      Math.abs(a.body.x - t.body.x) <= 1 ? { from: a.id, to: t.id, arrive } : undefined,
+    apply: (w) => w,
+  };
+  const at = (id: string, x: number, step: number) => ({ id, body: { x }, step });
+
+  it("검증 시간 상한은 0.5초 = 60Hz에서 30걸음", () => {
+    expect(timing.touchSteps).toBe(30);
+  });
+
+  it("닿으면 사건, 멀면 없음", () => {
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 1, 90), 131, timing)).toEqual({
+      from: "a",
+      to: "b",
+      arrive: 131,
+    });
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 2, 90), 131, timing)).toBe(
+      undefined,
+    );
+  });
+
+  it("보던 걸음이 상한(30걸음)보다 멀면 닿아도 거절, 경계는 받는다", () => {
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 0, 70), 131, timing)).toBeDefined();
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 0, 69), 131, timing)).toBe(
+      undefined,
+    );
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 0, 131), 131, timing)).toBe(
+      undefined,
+    );
+  });
+
+  it("자기 자신, touch·apply 없음, 정수가 아닌 걸음, touch가 던짐은 사건 없음", () => {
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("a", 0, 100), 131, timing)).toBe(
+      undefined,
+    );
+    expect(
+      touchLaneEvent({ touch: rules.touch }, null, at("a", 0, 100), at("b", 0, 100), 131, timing),
+    ).toBe(undefined);
+    expect(touchLaneEvent(rules, null, at("a", 0, 100), at("b", 0, 99.5), 131, timing)).toBe(
+      undefined,
+    );
+    const throwing = {
+      ...rules,
+      touch: () => {
+        throw new Error("bad body");
+      },
+    };
+    expect(touchLaneEvent(throwing, null, at("a", 0, 1), at("b", 0, 1), 32, timing)).toBe(
+      undefined,
+    );
+  });
+
+  it("도착 걸음 = 흐른 걸음 + 앞섬 한도(30) + 1, 제한시간 걸음을 넘지 않는다", () => {
+    expect(laneArriveStep(100, timing)).toBe(131);
+    expect(laneArriveStep(3590, timing)).toBe(3600);
+  });
+
+  it("참가자는 id 순서로 (서버·브라우저가 같은 목록)", () => {
+    expect(laneParticipants(new Set(["b", "a", "C", "_x"]))).toEqual(["C", "_x", "a", "b"]);
   });
 });

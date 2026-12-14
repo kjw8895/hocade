@@ -12,10 +12,13 @@ type Reason = Extract<NicknameCheck, { ok: false }>["reason"];
 /** 저장된 닉네임(없으면 무작위)을 채워 두고, 규칙에 맞으면 저장한 뒤 넘긴다 (SPEC Q29·Q36) */
 export function NicknameForm({
   onSubmit,
+  onCancel,
   label,
   submitLabel,
 }: {
   onSubmit: (nickname: string) => void;
+  /** 있으면 입장 버튼 아래에 "취소" 버튼을 그린다 (방 입장 화면, SPEC M5-98) */
+  onCancel?: () => void;
   /** 입력 칸 이름. 없으면 "닉네임" */
   label?: string;
   /** 버튼 글. 없으면 "입장" (오늘의 도전은 "기록 도전 시작", SPEC M10-9) */
@@ -62,6 +65,11 @@ export function NicknameForm({
       <Button type="submit" tone="primary" block>
         {submitLabel ?? t("submit")}
       </Button>
+      {onCancel && (
+        <Button tone="plain" block onClick={onCancel}>
+          {t("cancel")}
+        </Button>
+      )}
     </form>
   );
 }

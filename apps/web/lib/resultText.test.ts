@@ -34,6 +34,20 @@ describe("describeValue", () => {
     expect(formatValue(null, 12, undefined, t)).toBe("12점");
   });
 
+  it("time에 scoring.decimals가 있으면 그 자리까지 (그린라이트 1ms, SPEC Q136)", () => {
+    expect(formatValue("green-light", 287, undefined, t)).toBe("0.287초");
+    expect(formatValue("green-light", 1000, undefined, t)).toBe("1.000초");
+    // 없으면 1/100초 그대로 (10초세기)
+    expect(formatValue("ten-seconds", 230, 9770, t)).toContain("9.77초");
+  });
+
+  it("scoring.decimals가 있으면 정수 value를 소수로 (원 그리기 0.1%, SPEC Q135)", () => {
+    expect(formatValue("circle-draw", 873, undefined, t)).toBe("87.3%");
+    expect(formatValue("circle-draw", 0, undefined, t, "en")).toBe("0.0%");
+    expect(formatValue("circle-draw", 999, undefined, t)).toBe("99.9%");
+    expect(formatEntry("circle-draw", { value: 0, eliminated: true }, t)).toBe("안 그렸어요");
+  });
+
   it("points에 기록이 있으면 점수가 main, 그 점수에 닿은 시각이 sub (다른 색 한 칸, SPEC M5-65)", () => {
     expect(describeValue("odd-tile", 12, 21_340, t)).toEqual({ main: "12점", sub: "21.34초" });
     expect(formatValue("odd-tile", -2, 2_700, t)).toBe("-2점 · 2.70초");

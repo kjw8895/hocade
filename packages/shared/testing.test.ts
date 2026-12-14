@@ -42,7 +42,6 @@ const realtimeManifest: GameManifest = {
   platforms: { keyboard: true, touch: true },
   tickRate: 20,
   tags: [],
-  status: "hidden",
 };
 
 const goodRealtime: RealtimeRules<DotCfg, DotState, StandardInput> = {
@@ -558,6 +557,28 @@ describe("checkManifest", () => {
     }
   });
 
+  it("scoring.decimals는 points에서 1·2, time에서 1~3 (SPEC Q135·Q136)", () => {
+    const points = { ...parallelManifest.scoring, metric: "points" as const };
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 1 } })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 2 } })).toEqual([]);
+    expect(checkManifest({ ...parallelManifest, scoring: { ...points, decimals: 3 } })).toEqual([
+      { check: "manifest", message: "scoring.decimals(3)는 points에서 1 또는 2" },
+    ]);
+    const time = { ...points, metric: "time" as const };
+    for (const decimals of [1, 2, 3] as const) {
+      expect(checkManifest({ ...parallelManifest, scoring: { ...time, decimals } })).toEqual([]);
+    }
+    expect(
+      checkManifest({ ...parallelManifest, scoring: { ...time, decimals: 4 as never } }),
+    ).toEqual([{ check: "manifest", message: "scoring.decimals(4)는 time에서 1~3" }]);
+    expect(
+      checkManifest({
+        ...parallelManifest,
+        scoring: { ...points, metric: "number", decimals: 1 },
+      }),
+    ).toEqual([{ check: "manifest", message: "scoring.decimals는 metric points·time 전용" }]);
+  });
+
   it("lateMs는 board에서 0~1000 정수만 (SPEC Q122)", () => {
     expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 300 })).toEqual([]);
     expect(checkManifest({ ...parallelManifest, kind: "board", lateMs: 0 })).toEqual([]);
@@ -603,6 +624,34 @@ describe("checkManifest", () => {
         { check: "manifest", message: `players.solo는 players.min ≥ 3일 때만 (${min})` },
       ]);
     }
+  });
+
+  it("modes: 없거나 방·오늘의 도전·[](내림)는 받고, 모르는 값·중복은 거부 (SPEC M10-49)", () => {
+    const m = (modes: readonly string[]) => ({
+      ...parallelManifest,
+      modes: modes as unknown as readonly ("room" | "daily")[],
+    });
+    for (const ok of [[], ["room"], ["daily", "room"]]) expect(checkManifest(m(ok))).toEqual([]);
+    expect(checkManifest(m(["room", "rank"]))).toEqual([
+      { check: "manifest", message: "modes에 모르는 값 (room, rank)" },
+    ]);
+    expect(checkManifest(m(["room", "room"]))).toEqual([
+      { check: "manifest", message: "modes에 같은 값이 두 번 (room, room)" },
+    ]);
+  });
+
+  it('오늘의 도전 전용 게임(modes: ["daily"])은 1명 게임이다 (SPEC M10-49)', () => {
+    const dailyOnly = (min: number, max: number) => ({
+      ...parallelManifest,
+      players: { min, max },
+      modes: ["daily"] as const,
+    });
+    expect(checkManifest(dailyOnly(1, 1))).toEqual([]);
+    expect(checkManifest(dailyOnly(1, 12))).toEqual([
+      { check: "manifest", message: "오늘의 도전 전용 게임은 players {min: 1, max: 1} (1~12)" },
+    ]);
+    // 방에도 나오는 게임은 방 인원 범위를 그대로 둔다
+    expect(checkManifest({ ...dailyOnly(1, 12), modes: ["room", "daily"] as const })).toEqual([]);
   });
 });
 
@@ -739,7 +788,7 @@ describe("checkLaneContract 공유 사건 (SPEC M5-50)", () => {
     const rules = {
       ...goodGate,
       emit: (w: GateWorld, before: Gate, after: Gate) => {
-        const e = goodGate.emit!(w, before, after);
+        const e = goodGate.emit!(w, before, after, 0);
         if (e) emitted++;
         return e;
       },
@@ -791,5 +840,62 @@ describe("checkLaneContract 공유 사건 (SPEC M5-50)", () => {
     };
     expect(checkLaneContract(gateManifest, rules)).toEqual([]);
     expect(passed).toBe(true);
+  });
+});
+
+describe("checkLaneContract 닿음 판정 (SPEC M5-104)", () => {
+  // 시작 몸이 모두 y 0이라 첫 사람과 둘째 사람은 닿는다
+  const touching = {
+    ...goodGate,
+    // 클라이언트 주장이라 몸 모양을 믿지 않는다
+    touch: (_w: GateWorld, a: { id: string; body: Gate }, t: { id: string; body: Gate }) =>
+      typeof t.body?.y === "number" && a.body.y === t.body.y ? { from: a.id, to: t.id } : undefined,
+  };
+
+  it("정상 touch는 통과하고 실제로 불린다", () => {
+    let called = 0;
+    const rules = {
+      ...touching,
+      touch: (...args: Parameters<typeof touching.touch>) => {
+        called++;
+        return touching.touch(...args);
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)).toEqual([]);
+    expect(called).toBeGreaterThan(0);
+  });
+
+  it("apply 없이 touch만 있으면 잡는다", () => {
+    const rules = { ...touching, emit: undefined, apply: undefined };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("events");
+  });
+
+  it("같은 두 몸에 다른 결과면 잡는다", () => {
+    let n = 0;
+    const rules = { ...touching, touch: () => ({ n: n++ }) };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("determinism");
+  });
+
+  it("받은 몸을 바꾸면 잡는다", () => {
+    const rules = {
+      ...touching,
+      touch: (_w: GateWorld, a: { body: Gate }) => {
+        a.body.used = true;
+        return undefined;
+      },
+    };
+    expect(checkLaneContract(gateManifest, rules)[0]).toMatchObject({
+      check: "events",
+      message: expect.stringContaining("바꿈"),
+    });
+  });
+
+  it("이상한 몸에 던지면 잡는다", () => {
+    const rules = {
+      ...touching,
+      touch: (_w: GateWorld, a: { body: Gate }, t: { body: Gate }) =>
+        a.body.y === t.body.y ? {} : undefined,
+    };
+    expect(checkLaneContract(gateManifest, rules)[0]?.check).toBe("events");
   });
 });

@@ -1,7 +1,15 @@
 // 넷코드 공용 계산 (ARCHITECTURE §7). 서버 스냅샷을 그리는 쪽이 모두 같은 규칙을 쓰도록 한 곳에 둔다:
 // 게임 씬(packages/games/*/scene.ts), 웹 넷코드(apps/web/lib/netcode), 혼자 플레이 로컬 루프.
 // Phaser·React·Cloudflare·DOM을 쓰지 않는 순수 함수만 둔다
-import type { BoardRules, GameManifest, LaneEvent, LaneRules, PlayerSlot } from "./game";
+import type {
+  BoardRules,
+  GameManifest,
+  LaneActor,
+  LaneEvent,
+  LaneRules,
+  PlayerId,
+  PlayerSlot,
+} from "./game";
 
 /**
  * 공유 사건을 차례로 반영한 world (SPEC M5-50). 게임에 apply가 없거나 사건이 없으면 받은 world 그대로다.
@@ -19,16 +27,70 @@ export function applyLaneEvents<World>(
 }
 
 /**
- * 한 걸음(before → after)이 낸 공유 사건. 게임에 emit·apply가 둘 다 있을 때만 (없으면 undefined)
+ * 한 걸음(before → after)이 낸 공유 사건. 게임에 emit·apply가 둘 다 있을 때만 (없으면 undefined).
+ * arriveStep은 남에게 효과가 생기는 첫 걸음 (`laneArriveStep`, SPEC M5-104)
  */
 export function emitLaneEvent<World, Body>(
   rules: Pick<LaneRules<unknown, World, Body>, "emit" | "apply">,
   world: World,
   before: Body,
   after: Body,
+  arriveStep: number,
 ): object | undefined {
   if (!rules.emit || !rules.apply) return undefined;
-  return rules.emit(world, before, after);
+  return rules.emit(world, before, after, arriveStep);
+}
+
+/** lane world에 넘기는 참가자: 플레이 시작 때 자리에 있던 id를 정렬한 것. 서버와 브라우저가 같은 순서를 쓴다 (SPEC M5-104) */
+export function laneParticipants(ids: Iterable<PlayerId>): PlayerId[] {
+  return [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
+ * 닿음 판정 사건 (SPEC M5-104, ADR-53). actor의 걸음 n 몸과 target의 걸음 m 몸으로 게임 touch를 돌린다.
+ * 서버(주장 확정)·브라우저(주장 만들기·예측)·로컬 루프가 같은 함수를 쓴다. 아래면 사건이 없다 (undefined):
+ * - 게임에 touch·apply가 없다, 자기 자신이다
+ * - |n − m|이 검증 시간 상한(touchSteps, LANE_TOUCH_MAX_MS)을 넘는다 — 그보다 오래된 화면으로 넘기지 못한다
+ * - touch가 던진다 (모양을 믿을 수 없는 몸)
+ */
+export function touchLaneEvent<World, Body>(
+  rules: Pick<LaneRules<unknown, World, Body>, "touch" | "apply">,
+  world: World,
+  actor: LaneActor<Body> & { step: number },
+  target: LaneActor<Body> & { step: number },
+  arriveStep: number,
+  timing: Pick<LaneTiming, "touchSteps">,
+): object | undefined {
+  if (!rules.touch || !rules.apply || actor.id === target.id) return undefined;
+  if (!Number.isInteger(target.step) || Math.abs(actor.step - target.step) > timing.touchSteps) {
+    return undefined;
+  }
+  try {
+    return (
+      rules.touch(
+        world,
+        { id: actor.id, body: actor.body },
+        { id: target.id, body: target.body },
+        arriveStep,
+      ) ?? undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 남에게 생기는 효과의 첫 걸음 = 지금 흐른 걸음 + 앞섬 한도 + 1 (제한시간 걸음을 넘지 않는다, SPEC M5-104).
+ * 사건을 만든 순간에는 누구도 이 걸음을 보냈을 수 없다 (흐른 걸음 + 앞섬 한도를 넘는 걸음은 서버가 버린다).
+ * 브라우저 걸음 시계는 서버의 흐른 걸음을 내려받는 지연만큼 늦게 따라가므로, 사건이 브라우저에 닿기까지의 흔들림이
+ * 앞섬 한도(0.5초)보다 작으면 받는 사람의 예측도 이 걸음에 닿기 전에 사건을 받는다 → 몸이 고쳐지지 않는다.
+ * 서버는 흐른 걸음(시계)으로, 브라우저 예측은 내 걸음으로 잰다 (예측 사건의 이 값은 그리기에만 쓰고 서버 사건이 오면 바뀐다)
+ */
+export function laneArriveStep(
+  elapsedSteps: number,
+  timing: Pick<LaneTiming, "aheadSteps" | "maxSteps">,
+): number {
+  return Math.min(timing.maxSteps, elapsedSteps + timing.aheadSteps + 1);
 }
 
 /**
@@ -103,6 +165,13 @@ export const DEFAULT_SNAPSHOT_RATE = 20;
 export const LANE_MAX_AHEAD_MS = 500;
 export const LANE_MAX_BEHIND_MS = 1000;
 
+/**
+ * 닿음 판정의 검증 시간 상한 (SPEC Q138 임시값, M5-104, ADR-53). 넘긴 사람의 걸음 n과 그 화면에 보이던 받는 사람의 걸음 m이
+ * 이보다 멀면 서버가 거절한다 — 받는 사람의 "피했는데 받음"이 이 안으로 묶인다. lane 상대 그리기 지연 D(대개 0.25~0.45초,
+ * SPEC Q105)보다 길어야 보통 망에서 거절되지 않는다
+ */
+export const LANE_TOUCH_MAX_MS = 500;
+
 /** lane 라운드의 시간 값. 서버(laneRound)·브라우저(laneNet·로컬 루프)가 같은 계산을 쓴다 */
 export interface LaneTiming {
   /** 한 걸음 (ms) = 1000 / tickRate */
@@ -117,6 +186,8 @@ export interface LaneTiming {
   aheadSteps: number;
   /** LANE_MAX_BEHIND_MS를 걸음으로 */
   behindSteps: number;
+  /** LANE_TOUCH_MAX_MS를 걸음으로 */
+  touchSteps: number;
 }
 
 export function laneTiming(
@@ -132,6 +203,7 @@ export function laneTiming(
     maxSteps: Math.round(manifest.durationSec * tickRate),
     aheadSteps: Math.round(LANE_MAX_AHEAD_MS / stepMs),
     behindSteps: Math.round(LANE_MAX_BEHIND_MS / stepMs),
+    touchSteps: Math.round(LANE_TOUCH_MAX_MS / stepMs),
   };
 }
 

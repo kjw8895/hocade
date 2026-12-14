@@ -8,6 +8,7 @@
 // 상대가 부순 벽은 알림을 받는 즉시 사라진다. 상대 캐릭터는 재생 지연만큼 과거로 그리므로 동작보다 대개 0.25~0.45초 먼저일
 // 수 있다 (사용자 결정, SPEC Q107).
 // 미로 전체를 한 화면에 그린다 (카메라 고정). 무대는 B 돌담 (시안 M5-49, 사용자 결정)
+// 캐릭터 밑 닉네임은 공용 이름표(../_ui/nameTags.ts, SPEC M5-107)
 import type {
   GameScene,
   GameSceneContext,
@@ -24,6 +25,7 @@ import {
   PLAYER_COLORS,
 } from "@hocade/shared";
 import Phaser from "phaser";
+import { createNameTags, type NameTags } from "../_ui/nameTags";
 import { FIGURE_H, FIGURE_ORIGIN, frameName, type MazePose } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
@@ -99,6 +101,8 @@ export const scene: GameScene = {
       private walls!: Phaser.GameObjects.Graphics;
       private fx!: Phaser.GameObjects.Graphics;
       private hud!: Phaser.GameObjects.Graphics;
+      /** 캐릭터 밑 닉네임 (SPEC M5-107) */
+      private names!: NameTags;
       private layout: Layout = { cell: 1, ox: 0, oy: 0 };
       private layoutKey = "";
       private wallsDirty = true;
@@ -122,6 +126,7 @@ export const scene: GameScene = {
         this.walls = this.add.graphics().setDepth(-2);
         this.fx = this.add.graphics().setDepth(0);
         this.hud = this.add.graphics().setDepth(10);
+        this.names = createNameTags(this, ctx.players, ctx.me);
         // 로컬 루프는 past가 없다 → snapshot이 곧 확인된 상태다
         this.unsubscribe = ctx.net.onSnapshot((snap, _confirmed, past) => {
           const now = snap as LaneSnapshot;
@@ -203,6 +208,7 @@ export const scene: GameScene = {
             .setFlipX(curr.facing < 0)
             .setScale(scale)
             .setPosition(x, feet);
+          this.names.place(id, x, feet, v.sprite.depth, c * FIGURE_CELLS);
           if (id === ctx.me) {
             // 내 캐릭터 머리 위 작은 삼각형 (겹쳐도 나를 찾을 수 있게)
             const hy = feet - c * (FIGURE_CELLS + 0.15);
@@ -212,6 +218,7 @@ export const scene: GameScene = {
               .fillTriangle(x - s, hy - s, x + s, hy - s, x, hy + s * 0.6);
           }
         }
+        this.names.endFrame();
       }
 
       /** net.frame()이 돌려준 그릴 상태를 사람마다 (직전 몸, 지금 몸, 비율)로 푼다 */

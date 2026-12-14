@@ -26,7 +26,7 @@ describe("짧은 방 주소", () => {
   );
 
   it("홈과 /api는 그대로", async () => {
-    const home = await get("/");
+    const home = await get("/ko");
     expect(home.status).toBe(200);
     expect(await home.text()).not.toContain("data-room-status");
     const api = await get("/api/nope");

@@ -159,12 +159,20 @@ export interface GameManifest<D extends string = string> {
     metric: "points" | "time" | "survival" | "number";
     order: "desc" | "asc";
     tieBreak: "earliest" | "shared";
+    /**
+     * 화면의 소수 자리. points(1·2): value는 정수로 두고 10^decimals로 나눠 보여 준다 (원 그리기: value 873 → "87.3%",
+     * SPEC Q135). time(1~3): ms를 초로 보여 줄 소수 자리, 없으면 2 (그린라이트: 287 → "0.287초", SPEC Q136).
+     * 순위·동점은 정수 value로 정한다
+     */
+    decimals?: 1 | 2 | 3;
   };
   /**
    * actions: 쓰는 입력. touchButtons: false면 action1·action2를 선언해도 터치 기기에 버튼을 자동으로 그리지 않는다
-   * (키보드로만 쓰고 터치는 씬이 캔버스 안에 직접 버튼을 그리는 게임. 눈치 숫자의 가리기: Space와 씬 버튼)
+   * (키보드로만 쓰고 터치는 씬이 캔버스 안에 직접 버튼을 그리는 게임. 눈치 숫자의 가리기: Space와 씬 버튼).
+   * touchButton: "center"면 조이스틱 없이 버튼 하나만 쓰는 게임에서 그 버튼을 화면 아래 가운데에 크게(지름 144px) 그린다
+   * (연타 게임. 달리기, SPEC M5-109)
    */
-  input: { actions: readonly InputAction[]; touchButtons?: false };
+  input: { actions: readonly InputAction[]; touchButtons?: false; touchButton?: "center" };
   /**
    * 무대 밝기. 씬 배경과 화면에 겹치는 조작부(TouchControls)가 같은 값을 본다 (M5-25).
    * 밝으면 크림 조작부 + 진한 글자, 어두우면 네이비 조작부 + 흰 글자 — SCENE_UI.overlay
@@ -180,6 +188,11 @@ export interface GameManifest<D extends string = string> {
    * 10초세기는 제한시간 15초라 남은 5초가 경과 10.00초다 (어려움의 숫자 가림도 무력해진다)
    */
   hideTimerSeconds?: boolean;
+  /**
+   * 상단 남은 시간 막대를 아예 그리지 않는다. 게임이 남은 시간을 따로 보여 주는 경우용 —
+   * 폭탄 돌리기는 폭탄 위 남은 초와 반짝임이 있고, 라운드는 대개 제한시간 전에 폭발로 끝난다 (SPEC M5-106, Q140)
+   */
+  hideTimer?: boolean;
   /**
    * 라운드 결과 앞 공개 시간(초, 정수). 있으면 roundResult가 이만큼 길어지고(`roundResultMs`) 그동안 게임 화면이 남아
    * 씬이 라운드 순위를 받아 연출한다 (`GameSceneContext.reveal`, SPEC M5-62. 눈치 숫자 10초)
@@ -209,8 +222,21 @@ export interface GameManifest<D extends string = string> {
    */
   snapshotRate?: number;
   tags: readonly string[];
-  status: "stable" | "beta" | "hidden";
+  /**
+   * 이 게임을 할 수 있는 곳 (SPEC M10-49, ADR-52). 없으면 `["room"]`. 읽을 때는 `gameModes()`를 쓴다.
+   * - `"room"`: 방 경기의 로비 선택지·무작위 후보·소개 페이지 (`selectableGames`)
+   * - `"daily"`: 오늘의 도전 순환 (`@hocade/games/daily`의 `DAILY_GAMES`가 이 값으로 만들어진다)
+   * - `[]`: 게임을 내린다. 레지스트리에는 남아 진행 중 라운드·지난 결과·데모 페이지는 그대로 읽힌다
+   */
+  modes?: readonly GameMode[];
 }
+
+/** 게임을 할 수 있는 곳 (GameManifest.modes) */
+export type GameMode = "room" | "daily";
+
+/** 매니페스트의 modes. 없으면 방 경기만 (`["room"]`) */
+export const gameModes = (manifest: Pick<GameManifest, "id" | "modes">): readonly GameMode[] =>
+  manifest.modes ?? ["room"];
 
 // ── 5.2 규칙 — 문제열형 ─────────────────────────────────────
 
@@ -361,8 +387,12 @@ export interface LaneEntry<Body = unknown> {
  */
 export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input = unknown> {
   config(difficulty: string): Cfg;
-  /** 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다) */
-  world(rng: Rng, cfg: Cfg): World;
+  /**
+   * 같은 시드 → 같은 무대. 브라우저도 라운드 시드로 직접 만든다 (스냅샷에 싣지 않는다).
+   * players는 플레이 시작 때 자리에 있던 참가자 id를 정렬한 것이다 (`laneParticipants`). 누가 무엇을 들고 시작하는지처럼
+   * 참가자를 알아야 하는 게임만 쓴다 (폭탄 돌리기, SPEC M5-104). 브라우저는 첫 스냅샷의 bodies로 같은 목록을 만든다
+   */
+  world(rng: Rng, cfg: Cfg, players?: readonly PlayerId[]): World;
   /** 자리마다 시작 몸 */
   start(world: World, slot: PlayerSlot, cfg: Cfg): Body;
   /**
@@ -382,12 +412,42 @@ export interface LaneRules<Cfg = unknown, World = unknown, Body = unknown, Input
    * 미로탈출의 벽 부수기처럼 한 사람의 걸음이 남의 무대를 바꾸는 게임만 둔다. 결정적, 받은 값을 바꾸지 않는다.
    * emit·apply는 둘 다 두거나 둘 다 두지 않는다 (checkLaneContract가 확인)
    */
-  emit?(world: World, before: Body, after: Body): object | undefined;
+  emit?(world: World, before: Body, after: Body, arriveStep: number): object | undefined;
+  /**
+   * 닿음 판정 (선택, SPEC M5-104, ADR-53): actor의 걸음 n 몸이 target의 걸음 m 몸(actor 화면에 보이던 몸)에 닿아
+   * 모두의 무대에 적용할 사건이 생기는지 (폭탄 넘김). 브라우저가 actor 화면에서 먼저 판정해 주장(`LaneTouchClaim`)으로 보내고,
+   * 서버가 같은 몸으로 다시 판정해 확정한다 (`touchLaneEvent`). 결정적, 받은 값을 바꾸지 않는다. apply가 있어야 쓴다.
+   * - 몸이 막히거나 밀리는 판정은 여기서 하지 않는다 (그런 게임은 한 무대형)
+   * - arriveStep 전에는 받는 사람의 몸이 바뀌지 않게 사건을 만든다 — 그래야 이미 앞서 예측한 받는 사람의 몸이 고쳐지지 않는다.
+   *   서버는 지금 흐른 걸음 + 앞섬 한도 + 1을 넘긴다 (`laneArriveStep`, 보장 범위는 거기 주석). emit의 arriveStep도 같다
+   */
+  touch?(
+    world: World,
+    actor: LaneActor<Body>,
+    target: LaneActor<Body>,
+    arriveStep: number,
+  ): object | undefined;
   /**
    * 사건을 반영한 새 world. 순수·결정적, 받은 world를 바꾸지 않는다. 사건은 서버가 만든 것이지만 모양을 믿지 않는다 —
    * 맞지 않으면 world를 그대로 돌려준다
    */
   apply?(world: World, event: unknown): World;
+}
+
+/** 닿음 판정에 넘기는 한 사람: id와 그 걸음의 몸 */
+export interface LaneActor<Body = unknown> {
+  id: PlayerId;
+  body: Body;
+}
+
+/**
+ * 닿음 주장 (SPEC M5-104, ADR-53). input 메시지의 c에 싣는다: 묶음 안 k번째 걸음(seq + k)의 몸이,
+ * 그때 화면에 그리던 to의 기록 중 걸음 m의 몸에 닿았다. 서버는 그 두 몸으로 touch를 다시 돌려 확정한다
+ */
+export interface LaneTouchClaim {
+  k: number;
+  to: PlayerId;
+  m: number;
 }
 
 /**
@@ -474,6 +534,11 @@ export interface GameSceneContext {
    * 씬 로딩이 늦어도 모두 같은 순간부터 잴 수 있다 (10초세기). 없으면 씬이 만들어진 시각을 쓴다
    */
   startedAt?: number;
+  /**
+   * 이번 판 제한시간(초). 없으면 manifest.durationSec. 오늘의 도전은 일반 경기와 달리 10분이라 이 값을 넘긴다
+   * (SPEC M10-9). 제한시간으로 입력을 막는 씬은 `ctx.durationSec ?? manifest.durationSec`을 쓴다
+   */
+  durationSec?: number;
   /** 현재 표준 입력 읽기 */
   input: { read(): StandardInput };
   /** 혼자 플레이(M1-9)는 브라우저 안의 로컬 루프, 멀티(M4)는 서버 연결이 같은 모양으로 들어온다 */

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { readRoomCode } from "../../lib/roomPath";
 import { unlockSoundOnGesture } from "../../lib/sound";
@@ -12,10 +13,11 @@ type Status = "checking" | "found" | "notFound" | "noCode" | "error";
 
 /**
  * 방 화면. 방이 있는지 확인하고(소문자 주소는 대문자로 바꿔 둔다), 닉네임을 받은 뒤 방에 접속한다.
- * 닉네임 단계는 초대 링크로 오든 방을 만들었든 매번 보여 준다 (SPEC Q42)
+ * 닉네임 단계는 초대 링크로 오든 방을 만들었든 매번 보여 주고, 취소하면 홈으로 간다 (SPEC Q42·M5-98)
  */
 export function RoomShell() {
   const t = useTranslations();
+  const router = useRouter();
   const [code, setCode] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("checking");
   const [nickname, setNickname] = useState<string | null>(null);
@@ -59,7 +61,8 @@ export function RoomShell() {
     >
       {code && <h1 className="text-4xl font-bold tracking-widest">{code}</h1>}
       {status === "found" ? (
-        <NicknameForm onSubmit={setNickname} />
+        // 취소는 홈으로. 접속 전이라 서버에 알릴 것이 없고, 아무도 안 들어온 방은 10분 뒤 정리된다 (Q27)
+        <NicknameForm onSubmit={setNickname} onCancel={() => router.push("/")} />
       ) : (
         <p className="text-chalk-dim">{t(`shell.${status}`)}</p>
       )}

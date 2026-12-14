@@ -70,7 +70,7 @@ export function localeFromCookie(header: string | null | undefined): Locale | nu
 
 /**
  * 요청만 보고 언어를 고른다: 고른 언어(쿠키) → 브라우저 언어(`Accept-Language`, 지원 언어가 없으면 FALLBACK_LOCALE).
- * 둘 다 없으면 판단할 수 없어 null — 이때 `/`는 정적 페이지를 그대로 준다 (공유 미리보기 스크래퍼 등, SPEC Q88)
+ * 둘 다 없으면 판단할 수 없어 null. 이때 `/`는 링크 미리보기 봇에만 정적 페이지를 주고 나머지는 FALLBACK_LOCALE로 보낸다 (SPEC Q88·M10-50)
  */
 export function negotiateLocale(request: {
   cookie: string | null | undefined;

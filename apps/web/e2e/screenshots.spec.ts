@@ -4,7 +4,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { games } from "@hocade/games";
-import { SCENE_UI } from "@hocade/shared";
+import { SCENE_UI, createRng } from "@hocade/shared";
+import type { Page } from "@playwright/test";
+import type { OneStrokeBoard } from "../../../packages/games/one-stroke/rules";
 import { GAME_THUMB_SIZE, gameShotSrc, gameThumbSrc, publicGameIds } from "../lib/gameInfo";
 import { LOCALE_KEY, LOCALES } from "../lib/i18n/locale";
 import { expect, test } from "./helpers";
@@ -24,6 +26,85 @@ const QUERY: Record<string, string> = {
   "tile-grab": "?players=4",
   // 사진처럼 삼각형 칸이 나오는 시드 (보통 판, 시드 1000은 사각형)
   "shape-fit": "?seed=1001",
+};
+
+/**
+ * 기다린 뒤 찍기 전에 할 일 (한붓그리기: 빈 판만으로는 게임이 드러나지 않아 정답 줄의 앞 60%를 끌어 둔다).
+ * 판 배치는 packages/games/one-stroke/scene.ts BOARD, 데모 시드 1000·보통 판
+ */
+const ACT: Record<string, (page: Page) => Promise<void>> = {
+  "one-stroke": async (page) => {
+    const { rules } = games["one-stroke"];
+    const board = rules.board(createRng(1000), rules.config("normal")) as OneStrokeBoard;
+    const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
+    const scale = box.width / 720;
+    const size = Math.floor(600 / board.n);
+    const left = Math.round((720 - size * board.n) / 2);
+    const at = (k: number) => ({
+      x: box.x + (left + ((k % board.n) + 0.5) * size) * scale,
+      y: box.y + (240 + (Math.floor(k / board.n) + 0.5) * size) * scale,
+    });
+    const cells = board.path.slice(0, Math.ceil(board.path.length * 0.6));
+    await page.mouse.move(at(cells[0]!).x, at(cells[0]!).y);
+    await page.mouse.down();
+    for (const k of cells.slice(1)) await page.mouse.move(at(k).x, at(k).y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+  },
+  // 원 그리기: 빈 판(X)만으로는 게임이 드러나지 않아 X를 감싸는 원을 85%쯤 그리는 중인 장면 (손은 떼지 않는다).
+  // 판 배치는 packages/games/circle-draw/scene.ts BOARD (왼쪽 40, 위 180, 640px, 판 좌표 0~1000)
+  "circle-draw": async (page) => {
+    const box = (await page.locator("[data-testid=game-canvas] canvas").boundingBox())!;
+    const scale = box.width / 720;
+    const at = (a: number) => {
+      const r = 330 * (1 + 0.025 * Math.sin(a * 3));
+      return {
+        x: box.x + (40 + ((500 + Math.cos(a) * r) * 640) / 1000) * scale,
+        y: box.y + (180 + ((500 + Math.sin(a) * r) * 640) / 1000) * scale,
+      };
+    };
+    const start = -Math.PI / 2;
+    await page.mouse.move(at(start).x, at(start).y);
+    await page.mouse.down();
+    for (let i = 1; i <= 52; i++) {
+      const p = at(start + (i / 60) * 2 * Math.PI);
+      await page.mouse.move(p.x, p.y);
+    }
+    await page.waitForTimeout(200);
+  },
+  // 달리기: 출발선에 선 모습만으로는 게임이 드러나지 않아 15m쯤까지 연타해 달리는 중인 장면 (먼지가 날린다).
+  // 몸은 데모 페이지의 window.__hocade.sprint().body
+  sprint: async (page) => {
+    const x = () =>
+      page.evaluate(
+        () => (window.__hocade?.sprint?.() as { body?: { x: number } } | undefined)?.body?.x ?? 0,
+      );
+    const end = Date.now() + 20_000;
+    while ((await x()) < 15 && Date.now() < end) {
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(60);
+    }
+  },
+  // 그린라이트: 꺼진 신호등만으로는 게임이 드러나지 않아 두 문제를 초록 0.2초 뒤에 누르고 세 번째 초록이 켜진 장면.
+  // 신호 상태는 데모 페이지의 window.__hocade.greenLight().lamps (씬 알림)
+  "green-light": async (page) => {
+    const lamps = () =>
+      page.evaluate(
+        () => (window.__hocade?.greenLight?.() as { lamps?: { q: number; green: boolean } })?.lamps,
+      );
+    const fast = { intervals: [20], timeout: 15_000 };
+    for (let q = 0; q < 3; q++) {
+      await expect
+        .poll(async () => {
+          const l = await lamps();
+          return l?.q === q && l.green;
+        }, fast)
+        .toBe(true);
+      if (q === 2) break;
+      await page.waitForTimeout(200);
+      await page.keyboard.press("Space");
+    }
+  },
 };
 
 /** PNG 머리말(IHDR)에서 가로·세로를 읽는다 */
@@ -53,6 +134,7 @@ test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록�
       const canvas = page.locator("[data-testid=game-canvas]");
       await expect(canvas.locator("canvas")).toHaveCount(1, { timeout: 30_000 });
       await page.waitForTimeout(WAIT_MS[id] ?? 2_500);
+      await ACT[id]?.(page);
       const path = `public${gameShotSrc(id, lang)}`;
       mkdirSync(dirname(path), { recursive: true });
       await canvas.screenshot({ path });

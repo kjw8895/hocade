@@ -22,5 +22,4 @@ export const manifest = {
   tickRate: 60,
   snapshotRate: 20,
   tags: ["race", "puzzle"],
-  status: "beta",
 } as const satisfies GameManifest;

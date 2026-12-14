@@ -78,7 +78,7 @@ describe("오늘의 도전 시작", () => {
     expect(typeof first.body.runToken).toBe("string");
     expect(first.body.challenge).toMatchObject({
       date: dailyDateKey(t),
-      difficulty: "hard",
+      difficulty: "very-hard",
       durationSec: 600,
     });
 
@@ -235,6 +235,25 @@ describe("그날의 게임·시드 (D1 고정)", () => {
     expect(res.body.challenge).toMatchObject({ date, gameId: "shape-fit", seed: 12345 });
     const done = await finish(t + 20_000, res.body.runToken!, await answer(t));
     expect(done.status).toBe(200);
+  });
+
+  it("한붓그리기 차례: 정답 줄로 완주하면 기록되고, 덜 그은 줄은 거부 (M10-48)", async () => {
+    const t = freshDay() + 2500 * day;
+    const date = dailyDateKey(t);
+    await drizzle(env.DB)
+      .insert(dailyChallenges)
+      .values({ date, gameId: "one-stroke", seed: 777, createdAt: t });
+    const token = await guest(t);
+    const res = await start(t, token);
+    expect(res.body.challenge).toMatchObject({ date, gameId: "one-stroke", seed: 777 });
+    const moves = (await answer(t)) as { path: number[] }[];
+    const short = await finish(t + 10_000, res.body.runToken!, [
+      { path: moves[0]!.path.slice(0, -1) },
+    ]);
+    expect(short).toEqual({ status: 422, body: { error: "not_solved" } });
+    const done = await finish(t + 20_000, res.body.runToken!, moves);
+    expect(done.status).toBe(200);
+    expect(done.body.mine).toMatchObject({ timeMs: 20_000, rank: 1, finishers: 1 });
   });
 
   it("목록에서 뺀 게임이 들어 있으면 날짜로 정한 게임을 쓴다", async () => {

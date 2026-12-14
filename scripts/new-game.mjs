@@ -742,7 +742,7 @@ console.log(`
   - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
   - 스크린샷: pnpm --filter @hocade/web screenshots (언어마다 public/games/${id}.png·public/games/en/${id}.png, sizes.json)
   - 로비 아이콘: apps/web/public/games/icons/${id}.svg 자리 그림을 게임 그림으로 바꾼다 (64×64 흰 선)
-  - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.status는 다 만들면 beta)
+  - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.modes는 없으면 방 경기만, ARCHITECTURE §5.1)
   - apps/web/e2e/dev-${id}.spec.ts 의 시나리오를 게임에 맞게 늘린다
   - 확인: pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e
   - 데모: pnpm --filter @hocade/web dev → http://localhost:3000/dev/${id}`);

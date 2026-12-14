@@ -46,13 +46,13 @@ describe("도형 맞추기 계약", () => {
 
 describe("도형 맞추기 판", () => {
   it("같은 시드면 같은 판", () => {
-    for (const cfg of [CONFIGS.normal, CONFIGS.hard]) {
+    for (const cfg of Object.values(CONFIGS)) {
       expect(rules.board(createRng(7), cfg)).toEqual(rules.board(createRng(7), cfg));
     }
   });
 
-  it("두 난이도 모두 사각형·삼각형 칸이 나온다", () => {
-    for (const cfg of [CONFIGS.normal, CONFIGS.hard]) {
+  it("모든 난이도(매우 어려움 포함)에서 사각형·삼각형 칸이 나온다", () => {
+    for (const cfg of Object.values(CONFIGS)) {
       const kinds = new Set(boards(cfg, 30).map((b) => b.grid));
       expect([...kinds].sort()).toEqual(["square", "tri"]);
     }
@@ -61,6 +61,7 @@ describe("도형 맞추기 판", () => {
   it.each([
     ["보통", CONFIGS.normal],
     ["어려움", CONFIGS.hard],
+    ["매우 어려움", CONFIGS["very-hard"]],
   ] as const)(
     "%s: 시드 300개 모두 기준을 채우고(다시 만들기 안에서), 정답대로 놓으면 다 찬다",
     (_name, cfg) => {
@@ -136,6 +137,43 @@ describe("도형 맞추기 판", () => {
         }
       }
     }
+  });
+
+  it("매우 어려움 판을 값으로 고정한다 (오늘의 도전 판이 이 값으로 정해진다. 바뀌면 지난 날 기록과 판이 달라진다)", () => {
+    const sq = rules.board(createRng(2), CONFIGS["very-hard"]);
+    expect(sq.grid).toBe("square");
+    expect(sq.pieces.map((p) => p.length)).toEqual([6, 5, 6, 4, 6, 7, 4]);
+    expect(sq.answer).toEqual([
+      [3, 1, 1],
+      [2, 2, 4],
+      [3, 3, 2],
+      [3, 2, 0],
+      [2, 4, 0],
+      [1, 6, 2],
+      [1, 5, 4],
+    ]);
+    expect(sq.target.map(key).join(" ")).toBe(
+      "526848 527872 528896 529920 530944 531968 526849 527873 528897 529921 530945 531969 526850 527874 528898 529922 530946 531970 525827 526851 527875 528899 529923 530947 531971 526852 527876 528900 529924 530948 531972 527877 528901 529925 530949 531973 530950 531974",
+    );
+    const tri = rules.board(createRng(9), CONFIGS["very-hard"]);
+    expect(tri.grid).toBe("tri");
+    expect(tri.pieces.map((p) => p.length)).toEqual([5, 6, 6, 5, 7, 5, 4]);
+    expect(tri.answer).toEqual([
+      [2, 1, -3],
+      [4, -1, -3],
+      [4, -2, -2],
+      [4, 1, -2],
+      [1, -1, -1],
+      [4, 0, -1],
+      [1, -1, 1],
+    ]);
+    expect(tri.target).toHaveLength(38);
+  });
+
+  it("어떤 난이도 이름이 와도 config는 유효한 값 (모르면 보통)", () => {
+    expect(rules.config("hard")).toEqual(CONFIGS.hard);
+    expect(rules.config("very-hard")).toEqual(CONFIGS["very-hard"]);
+    expect(rules.config("easy")).toEqual(CONFIGS.normal);
   });
 
   it("다시 만들 횟수를 넘기면 그중 기준에 가장 가까운 판이고, 그 판도 정답대로 놓으면 다 찬다", () => {

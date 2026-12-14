@@ -6,6 +6,7 @@
 // 받은 시각부터 보간하면 걸음 타이머가 흔들릴 때 멈췄다 튄다 (SPEC M5-52 측정, ADR-35). frame이 없는 동안(카운트다운
 // 미리보기)은 onSnapshot으로 받은 상태를 그린다.
 // 무대는 스냅샷에 없다: 라운드 시드로 서버와 같은 world를 만든다. 카메라는 내 캐릭터를 따라 위아래로 움직인다
+// 캐릭터 밑 닉네임은 공용 이름표(../_ui/nameTags.ts, SPEC M5-107). 피격 반짝임은 이름표에 걸지 않는다
 import type {
   GameScene,
   GameSceneContext,
@@ -22,7 +23,8 @@ import {
   SCENE_UI,
 } from "@hocade/shared";
 import Phaser from "phaser";
-import { FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
+import { createNameTags, type NameTags } from "../_ui/nameTags";
+import { FIGURE_H, FIGURE_ORIGIN, frameName, PX_PER_UNIT, type StairsPose } from "./art";
 import atlasJson from "./assets/atlas.json";
 import { manifest } from "./manifest";
 import { obstacleBox, obstacleDrawStep, type PatienceStairsBody, rules } from "./rules";
@@ -96,6 +98,8 @@ export const scene: GameScene = {
       private bg!: Phaser.GameObjects.Graphics;
       private stage!: Phaser.GameObjects.Graphics;
       private hud!: Phaser.GameObjects.Graphics;
+      /** 캐릭터 밑 닉네임 (SPEC M5-107) */
+      private names!: NameTags;
       private ppu = 1;
       private camY = 0;
       /** 조작부와 겹쳐 가려지는 캔버스 아래 높이 (캔버스 px). 가려지지 않으면 0 */
@@ -120,6 +124,7 @@ export const scene: GameScene = {
         this.bg = this.add.graphics().setDepth(-3);
         this.stage = this.add.graphics().setDepth(-1);
         this.hud = this.add.graphics().setDepth(10);
+        this.names = createNameTags(this, ctx.players, ctx.me);
         // 로컬 루프는 past가 없다 → snapshot이 곧 확인된 상태다
         this.unsubscribe = ctx.net.onSnapshot((snap, _confirmed, past) => {
           const now = snap as LaneSnapshot;
@@ -221,7 +226,9 @@ export const scene: GameScene = {
             .setPosition(toX(p.x), toY(p.y))
             // 피격 뒤 무적 동안 반짝인다 (M5-39)
             .setAlpha(v.curr.hit > 0 && Math.floor(this.time.now / BLINK_MS) % 2 === 0 ? 0.3 : 1);
+          this.names.place(id, toX(p.x), toY(p.y), v.sprite.depth, FIGURE_H * scale);
         }
+        this.names.endFrame();
         this.drawHud(width, height, toX, toY, drawn);
       }
 

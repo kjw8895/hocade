@@ -9,6 +9,7 @@ import {
   nicknameLength,
   pickNicknameLocale,
   randomNickname,
+  shortNickname,
   type NicknameLocale,
 } from "./nickname";
 
@@ -138,5 +139,29 @@ describe("무작위 닉네임 (Q36)", () => {
       expect(new Set(adjectives).size).toBe(adjectives.length);
       expect(new Set(animals).size).toBe(animals.length);
     }
+  });
+});
+
+describe("shortNickname — 게임 화면 이름표 (M5-107, Q141)", () => {
+  it("6자 이하는 그대로", () => {
+    expect(shortNickname("철수")).toBe("철수");
+    expect(shortNickname("가나다라마바")).toBe("가나다라마바");
+    expect(shortNickname("abcdef")).toBe("abcdef");
+  });
+
+  it("7자 이상은 앞 6자 + …", () => {
+    expect(shortNickname("가나다라마바사")).toBe("가나다라마바…");
+    expect(shortNickname("용감한고양이123456")).toBe("용감한고양이…");
+    expect(shortNickname("BraveTiger")).toBe("BraveT…");
+  });
+
+  it("이모지·조합 문자는 한 글자로 센다 (nicknameLength와 같은 기준)", () => {
+    const family = "👨‍👩‍👧";
+    expect(shortNickname(`${family}가나다라마`)).toBe(`${family}가나다라마`);
+    expect(shortNickname(`가나다라마${family}바`)).toBe(`가나다라마${family}…`);
+  });
+
+  it("max를 넘겨 바꿀 수 있다", () => {
+    expect(shortNickname("가나다라", 3)).toBe("가나다…");
   });
 });

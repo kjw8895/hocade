@@ -7,8 +7,9 @@ import { z } from "zod";
  * 9: 설정 `excluded`(무작위에서 뺄 게임, SPEC M5-74)
  * 10: 판형 공유 판 `board`, round `players`(경기 시작 인원) (SPEC M5-85, ADR-48)
  * 11: 이모지 반응 id `like`→`tease`, `clown`→`smirk`, 반응은 로비·라운드 결과·최종 결과에서만 (SPEC M7-14, Q30)
+ * 12: lane input의 닿음 주장 `c` (SPEC M5-104, ADR-53) — 이전 서버는 모르는 필드라 넘김이 확정되지 않는다
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 // ── 공통 값 ────────────────────────────────────────────
 
@@ -102,6 +103,24 @@ export const ClientMsgSchema = z.discriminatedUnion("t", [
      * (MAX_REWIND_TICKS로 자른다, M4-22). 없으면 되감지 않는다
      */
     view: z.number().int().min(0).optional(),
+    /**
+     * lane 닿음 주장 (SPEC M5-104, ADR-53): 묶음 안 k번째 걸음(seq + k)의 몸이 그때 화면에 그리던 to의 걸음 m 몸에 닿았다.
+     * 서버는 그 걸음을 적용한 뒤 두 몸으로 게임 touch를 다시 돌려 확정한다 (LaneTouchClaim)
+     */
+    c: z
+      .array(
+        z.object({
+          k: z
+            .number()
+            .int()
+            .min(0)
+            .max(INPUT_MAX_PER_MESSAGE - 1),
+          to: PlayerIdSchema,
+          m: z.number().int().min(0),
+        }),
+      )
+      .max(INPUT_MAX_PER_MESSAGE)
+      .optional(),
   }),
   z.object({ t: z.literal("ping"), c: z.number() }),
   z.object({ t: z.literal("kick"), target: PlayerIdSchema }),

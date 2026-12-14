@@ -20,7 +20,6 @@ export const manifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["memory"],
-  status: "beta",
 } as const satisfies GameManifest;
 
 export type FlagsDifficulty = (typeof manifest.difficulties)[number];

@@ -1,4 +1,5 @@
-// M10-16: `/` → 고른 언어(쿠키) → 브라우저 언어 순으로 /ko·/en에 302. 둘 다 없으면 정적 `/` (정적 내보내기 out/ 필요: pnpm build)
+// M10-16: `/` → 고른 언어(쿠키) → 브라우저 언어 순으로 /ko·/en에 302.
+// M10-50: 둘 다 없으면 링크 미리보기 봇만 정적 `/`, 나머지는 /en (정적 내보내기 out/ 필요: pnpm build)
 import { LOCALE_COOKIE } from "@hocade/shared";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
@@ -19,7 +20,7 @@ describe("/ 언어 이동", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("Location")).toBe(location);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(res.headers.get("Vary")).toBe("Cookie, Accept-Language");
+    expect(res.headers.get("Vary")).toBe("Cookie, Accept-Language, User-Agent");
   });
 
   it("쿼리는 그대로 붙인다", async () => {
@@ -27,15 +28,46 @@ describe("/ 언어 이동", () => {
     expect(res.headers.get("Location")).toBe("/ko?utm_source=kakao&x=1");
   });
 
-  it("쿠키도 브라우저 언어도 없으면 정적 / (두 언어 미리보기, 브라우저 이동)", async () => {
-    const cases: Record<string, string>[] = [{}, { "Accept-Language": "*" }, { Cookie: "a=1" }];
+  it("쿠키도 브라우저 언어도 없으면 /en (검색·광고 크롤러가 내용 있는 홈을 보게)", async () => {
+    const cases: Record<string, string>[] = [
+      {},
+      { "Accept-Language": "*" },
+      { Cookie: "a=1" },
+      { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" },
+      { "User-Agent": "Mediapartners-Google" },
+    ];
     for (const headers of cases) {
-      const res = await get("/", headers);
-      expect(res.status).toBe(200);
+      const res = await get("/?x=1", headers);
+      expect({ headers, status: res.status, location: res.headers.get("Location") }).toEqual({
+        headers,
+        status: 302,
+        location: "/en?x=1",
+      });
+    }
+  });
+
+  it("링크 미리보기 봇은 언어를 모를 때 정적 / (두 언어 미리보기)", async () => {
+    const bots = [
+      "facebookexternalhit/1.1;kakaotalk-scrap/1.0;",
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Twitterbot/1.0",
+      "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+      "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+      "TelegramBot (like TwitterBot)",
+    ];
+    for (const ua of bots) {
+      const res = await get("/", { "User-Agent": ua });
+      expect({ ua, status: res.status }).toEqual({ ua, status: 200 });
       const html = await res.text();
       expect(html).toContain('property="og:title"');
       expect(html).toContain('href="/ko"');
     }
+  });
+
+  it("미리보기 봇이어도 언어를 알면 302", async () => {
+    const res = await get("/", { "User-Agent": "Twitterbot/1.0", "Accept-Language": "ko" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("/ko");
   });
 
   it("GET·HEAD가 아니면 옮기지 않는다", async () => {

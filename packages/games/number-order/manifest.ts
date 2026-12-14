@@ -19,5 +19,4 @@ export const manifest = {
   stage: "light",
   platforms: { keyboard: true, touch: true },
   tags: ["reflex"],
-  status: "beta",
 } as const satisfies GameManifest;

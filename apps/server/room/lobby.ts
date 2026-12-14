@@ -6,6 +6,7 @@ import {
   RANDOM_GAME,
   REACTION_LIMIT,
   reactionsOpen,
+  roomDifficultiesOf,
   type ClientMsg,
   type EmojiId,
   type GameRegistry,
@@ -69,8 +70,8 @@ const WATCH_EVENT = "connectionCheck";
 
 /**
  * 설정이 이 방에 맞는지. 형식(정원 2~12, 라운드 1~5개)은 zod가 먼저 확인한다.
- * 고를 수 있는 게임 id는 random + 넘겨받은 레지스트리뿐이고, 난이도도 그 게임들이 가진 값만 받는다
- * (SPEC Q37). 레지스트리는 숨김 게임을 뺀 ctx.games라 숨긴 게임은 여기서 거부된다 (M5-28).
+ * 고를 수 있는 게임 id는 random + 넘겨받은 레지스트리뿐이고, 난이도도 그 게임들이 가진 값 중
+ * 방 난이도(ROOM_DIFFICULTIES: 보통·어려움)만 받는다 (SPEC Q37·Q130. 매우 어려움은 오늘의 도전 전용). 레지스트리는 숨김 게임을 뺀 ctx.games라 숨긴 게임은 여기서 거부된다 (M5-28).
  * 뺀 게임(excluded)은 등록된 게임 id만, 겹치지 않게 받는다 (random 불가, M5-74).
  * 다 빼도 받는다 — 시작할 때 blockedRounds가 막는다 (사용자 결정)
  */
@@ -81,7 +82,7 @@ export function settingsAllowed(
 ): boolean {
   const ids = new Set<string>([RANDOM_GAME, ...Object.keys(games)]);
   const difficulties = new Set<string>(
-    Object.values(games).flatMap((g) => g.manifest.difficulties),
+    Object.values(games).flatMap((g) => roomDifficultiesOf(g.manifest)),
   );
   return (
     settings.capacity >= playerCount &&

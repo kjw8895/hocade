@@ -1,5 +1,5 @@
 import { games, texts } from "@hocade/games";
-import { type GameRegistry, RANDOM_GAME, selectableGames } from "@hocade/shared";
+import { type GameRegistry, RANDOM_GAME, gameModes, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -21,6 +21,11 @@ import {
   withRoundGame,
 } from "./lobby";
 
+/** 방에 나오는 등록 게임 (modes에 "room"). 내린 게임은 빠진다 (아래 retired로 확인) */
+const ROOM_IDS = Object.entries(games)
+  .filter(([, g]) => gameModes(g.manifest).includes("room"))
+  .map(([id]) => id);
+
 const SETTINGS = {
   capacity: 12,
   rounds: ["random", "gugudan", "random"],
@@ -28,12 +33,16 @@ const SETTINGS = {
   excluded: [] as string[],
 };
 
-/** 등록된 게임에 숨긴 게임 하나를 더한 목록 (지금 등록된 게임 중에는 숨긴 게임이 없다) */
-const withHidden: GameRegistry = {
+/** 등록된 게임에 오늘의 도전 전용 게임과 내린 게임을 하나씩 더한 목록 (지금 등록된 게임은 모두 방에 나온다) */
+const withOthers: GameRegistry = {
   ...games,
-  "hidden-game": {
+  "daily-only": {
     ...games.gugudan,
-    manifest: { ...games.gugudan.manifest, id: "hidden-game", status: "hidden" },
+    manifest: { ...games.gugudan.manifest, id: "daily-only", modes: ["daily"] },
+  },
+  retired: {
+    ...games.gugudan,
+    manifest: { ...games.gugudan.manifest, id: "retired", modes: [] },
   },
 };
 
@@ -62,39 +71,38 @@ describe("로비 설정 계산", () => {
   });
 
   it("선택지: 무작위 + 등록된 게임, 난이도는 게임들이 가진 값", () => {
-    // 첫 줄은 무작위, 그 뒤는 등록된 게임 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
-    expect(GAME_OPTION_IDS).toEqual(["random", ...Object.keys(games)]);
+    // 첫 줄은 무작위, 그 뒤는 방에 나오는 게임을 등록 순서 그대로 (게임이 늘어도 이 테스트는 고치지 않는다)
+    expect(GAME_OPTION_IDS).toEqual(["random", ...ROOM_IDS]);
     expect(GAME_OPTION_IDS.length).toBeGreaterThan(1);
-    // 게임들의 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다)
+    // 방 난이도는 normal·hard뿐이다 (인내의 계단은 normal만, "쉬움"을 가진 게임은 없다).
+    // 블록 굴리기·도형 맞추기의 very-hard는 오늘의 도전 전용이라 선택지에 없다 (SPEC Q130)
+    expect(games["block-roll"].manifest.difficulties).toContain("very-hard");
     expect(DIFFICULTY_IDS).toEqual(["normal", "hard"]);
     expect(gameName("patience-stairs", "ko")).toBe(texts["patience-stairs"].ko.name);
     expect(gameName("gugudan", "ko")).toBe(texts.gugudan.ko.name);
   });
 });
 
-describe("숨긴 게임은 선택지에서 빠진다 (M5-28)", () => {
-  // 단위 테스트는 플래그를 켜지 않은 환경(기본 "보임")에서 돌아 SELECTABLE_GAMES가 전체와 같다.
-  // 배포 빌드의 동작은 같은 함수에 false를 넣어 확인한다
-  it("플래그가 켜져 있으면 전체와 같다", () => {
-    expect(Object.keys(SELECTABLE_GAMES)).toEqual(Object.keys(games));
+describe("방에 나오지 않는 게임은 선택지에서 빠진다 (SPEC M10-49)", () => {
+  it("등록된 게임 중 modes에 room이 있는 게임만 방에 나온다", () => {
+    expect(Object.keys(SELECTABLE_GAMES)).toEqual(ROOM_IDS);
   });
 
-  it("플래그를 끈 선택지에는 숨긴 게임이 없다 (무작위는 남는다)", () => {
-    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withHidden, false))];
-    expect(ids).not.toContain("hidden-game");
-    expect(ids).toEqual([RANDOM_GAME, ...Object.keys(games)]);
-  });
-
-  it("플래그를 켜면 숨긴 게임도 선택지에 있다", () => {
-    expect(Object.keys(selectableGames(withHidden, true))).toContain("hidden-game");
+  it("오늘의 도전 전용 게임과 내린 게임은 선택지에 없다 (무작위는 남는다)", () => {
+    const ids = [RANDOM_GAME, ...Object.keys(selectableGames(withOthers))];
+    expect(ids).not.toContain("daily-only");
+    expect(ids).not.toContain("retired");
+    expect(ids).toEqual([RANDOM_GAME, ...ROOM_IDS]);
   });
 });
 
 describe("난이도 고정 표시 (SPEC Q3)", () => {
-  it("난이도가 하나뿐인 게임만 고정이다", () => {
+  it("방 난이도가 하나뿐인 게임만 고정이다", () => {
     // 인내의 계단은 difficulties: ["normal"] 하나, 구구단은 normal·hard 둘
     expect(isDifficultyFixed("patience-stairs")).toBe(true);
     expect(isDifficultyFixed("gugudan")).toBe(false);
+    // 블록 굴리기는 normal·hard·very-hard지만 방에서 고를 수 있는 것은 둘이라 고정이 아니다
+    expect(isDifficultyFixed("block-roll")).toBe(false);
   });
 
   it("무작위·미등록 라운드는 고정이 아니다 (어느 게임이 나올지 라운드 시작 때 정해진다)", () => {
@@ -133,6 +141,8 @@ describe("설정 거부 사유", () => {
 
   it("고를 수 없는 난이도면 난이도", () => {
     expect(badSettingsReason({ ...SETTINGS, difficulty: "nightmare" }, 2)).toBe("difficulty");
+    // 게임이 가진 난이도여도 방 난이도가 아니면 거부 (서버 settingsAllowed와 같음, SPEC Q130)
+    expect(badSettingsReason({ ...SETTINGS, difficulty: "very-hard" }, 2)).toBe("difficulty");
   });
 
   it("정원 → 라운드 게임 → 난이도 순서로 가린다", () => {
@@ -226,5 +236,14 @@ describe("gameIntro (라운드 설명, M10-26)", () => {
     });
     expect(gameIntro("gugudan", "ko", "hard")).toEqual({ howTo: texts.gugudan.ko.howTo });
     expect(gameIntro("random", "ko", "hard")).toBeNull();
+  });
+
+  it("한붓그리기는 매우 어려움에만 끝 칸 안내가 붙는다 (M5-99)", () => {
+    expect(gameIntro("one-stroke", "ko", "very-hard")?.note).toBe("고리 칸에서 끝내기");
+    expect(gameIntro("one-stroke", "en", "very-hard")?.note).toBe("End on the ring");
+    expect(gameIntro("one-stroke", "ko", "normal")?.note).toBeUndefined();
+    expect(gameIntro("one-stroke", "ko", "hard")?.note).toBeUndefined();
+    // 모든 난이도에 보이는 조작 안내에는 끝 칸 말이 없다
+    expect(texts["one-stroke"].ko.howTo).not.toContain("고리");
   });
 });

@@ -4,12 +4,12 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "block-roll",
   // 규칙(수치 포함)이 바뀌면 올린다
-  version: 3,
+  version: 4,
   kind: "board",
   // 혼자면 순위 대신 도착 시간을 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },
-  // 보통 9×5, 어려움 12×7 (SPEC Q104·M5-72)
-  difficulties: ["normal", "hard"],
+  // 보통 9×5, 어려움 12×7 (SPEC Q104·M5-72), 매우 어려움 15×9 (Q131, 방에서는 고를 수 없다 Q130)
+  difficulties: ["normal", "hard", "very-hard"],
   defaultDifficulty: "normal",
   durationSec: 90,
   // 모두 도착하면 5초 뒤 끝 (제한시간을 넘으면 제한시간, SPEC M5-69). 도착은 rules.done
@@ -23,8 +23,8 @@ export const manifest = {
   stage: "dark",
   platforms: { keyboard: true, touch: true },
   tags: ["puzzle", "race"],
-  // 공개 전까지 hidden. 다 만들면 beta
-  status: "beta",
+  // 방 경기와 오늘의 도전 순환 (SPEC M10-49. 순환 순서는 games 등록 순서)
+  modes: ["room", "daily"],
 } as const satisfies GameManifest;
 
 export type BlockRollDifficulty = (typeof manifest.difficulties)[number];
