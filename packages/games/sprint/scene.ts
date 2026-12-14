@@ -118,7 +118,14 @@ export const scene: GameScene = {
       /** 조작부와 겹쳐 가려지는 캔버스 아래 높이 (캔버스 px). 가려지지 않으면 0 */
       private safe = 0;
       private measuredAt = -Infinity;
-      private lastSent = "";
+      private lastSent = -1;
+      /** 지금까지 누른 횟수 (action1을 새로 누를 때마다 1). 이 값을 입력으로 보낸다 (rules.ts 연타) */
+      private taps = 0;
+      /**
+       * 걸음이 진행되는 중인가 (net.frame()이 값을 돌려준 뒤). 카운트다운 준비 화면에서는 frame이 없고 입력은 버려지므로
+       * 그동안 누른 것은 세지 않는다 — 세면 출발하자마자 한꺼번에 들어가 부정 출발이 된다
+       */
+      private live = false;
       private dust: Dust[] = [];
       /** 먼지 모양만 흔드는 난수 (그리기 전용, 판정과 무관) */
       private seed = 1;
@@ -199,7 +206,14 @@ export const scene: GameScene = {
       override update(_time: number, delta: number) {
         this.sendInput(ctx.input.read());
         // 입력을 넘긴 뒤 걸음을 진행한다 (이번 프레임에 누른 키가 이번 걸음에 들어간다)
-        const framed = this.framed(ctx.net.frame?.() as LaneFrame | undefined);
+        const raw = ctx.net.frame?.() as LaneFrame | undefined;
+        if (raw !== undefined && !this.live) {
+          // 진짜 연결로 바뀌었다: 지금 횟수(0)를 한 번 알려 기준을 맞춘다
+          this.live = true;
+          this.lastSent = this.taps;
+          ctx.net.send({ taps: this.taps });
+        }
+        const framed = this.framed(raw);
         const { width, height } = this.scale;
         this.ppu = width / VIEW_UNITS_X;
         const snapMs = 1000 / (manifest.snapshotRate ?? DEFAULT_SNAPSHOT_RATE);
@@ -509,12 +523,15 @@ export const scene: GameScene = {
         );
       }
 
-      /** 입력은 바뀌었을 때만 넷에 알린다. 서버로는 넷이 걸음마다 묶어 보낸다 (ARCHITECTURE §7.1) */
+      /**
+       * 지난 읽기 이후 action1을 새로 눌렀으면(action1At, 키보드·터치 A 둘 다) 누른 횟수를 1 올려 `{ taps }`로 보낸다.
+       * 바뀌었을 때만 넷에 알리고, 넷은 걸음마다 그 값을 실어 묶어 보낸다 (ARCHITECTURE §7.1). 한 프레임 안에 두 번 누르면 한 번이다
+       */
       private sendInput(input: StandardInput) {
-        const key = JSON.stringify(input);
-        if (key === this.lastSent) return;
-        this.lastSent = key;
-        ctx.net.send(input);
+        if (this.live && input.action1At !== undefined) this.taps += 1;
+        if (this.taps === this.lastSent) return;
+        this.lastSent = this.taps;
+        ctx.net.send({ taps: this.taps });
       }
     },
 };
