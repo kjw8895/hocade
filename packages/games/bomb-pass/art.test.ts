@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// M5-104: 폭탄 돌리기 아트라스 (미로탈출과 같은 캐릭터) — 커밋된 파일 = 생성기 출력, 12색 × 포즈 3종, 프레임이 서로 겹치지 않는다
+// M5-104: 폭탄 돌리기 아트라스 (미로탈출과 같은 캐릭터) — 커밋된 파일 = 생성기 출력, 12색 × 포즈 5종, 프레임이 서로 겹치지 않는다
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PLAYER_COLORS } from "@hocade/shared";
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ describe("bomb-pass 아틀라스", () => {
     expect(readFileSync(new URL("atlas.json", dir), "utf8")).toBe(json);
   });
 
-  it("캐릭터 12색 × 포즈 3종 (서기·걷기·만세)", () => {
+  it("캐릭터 12색 × 포즈 5종 (서기·걷기·만세·휘청·주저앉기)", () => {
     expect(Object.keys(atlas.frames)).toEqual(
       PLAYER_COLORS.flatMap((_, c) => POSES.map((pose) => frameName(c, pose))),
     );

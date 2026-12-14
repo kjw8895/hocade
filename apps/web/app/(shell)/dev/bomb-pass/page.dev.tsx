@@ -14,7 +14,8 @@ import type { Locale } from "../../../../lib/i18n/locale";
 import { useValueText } from "../../../../lib/i18n/useValueText";
 import { formatEntry } from "../../../../lib/resultText";
 
-// 폭탄 돌리기 시제품 데모 (SPEC M5-104): 서버 없이 혼자 플레이. 넘김은 방 경기와 laneNet 지연 시뮬레이션 테스트로 확인한다
+// 폭탄 돌리기 시제품 데모 (SPEC M5-104): 서버 없이 혼자 플레이. 넘김은 방 경기와 laneNet 지연 시뮬레이션 테스트로 확인한다.
+// 로컬 루프는 allDoneEndSec를 모르므로, 결과창을 그 초만큼 늦게 띄워 서버처럼 폭발 연출을 보여 준다 (SPEC M5-106)
 const { manifest, rules } = games["bomb-pass"];
 const ME = "p0";
 
@@ -38,12 +39,18 @@ export default function BombPassDemoPage() {
 
   useEffect(() => {
     const input = createGameInput(manifest.input.actions, touch);
+    let showResult: ReturnType<typeof setTimeout> | undefined;
     const loop = createLocalLaneLoop({
       manifest,
       rules,
       me: { id: ME, index: 0 },
       seed: round + 1,
-      onEnd: (ranking) => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+      onEnd: (ranking) => {
+        showResult = setTimeout(
+          () => setResult(ranking.find((r) => r.playerId === ME) ?? null),
+          (manifest.allDoneEndSec ?? 0) * 1000,
+        );
+      },
     });
     const ctx: GameSceneContext = {
       me: ME,
@@ -68,6 +75,7 @@ export default function BombPassDemoPage() {
     return () => {
       loop.stop();
       input.dispose();
+      clearTimeout(showResult);
     };
   }, [round, touch, lang]);
 
