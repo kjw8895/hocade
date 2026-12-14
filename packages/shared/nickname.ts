@@ -29,6 +29,15 @@ export function nicknameLength(text: string): number {
   return Array.from(segmenter.segment(text)).length;
 }
 
+/**
+ * 게임 화면 이름표용으로 줄인다: 보이는 글자(grapheme)가 max자를 넘으면 앞 max자 + "…" (SPEC M5-107, Q141).
+ * 글자 수는 nicknameLength와 같은 기준이다 (이모지·조합 문자 하나 = 1)
+ */
+export function shortNickname(text: string, max = 6): string {
+  const chars = Array.from(segmenter.segment(text), (s) => s.segment);
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
+}
+
 function normalizeForBan(text: string): string {
   return text.normalize("NFKC").toLowerCase();
 }

@@ -10,7 +10,8 @@
 // 남은 시간은 든 사람의 걸음으로 세어 폭탄 위에 초로 보이다가 10초 남으면 가리고, 그때부터 폭탄이 점점 빠르게
 // 반짝인다 (초당 2번 → 6번, SPEC Q137). 반짝임도 걸음으로 세므로 화면마다 같은 걸음에 같은 상태다.
 // 폭발 (SPEC M5-106, Q140): 터진 사람을 이 화면에서 처음 본 시각부터 번쩍·폭발 구름 → 휘청 → 주저앉기(그을린 그림) →
-// 머리 위 연기 순서로 그린다. 화면 연출일 뿐이라 걸음 시계와 맞추지 않는다. 서버는 모두 끝난 뒤 3초(allDoneEndSec) 기다린다
+// 머리 위 연기 순서로 그린다. 화면 연출일 뿐이라 걸음 시계와 맞추지 않는다. 서버는 모두 끝난 뒤 3초(allDoneEndSec) 기다린다.
+// 캐릭터 밑 닉네임은 공용 이름표(../_ui/nameTags.ts, SPEC M5-107)
 import type {
   GameScene,
   GameSceneContext,
@@ -27,6 +28,7 @@ import {
   laneParticipants,
 } from "@hocade/shared";
 import Phaser from "phaser";
+import { createNameTags, type NameTags } from "../_ui/nameTags";
 import { FIGURE_H, FIGURE_ORIGIN, frameName, type BombPassPose } from "./art";
 import { BLINK, blinkOn } from "./blink";
 import atlasJson from "./assets/atlas.json";
@@ -84,6 +86,8 @@ export const scene: GameScene = {
       private fuse!: Phaser.GameObjects.Text;
       /** 터진 사람을 이 화면에서 처음 본 시각 (this.time.now) */
       private boomAt = new Map<string, number>();
+      /** 캐릭터 밑 닉네임 (공용 이름표, SPEC M5-107) */
+      private names!: NameTags;
       private unsubscribe?: () => void;
 
       constructor() {
@@ -98,6 +102,7 @@ export const scene: GameScene = {
         this.cameras.main.setBackgroundColor(COLORS.bg);
         this.g = this.add.graphics().setDepth(0);
         this.top = this.add.graphics().setDepth(1000);
+        this.names = createNameTags(this, ctx.players, ctx.me);
         this.fuse = this.add
           .text(0, 0, "", {
             fontFamily: "sans-serif",
@@ -166,6 +171,7 @@ export const scene: GameScene = {
           if (!bodies.has(id)) sprite.setVisible(false);
         }
         for (const [id, b] of bodies) this.drawBody(id, b, at(b), ppu);
+        this.names.endFrame();
         // 넘겨받는 중인 폭탄: 받는 사람이 아직 들지 않았으면 넘긴 사람 → 받는 사람으로 날아간다 (비행 걸음 동안)
         const bomb = w.bomb;
         const to = bomb ? bodies.get(bomb.holder) : undefined;
@@ -223,6 +229,8 @@ export const scene: GameScene = {
           .setPosition(p.x, feet)
           // 아래(앞)에 선 사람이 위에 그려진다
           .setDepth(10 + feet / 10_000);
+        // 닉네임은 발 밑에. 터져 주저앉은 사람에게도 남는다 (누가 터졌는지 보이도록)
+        this.names.place(id, p.x, feet, sprite.depth, FIGURE_UNITS * ppu);
         const head = feet - FIGURE_UNITS * ppu;
         if (since !== null) this.drawBoom(p.x, head, ppu, since);
         if (id === ctx.me) {
