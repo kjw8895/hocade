@@ -187,6 +187,11 @@ export interface GameManifest<D extends string = string> {
    */
   hideTimerSeconds?: boolean;
   /**
+   * 상단 남은 시간 막대를 아예 그리지 않는다. 게임이 남은 시간을 따로 보여 주는 경우용 —
+   * 폭탄 돌리기는 폭탄 위 남은 초와 반짝임이 있고, 라운드는 대개 제한시간 전에 폭발로 끝난다 (SPEC M5-106, Q140)
+   */
+  hideTimer?: boolean;
+  /**
    * 라운드 결과 앞 공개 시간(초, 정수). 있으면 roundResult가 이만큼 길어지고(`roundResultMs`) 그동안 게임 화면이 남아
    * 씬이 라운드 순위를 받아 연출한다 (`GameSceneContext.reveal`, SPEC M5-62. 눈치 숫자 10초)
    */

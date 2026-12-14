@@ -197,6 +197,7 @@ export interface GameManifest<D extends string = string> {
   stage: "light" | "dark";        // 무대 밝기. 씬 배경과 화면에 겹치는 조작부가 같은 값을 본다 (M5-25)
   stageAspect?: "9:16" | "3:4";   // 세로 캔버스 비율. 없으면 9:16(720×1280), "3:4"면 720×960 (땅따먹기·파이프 연결·도형 맞추기·한붓그리기, §11.2, ADR-49)
   hideTimerSeconds?: boolean;     // 상단 남은 시간을 게이지만 보여 준다 (남은 초가 곧 답인 10초세기)
+  hideTimer?: boolean;            // 상단 남은 시간 막대를 아예 숨긴다 (남은 시간을 게임이 따로 보여 주는 폭탄 돌리기, SPEC M5-106)
   revealSec?: number;             // 라운드 결과 앞 공개 시간(초). roundResult가 공개 + 6초가 된다 (눈치 숫자 10초, 원 그리기 6초, §6.2, SPEC M5-62)
   lateMs?: number;                // board 전용: 제한시간 뒤 이 ms까지 온 수를 받는다 (0~1000, 땅따먹기 300). 화면 마감(endsAt)은 그대로 (§7.2, SPEC Q122)
   allDoneEndSec?: number;         // board·lane: 참가자가 모두 끝나면 이 초 뒤 플레이 끝 (제한시간을 넘으면 제한시간). 판형은 done 훅 필요, lane은 없으면 0 = 바로 (§6.2, SPEC M5-69)

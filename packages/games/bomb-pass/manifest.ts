@@ -18,6 +18,10 @@ export const manifest = {
   durationSec: 60,
   // 오래 버틴 순(ms), 끝까지 남은 사람은 공동 1등
   scoring: { metric: "survival", order: "desc", tieBreak: "shared" },
+  // 상단 남은 시간 막대는 그리지 않는다: 폭탄 위 남은 초·반짝임이 있고 라운드는 대개 폭발로 끝난다 (SPEC M5-106, Q140)
+  hideTimer: true,
+  // 터지면(모두 끝나면) 3초 동안 누가 터졌는지 보여 준 뒤 결과로 넘어간다. 그동안 서버 틱은 멈춰 있다 (SPEC M5-106, Q140)
+  allDoneEndSec: 3,
   input: { actions: ["move"] },
   stage: "light",
   platforms: { keyboard: true, touch: true },

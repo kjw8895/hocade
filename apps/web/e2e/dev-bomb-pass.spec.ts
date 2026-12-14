@@ -27,5 +27,8 @@ test("bomb-pass 혼자 플레이: 폭탄을 들고 움직이다 터져 결과가
   await page.screenshot({ path: info.outputPath("moved.png") });
   // 폭탄 30초 (든 사람의 걸음 시계)
   await expect.poll(async () => (await lane(page))!.body.out, { timeout: 40_000 }).not.toBeNull();
-  await expect(page.getByTestId("result")).toBeVisible();
+  // 터진 뒤 3초 연출(allDoneEndSec) 동안은 결과창이 없다 (SPEC M5-106)
+  await expect(page.getByTestId("result")).toBeHidden();
+  await page.screenshot({ path: info.outputPath("boom.png") });
+  await expect(page.getByTestId("result")).toBeVisible({ timeout: 10_000 });
 });
