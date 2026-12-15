@@ -10,6 +10,7 @@
     "typecheck": "pnpm cf-typegen && tsc",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "latency": "node scripts/latency.mjs",
     "test": "vitest run"
   },
   "dependencies": {

@@ -40,9 +40,13 @@ function start(log: MatchLog, matchId: string, startedAt = Date.now()) {
       {
         ref: "g_alice",
         nickname: "앨리스",
-        client: { device: "mobile", inApp: "kakaotalk", country: "KR" },
+        client: { device: "mobile", inApp: "kakaotalk", country: "KR", colo: "ICN" },
       },
-      { ref: "g_bob", nickname: "밥", client: { device: "pc", inApp: "", country: "XX" } },
+      {
+        ref: "g_bob",
+        nickname: "밥",
+        client: { device: "pc", inApp: "", country: "XX", colo: "" },
+      },
     ],
     excluded: ["maze", "flags"],
   });

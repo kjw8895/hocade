@@ -244,14 +244,15 @@ pnpm --filter @hocade/server exec wrangler kv key get room_create --binding FLAG
 
 | 사건 (`index1` = `blob1`) | 남기는 곳 | `blob2` | `blob3` | `blob4` | `blob5` | `double1` | `double2` |
 |---|---|---|---|---|---|---|---|
-| `room_create` | 방 만들기 성공 (`index.ts`) | 나라 (`request.cf.country`, 없으면 `XX`) | 언어 (`ko`·`en`, 판단 못 하면 `unknown`) | | | 1 | |
-| `match_start` | 방장이 시작 (`match.ts` control) | | | | 판 ID | 인원 | 라운드 수 |
+| `room_create` | 방 만들기 성공 (`index.ts`) | 나라 (`request.cf.country`, 없으면 `XX`) | 언어 (`ko`·`en`, 판단 못 하면 `unknown`) | 엣지 (`request.cf.colo`, 없으면 빈 값) | | 1 | |
+| `match_start` | 방장이 시작 (`match.ts` control) | 엣지 종류 (자리 있는 사람들의 `request.cf.colo`, 정렬·중복 제거, 예: `HKG,LAX`) | | | 판 ID | 인원 | 라운드 수 |
 | `round_end` | 라운드 결과 (`match.ts` enterRoundResult, 순위가 빈 라운드 제외) | 게임 id | 난이도 | | 판 ID | 순위표 인원 | 라운드 번호 |
 | `match_end` | 최종 결과 (`match.ts` enterFinal) | | | | 판 ID | 인원 | 순위가 있는 라운드 수 |
 | `seat_left` | 자리 빠짐 (`lobby.ts` removeSeat) | 페이즈 | 이유 (`grace`·`kick`·`leave`) | 게임 id (로비면 빈 값) | 판 ID (로비면 빈 값) | 1 | 라운드 번호 (로비면 0) |
 
 - **판 ID** (SPEC M7-20): 경기를 시작할 때 서버가 만드는 `시작 시각(UTC yyyyMMddHHmmss)-무작위 6자` (예: `20261202045701-Xk3f9a`, `match.ts` newMatchId). 다시하기는 새 경기라 새 ID다. 한 경기의 사건을 `blob5`로 묶어 볼 수 있다. 방 코드·사람과 연결되지 않는 값이다. 판 ID를 넣기 전에 시작한 경기(배포 전 저장분)는 빈 값
 
+- **엣지** (SPEC M7-25): 요청을 받은 Cloudflare 데이터센터 코드(공항 세 글자, 예: `ICN`·`LAX`). 한국 통신사에 따라 해외 엣지로 들어가는 경로 문제(§1)와 방 DO 지역 판단(Q143·Q144)에 쓴다. `room_create`는 방 만들기 요청의 엣지라, 방 DO 위치를 정하는 첫 WebSocket 접속의 엣지와 다를 수 있다. 사람별 엣지는 웹소켓 접속 요청에서 방 상태 `clients`에 둔다 (`device.ts`)
 - 게스트 ID·IP·닉네임·방 코드는 넣지 않는다 (판 ID는 무작위 값이라 해당하지 않는다)
 - 쓰기 실패는 무시한다. 통계 때문에 방 진행이 멈추지 않게 한다
 - 집계는 표본 추출을 고려해 `count()` 대신 `SUM(_sample_interval)`로 센다
@@ -270,6 +271,8 @@ curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine
 | 완주율 | `SELECT index1, SUM(_sample_interval) AS n FROM hocade_prod WHERE index1 IN ('match_start', 'match_end') AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY index1` → `match_end ÷ match_start` |
 | 나라·언어별 방 수 | `SELECT blob2 AS country, blob3 AS lang, SUM(_sample_interval) AS rooms FROM hocade_prod WHERE index1 = 'room_create' AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY country, lang ORDER BY rooms DESC` |
 | 한 판씩 (판 ID) | `SELECT blob5 AS match, timestamp, index1 AS event, blob2 AS game, double1 AS players, double2 AS round FROM hocade_prod WHERE blob5 != '' AND timestamp > NOW() - INTERVAL '1' DAY ORDER BY match, timestamp` |
+| 엣지별 방 수 | `SELECT blob4 AS colo, SUM(_sample_interval) AS rooms FROM hocade_prod WHERE index1 = 'room_create' AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY colo ORDER BY rooms DESC` |
+| 엣지가 섞인 경기 (Q143) | `SELECT blob2 AS colos, SUM(_sample_interval) AS matches FROM hocade_prod WHERE index1 = 'match_start' AND double1 >= 2 AND timestamp > NOW() - INTERVAL '7' DAY GROUP BY colos ORDER BY matches DESC` → `colos`에 `,`가 있는 줄의 합 ÷ 전체 |
 | 이탈 라운드 | `SELECT blob4 AS game, double2 AS round, blob3 AS reason, SUM(_sample_interval) AS n FROM hocade_prod WHERE index1 = 'seat_left' AND blob2 != 'lobby' GROUP BY game, round, reason ORDER BY n DESC` |
 
 ### 판 기록 (D1, SPEC M7-21)

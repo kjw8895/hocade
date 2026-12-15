@@ -93,7 +93,11 @@ export class GameRoom extends DurableObject<Env> {
     const code = normalizeRoomCode(new URL(request.url).pathname.split("/")[2] ?? "");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    const client = clientOf(request.headers.get("User-Agent"), request.cf?.country);
+    const client = clientOf(
+      request.headers.get("User-Agent"),
+      request.cf?.country,
+      request.cf?.colo,
+    );
     pair[1].serializeAttachment({
       code,
       player: null,

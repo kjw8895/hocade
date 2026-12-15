@@ -8,10 +8,13 @@ import type { Locale, RoomPhase } from "@hocade/shared";
 export type LeaveReason = "grace" | "kick" | "leave";
 
 export type Metric =
-  /** 방 만들기 성공 (index.ts). 언어를 판단할 수 없으면 "unknown" */
-  | { event: "room_create"; country: string; lang: Locale | "unknown" }
-  /** 방장이 경기를 시작함 (room/match.ts control) */
-  | { event: "match_start"; players: number; rounds: number; matchId: string }
+  /** 방 만들기 성공 (index.ts). 언어를 판단할 수 없으면 "unknown", colo는 방장이 들어온 엣지 (모르면 "", SPEC M7-25) */
+  | { event: "room_create"; country: string; lang: Locale | "unknown"; colo: string }
+  /**
+   * 방장이 경기를 시작함 (room/match.ts control). colos는 자리 있는 사람들이 들어온 엣지 종류를 정렬해 ","로 이은 것
+   * (예: "HKG,LAX". 모르는 엣지는 뺀다, SPEC M7-25)
+   */
+  | { event: "match_start"; players: number; rounds: number; matchId: string; colos: string }
   /** 라운드 결과에 들어감. players는 순위표 인원 (room/match.ts enterRoundResult) */
   | {
       event: "round_end";
@@ -33,6 +36,11 @@ export type Metric =
       matchId: string;
     };
 
+/** 엣지 목록 → match_start colos: 모르는 엣지("")를 빼고 중복 없이 정렬해 ","로 잇는다 (SPEC M7-25) */
+export function coloKinds(colos: readonly string[]): string {
+  return [...new Set(colos.filter((c) => c !== ""))].sort().join(",");
+}
+
 /**
  * Metric → Analytics Engine 한 줄. index1과 blob1은 사건 이름, 나머지 칸은 사건마다 뜻이 다르다.
  * doubles의 첫 칸은 늘 인원이나 1(개수)이라 `SUM(_sample_interval * double1)` 같은 집계가 사건마다 통한다
@@ -40,8 +48,13 @@ export type Metric =
 export function toDataPoint(m: Metric): AnalyticsEngineDataPoint {
   switch (m.event) {
     case "room_create":
-      return { indexes: [m.event], blobs: [m.event, m.country, m.lang], doubles: [1] };
+      return { indexes: [m.event], blobs: [m.event, m.country, m.lang, m.colo], doubles: [1] };
     case "match_start":
+      return {
+        indexes: [m.event],
+        blobs: [m.event, m.colos, "", "", m.matchId],
+        doubles: [m.players, m.rounds],
+      };
     case "match_end":
       return {
         indexes: [m.event],
