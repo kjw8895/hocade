@@ -1,22 +1,24 @@
 // M7-2: 이용 통계 한 줄의 칸 배치 (INFRA §7 "이용 통계 데이터셋" 표와 같아야 한다)
 import { describe, expect, it, vi } from "vitest";
-import { toDataPoint, writeMetric } from "../metrics";
+import { coloKinds, toDataPoint, writeMetric } from "../metrics";
 
 const ID = "20261202045701-Xk3f9a";
 
 describe("toDataPoint", () => {
-  it("방 생성: 나라·언어, double1은 1", () => {
-    expect(toDataPoint({ event: "room_create", country: "KR", lang: "ko" })).toEqual({
+  it("방 생성: 나라·언어·엣지, double1은 1", () => {
+    expect(toDataPoint({ event: "room_create", country: "KR", lang: "ko", colo: "LAX" })).toEqual({
       indexes: ["room_create"],
-      blobs: ["room_create", "KR", "ko"],
+      blobs: ["room_create", "KR", "ko", "LAX"],
       doubles: [1],
     });
   });
 
-  it("경기 시작·끝: 인원, 라운드 수, blob5는 판 ID", () => {
-    expect(toDataPoint({ event: "match_start", players: 4, rounds: 3, matchId: ID })).toEqual({
+  it("경기 시작·끝: 인원, 라운드 수, blob5는 판 ID. 시작만 blob2에 엣지 종류", () => {
+    expect(
+      toDataPoint({ event: "match_start", players: 4, rounds: 3, matchId: ID, colos: "HKG,LAX" }),
+    ).toEqual({
       indexes: ["match_start"],
-      blobs: ["match_start", "", "", "", ID],
+      blobs: ["match_start", "HKG,LAX", "", "", ID],
       doubles: [4, 3],
     });
     expect(toDataPoint({ event: "match_end", players: 3, rounds: 3, matchId: ID })).toEqual({
@@ -61,10 +63,22 @@ describe("toDataPoint", () => {
   });
 });
 
+describe("coloKinds", () => {
+  it("모르는 엣지를 빼고 중복 없이 정렬해 잇는다 (SPEC M7-25)", () => {
+    expect(coloKinds(["LAX", "HKG", "LAX"])).toBe("HKG,LAX");
+    expect(coloKinds(["ICN", "", "ICN"])).toBe("ICN");
+    expect(coloKinds(["", ""])).toBe("");
+    expect(coloKinds([])).toBe("");
+  });
+});
+
 describe("writeMetric", () => {
   it("데이터셋에 한 줄 쓴다", () => {
     const writeDataPoint = vi.fn();
-    writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1, matchId: ID });
+    writeMetric(
+      { writeDataPoint },
+      { event: "match_start", players: 2, rounds: 1, matchId: ID, colos: "" },
+    );
     expect(writeDataPoint).toHaveBeenCalledWith({
       indexes: ["match_start"],
       blobs: ["match_start", "", "", "", ID],
@@ -74,13 +88,22 @@ describe("writeMetric", () => {
 
   it("바인딩이 없거나 쓰기가 던져도 던지지 않는다 (게임 진행이 통계보다 중요하다)", () => {
     expect(() =>
-      writeMetric(undefined, { event: "match_start", players: 2, rounds: 1, matchId: ID }),
+      writeMetric(undefined, {
+        event: "match_start",
+        players: 2,
+        rounds: 1,
+        matchId: ID,
+        colos: "",
+      }),
     ).not.toThrow();
     const writeDataPoint = vi.fn(() => {
       throw new Error("down");
     });
     expect(() =>
-      writeMetric({ writeDataPoint }, { event: "match_start", players: 2, rounds: 1, matchId: ID }),
+      writeMetric(
+        { writeDataPoint },
+        { event: "match_start", players: 2, rounds: 1, matchId: ID, colos: "" },
+      ),
     ).not.toThrow();
   });
 });

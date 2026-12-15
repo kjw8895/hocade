@@ -41,13 +41,21 @@ export const hello = (ticket: string, v: number = PROTOCOL_VERSION) => ({
 export type Client = Awaited<ReturnType<typeof connect>>;
 
 /** WebSocket 접속. 받은 메시지와 닫힘을 기록한다. userAgent는 판 기록의 기기 판단용 (SPEC M7-21) */
-/** country는 Cloudflare가 붙이는 request.cf.country 흉내 (판 기록 나라, SPEC M7-22). 없으면 cf를 넣지 않는다 */
-export async function connect(code: string, roomId?: string, userAgent?: string, country?: string) {
+/** country·colo는 Cloudflare가 붙이는 request.cf.country·colo 흉내 (판 기록 나라 SPEC M7-22, 이용 통계 엣지 SPEC M7-25). 없으면 cf를 넣지 않는다 */
+export async function connect(
+  code: string,
+  roomId?: string,
+  userAgent?: string,
+  country?: string,
+  colo?: string,
+) {
   const query = roomId === undefined ? "" : `?room=${encodeURIComponent(roomId)}`;
   return open(
     await exports.default.fetch(`https://hocade.test/ws/${code}${query}`, {
       headers: { Upgrade: "websocket", ...(userAgent ? { "User-Agent": userAgent } : {}) },
-      ...(country ? { cf: { country } } : {}),
+      ...(country || colo
+        ? { cf: { ...(country ? { country } : {}), ...(colo ? { colo } : {}) } }
+        : {}),
     }),
   );
 }
@@ -114,8 +122,9 @@ export async function join(
   identity = guest("g_alice"),
   userAgent?: string,
   country?: string,
+  colo?: string,
 ) {
-  const c = await connect(code, undefined, userAgent, country);
+  const c = await connect(code, undefined, userAgent, country, colo);
   c.send(hello(await ticketFor(roomId, identity)));
   return c;
 }

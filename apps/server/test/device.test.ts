@@ -1,6 +1,6 @@
 // M7-21·M7-22: 접속 User-Agent·request.cf.country → 기기·앱 안 브라우저·나라 (판 기록 match_players)
 import { describe, expect, it } from "vitest";
-import { clientOf } from "../device";
+import { clientOf, coloOf } from "../device";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -25,12 +25,12 @@ describe("clientOf", () => {
     ["iPadOS Safari 기본 (맥 UA)", IPAD_DESKTOP_UA, "pc"],
     ["Windows", WINDOWS, "pc"],
   ])("%s → %s", (_name, ua, device) => {
-    expect(clientOf(ua)).toEqual({ device, inApp: "", country: "XX" });
+    expect(clientOf(ua)).toEqual({ device, inApp: "", country: "XX", colo: "" });
   });
 
   it("User-Agent가 없으면 unknown", () => {
-    expect(clientOf(null)).toEqual({ device: "unknown", inApp: "", country: "XX" });
-    expect(clientOf("")).toEqual({ device: "unknown", inApp: "", country: "XX" });
+    expect(clientOf(null)).toEqual({ device: "unknown", inApp: "", country: "XX", colo: "" });
+    expect(clientOf("")).toEqual({ device: "unknown", inApp: "", country: "XX", colo: "" });
   });
 
   it.each([
@@ -40,7 +40,7 @@ describe("clientOf", () => {
     ["네이버", `${ANDROID_PHONE} NAVER(inapp; search; 2000; 12.10.0)`, "naver"],
     ["라인", `${IPHONE} Line/14.20.0`, "line"],
   ])("앱 안 브라우저: %s", (_name, ua, inApp) => {
-    expect(clientOf(ua)).toEqual({ device: "mobile", inApp, country: "XX" });
+    expect(clientOf(ua)).toEqual({ device: "mobile", inApp, country: "XX", colo: "" });
   });
 
   it.each([
@@ -59,5 +59,26 @@ describe("clientOf", () => {
     ["문자열 아님", 82],
   ])("나라 형식이 아니면 XX: %s", (_name, country) => {
     expect(clientOf(IPHONE, country).country).toBe("XX");
+  });
+
+  it("엣지: 데이터센터 코드면 그대로 (SPEC M7-25)", () => {
+    expect(clientOf(IPHONE, "KR", "LAX")).toEqual({
+      device: "mobile",
+      inApp: "",
+      country: "KR",
+      colo: "LAX",
+    });
+  });
+
+  it.each([
+    ["없음", undefined],
+    ["빈 문자열", ""],
+    ["소문자", "lax"],
+    ["네 글자", "LAXX"],
+    ["숫자 섞임", "LA1"],
+    ["문자열 아님", 1],
+  ])("엣지 형식이 아니면 빈 값: %s", (_name, colo) => {
+    expect(coloOf(colo)).toBe("");
+    expect(clientOf(IPHONE, "KR", colo).colo).toBe("");
   });
 });

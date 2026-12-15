@@ -290,7 +290,7 @@ describe("끊김·재접속·중복 접속", () => {
     const { code, roomId } = await newRoom();
     const alice = await join(code, roomId, guest("g_alice", "앨리스"));
     await alice.next();
-    const bob = await join(code, roomId, guest("g_bob", "밥"), PC, "KR");
+    const bob = await join(code, roomId, guest("g_bob", "밥"), PC, "KR", "ICN");
     await bob.next();
     await alice.next();
     const clients = () =>
@@ -298,23 +298,29 @@ describe("끊김·재접속·중복 접속", () => {
         roomStub(roomId),
         (room: GameRoom) => (room as unknown as { state: RoomState }).state.clients,
       );
-    expect((await clients()).g_bob).toEqual({ device: "pc", inApp: "", country: "KR" });
+    expect((await clients()).g_bob).toEqual({
+      device: "pc",
+      inApp: "",
+      country: "KR",
+      colo: "ICN",
+    });
 
     bob.close();
     await alice.next();
-    const again = await join(code, roomId, guest("g_bob", "밥"), IPHONE_KAKAO, "JP");
+    const again = await join(code, roomId, guest("g_bob", "밥"), IPHONE_KAKAO, "JP", "NRT");
     await again.next();
     expect((await clients()).g_bob).toEqual({
       device: "mobile",
       inApp: "kakaotalk",
       country: "JP",
+      colo: "NRT",
     });
   });
 
-  it("나라가 없던 저장분(M7-22 배포 전)의 clients는 복구할 때 country가 XX가 된다", () => {
+  it("나라·엣지가 없던 저장분(M7-22·M7-25 배포 전)의 clients는 복구할 때 XX·빈 값이 된다", () => {
     const stored = { ...initialState(), clients: { g_bob: { device: "pc", inApp: "" } } };
     expect(RoomStateSchema.parse(stored).clients).toEqual({
-      g_bob: { device: "pc", inApp: "", country: "XX" },
+      g_bob: { device: "pc", inApp: "", country: "XX", colo: "" },
     });
   });
 

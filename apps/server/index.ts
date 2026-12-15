@@ -2,6 +2,7 @@
 import { checkNickname, FALLBACK_LOCALE, negotiateLocale, normalizeRoomCode } from "@hocade/shared";
 import { z } from "zod";
 import { handleDailyFinish, handleDailyLookup, handleDailyStart, purgeOldDaily } from "./daily";
+import { coloOf } from "./device";
 import { purgeOldMatches } from "./matchLog";
 import { writeMetric } from "./metrics";
 import { ROOM_HUB_NAME } from "./RoomHub";
@@ -195,7 +196,8 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "turnstile_failed" }, { status: 403 });
   }
   const { code } = await env.ROOM_HUB.getByName(ROOM_HUB_NAME).create();
-  // 이용 통계 (SPEC M7-2): 나라(Cloudflare가 IP에서 뽑은 두 글자)와 화면 언어만. IP는 넣지 않는다
+  // 이용 통계 (SPEC M7-2): 나라(Cloudflare가 IP에서 뽑은 두 글자), 화면 언어, 들어온 엣지(데이터센터 코드, M7-25)만.
+  // IP는 넣지 않는다
   writeMetric(env.METRICS, {
     event: "room_create",
     country: typeof request.cf?.country === "string" ? request.cf.country : "XX",
@@ -204,6 +206,7 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
         cookie: request.headers.get("Cookie"),
         acceptLanguage: request.headers.get("Accept-Language"),
       }) ?? "unknown",
+    colo: coloOf(request.cf?.colo),
   });
   return Response.json({ code }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }

@@ -21,6 +21,7 @@ import {
 import { games } from "@hocade/games";
 import { z } from "zod";
 import { UNKNOWN_CLIENT } from "../device";
+import { coloKinds } from "../metrics";
 import type { EventHandler, Player, RoomContext } from "./context";
 import { boardRound } from "./boardRound";
 import { laneRound } from "./laneRound";
@@ -147,6 +148,7 @@ export async function control(ctx: RoomContext, player: Player, msg: ControlMsg)
     players: state.players.length,
     rounds: rounds.length,
     matchId,
+    colos: coloKinds(state.players.map((p) => state.clients[p.id]?.colo ?? "")),
   });
   // D1 판 기록 (SPEC M7-21). 무작위에서 뺀 게임은 무작위 라운드가 있을 때만 남긴다
   ctx.matchLog.start({
