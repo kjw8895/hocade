@@ -55,6 +55,20 @@
     "submitting": "Checking your record…",
     "leave": "Leave",
     "me": "(you)",
+    "about": {
+      "heading": "About the Daily Challenge",
+      "intro": "A new puzzle opens every day at midnight Korea time (15:00 UTC). Everyone solves the same board on {difficulty} difficulty, and faster finishes rank higher. The top 3 are shown on the home page.",
+      "limit": "Time limit: {min} minutes.",
+      "rules": [
+        "Only your first try of the day counts. If you leave after starting, you can't set a ranked time again that day.",
+        "Once your time is in, you can replay the same puzzle as practice as often as you like. Practice runs aren't recorded.",
+        "No sign-up. Just pick a nickname and start.",
+        "Equal times: whoever finished first ranks higher."
+      ],
+      "gamesHeading": "Games in rotation",
+      "gamesNote": "The game changes each day in this order.",
+      "rulesLink": "See rules"
+    },
     "error": {
       "network": "Couldn't reach the server. Please try again shortly.",
       "rate_limited": "Too many requests. Please try again shortly.",
