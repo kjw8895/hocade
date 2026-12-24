@@ -9,7 +9,7 @@ import { LanguageSwitch } from "./LanguageSwitch";
 /**
  * 공개 페이지(홈·게임 소개·정책)의 푸터. 검색엔진이 소개 페이지를 찾아가는 내부 링크이기도 하다.
  * 지금 보고 있는 페이지로 가는 링크는 빼서 자기 자신을 가리키지 않게 한다.
- * 정책 링크와 문의 이메일은 M6-5 (문의는 따로 페이지를 두지 않고 이메일 링크로, SPEC Q62)
+ * 서비스 소개 링크는 M10-53, 정책 링크와 문의 이메일은 M6-5 (문의는 따로 페이지를 두지 않고 이메일 링크로, SPEC Q62)
  */
 export function Footer() {
   const t = useTranslations("games");
@@ -35,6 +35,11 @@ export function Footer() {
         )}
       </nav>
       <nav className="text-chalk-faint flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
+        {pathname !== `/${lang}/about` && (
+          <Link className="underline" href={`/${lang}/about`}>
+            {tPolicy("about")}
+          </Link>
+        )}
         {POLICY_PAGES.filter((page) => pathname !== `/${lang}/${page}`).map((page) => (
           <Link key={page} className="underline" href={`/${lang}/${page}`}>
             {tPolicy(page)}

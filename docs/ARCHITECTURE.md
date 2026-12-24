@@ -79,7 +79,7 @@ flowchart LR
 hocade/
 ├ apps/
 │  ├ web/                    Next.js (output: 'export')
-│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, [lang]/for/[slug] 용도별 소개, [lang]/privacy·terms 정책, room/ 방
+│  │  ├ app/                 페이지: [lang]/ 홈, [lang]/games/[id] 소개, [lang]/for/[slug] 용도별 소개, [lang]/about 서비스 소개, [lang]/privacy·terms 정책, room/ 방
 │  │  ├ components/          UI 컴포넌트, GameCanvas (Phaser 생성·파괴)
 │  │  └ lib/                 ws 클라이언트, netcode(나 예측·상대 과거 상태·입력 전송), input, i18n, 광고
 │  ├ server/                 Cloudflare Worker
@@ -825,6 +825,7 @@ apps/web/
 │  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11) → 조작·규칙 → 잘하는 법·이럴 때 좋아요(상황별 추천 링크) → 비슷한 게임(같은 `kind` 3개) (M10-52)
 │  ├ [lang]/for/[slug]/page.tsx   용도별 소개 (M10-18·Q89, M10-45·M10-46): who-pays·party·classroom·video-call·coworkers. 머리말 → 방 만들기 → 좋은 점 → 추천 게임(소개 페이지 링크) → 진행 방법 → 알아 둘 점.
 │  │                              문구는 메시지 `useCases.<slug>`, 주소·추천 게임 순서는 lib/useCases.ts. 링크는 components/UseCaseLinks.tsx(홈·게임 목록)
+│  ├ [lang]/about/page.tsx        서비스 소개 (M10-53·Q147): 만든 이유 → 이렇게 써요 → 게임 수와 방식별 게임 링크(공개 게임에서 센다) → 개인정보와 광고 → 운영과 문의. 문구는 메시지 `aboutPage`
 │  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
 │  ├ (shell)/layout.tsx           주소에 lang이 없는 화면들의 <html>. 언어는 브라우저에서 고른다
 │  ├ (shell)/page.tsx             "/" → /ko · /en 으로 보냄 (RootRedirect)
@@ -844,7 +845,7 @@ apps/web/
 │  ├ room/                        RoomShell(방 확인 → 닉네임 → 연결), NicknameForm, RoomSession(연결·끊김 안내, 페이즈로 로비↔경기 분기),
 │  │                              Lobby(+시작 버튼. 공유 영역: 공유 창을 열 수 있으면 "친구 초대"(`navigator.share`, 문구 다음 줄에 방 주소를 한 글로, M10-29), 링크 복사, QR은 모바일 폭에서 접어 둔다, M10-13), GamePicker(라운드별 게임 목록: 선 그림 아이콘 `public/games/icons/<id>.svg` + 이름 + `gameAbout.<id>.summary`, 방장은 줄을 눌러 <dialog> 시트에서 고른다), MatchScreen(페이즈 분배·카운트다운, 실시간 게임은 카운트다운부터 GameStage 위에 겹침. 카운트다운 시작에 `prefetchStage`로 씬 청크·Phaser를 미리 받는다 — 문제 풀이형은 GameStage가 playing에서야 마운트되므로, M10-3). 카운트다운 숫자·시작·라운드 끝·최종 1위 소리도 여기서 낸다(M10-5), GameStage(남은 시간 바 + 캔버스 + answer 전송),
 │  │                              Results(Scoreboard·RoundResult·FinalResult), ShareButtons(이미지 저장·결과 복사), Reactions(로비·라운드 결과·최종 결과에서만. 받은 반응은 보낸 사람 자리 줄의 닉네임 오른쪽에 2.5초(시상대는 캐릭터 오른쪽 위), 줄이 없는 공개 구간·1인 결과만 화면 위쪽. 보내기 버튼 8개)
-│  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·정책 링크·문의 이메일·언어 전환
+│  ├ Footer.tsx                   공개 페이지(홈·게임 소개·정책)의 푸터: 홈·게임 목록 링크(지금 보는 페이지 것은 뺀다)·서비스 소개·정책 링크·문의 이메일·언어 전환
 │  ├ ClientIntlProvider.tsx       언어 없는 화면의 문구 (§11.4). 설정 창이 그 자리에서 언어를 바꾸는 `LocaleSetterContext`
 │  ├ SettingsMenu.tsx             설정 창 ⚙️ (M10-25): 언어, 효과음·배경음악 음소거 + 음량. 홈·로비·경기 화면 위쪽 (§5 소리)
 │  ├ LocaleGateScript.tsx         언어 없는 화면에서 첫 그림 전에 도는 인라인 스크립트. 고를 언어가 ko가 아니면 그 언어로 그릴 때까지 화면을 가린다 (§11.4, M10-15)

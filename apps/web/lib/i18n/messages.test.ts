@@ -82,12 +82,14 @@ describe("메시지 카탈로그", () => {
     }
   });
 
-  // CLAUDE.md "화면 문구"(엠대시 금지), M6-11(음주 표현 금지: 광고 정책). 낱말 목록은 useCases.test.ts와 같다
-  it("gameAbout 글에 엠대시와 음주·벌칙 표현을 쓰지 않는다", () => {
+  // CLAUDE.md "화면 문구"(엠대시 금지), M6-11(음주 표현 금지: 광고 정책). 낱말 목록은 useCases.test.ts와 같다.
+  // 게임 소개 글(M10-52)과 서비스 소개 페이지(M10-53)
+  it("gameAbout·aboutPage 글에 엠대시와 음주·벌칙 표현을 쓰지 않는다", () => {
     const banned =
       /—|술게임|술자리|술 마시|음주|원샷|벌칙|\b(drink\w*|alcohol|beer|shots?|gambl\w*)\b/i;
     for (const [locale, catalog] of Object.entries(catalogs)) {
-      const hits = values(catalog.gameAbout as Tree)
+      const hits = (["gameAbout", "aboutPage"] as const)
+        .flatMap((group) => values(catalog[group] as Tree, `${group}.`))
         .filter(([, text]) => banned.test(text))
         .map(([key]) => key);
       expect({ locale, hits }).toEqual({ locale, hits: [] });
