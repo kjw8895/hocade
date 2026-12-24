@@ -913,10 +913,60 @@
     }
   },
   "policy": {
+    "about": "About",
     "privacy": "Privacy Policy",
     "terms": "Terms of Use",
     "contact": "Contact",
     "effective": "Effective {date}"
+  },
+  "aboutPage": {
+    "title": "About hocade",
+    "description": "hocade is a free collection of quick mini games you play with friends from a single link. Why it exists, how it works, the games, privacy and how to get in touch.",
+    "intro": "hocade is a collection of quick mini games you play together from a single link. It's a free web service run by an individual, available in Korean and English.",
+    "why": {
+      "heading": "Why hocade",
+      "body": [
+        "When a group wants a quick game, installing an app, signing up and adding friends often kills the mood.",
+        "hocade was made to skip all that. Send one room link and everyone plays right in the browser, on a phone or a computer.",
+        "Rounds are short, so it fits the little gaps: deciding who buys coffee, an icebreaker at a get-together, a break in class."
+      ]
+    },
+    "how": {
+      "heading": "How it works",
+      "body": [
+        "No install, no sign-up. Just pick a nickname.",
+        "Create a room and share the link or QR code, and friends join right away. Up to 12 people per room.",
+        "The host picks 1 to 5 rounds and chooses the games or leaves them random. Each round is ranked, and the final standings come at the end."
+      ],
+      "daily": "You can also practice solo, or try the <daily>Daily Challenge</daily>, a new puzzle every day."
+    },
+    "games": {
+      "heading": "{count} games",
+      "intro": "The games come in {kinds} styles. Tap a game to see its rules and tips.",
+      "kindHeading": "{label} ({count})",
+      "kinds": {
+        "parallel": "Everyone gets the same questions in the same order and races to answer quickly and correctly.",
+        "board": "Everyone gets the same board and makes their own picks or solves it. Lots of puzzles and mind games.",
+        "realtime": "Characters share one stage and block and push each other in real time.",
+        "lane": "Everyone moves on the same stage live, but nobody blocks or pushes anyone."
+      }
+    },
+    "privacy": {
+      "heading": "Privacy and ads",
+      "body": [
+        "There's no sign-up, and nothing that identifies you, like a name, email or phone number, is collected. Games only use a random guest ID and a nickname.",
+        "Room data is deleted as soon as the room closes, and server access logs are removed automatically after 7 days.",
+        "hocade is free and may show ads to cover running costs. Ad partners may use cookies, and personalized ads can be turned off."
+      ],
+      "more": "Full details are in the <privacy>Privacy Policy</privacy> and <terms>Terms of Use</terms>."
+    },
+    "contact": {
+      "heading": "Who runs it and contact",
+      "body": [
+        "hocade is built and run by an individual, with new games and fixes added over time.",
+        "For bug reports, game ideas or anything else, email {email}."
+      ]
+    }
   },
   "privacyPage": {
     "title": "Privacy Policy",

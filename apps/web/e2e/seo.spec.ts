@@ -17,7 +17,7 @@ test("sitemap.xml의 주소는 모두 hocade.com이고, 그 경로가 실제로 
   expect(res.status()).toBe(200);
   const xml = await res.text();
   const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]!);
-  // 언어 2 × (홈 + 게임 목록 + 공개 게임 + 정책 2 + 용도 페이지)
+  // 언어 2 × (홈 + 게임 목록 + 오늘의 도전 + 공개 게임 + 용도 페이지 + 서비스 소개 + 정책 2)
   expect(locs).toEqual(expect.arrayContaining([`${SITE_URL}/ko`, `${SITE_URL}/en/games`]));
   expect(locs).toEqual(
     expect.arrayContaining([`${SITE_URL}/ko/games/gugudan`, `${SITE_URL}/en/privacy`]),
@@ -25,6 +25,8 @@ test("sitemap.xml의 주소는 모두 hocade.com이고, 그 경로가 실제로 
   expect(locs).toEqual(
     expect.arrayContaining([`${SITE_URL}/ko/for/who-pays`, `${SITE_URL}/en/for/video-call`]),
   );
+  // M10-53: 서비스 소개
+  expect(locs).toEqual(expect.arrayContaining([`${SITE_URL}/ko/about`, `${SITE_URL}/en/about`]));
   expect(locs.length % 2).toBe(0);
   // 방·`/`·데모는 넣지 않는다
   expect(locs.filter((u) => !/^https:\/\/hocade\.com\/(ko|en)(\/|$)/.test(u))).toEqual([]);
