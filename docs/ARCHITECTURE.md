@@ -822,7 +822,7 @@ apps/web/
 │  ├ [lang]/layout.tsx            <html lang>, NextIntlClientProvider, generateStaticParams(ko·en)
 │  ├ [lang]/page.tsx              홈 (M10-10): 한 줄 소개 → 방 만들기·코드 입력 → 옆으로 흐르는 게임 그림(M10-40) → 소개 글 → 하는 법 3단계 → 이럴 때 좋아요(용도 페이지 링크, M10-18) → 게임 카드(소개 페이지 링크). 글은 서버(빌드)에서 그린다
 │  ├ [lang]/games/page.tsx        게임 목록 (SEO, M6-4). 목록 아래에 이럴 때 좋아요(용도 페이지 링크)
-│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11)
+│  ├ [lang]/games/[id]/page.tsx   게임 소개 (SEO, 정적 생성, M6-4). 정보 표 아래에 홈과 같은 방 만들기(CreateRoom, M10-11) → 조작·규칙 → 잘하는 법·이럴 때 좋아요(상황별 추천 링크) → 비슷한 게임(같은 `kind` 3개) (M10-52)
 │  ├ [lang]/for/[slug]/page.tsx   용도별 소개 (M10-18·Q89, M10-45·M10-46): who-pays·party·classroom·video-call·coworkers. 머리말 → 방 만들기 → 좋은 점 → 추천 게임(소개 페이지 링크) → 진행 방법 → 알아 둘 점.
 │  │                              문구는 메시지 `useCases.<slug>`, 주소·추천 게임 순서는 lib/useCases.ts. 링크는 components/UseCaseLinks.tsx(홈·게임 목록)
 │  ├ [lang]/privacy, [lang]/terms 개인정보처리방침·이용약관 (M6-5). 본문은 components/PolicyArticle.tsx
@@ -949,7 +949,7 @@ apps/web/
 - 무작위 닉네임 언어도 고른 UI 언어를 따른다 (SPEC Q36). `shared`에 ja 목록이 남아 있지만 UI 언어가 ko·en뿐이라 지금은 뽑히지 않는다
 - 순수 함수(`resultText.ts`, `shareCard.ts`)는 문구를 갖지 않는다. 화면이 번역한 값을 넘긴다 (`useValueText()`, `leftLabel`, `subtitle`)
 - **씬이 그리는 글도 하드코딩하지 않는다.** 게임 `i18n.ts`에 키를 두고 `ctx.t(key, vars?)`로 읽는다 (§5). 언어마다 키가 같은지는 `packages/games/i18n.test.ts`가 지킨다
-- 게임 소개 페이지(M6-4)의 **규칙 본문은 게임 폴더가 아니라 `i18n/messages`의 `gameAbout`에 둔다.** 씬이 쓰지 않는 긴 글이라, 게임 `i18n.ts`에 넣으면 로비·경기 화면이 임포트하는 `texts`를 타고 방 화면 번들까지 따라 들어간다. 이름·조작법(`howTo`)은 게임 `i18n.ts`를 그대로 쓴다 (중복 없음). 한 줄 소개(`summary`)는 라운드 시작 전 설명도 같이 쓴다 (M6-16) — 방 화면은 `ClientIntlProvider`가 메시지 전체를 이미 싣고 있어 번들이 늘지 않는다
+- 게임 소개 페이지(M6-4)의 **규칙 본문은 게임 폴더가 아니라 `i18n/messages`의 `gameAbout`에 둔다.** 씬이 쓰지 않는 긴 글이라, 게임 `i18n.ts`에 넣으면 로비·경기 화면이 임포트하는 `texts`를 타고 방 화면 번들까지 따라 들어간다. 이름·조작법(`howTo`)은 게임 `i18n.ts`를 그대로 쓴다 (중복 없음). 공개 게임은 `tips`(잘하는 법 3~4줄)·`goodFor`(이럴 때 좋아요 2~3줄)도 있어야 한다 (`lib/i18n/messages.test.ts`, M10-52). 한 줄 소개(`summary`)는 라운드 시작 전 설명도 같이 쓴다 (M6-16) — 방 화면은 `ClientIntlProvider`가 메시지 전체를 이미 싣고 있어 번들이 늘지 않는다
 - hreflang·OG 주소는 절대 주소여야 해서 `[lang]/layout.tsx`에 `metadataBase`(`https://hocade.com`, SPEC Q1)를 둔다
 - E2E는 `playwright.config.ts`의 `locale: "ko-KR"`로 한국어 화면을 본다. 영어 화면은 `e2e/i18n.spec.ts`가 따로 본다
 

@@ -254,6 +254,10 @@
     },
     "howTo": "Controls",
     "rules": "Rules",
+    "tips": "How to do well",
+    "goodFor": "Good for",
+    "featuredIn": "Featured in",
+    "similar": "Similar games",
     "screenshot": "{name} gameplay"
   },
   "gameAbout": {
@@ -264,6 +268,17 @@
         "Right or wrong, answering moves you to the next problem",
         "Tables go up to 9×9 on Normal and 15×15 on Hard",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "A wrong answer costs a point. Quick, sure answers score better than guesses.",
+        "Every answer moves you on, right or wrong. Let the last one go and focus on the next.",
+        "Hard goes up to 15×15. For 11 through 15, multiply the 10 first, then add the rest (13×7 = 70 + 21).",
+        "On a keyboard, practice typing the number and hitting Enter in one motion. It saves time on every problem."
+      ],
+      "goodFor": [
+        "Kids who just learned their times tables can play with adults. Normal stops at 9×9, so it stays friendly.",
+        "A quick warm-up before class, with the whole room racing on the same problems.",
+        "Rounds last 20 seconds, so a few fit into any short break."
       ]
     },
     "cube-count": {
@@ -274,6 +289,17 @@
         "Every column comes into view at least once per spin",
         "Normal has 4–9 cubes on a 3×3 grid. Hard has 10–18 on a 4×4 grid",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "Cubes stack up from the floor with no gaps. Count how tall each column is and add them up.",
+        "Every column comes into view once per spin. If one is hidden, wait and check it as it turns toward you.",
+        "A wrong answer costs a point. When unsure, watching half a turn longer pays off.",
+        "Hard has 10 to 18 cubes on a 4×4 grid. Counting one row at a time keeps it straight."
+      ],
+      "goodFor": [
+        "A spatial puzzle that fits nicely into a math class break.",
+        "Everyone plays on their own device, so it works on a video call without screen sharing.",
+        "Each 30-second round has several stacks to count, so skill really shows."
       ]
     },
     "left-right": {
@@ -284,6 +310,17 @@
         "Right or wrong, the front character leaves and the next steps up",
         "The sides are reshuffled every round",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "Check the color first, then confirm with the pose. Each side has its own color and pose.",
+        "The sides are reshuffled every round. Don't trust last round's layout. Look at the examples at the edges again.",
+        "On Hard, two sides stand on each edge. Learn which edge each of the four belongs to before you start sorting.",
+        "A miss brings the next character right away. Don't freeze after a mistake. Keep the rhythm going."
+      ],
+      "goodFor": [
+        "Almost no explaining needed, so it makes a great first game when people have just met.",
+        "Only two buttons, ← and →, so it's easy on a phone too.",
+        "Done in 20 seconds, so it slots in nicely between other games."
       ]
     },
     "ten-seconds": {
@@ -294,6 +331,17 @@
         "On Hard, the timer disappears after 3 seconds",
         "Never stopping counts as 10 seconds off",
         "Equal gaps share a rank"
+      ],
+      "tips": [
+        "The heartbeat sound pulses every 2.8 seconds, so counting beats won't land you on 10. A steady count in your head is more accurate.",
+        "No need to rush for fear of being late. 9.9 and 10.1 seconds are equally close, so they share a rank.",
+        "On Hard, the numbers vanish after 3 seconds. Use those first 3 seconds to get a feel for the pace.",
+        "You get one try. If you don't stop within 15 seconds, you're 10 seconds off and last, so be sure to press."
+      ],
+      "goodFor": [
+        "The rules fit in one line, perfect for quickly settling who buys coffee or who goes last.",
+        "It's all about timing, so even people who rarely play games can win.",
+        "Over in 15 seconds, so you can squeeze in a round before a meeting starts."
       ]
     },
     "flags": {
@@ -306,6 +354,17 @@
         "Look-alike flags are mixed in (e.g. Indonesia and Monaco)",
         "Your score is the number of correct picks. Wrong picks cost nothing",
         "On a tie, whoever submitted first ranks higher"
+      ],
+      "tips": [
+        "The five flags cycle three times. Split the job: colors on the first pass, patterns on the second, tricky details on the third.",
+        "Look-alike flags appear next to the real ones. If two cards look nearly the same, one of them is a trap.",
+        "Wrong picks cost nothing. Even when unsure, filling all five picks pays off.",
+        "On equal counts, whoever submitted first ranks higher. Submit as soon as you've picked."
+      ],
+      "goodFor": [
+        "You don't need to know country names, just the pictures, so kids and adults can play together.",
+        "A fun way to look at flags from around the world in a geography class.",
+        "Everyone focuses during the memorizing part, which livens up a video call."
       ]
     },
     "number-order": {
@@ -315,6 +374,17 @@
         "A correct tap turns that tile into a random unused number from the next 20 (21 to 40 at first)",
         "A wrong tap leaves the board and your target unchanged",
         "+1 for a correct tap, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "Scan where 1 to 20 sit at the start and the early taps come quickly.",
+        "While you tap 1 to 20, glance at the new numbers that replace them. It makes 21 onward much faster.",
+        "A wrong tap costs a point and your target stays the same. Double-check numbers that are easy to mix up.",
+        "On a phone, using both thumbs gets you to tiles on either side faster than one finger."
+      ],
+      "goodFor": [
+        "If you know your numbers, you can play, so even young kids can jump in.",
+        "Twenty seconds of pure focus makes it a quick way to decide who pays.",
+        "A good focus warm-up at the start of a class."
       ]
     },
     "patience-stairs": {
@@ -327,6 +397,17 @@
         "Hold jump to keep jumping each time you land",
         "Rank follows the order you reach the top. Anyone who runs out of time ties for last",
         "Players pass through each other without bumping"
+      ],
+      "tips": [
+        "The gaps between platforms are just about a full jump. Run to the very edge before you jump or you won't make it.",
+        "Your jump height never changes. Holding longer won't send you higher, so focus on where you take off.",
+        "Rolling stones travel from one end of a platform to the other. Dodge to the far end or jump over them in place.",
+        "A pillar's spot always shows as a hole in the platform. Wait on the inside until it drops, then step out and jump."
+      ],
+      "goodFor": [
+        "Near-miss falls happen all the time, so playing together at a party brings plenty of groans and laughs.",
+        "Rank comes from the order you reach the top within 60 seconds, a clear way to decide who pays.",
+        "Just move and jump, so even people who rarely play games pick it up fast."
       ]
     },
     "rock-paper-scissors": {
@@ -336,6 +417,17 @@
         "Right or wrong, the front hand leaves and the next steps up",
         "On Normal each hand has its own ring color. On Hard they're all white, so only the shape tells them apart",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "Throw the hand that beats the one in line: rock beats scissors, paper beats rock, scissors beats paper.",
+        "Memorize the keys to go faster: ← Scissors, ↓ Rock, → Paper.",
+        "On Hard, every ring is white, so color won't help. Get used to reading the hand shape alone.",
+        "A miss brings the next hand right away. Don't hesitate. Keep throwing."
+      ],
+      "goodFor": [
+        "Everyone already knows rock paper scissors, so you can start without explaining anything.",
+        "Everyone gets the same hands, so it's about reflexes, not luck.",
+        "Great when you need a quick winner, like deciding who buys coffee."
       ]
     },
     "maze": {
@@ -347,6 +439,17 @@
         "A broken wall opens up for everyone",
         "Rank follows the order you escape. Anyone who runs out of time ties for last",
         "Players pass through each other without bumping"
+      ],
+      "tips": [
+        "The whole maze fits on one screen. Before you move, trace the way back from the gold star to avoid dead ends.",
+        "You get one wall break. Walk up to a wall, face it and press. Walking into a wall while holding the button won't break it.",
+        "Walls others break are open to you too. Watch for shortcuts opened by players ahead of you.",
+        "Push diagonally to slide along walls. At a corner, hold the next direction early to turn faster."
+      ],
+      "goodFor": [
+        "Finding a path is fun at any age, a good pick for playing together at a party.",
+        "Broken walls stay open for everyone, so the routes shift the more people play.",
+        "Just a joystick and one button, so it's easy on a phone."
       ]
     },
     "odd-tile": {
@@ -356,6 +459,17 @@
         "The bigger the board, the smaller the shade difference",
         "+1 for each board you clear, -1 for a miss, and you keep looking on the same board",
         "On equal scores, whoever reached it first ranks higher"
+      ],
+      "tips": [
+        "Don't check tile by tile. Take in the whole board at once and the odd one tends to pop out.",
+        "A miss costs a point and you stay on the same board. On bigger boards, a second look beats guessing.",
+        "The shade gap shrinks as boards grow. On 8×8, holding the screen a bit farther away can make the difference easier to see.",
+        "On equal scores, whoever got there first ranks higher, so breeze through the small early boards."
+      ],
+      "goodFor": [
+        "A pure eye test, so anyone can win regardless of gaming experience.",
+        "Done in 30 seconds, perfect for a quick break in a meeting.",
+        "Solo, you can see how many boards you can clear."
       ]
     },
     "color-trap": {
@@ -365,6 +479,17 @@
         "Normal uses red and blue, Hard adds yellow for three colors",
         "Sometimes the word and its color match. Just pick the painted color",
         "+1 for a correct answer, -1 for a wrong one. Equal scores share a rank"
+      ],
+      "tips": [
+        "Don't read the word, just look at the color. Seeing it as a blob of color rather than letters makes you fall for it less.",
+        "Sometimes the word and its color match. It's not a trick. Just press the painted color.",
+        "Hard adds yellow for three buttons. Learn where each button is first so your fingers don't mix them up.",
+        "A wrong answer costs a point. Being a bit slower but accurate often scores higher."
+      ],
+      "goodFor": [
+        "A brain wake-up game, great for a quick round before an afternoon meeting.",
+        "It looks easy but keeps fooling you, so everyone ends up laughing together.",
+        "Only two or three buttons, so it's easy on a phone."
       ]
     },
     "unique-pick": {
@@ -376,6 +501,17 @@
         "Matching someone else or not picking means you tie for last with 0 points",
         "When time is up, picks are revealed one by one from the smallest",
         "Needs 3 or more players. Solo practice picks from 1 to 3"
+      ],
+      "tips": [
+        "The biggest number is everyone's obvious pick, so it often clashes. One or two below can end up being the only one.",
+        "You can change your pick as often as you like within 10 seconds. Watch faces and chatter and switch at the last moment.",
+        "If someone can see your screen, cover it with the Hide button (Space on a keyboard).",
+        "Clashing or not picking scores 0. Make sure you've picked something before time runs out."
+      ],
+      "goodFor": [
+        "The more players, the deeper the mind games, so it shines in a big group (3 or more).",
+        "Even better in the same room, where you can read each other's faces.",
+        "Cards flip one by one at the reveal, so everyone ends up shouting at the screen together."
       ]
     },
     "block-roll": {
@@ -386,6 +522,17 @@
         "If any part goes off the board, you fall and go back to the start",
         "Same time? Fewer falls wins",
         "90 seconds. Once everyone is in, the round ends 5 seconds later"
+      ],
+      "tips": [
+        "To drop in standing, the block must lie flat right next to the hole, pointing toward it. Work backward from the hole to plan your route.",
+        "Rolling a lying block sideways moves it one cell without standing it up. Use it to line up with a row.",
+        "A fall sends you back to the start while the clock keeps running. Near the edges, check that every cell the block will land on is a tile.",
+        "Holding a key rolls only once. One press during a roll is remembered and played next, so tap to a steady rhythm."
+      ],
+      "goodFor": [
+        "It takes both route planning and quick fingers, so puzzle fans love racing each other.",
+        "It's also in the Daily Challenge. The bigger Very hard stage is only played there.",
+        "Solo, you get your arrival time instead of a rank, great for practicing to beat your best."
       ]
     },
     "tile-grab": {
@@ -395,6 +542,16 @@
         "Tap an empty tile or a rival's tile to make it yours instantly",
         "The board is 6×6, 7×7 or 8×8 depending on the number of players",
         "Equal tile counts share the rank"
+      ],
+      "tips": [
+        "Tapping a tile you already own does nothing. Aim for empty tiles and rival tiles.",
+        "Tiles are counted on the board as it stands at the end. Holding and stealing in the last few seconds matters more than an early lead.",
+        "A rival's tile turns yours the moment you tap it. Stealing gains you a tile and costs them one, so it counts double."
+      ],
+      "goodFor": [
+        "The only rule is \"tap it and it's yours,\" so first-timers catch on instantly.",
+        "You can see each other stealing tiles, which gets friends fired up.",
+        "Works for anywhere from 2 to 12 players, good for groups that change in size."
       ]
     },
     "pipe-connect": {
@@ -405,6 +562,17 @@
         "Everyone solves the same board on their own. Normal is 5×5, Hard is 6×6",
         "You have 60 seconds. Once everyone connects, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't connect in time ties for last"
+      ],
+      "tips": [
+        "Work outward from the start pipe. Following how far the green water has reached shows which tile to turn next.",
+        "The last tile always starts blocked on the end-pipe side, so it needs at least one turn.",
+        "Tiles only turn clockwise. Count how many taps you need before you start tapping.",
+        "Any path that connects counts, not just one. If you're stuck, look for a way around through another branch."
+      ],
+      "goodFor": [
+        "A quiet solo puzzle, nice when you want to compete without the noise.",
+        "Great for puzzle fans racing to see who connects first.",
+        "Solo, you can practice and time how fast you connect."
       ]
     },
     "shape-fit": {
@@ -416,6 +584,17 @@
         "Everyone solves the same board on their own. Hard has a bigger shape and more pieces",
         "You have 90 seconds. Once everyone finishes, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't finish in time ties for last"
+      ],
+      "tips": [
+        "Place the awkward pieces first. Once the tight corners and notches are filled, the rest falls into place.",
+        "Pieces only rotate in the tray. Tapping one on the board removes it, so set the direction before you place it.",
+        "On triangle boards each tap turns a piece 60°, giving six directions. Look at the corners to count how many taps you need.",
+        "There's no flipping. If a spot would only fit a piece turned over, it belongs to a different piece."
+      ],
+      "goodFor": [
+        "A spatial shape puzzle, a good match for people who like brain games.",
+        "It's also in the Daily Challenge. Very hard, with a bigger board and more pieces, is only played there.",
+        "Just drag to place and tap to rotate, so it's comfortable on a phone."
       ]
     },
     "one-stroke": {
@@ -426,6 +605,17 @@
         "Everyone solves the same board on their own. Normal is 5×5, Hard is 6×6",
         "You have 60 seconds. Once everyone finishes, the round ends 5 seconds later",
         "Equal times share the rank. Anyone who doesn't finish in time ties for last"
+      ],
+      "tips": [
+        "A cell with only one open neighbor has to be the end of your line. When you spot one, plan your path so you enter it last.",
+        "Many boards are built to trap the obvious route. When you get stuck, tap a visited cell to undo back to the fork and try another way.",
+        "The board shows cells visited out of the total. If you're out of moves and the count is short, you've skipped a cell.",
+        "On a keyboard, arrow keys draw one cell at a time. Pressing back toward the previous cell undoes one step, so mistakes are quick to fix."
+      ],
+      "goodFor": [
+        "The only rule is \"every cell, once,\" so it's quick to explain and fun for kids and adults together.",
+        "It's also in the Daily Challenge. Very hard, on a bigger board, is only played there.",
+        "One board in 60 seconds, a neat brain teaser to race over during a break."
       ]
     },
     "circle-draw": {
@@ -437,6 +627,17 @@
         "Roundness is measured to 0.1%. Missing the X or not making a full loop scores 0%",
         "You have 15 seconds. Once everyone has drawn, the round ends 3 seconds later and everyone's circle is shown one by one",
         "Equal scores share the rank. Anyone who doesn't draw ties for last"
+      ],
+      "tips": [
+        "The dotted circle before you start shows a good size. It vanishes the moment you press, so take a good look first.",
+        "Draw comfortably bigger than the X. If the X turns red while you draw, your line has cut too far in.",
+        "Drawing fast doesn't earn points. Taking your time within the 15 seconds and moving evenly gives a rounder circle.",
+        "A tiny accidental tap is fine. A very short line doesn't count as a drawing, so you can try again."
+      ],
+      "goodFor": [
+        "It's about a steady hand, not drawing skill, so anyone could take first place.",
+        "At the reveal, everyone's circle flips one by one from the lowest score, and the wobbly ones get the whole group laughing.",
+        "Over in 15 seconds, an easy one to drop in between other games."
       ]
     },
     "green-light": {
@@ -448,6 +649,17 @@
         "Everyone gets the same signals and plays five tries on their own. Fouls and late presses count as 1 second in the average",
         "You have 45 seconds. Once everyone finishes, the round ends 2 seconds later",
         "Averages equal to the millisecond share the rank"
+      ],
+      "tips": [
+        "The real signal is always the bottom light. Fakes never use it, so keep your eyes on the bottom light and press when it turns green.",
+        "Under 0.1 seconds is a foul. Pressing when you see green is safer than guessing early.",
+        "A foul counts as 1 second, but you're not out. Focus on the remaining tries and your average can recover.",
+        "Green comes 2 to 6 seconds after red, so counting won't help. Rest your finger just above the screen or the space bar while you wait."
+      ],
+      "goodFor": [
+        "The rule is one line, \"press on green,\" so anyone can play right away.",
+        "In the same room, watching each other flinch at the fake signals is half the fun.",
+        "You're ranked on the average of five tries, so real reaction speed shows, not one lucky press."
       ]
     },
     "bomb-pass": {
@@ -458,6 +670,17 @@
         "Touch to pass. You cannot pass it straight back for 0.8 seconds",
         "The holder moves a little faster",
         "The holder comes last when it blows. Everyone else ties for first"
+      ],
+      "tips": [
+        "The holder is a little faster, so running in a straight line won't save you. Change direction often to stay out of reach.",
+        "The countdown hides at 10 seconds left. Note the seconds before then and keep counting in your head.",
+        "You can't pass the bomb straight back for 0.8 seconds after getting it. If someone else is close, go for them.",
+        "The bomb can't be passed in its last 0.5 seconds. Don't wait for the final moment. Pass it early."
+      ],
+      "goodFor": [
+        "It picks exactly one loser, perfect for deciding who buys coffee.",
+        "Every pass draws a shriek, so it warms up a group in no time.",
+        "Works from 2 players, and the more people, the wilder the bomb flies around."
       ]
     },
     "sprint": {
@@ -469,6 +692,17 @@
         "The track is 60 m and you have 30 seconds",
         "Crossing at the same moment is a tie",
         "If you don't finish in time, going farther ranks you higher"
+      ],
+      "tips": [
+        "Holding the button does nothing. Keep doing short, quick taps.",
+        "Taps during the 3-second countdown don't count. There are no false starts, so start mashing the moment the race begins.",
+        "Stop and you slow down gradually, and about 3 taps a second won't get you there in 30 seconds. Keep tapping to the line.",
+        "On a keyboard, both Space and J work. Alternating two fingers lets you tap faster."
+      ],
+      "goodFor": [
+        "All you do is mash a button, so anyone can jump right in.",
+        "Up to 12 lanes all fit on one screen, great for cheering each other on in a group.",
+        "Done in 30 seconds, a nice warm-up to get your fingers going."
       ]
     }
   },

@@ -45,8 +45,20 @@ const ICON_PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6
  * 화면이 그 자리에서 줄을 바꾼다 (M5-58). 조작법(howTo)도 키보드·터치를 \n으로 나눈다
  */
 const ABOUT_PLACEHOLDER = {
-  ko: { summary: "(소개 문구를 쓴다)", rules: ["(규칙을 한 줄씩 쓴다)"] },
-  en: { summary: "(Write the summary)", rules: ["(One rule per line)"] },
+  // 잘하는 법(tips)·이럴 때 좋아요(goodFor)는 일부러 한 줄만 둔다. 공개 게임은 3~4줄·2~3줄이어야 해서
+  // (lib/i18n/messages.test.ts, M10-52) 실제 문구를 쓰기 전까지 pnpm test가 알려 준다
+  ko: {
+    summary: "(소개 문구를 쓴다)",
+    rules: ["(규칙을 한 줄씩 쓴다)"],
+    tips: ["(잘하는 법을 3~4줄 쓴다)"],
+    goodFor: ["(이럴 때 좋아요를 2~3줄 쓴다)"],
+  },
+  en: {
+    summary: "(Write the summary)",
+    rules: ["(One rule per line)"],
+    tips: ["(Write 3 to 4 tips)"],
+    goodFor: ["(Write 2 to 3 good-for lines)"],
+  },
 };
 
 /**
@@ -739,7 +751,7 @@ if (existsSync(prettier)) {
 console.log(`
 다음 할 일:
   - docs/GAMES.md에 ${id} 규칙 절을 쓰고, SPEC.md에 작업 행이 있는지 확인
-  - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙으로 바꾼다
+  - apps/web/i18n/messages/{ko,en}.json 의 gameAbout.${id} 자리 문구를 소개·규칙·잘하는 법(3~4줄)·이럴 때 좋아요(2~3줄)로 바꾼다
   - 스크린샷: pnpm --filter @hocade/web screenshots (언어마다 public/games/${id}.png·public/games/en/${id}.png, sizes.json)
   - 로비 아이콘: apps/web/public/games/icons/${id}.svg 자리 그림을 게임 그림으로 바꾼다 (64×64 흰 선)
   - packages/games/${id}/ 의 rules·scene·i18n을 규칙에 맞게 바꾼다 (manifest.modes는 없으면 방 경기만, ARCHITECTURE §5.1)

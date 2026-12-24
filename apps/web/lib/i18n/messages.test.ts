@@ -3,6 +3,7 @@ import { texts } from "@hocade/games";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/messages/en.json";
 import ko from "../../i18n/messages/ko.json";
+import { publicGameIds } from "../gameInfo";
 import { LOCALES } from "./locale";
 
 /** 메시지 묶음. 규칙 본문처럼 줄 목록(배열)도 들어온다 (배열은 키가 "0"·"1"…인 묶음으로 본다) */
@@ -58,6 +59,38 @@ describe("메시지 카탈로그", () => {
           vars: base.get(key),
         });
       }
+    }
+  });
+
+  // M10-52: 소개 페이지의 "잘하는 법"·"이럴 때 좋아요" (SPEC Q146: 3~4줄, 2~3줄). 소개 페이지가 있는 공개 게임 전부.
+  // 언어마다 줄 수가 같은지는 위 "키가 모두 같다"가 본다 (배열은 0·1… 키로 펼친다)
+  it("공개 게임마다 gameAbout tips 3~4줄, goodFor 2~3줄이 있다", () => {
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      const about = catalog.gameAbout as Record<string, { tips?: unknown; goodFor?: unknown }>;
+      for (const id of publicGameIds()) {
+        const lines = (v: unknown) =>
+          Array.isArray(v) && v.every((s) => typeof s === "string" && s.length > 0) ? v.length : 0;
+        const tips = lines(about[id]?.tips);
+        const goodFor = lines(about[id]?.goodFor);
+        expect({
+          locale,
+          id,
+          tips: tips >= 3 && tips <= 4,
+          goodFor: goodFor >= 2 && goodFor <= 3,
+        }).toEqual({ locale, id, tips: true, goodFor: true });
+      }
+    }
+  });
+
+  // CLAUDE.md "화면 문구"(엠대시 금지), M6-11(음주 표현 금지: 광고 정책). 낱말 목록은 useCases.test.ts와 같다
+  it("gameAbout 글에 엠대시와 음주·벌칙 표현을 쓰지 않는다", () => {
+    const banned =
+      /—|술게임|술자리|술 마시|음주|원샷|벌칙|\b(drink\w*|alcohol|beer|shots?|gambl\w*)\b/i;
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      const hits = values(catalog.gameAbout as Tree)
+        .filter(([, text]) => banned.test(text))
+        .map(([key]) => key);
+      expect({ locale, hits }).toEqual({ locale, hits: [] });
     }
   });
 
