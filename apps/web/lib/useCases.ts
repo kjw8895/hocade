@@ -32,3 +32,8 @@ export function useCaseGames(slug: UseCaseSlug): string[] {
   const entry = USE_CASES.find((u) => u.slug === slug)!;
   return entry.games.filter((id) => shown.has(id));
 }
+
+/** 그 게임을 추천하는 용도 (USE_CASES 순서). 게임 소개 페이지 "이럴 때 좋아요"의 링크 (SPEC M10-52) */
+export function useCasesOf(id: string): UseCaseSlug[] {
+  return USE_CASES.filter((u) => (u.games as readonly string[]).includes(id)).map((u) => u.slug);
+}

@@ -35,6 +35,19 @@ export function manifestOf(id: string): GameManifest | null {
   return games[id as keyof typeof games]?.manifest ?? null;
 }
 
+/**
+ * 소개 페이지 "비슷한 게임" (SPEC M10-52, Q146): 같은 세부 형태(`kind`)의 소개 페이지 게임 중
+ * 등록 순서로 자기 다음 `count`개 (끝이면 처음으로 돌아간다). 빌드마다 같은 목록이 나온다.
+ * 소개 페이지가 없는 게임(오늘의 도전 전용·내린 게임)이면 빈 목록
+ */
+export function similarGames(id: string, count = 3): string[] {
+  const kind = manifestOf(id)?.kind;
+  const same = publicGameIds().filter((g) => manifestOf(g)?.kind === kind);
+  const at = same.indexOf(id);
+  if (at < 0) return [];
+  return [...same.slice(at + 1), ...same.slice(0, at)].slice(0, count);
+}
+
 /** 소개 페이지의 한 줄 정보 (인원·시간·난이도·방식) */
 export interface GameFacts {
   players: { min: number; max: number };

@@ -4,7 +4,7 @@ import en from "../i18n/messages/en.json";
 import ko from "../i18n/messages/ko.json";
 import { publicGameIds } from "./gameInfo";
 import { indexedPaths } from "./seo";
-import { USE_CASES, USE_CASE_SLUGS, useCaseGames } from "./useCases";
+import { USE_CASES, USE_CASE_SLUGS, useCaseGames, useCasesOf } from "./useCases";
 
 interface UseCaseText {
   label: string;
@@ -87,5 +87,23 @@ describe("용도별 소개 페이지", () => {
   it("sitemap(색인 목록)에 용도 페이지가 모두 들어간다", () => {
     const paths = indexedPaths();
     for (const slug of USE_CASE_SLUGS) expect(paths).toContain(`/for/${slug}`);
+  });
+});
+
+describe("useCasesOf (M10-52)", () => {
+  it("그 게임을 추천하는 용도를 USE_CASES 순서로 돌려준다", () => {
+    expect(useCasesOf("ten-seconds")).toEqual(["who-pays", "party", "video-call", "coworkers"]);
+    expect(useCasesOf("gugudan")).toEqual(["classroom"]);
+  });
+
+  it("어느 용도에도 없는 게임이나 모르는 id면 빈 목록", () => {
+    expect(useCasesOf("block-roll")).toEqual([]);
+    expect(useCasesOf("없는-게임")).toEqual([]);
+  });
+
+  it("용도 페이지의 추천 게임과 거꾸로 맞는다", () => {
+    for (const id of publicGameIds()) {
+      for (const slug of useCasesOf(id)) expect(useCaseGames(slug)).toContain(id);
+    }
   });
 });

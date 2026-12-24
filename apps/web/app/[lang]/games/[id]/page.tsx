@@ -6,14 +6,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "../../../../components/Footer";
 import { CreateRoom } from "../../../../components/Home";
-import { gameFacts, gameShotSrc, manifestOf, publicGameIds } from "../../../../lib/gameInfo";
+import {
+  gameFacts,
+  gameShotSrc,
+  manifestOf,
+  publicGameIds,
+  similarGames,
+} from "../../../../lib/gameInfo";
 import type { Locale } from "../../../../lib/i18n/locale";
 import { pageMetadata } from "../../../../lib/seo";
+import { useCasesOf } from "../../../../lib/useCases";
 import sizes from "../../../../public/games/sizes.json";
 
 // 게임 한 종의 소개 (M6-4). 글은 i18n/messages의 gameAbout, 값(인원·시간·난이도)은 매니페스트에서 온다.
 // 정적 내보내기라 언어 × 게임 수만큼 HTML이 빌드 때 만들어진다.
-// 정보 표 아래에 홈과 같은 "방 만들기" 버튼을 둔다 (M10-11, Q87). 게임은 로비에서 고른다
+// 정보 표 아래에 홈과 같은 "방 만들기" 버튼을 둔다 (M10-11, Q87). 게임은 로비에서 고른다.
+// 규칙 아래에 잘하는 법·이럴 때 좋아요(그 게임을 추천하는 용도 페이지 링크)·비슷한 게임(같은 형태)을 둔다 (M10-52, Q146)
 
 export function generateStaticParams() {
   return publicGameIds().map((id) => ({ id }));
@@ -60,6 +68,12 @@ export default async function GamePage({
   const facts = gameFacts(manifest);
   const [w, h] = sizes[id as keyof typeof sizes];
   const rules = about.raw(`${id}.rules`) as string[];
+  // 잘하는 법·이럴 때 좋아요 (M10-52, Q146). 소개 페이지 게임마다 있는지는 lib/i18n/messages.test.ts가 지킨다
+  const tips = about.has(`${id}.tips`) ? (about.raw(`${id}.tips`) as string[]) : [];
+  const goodFor = about.has(`${id}.goodFor`) ? (about.raw(`${id}.goodFor`) as string[]) : [];
+  const useCases = useCasesOf(id);
+  const similar = similarGames(id);
+  const tUseCases = await getTranslations("useCases");
   const difficulties =
     facts.difficulties.length > 1
       ? facts.difficulties.map((d) => tDifficulty(d)).join(" · ")
@@ -112,6 +126,59 @@ export default async function GamePage({
           ))}
         </ul>
       </section>
+
+      {tips.length > 0 && (
+        <section className="flex flex-col gap-2" data-section="tips">
+          <h2 className="font-bold">{t("tips")}</h2>
+          <ul className="text-chalk-dim flex list-disc flex-col gap-1.5 pl-5">
+            {tips.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {goodFor.length > 0 && (
+        <section className="flex flex-col gap-2" data-section="good-for">
+          <h2 className="font-bold">{t("goodFor")}</h2>
+          <ul className="text-chalk-dim flex list-disc flex-col gap-1.5 pl-5">
+            {goodFor.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          {useCases.length > 0 && (
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+              <span className="text-chalk-faint">{t("featuredIn")}</span>
+              {useCases.map((slug) => (
+                <Link key={slug} className="text-chalk-dim underline" href={`/${lang}/for/${slug}`}>
+                  {tUseCases(`${slug}.label`)}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {similar.length > 0 && (
+        <section className="flex flex-col gap-2" data-section="similar">
+          <h2 className="font-bold">{t("similar")}</h2>
+          <ul className="flex flex-col gap-2">
+            {similar.map((other) => (
+              <li key={other}>
+                <Link
+                  className="bg-ground-up border-ink flex flex-col gap-0.5 rounded-xl border-2 px-3 py-2"
+                  href={`/${lang}/games/${other}`}
+                >
+                  <span className="font-bold">
+                    {texts[other as keyof typeof texts][lang as Locale].name}
+                  </span>
+                  <span className="text-chalk-dim text-sm">{about(`${other}.summary`)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Footer />
     </main>

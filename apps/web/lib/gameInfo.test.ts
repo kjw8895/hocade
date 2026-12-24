@@ -4,7 +4,14 @@ import { type GameRegistry, gameModes, selectableGames } from "@hocade/shared";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { gameFacts, gameShotSrc, gameThumbSrc, manifestOf, publicGameIds } from "./gameInfo";
+import {
+  gameFacts,
+  gameShotSrc,
+  gameThumbSrc,
+  manifestOf,
+  publicGameIds,
+  similarGames,
+} from "./gameInfo";
 import { LOCALES } from "./i18n/locale";
 import sizes from "../public/games/sizes.json";
 
@@ -63,6 +70,37 @@ describe("manifestOf", () => {
   it("모르는 id면 null", () => {
     expect(manifestOf("없는-게임")).toBeNull();
     expect(manifestOf("gugudan")?.id).toBe("gugudan");
+  });
+});
+
+describe("similarGames (M10-52)", () => {
+  /** 소개 페이지 게임 중 그 형태인 것 (등록 순서) */
+  const ofKind = (kind: string) => publicGameIds().filter((id) => manifestOf(id)!.kind === kind);
+
+  it("같은 형태의 소개 페이지 게임만, 자기는 빼고 3개", () => {
+    for (const id of publicGameIds()) {
+      const list = similarGames(id);
+      const kind = manifestOf(id)!.kind;
+      expect({ id, self: list.includes(id) }).toEqual({ id, self: false });
+      expect({ id, kinds: list.map((g) => manifestOf(g)!.kind) }).toEqual({
+        id,
+        kinds: list.map(() => kind),
+      });
+      expect({ id, n: list.length }).toEqual({ id, n: Math.min(3, ofKind(kind).length - 1) });
+      expect(new Set(list).size).toBe(list.length);
+    }
+  });
+
+  it("등록 순서로 자기 다음부터, 끝이면 처음으로 돌아간다", () => {
+    const lane = ofKind("lane");
+    expect(lane.length).toBeGreaterThanOrEqual(4);
+    expect(similarGames(lane[0]!)).toEqual(lane.slice(1, 4));
+    const last = lane[lane.length - 1]!;
+    expect(similarGames(last)).toEqual(lane.slice(0, 3));
+  });
+
+  it("소개 페이지가 없는 게임이나 모르는 id면 빈 목록", () => {
+    expect(similarGames("없는-게임")).toEqual([]);
   });
 });
 

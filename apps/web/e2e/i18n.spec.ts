@@ -3,8 +3,9 @@ import { texts } from "@hocade/games";
 import type { Page } from "@playwright/test";
 import en from "../i18n/messages/en.json" with { type: "json" };
 import ko from "../i18n/messages/ko.json" with { type: "json" };
-import { publicGameIds } from "../lib/gameInfo";
+import { publicGameIds, similarGames } from "../lib/gameInfo";
 import { LOCALE_PENDING_CLASS } from "../lib/i18n/locale";
+import { useCasesOf } from "../lib/useCases";
 import { createRoom, expect, test } from "./helpers";
 
 /**
@@ -316,4 +317,75 @@ test.describe("게임 소개 페이지", () => {
       /\/ko\/games\/flags$/,
     );
   });
+});
+
+// M10-52: 소개 페이지의 잘하는 법·이럴 때 좋아요·비슷한 게임. 애드센스 심사(M6-12)가 원본 HTML을 보므로 빌드 때 그려져 있어야 한다
+test.describe("게임 소개 글 (M10-52)", () => {
+  test("세 절이 나오고 상황별 추천·비슷한 게임 링크로 이어진다", async ({ page }) => {
+    await page.goto("/ko/games/gugudan");
+    const tips = page.locator("[data-section=tips]");
+    await expect(tips.getByRole("heading", { level: 2 })).toHaveText(ko.games.tips);
+    await expect(tips.getByRole("listitem")).toHaveText(ko.gameAbout.gugudan.tips);
+
+    const goodFor = page.locator("[data-section=good-for]");
+    await expect(goodFor.getByRole("heading", { level: 2 })).toHaveText(ko.games.goodFor);
+    await expect(goodFor.getByRole("listitem")).toHaveText(ko.gameAbout.gugudan.goodFor);
+    const cases = useCasesOf("gugudan");
+    await expect(goodFor.getByRole("link")).toHaveText(cases.map((s) => ko.useCases[s].label));
+    for (const [i, slug] of cases.entries()) {
+      await expect(goodFor.getByRole("link").nth(i)).toHaveAttribute("href", `/ko/for/${slug}`);
+    }
+
+    const ids = similarGames("gugudan");
+    expect(ids).toHaveLength(3);
+    const similar = page.locator("[data-section=similar] a");
+    await expect(similar).toHaveCount(ids.length);
+    for (const [i, id] of ids.entries()) {
+      await expect(similar.nth(i)).toHaveAttribute("href", `/ko/games/${id}`);
+      await expect(similar.nth(i)).toContainText(texts[id as keyof typeof texts].ko.name);
+    }
+    await similar.first().click();
+    await expect(page).toHaveURL(new RegExp(`/ko/games/${ids[0]}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      texts[ids[0] as keyof typeof texts].ko.name,
+    );
+  });
+
+  test("용도 페이지에 없는 게임은 상황별 추천 줄 없이 나온다", async ({ page }) => {
+    expect(useCasesOf("block-roll")).toEqual([]);
+    await page.goto("/en/games/block-roll");
+    const goodFor = page.locator("[data-section=good-for]");
+    await expect(goodFor.getByRole("listitem")).toHaveText(en.gameAbout["block-roll"].goodFor);
+    await expect(goodFor.getByRole("link")).toHaveCount(0);
+    await expect(goodFor).not.toContainText(en.games.featuredIn);
+  });
+
+  for (const lang of ["ko", "en"] as const) {
+    test(`원본 HTML(${lang})에 세 절의 글과 링크가 있다`, async ({ request }) => {
+      const msgs = lang === "ko" ? ko : en;
+      const res = await request.get(`/${lang}/games/ten-seconds`);
+      expect(res.status()).toBe(200);
+      // 스크립트(RSC 데이터) 안의 글자는 빼고 본문만 본다. 따옴표는 HTML 문자 참조로 바뀌어 있다
+      const html = (await res.text())
+        .replace(/<script[\s\S]*?<\/script>/g, "")
+        .replace(/&#x27;|&#39;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, "&");
+      for (const key of ["tips", "goodFor", "featuredIn", "similar"] as const) {
+        expect(html).toContain(`>${msgs.games[key]}<`);
+      }
+      for (const line of [
+        ...msgs.gameAbout["ten-seconds"].tips,
+        ...msgs.gameAbout["ten-seconds"].goodFor,
+      ]) {
+        expect(html).toContain(line);
+      }
+      for (const slug of useCasesOf("ten-seconds")) {
+        expect(html).toContain(`href="/${lang}/for/${slug}"`);
+      }
+      for (const id of similarGames("ten-seconds")) {
+        expect(html).toContain(`href="/${lang}/games/${id}"`);
+      }
+    });
+  }
 });
