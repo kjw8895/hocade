@@ -1,14 +1,16 @@
 // 오늘의 도전 (SPEC M10-9): 홈 시상대 → 기록 판 완주 → 결과(내 순위) → 연습 판 → 다시 들어오면 연습 판 안내.
 // 판은 서버가 준 게임·시드로 테스트가 직접 정답을 계산해 넣는다. 진행은 시간이 아니라 상태 도달로 본다.
 // 로컬 D1은 실행마다 남으므로 순위 숫자는 단언하지 않고 "내 줄이 있다"만 본다
+import { games, texts } from "@hocade/games";
 import {
+  DAILY_GAMES,
   type DailyChallenge,
   dailyAnswer,
   dailyChallenge,
   dailyRules,
   dailySeed,
 } from "@hocade/games/daily";
-import { createRng } from "@hocade/shared";
+import { createRng, selectableGames } from "@hocade/shared";
 import type { OneStrokeBoard } from "../../../packages/games/one-stroke/rules";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers";
@@ -47,10 +49,13 @@ test("첫 도전은 기록되고, 그 뒤로는 연습 판이다", async ({ page
   await page.locator("#nickname").fill("이투이");
   await page.getByRole("button", { name: "기록 도전 시작" }).click();
   await expect(page.getByTestId("daily-stage")).toHaveAttribute("data-mode", "ranked");
+  // 플레이 화면은 꽉 차므로 소개 글·푸터를 그리지 않는다 (M10-51)
+  await expect(page.getByTestId("daily-about")).toHaveCount(0);
   await solve(page, challenge);
 
   const result = page.getByTestId("daily-result");
   await expect(result).toHaveAttribute("data-outcome", "solved");
+  await expect(page.getByTestId("daily-about")).toBeVisible();
   await expect(page.getByTestId("daily-time")).toHaveText(/^\d+:\d{2}\.\d{2}$/);
   await expect(page.getByTestId("daily-standing")).toContainText(/현재 \d+위/);
   await expect(page.locator("[data-testid=daily-ranking] li[data-me]")).toContainText("이투이");
@@ -69,6 +74,23 @@ test("첫 도전은 기록되고, 그 뒤로는 연습 판이다", async ({ page
   await expect(intro).toContainText("오늘 기록은 이미 남았어요");
   await expect(page.getByTestId("daily-mine")).toContainText(/\d+:\d{2}\.\d{2}/);
 });
+
+// M10-51: 오늘 화면은 /api/daily를 받은 뒤에 그려지므로, 검색엔진이 받는 원본 HTML에는 빌드 때 그린 소개 글이 있어야 한다
+for (const lang of ["ko", "en"] as const) {
+  test(`원본 HTML(${lang})에 소개 글·순환 게임·소개 페이지 링크가 있다`, async ({ request }) => {
+    const res = await request.get(`/${lang}/daily`);
+    expect(res.status()).toBe(200);
+    // 스크립트(RSC 데이터) 안의 글자는 빼고 본문만 본다
+    const html = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, "");
+    expect(html).toContain(lang === "ko" ? "오늘의 도전 안내" : "About the Daily Challenge");
+    expect(html).toContain(lang === "ko" ? "제한시간은 10분이에요." : "Time limit: 10 minutes.");
+    const withPage = new Set(Object.keys(selectableGames(games)));
+    for (const id of DAILY_GAMES) {
+      expect(html).toContain(texts[id][lang].name);
+      if (withPage.has(id)) expect(html).toContain(`href="/${lang}/games/${id}"`);
+    }
+  });
+}
 
 test("영어 화면", async ({ page }) => {
   await page.goto("/en/daily");

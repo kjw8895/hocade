@@ -49,7 +49,8 @@ type Phase =
   | { k: "practiceDone"; timeMs: number | null }
   | { k: "failed"; reason: DailyError };
 
-export function DailyPlay() {
+/** children: 빌드 때 그려지는 소개 글·푸터 (page.tsx). 플레이 화면에서는 숨긴다 */
+export function DailyPlay({ children }: { children?: React.ReactNode }) {
   const t = useTranslations("daily");
   const [board, setBoard] = useState<DailyBoard | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -117,44 +118,54 @@ export function DailyPlay() {
 
   const practice = () => setPhase({ k: "playing", mode: "practice", round: ++round.current });
 
+  let panel: React.ReactNode = null;
   if (loadFailed) {
-    return <p className="text-chalk-dim py-10 text-center">{t("loadFailed")}</p>;
-  }
-  if (!board) return null;
-  const { challenge, top } = board;
+    panel = <p className="text-chalk-dim py-10 text-center">{t("loadFailed")}</p>;
+  } else if (board) {
+    const { challenge, top } = board;
 
-  if (phase.k === "playing") {
-    return (
-      <DailyStage
-        key={phase.round}
-        challenge={challenge}
-        mode={phase.mode}
-        nickname={nickname.current}
-        onEnd={(timeMs, moves) => void ended(phase.mode, phase.runToken, timeMs, moves)}
-      />
+    // 플레이 화면은 화면을 꽉 채우므로(h-dvh) 소개 글·푸터(children)를 같이 그리지 않는다
+    if (phase.k === "playing") {
+      return (
+        <DailyStage
+          key={phase.round}
+          challenge={challenge}
+          mode={phase.mode}
+          nickname={nickname.current}
+          onEnd={(timeMs, moves) => void ended(phase.mode, phase.runToken, timeMs, moves)}
+        />
+      );
+    }
+
+    panel = (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4 px-6 py-6 text-center">
+        {phase.k === "intro" || phase.k === "starting" ? (
+          <Intro challenge={challenge} error={error}>
+            {phase.k === "starting" ? (
+              <p className="text-chalk-dim py-3">{t("starting")}</p>
+            ) : (
+              <StartForm onSubmit={(nick) => void start(nick)} />
+            )}
+          </Intro>
+        ) : phase.k === "practiceIntro" ? (
+          <PracticeIntro challenge={challenge} mine={phase.mine} onPractice={practice} />
+        ) : phase.k === "submitting" ? (
+          <p className="text-chalk-dim py-10" data-testid="daily-submitting">
+            {t("submitting")}
+          </p>
+        ) : (
+          <Result phase={phase} top={top} nickname={nickname.current} onPractice={practice} />
+        )}
+      </div>
     );
   }
 
+  // children(소개 글·푸터)은 오늘 도전을 받기 전에도 그린다. 그래야 빌드 HTML에 들어간다 (M10-51)
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-4 px-6 py-6 text-center">
-      {phase.k === "intro" || phase.k === "starting" ? (
-        <Intro challenge={challenge} error={error}>
-          {phase.k === "starting" ? (
-            <p className="text-chalk-dim py-3">{t("starting")}</p>
-          ) : (
-            <StartForm onSubmit={(nick) => void start(nick)} />
-          )}
-        </Intro>
-      ) : phase.k === "practiceIntro" ? (
-        <PracticeIntro challenge={challenge} mine={phase.mine} onPractice={practice} />
-      ) : phase.k === "submitting" ? (
-        <p className="text-chalk-dim py-10" data-testid="daily-submitting">
-          {t("submitting")}
-        </p>
-      ) : (
-        <Result phase={phase} top={top} nickname={nickname.current} onPractice={practice} />
-      )}
-    </div>
+    <>
+      {panel}
+      {children}
+    </>
   );
 }
 
