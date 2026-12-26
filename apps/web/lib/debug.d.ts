@@ -41,6 +41,7 @@ declare global {
       greenLight?: () => unknown;
       bombPass?: () => unknown;
       sprint?: () => unknown;
+      eyeball?: () => unknown;
     };
   }
 }

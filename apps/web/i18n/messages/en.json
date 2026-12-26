@@ -704,6 +704,29 @@
         "Up to 12 lanes all fit on one screen, great for cheering each other on in a group.",
         "Done in 30 seconds, a nice warm-up to get your fingers going."
       ]
+    },
+    "eyeball": {
+      "summary": "Judge a dot count, a landing spot, an angle and a ratio by eye.\nThe most accurate average over four stages wins.",
+      "rules": [
+        "Dots: 40 to 80 dots show for 3 seconds, then vanish. Type how many there were",
+        "Landing: a ball flies and vanishes midway. Pick where it will land on the ground line",
+        "Angle: turn the arm from the dashed line on the left in the given direction to match the angle",
+        "Ratio: drag the marker from the left end to the given percentage",
+        "Everyone gets the same problems at the same time. You can adjust until you press Submit, and whatever you've chosen is submitted when time runs out",
+        "The answer appears once everyone submits or time runs out. A stage you leave untouched scores 0%",
+        "Your score is the average of four stages to 0.1%. Equal scores share the rank. A round takes 42 seconds"
+      ],
+      "tips": [
+        "Three seconds isn't enough to count every dot. Split the board into four, count one part and multiply by four.",
+        "Remember where the ball was highest. Go the same distance again from there and you have the landing spot.",
+        "For angles, picture 90°, 180° and 270° first, then judge how much further to go.",
+        "For ratios, find the 50% middle first and keep halving from there."
+      ],
+      "goodFor": [
+        "It rewards a good eye over fast hands, so people who rarely play games can join in.",
+        "Answers appear for everyone together, so each stage gets you talking about who was closest.",
+        "Four different problems in one 42-second round keep things moving."
+      ]
     }
   },
   "useCases": {
