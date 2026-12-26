@@ -1,6 +1,7 @@
 // M6-4: 게임 소개 페이지에 넣을 스크린샷을 데모 화면에서 찍어 public/games/ 에 저장한다.
 // 그림 속 안내 글자가 화면 언어를 따르므로 언어마다 찍는다. 저장 위치는 gameShotSrc와 같다 (SPEC M10-39)
 // 평소 E2E에서는 건너뛴다 (파일을 쓰므로). 다시 찍기: pnpm --filter @hocade/web screenshots
+// 한 게임만: HOCADE_SCREENSHOTS_GAME=eyeball pnpm --filter @hocade/web screenshots (나머지 그림과 크기는 그대로)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { games } from "@hocade/games";
@@ -9,7 +10,15 @@ import type { Page } from "@playwright/test";
 import type { OneStrokeBoard } from "../../../packages/games/one-stroke/rules";
 import { GAME_THUMB_SIZE, gameShotSrc, gameThumbSrc, publicGameIds } from "../lib/gameInfo";
 import { LOCALE_KEY, LOCALES } from "../lib/i18n/locale";
+import { rules as eyeballRules } from "../../../packages/games/eyeball/rules";
+import { dragTo } from "./eyeball";
 import { expect, test } from "./helpers";
+
+/** 찍을 게임. HOCADE_SCREENSHOTS_GAME이 있으면 그 게임만 */
+const ids = () => {
+  const only = process.env.HOCADE_SCREENSHOTS_GAME;
+  return publicGameIds().filter((id) => !only || id === only);
+};
 
 /** 게임마다 "보여 줄 만한 장면"이 되는 데 걸리는 시간 */
 const WAIT_MS: Record<string, number> = {
@@ -85,6 +94,27 @@ const ACT: Record<string, (page: Page) => Promise<void>> = {
       await page.waitForTimeout(60);
     }
   },
+  // 눈대중: 앞 두 단계를 정답 근처로 내고, 각도 단계에서 막대를 돌리는 중인 장면
+  // (단계 상태는 window.__hocade.eyeball().stage)
+  eyeball: async (page) => {
+    const board = eyeballRules.board(createRng(1000));
+    const input = (stage: number) =>
+      expect
+        .poll(
+          () => page.evaluate(() => (window.__hocade?.eyeball?.() as { stage?: unknown })?.stage),
+          { timeout: 20_000 },
+        )
+        .toEqual({ stage, phase: "input" });
+    await input(0);
+    await page.keyboard.type(String(board.dots.length - 4));
+    await page.keyboard.press("Enter");
+    await input(1);
+    await dragTo(page, board, 1, board.landing.to - 15);
+    await page.keyboard.press("Enter");
+    await input(2);
+    await dragTo(page, board, 2, 1_350);
+    await page.waitForTimeout(200);
+  },
   // 그린라이트: 꺼진 신호등만으로는 게임이 드러나지 않아 두 문제를 초록 0.2초 뒤에 누르고 세 번째 초록이 켜진 장면.
   // 신호 상태는 데모 페이지의 window.__hocade.greenLight().lamps (씬 알림)
   "green-light": async (page) => {
@@ -121,14 +151,16 @@ test.use({ viewport: { width: 900, height: 1600 } });
 test.setTimeout(360_000);
 
 test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록을 쓴다", async ({ page }) => {
-  const sizes: Record<string, [number, number]> = {};
+  const sizes: Record<string, [number, number]> = process.env.HOCADE_SCREENSHOTS_GAME
+    ? JSON.parse(readFileSync("public/games/sizes.json", "utf8"))
+    : {};
   for (const lang of LOCALES) {
     // 데모 페이지는 주소에 lang이 없어 저장된 언어를 따른다 (ClientIntlProvider)
     await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
       key: LOCALE_KEY,
       value: lang,
     });
-    for (const id of publicGameIds()) {
+    for (const id of ids()) {
       await page.goto(`/dev/${id}${QUERY[id] ?? ""}`);
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       const canvas = page.locator("[data-testid=game-canvas]");
@@ -152,7 +184,7 @@ test("데모 화면을 언어마다 public/games 에 저장하고 크기 목록�
 test("소개 그림을 줄여 홈에 흐르는 작은 그림을 만든다 (M10-40)", async ({ page }) => {
   await page.goto("about:blank");
   for (const lang of LOCALES) {
-    for (const id of publicGameIds()) {
+    for (const id of ids()) {
       const png = readFileSync(`public${gameShotSrc(id, lang)}`).toString("base64");
       // 9:16이 아닌 캔버스(땅따먹기 3:4, ADR-49)는 늘리지 않고 가운데 두고 남는 곳을 무대색으로 채운다
       const stage = games[id as keyof typeof games].manifest.stage;

@@ -1,4 +1,4 @@
-// 숫자 입력 공용 UI (입력칸 + 숫자패드). 구구단·큐브세기가 쓴다.
+// 숫자 입력 공용 UI (입력칸 + 숫자패드). 구구단·큐브세기·눈대중이 쓴다.
 // 게임이 아니라 공용 씬 UI라 게임 폴더끼리 import하지 않는 규칙의 예외다 — 각 게임 scene.ts만 import한다
 // (Phaser를 쓰므로 rules.ts·manifest.ts에서는 쓰지 않는다, ARCHITECTURE ADR-19).
 //
@@ -104,11 +104,14 @@ export interface Numpad {
    * (SPEC M10-6). 입력은 막지 않는다
    */
   showResult(correct: boolean): void;
+  /** 통째로 보이거나 감춘다 (처음에는 보인다). 감춘 동안 버튼은 눌리지 않는다. 숫자를 한때만 받는 게임용 (눈대중) */
+  setVisible(visible: boolean): void;
 }
 
 export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
   const { box: BOX } = opts;
   const keys: PadKey[] = [];
+  const zones: Phaser.GameObjects.Zone[] = [];
   let buffer = "";
   /** 마지막으로 그린 입력칸 상태(입력값 + 정답 표시). null이면 아직 한 번도 안 그렸다 (빈 칸도 그려야 한다) */
   let answerDrawn: string | null = null;
@@ -235,6 +238,7 @@ export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
         .zone(x, y, KEY_W, KEY_H)
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
+      zones.push(zone);
       zone.on("pointerdown", () => {
         key.down = true;
         press(key);
@@ -291,6 +295,21 @@ export function createNumpad(scene: Phaser.Scene, opts: NumpadOptions): Numpad {
         duration: RESULT_MS * 0.5,
       });
       drawAnswerBox();
+    },
+
+    setVisible(visible) {
+      answerBox.setVisible(visible);
+      answerText.setVisible(visible);
+      if (!visible) resultMark.setVisible(false);
+      for (const key of keys) {
+        key.box.setVisible(visible);
+        key.text.setVisible(visible);
+        if (!visible) key.down = false;
+      }
+      for (const zone of zones) {
+        if (visible) zone.setInteractive({ useHandCursor: true });
+        else zone.disableInteractive();
+      }
     },
   };
 }
