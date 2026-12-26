@@ -5,16 +5,13 @@ export const i18n = {
     /** 조작법. 라운드 시작 전 설명과 소개 페이지에 나온다 (M3-10, M6-16) */
     howTo:
       "점 개수, 도착 지점, 각도, 비율을 눈대중으로 맞히기\n끌어서 고르고 제출 버튼 누르기, 제출 전에는 바꾸기 가능\n키보드: 숫자 키와 Enter, 나머지는 마우스로 끌기\n터치: 숫자패드, 화면 끌기\n네 단계 평균이 가장 정확하면 1등",
-    /** 라운드 시작 전 빨간 안내 (lobby gameIntro note, 난이도가 normal 하나라 늘 보인다) */
-    "note.normal": "점은 3초만 보여요",
     /** 라운드 결과 점수 단위 (resultText pointsLabel, value는 소수 한 자리) */
     pointsLabel: "{value}%",
     /** 씬: 단계별 문제 */
     "prompt.watch": "점이 몇 개인지 보기",
     "prompt.dots": "점은 몇 개였을까요?",
     "prompt.landing": "공이 떨어질 곳은?",
-    "prompt.angle.cw": "시계 방향으로 {value}°",
-    "prompt.angle.ccw": "시계 반대 방향으로 {value}°",
+    "prompt.angle": "시계 방향으로 {value}°",
     "prompt.ratio": "왼쪽 끝에서 {value}%",
     /** 씬: 단계별 조작 안내 */
     "hint.watch": "곧 사라져요",
@@ -39,13 +36,11 @@ export const i18n = {
     name: "Eyeball It",
     howTo:
       "Judge a dot count, a landing spot, an angle and a ratio by eye\nDrag to choose, then press Submit. You can adjust until you submit\nKeyboard: number keys and Enter, drag the rest with the mouse\nTouch: number pad and drag\nBest average over four stages wins",
-    "note.normal": "Dots show for only 3 seconds",
     pointsLabel: "{value}%",
     "prompt.watch": "How many dots?",
     "prompt.dots": "How many dots were there?",
     "prompt.landing": "Where will the ball land?",
-    "prompt.angle.cw": "{value}° clockwise",
-    "prompt.angle.ccw": "{value}° counterclockwise",
+    "prompt.angle": "{value}° clockwise",
     "prompt.ratio": "{value}% from the left end",
     "hint.watch": "They vanish soon",
     "hint.dots": "Type a number and press ✓",

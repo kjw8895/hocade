@@ -57,8 +57,8 @@ export interface Landing {
 export interface EyeballBoard {
   dots: [number, number][];
   landing: Landing;
-  /** 왼쪽(9시 방향)에서 dir 쪽으로 잰 각도(°) */
-  angle: { target: number; dir: "cw" | "ccw" };
+  /** 왼쪽(9시 방향)에서 늘 시계 방향(위로)으로 잰 각도(°) */
+  angle: { target: number };
   /** 왼쪽 끝에서 target%. 선은 길이 len이고 판 가운데에 놓인다 */
   ratio: { target: number; len: number };
 }
@@ -169,13 +169,12 @@ export const rules = {
     };
     // 눈금처럼 바로 알 수 있는 값(90° 배수, 25·50·75%) 근처는 뺀다
     const target = pickWhere(rng, 20, 340, (n) => Math.min(n % 90, 90 - (n % 90)) >= 10);
-    const dir = rng.pick(["cw", "ccw"] as const);
     const percent = pickWhere(rng, 5, 95, (n) => Math.min(n % 25, 25 - (n % 25)) >= 3);
     const len = rng.int(700, SIZE);
     return {
       dots,
       landing,
-      angle: { target, dir },
+      angle: { target },
       ratio: { target: percent, len },
     };
   },

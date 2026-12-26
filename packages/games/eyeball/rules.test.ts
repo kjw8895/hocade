@@ -25,7 +25,7 @@ const boards = Array.from({ length: 300 }, (_, i) => rules.board(createRng(i)));
 const plain: EyeballBoard = {
   dots: Array.from({ length: 50 }, (_, i) => [i, i]),
   landing: { from: 100, to: 700, height: 300, cut: 50 },
-  angle: { target: 200, dir: "cw" },
+  angle: { target: 200 },
   ratio: { target: 40, len: 1000 },
 };
 const openAt = (stage: number) => SCHEDULE[stage]!.open;
@@ -89,7 +89,6 @@ describe("eyeball 문제", () => {
       expect(landing.cut).toBeGreaterThanOrEqual(45);
       expect(landing.cut).toBeLessThanOrEqual(60);
     }
-    expect(new Set(boards.map((b) => b.angle.dir))).toEqual(new Set(["cw", "ccw"]));
   });
 
   it("포물선은 출발점에서 떠서 가운데가 가장 높고 도착 지점에 닿는다", () => {
@@ -117,16 +116,16 @@ describe("eyeball 배치", () => {
     }
   });
 
-  it("각도는 왼쪽(9시 방향)에서 시작해 시계 방향이면 위로, 반시계 방향이면 아래로 돈다", () => {
+  it("각도는 왼쪽(9시 방향)에서 시작해 늘 위로(시계 방향) 돈다", () => {
     // 화면 좌표라 y는 아래로 커진다
-    const at = (v: number, dir: "cw" | "ccw") => {
-      const a = angleRad(v, dir);
+    const at = (v: number) => {
+      const a = angleRad(v);
       return [Math.round(Math.cos(a)), Math.round(Math.sin(a))].map((n) => n + 0);
     };
-    expect(at(0, "cw")).toEqual([-1, 0]);
-    expect(at(0, "ccw")).toEqual([-1, 0]);
-    expect(at(900, "cw")).toEqual([0, -1]);
-    expect(at(900, "ccw")).toEqual([0, 1]);
+    expect(at(0)).toEqual([-1, 0]);
+    expect(at(900)).toEqual([0, -1]);
+    expect(at(1_800)).toEqual([1, 0]);
+    expect(at(2_700)).toEqual([0, 1]);
   });
 });
 
@@ -152,7 +151,7 @@ describe("eyeball 점수", () => {
   });
 
   it("각도는 한 바퀴를 돌아 가까운 쪽으로 잰다", () => {
-    const b = { ...plain, angle: { target: 340, dir: "cw" as const } };
+    const b = { ...plain, angle: { target: 340 } };
     expect(stageScore(b, 2, 0)).toBe(500); // 20° 차이
   });
 
