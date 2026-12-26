@@ -4,7 +4,7 @@ import type { GameManifest } from "@hocade/shared";
 export const manifest = {
   id: "eyeball",
   // 규칙(문제 범위·시간표·점수 계산)이 바뀌면 올린다
-  version: 1,
+  version: 2,
   kind: "board",
   // 혼자면 순위 대신 자기 점수를 보여 준다 (SPEC Q17)
   players: { min: 1, max: 12 },

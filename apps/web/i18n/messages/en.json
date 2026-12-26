@@ -710,7 +710,7 @@
       "rules": [
         "Dots: 40 to 80 dots show for 3 seconds, then vanish. Type how many there were",
         "Landing: a ball flies and vanishes midway. Pick where it will land on the ground line",
-        "Angle: turn the arm from the dashed line on the left in the given direction to match the angle",
+        "Angle: turn the arm clockwise from the dashed line on the left to match the angle",
         "Ratio: drag the marker from the left end to the given percentage",
         "Everyone gets the same problems at the same time. You can adjust until you press Submit, and whatever you've chosen is submitted when time runs out",
         "The answer appears once everyone submits or time runs out. A stage you leave untouched scores 0%",

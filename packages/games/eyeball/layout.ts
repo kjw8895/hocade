@@ -23,6 +23,5 @@ export function ratioLine(r: EyeballBoard["ratio"]) {
   return { left: (W - r.len * scale) / 2, width: r.len * scale };
 }
 
-/** 값(0.1°, 왼쪽에서 dir 쪽으로) → 그리기용 라디안 (3시 방향에서 화면 시계 방향) */
-export const angleRad = (v: number, dir: "cw" | "ccw") =>
-  Math.PI + ((dir === "cw" ? v : -v) * Math.PI) / 1_800;
+/** 값(0.1°, 왼쪽에서 시계 방향으로) → 그리기용 라디안 (3시 방향에서 화면 시계 방향) */
+export const angleRad = (v: number) => Math.PI + (v * Math.PI) / 1_800;

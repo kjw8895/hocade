@@ -239,7 +239,7 @@ export const scene: GameScene = {
             : watching
               ? ctx.t("prompt.watch")
               : name === "angle"
-                ? ctx.t(`prompt.angle.${angle.dir}`, { value: angle.target })
+                ? ctx.t("prompt.angle", { value: angle.target })
                 : name === "ratio"
                   ? ctx.t("prompt.ratio", { value: ratio.target })
                   : ctx.t(`prompt.${name}`),
@@ -345,10 +345,8 @@ export const scene: GameScene = {
           const dy = y - ANGLE.y;
           // 중심 바로 위에서는 방향이 튄다
           if (Math.hypot(dx, dy) < 16) return;
-          const cw = (Math.atan2(dy, dx) * 1_800) / Math.PI;
-          v = Math.round(this.board.angle.dir === "cw" ? cw : -cw);
           // atan2는 오른쪽이 0이라 왼쪽 기준으로 반 바퀴 옮긴다
-          v = (v + 1_800 + 3_600) % 3_600;
+          v = Math.round((Math.atan2(dy, dx) * 1_800) / Math.PI + 1_800) % 3_600;
         }
         const [min, max] = VALUE_RANGE[this.stage]!;
         this.value = Phaser.Math.Clamp(Math.round(v), min, max);
@@ -409,13 +407,13 @@ export const scene: GameScene = {
       }
 
       private drawAngle(g: Phaser.GameObjects.Graphics, reveal: boolean) {
-        const { dir, target } = this.board.angle;
+        const { target } = this.board.angle;
         const { x, y, arm, arc } = ANGLE;
         // 기준선: 왼쪽(9시 방향) 점선
         g.fillStyle(COLORS.soft, 1);
         for (let d = 0; d < arm; d += 22) g.fillRect(x - d - 12, y - 3, 12, 6);
         const tip = (v: number, r: number) => {
-          const a = angleRad(v, dir);
+          const a = angleRad(v);
           return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
         };
         if (reveal) {
@@ -424,9 +422,8 @@ export const scene: GameScene = {
         }
         const v = this.value ?? 0;
         if (v > 0) {
-          const end = angleRad(v, dir);
           this.mine(g).beginPath();
-          g.arc(x, y, arc, Math.PI, end, dir === "ccw").strokePath();
+          g.arc(x, y, arc, Math.PI, angleRad(v)).strokePath();
         }
         if (this.value !== null || !reveal) {
           const p = tip(v, arm);
@@ -435,22 +432,21 @@ export const scene: GameScene = {
         }
         g.fillStyle(COLORS.ink, 1).fillCircle(x, y, 10);
         // 도는 방향 화살표 (아직 안 돌렸을 때)
-        if (this.value === null && !reveal) this.turnArrow(g, dir);
+        if (this.value === null && !reveal) this.turnArrow(g);
       }
 
-      /** 기준선에서 도는 쪽을 가리키는 짧은 화살표 */
-      private turnArrow(g: Phaser.GameObjects.Graphics, dir: "cw" | "ccw") {
-        const sign = dir === "cw" ? 1 : -1;
+      /** 기준선에서 도는 쪽(위)을 가리키는 짧은 화살표 */
+      private turnArrow(g: Phaser.GameObjects.Graphics) {
         const r = ANGLE.arc + 50;
-        const from = Math.PI + 0.12 * sign;
-        const to = Math.PI + 0.75 * sign;
+        const from = Math.PI + 0.12;
+        const to = Math.PI + 0.75;
         g.lineStyle(6, COLORS.soft, 1).beginPath();
-        g.arc(ANGLE.x, ANGLE.y, r, from, to, sign < 0).strokePath();
+        g.arc(ANGLE.x, ANGLE.y, r, from, to).strokePath();
         const at = (a: number, d: number) => ({
           x: ANGLE.x + Math.cos(a) * d,
           y: ANGLE.y + Math.sin(a) * d,
         });
-        const head = at(to + 0.2 * sign, r);
+        const head = at(to + 0.2, r);
         const a = at(to, r - 16);
         const b = at(to, r + 16);
         g.fillStyle(COLORS.soft, 1).fillTriangle(head.x, head.y, a.x, a.y, b.x, b.y);

@@ -28,7 +28,7 @@ export async function dragTo(page: Page, board: EyeballBoard, stage: number, val
     from = at(groundX(500), GROUND_Y);
     to = at(groundX(value), GROUND_Y);
   } else if (stage === 2) {
-    const a = angleRad(value, board.angle.dir);
+    const a = angleRad(value);
     from = at(ANGLE.x - ANGLE.arm, ANGLE.y);
     to = at(ANGLE.x + Math.cos(a) * ANGLE.arm, ANGLE.y + Math.sin(a) * ANGLE.arm);
   } else {
