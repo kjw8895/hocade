@@ -52,6 +52,29 @@ WHERE date(m.started_at / 1000, 'unixepoch', '+9 hours') = date('now', '+9 hours
 ORDER BY m.started_at, p.final_rank IS NULL, p.final_rank;
 ```
 
+### 최근 5일 판별 라운드·참가자 (닉네임·나라·기기)
+
+한 판이 한 줄. 라운드는 `1.게임 > 2.게임`, 참가자는 `닉네임(나라/기기)`로 묶는다. 방장이 맨 앞이고 나머지는 닉네임순이다.
+
+```sql
+SELECT
+  datetime(m.started_at / 1000, 'unixepoch', '+9 hours') AS started_kst,
+  m.room_code,
+  (SELECT group_concat(round_no || '.' || game_id, ' > ') FROM
+    (SELECT round_no, game_id FROM match_rounds r
+      WHERE r.match_id = m.id ORDER BY r.round_no)) AS rounds,
+  (SELECT group_concat(nickname || '(' || country || '/' || device || ')', ', ') FROM
+    (SELECT nickname, country, device FROM match_players p
+      WHERE p.match_id = m.id ORDER BY p.is_host DESC, p.nickname)) AS players
+FROM matches m
+WHERE date(m.started_at / 1000, 'unixepoch', '+9 hours') >= date('now', '+9 hours', '-4 days')
+ORDER BY m.started_at DESC;
+```
+
+- 기간은 오늘을 포함한 5일이다. N일로 바꾸려면 `'-4 days'`의 4를 N-1로 쓴다 (7일이면 `'-6 days'`)
+- 기기는 `pc`·`mobile`·`tablet`·`unknown`이고, iPad Safari는 `pc`로 나온다
+- `players`에는 도중에 나간 사람도 들어간다. 나간 사람을 가리려면 위 "오늘 플레이한 사람 목록"의 `end_reason`을 본다
+
 ### 하루별 판·사람·완주 수
 
 ```sql
