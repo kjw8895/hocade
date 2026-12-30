@@ -54,12 +54,14 @@ ORDER BY m.started_at, p.final_rank IS NULL, p.final_rank;
 
 ### 최근 5일 판별 라운드·참가자 (닉네임·나라·기기)
 
-한 판이 한 줄. 라운드는 `1.게임 > 2.게임`, 참가자는 `닉네임(나라/기기)`로 묶는다. 방장이 맨 앞이고 나머지는 닉네임순이다.
+한 판이 한 줄. 판 상태(`state`)를 함께 보여 주고, 라운드는 `1.게임 > 2.게임`, 참가자는 `닉네임(나라/기기)`로 묶는다. 방장이 맨 앞이고 나머지는 닉네임순이다.
 
 ```sql
 SELECT
   datetime(m.started_at / 1000, 'unixepoch', '+9 hours') AS started_kst,
   m.room_code,
+  CASE WHEN m.status = 'playing' AND m.started_at < (unixepoch() - 3600) * 1000
+    THEN 'unfinished' ELSE m.status END AS state,
   (SELECT group_concat(round_no || '.' || game_id, ' > ') FROM
     (SELECT round_no, game_id FROM match_rounds r
       WHERE r.match_id = m.id ORDER BY r.round_no)) AS rounds,
@@ -71,6 +73,7 @@ WHERE date(m.started_at / 1000, 'unixepoch', '+9 hours') >= date('now', '+9 hour
 ORDER BY m.started_at DESC;
 ```
 
+- `state`는 판 상태다: `finished` 끝까지 한 판, `abandoned` 경기 중 모두 나가 방이 닫힌 판, `playing` 진행 중, `unfinished` 시작 1시간이 지난 `playing`(끝 기록을 잃은 판)
 - 기간은 오늘을 포함한 5일이다. N일로 바꾸려면 `'-4 days'`의 4를 N-1로 쓴다 (7일이면 `'-6 days'`)
 - 기기는 `pc`·`mobile`·`tablet`·`unknown`이고, iPad Safari는 `pc`로 나온다
 - `players`에는 도중에 나간 사람도 들어간다. 나간 사람을 가리려면 위 "오늘 플레이한 사람 목록"의 `end_reason`을 본다
